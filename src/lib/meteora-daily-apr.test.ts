@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildMeteoraDailyAprPoints, clearMeteoraPoolDailyAprCache, DEGRADED_CACHE_TTL_MS, fetchMeteoraPoolDailyApr, parseMeteoraPoolSnapshot } from "./meteora-daily-apr";
+import { buildMeteoraDailyAprPoints, clearMeteoraPoolDailyAprCache, DEGRADED_CACHE_TTL_MS, displayedMeteoraHistoryDays, fetchMeteoraPoolDailyApr, inferMeteoraProtocolFeeShare, meteoraDailyFeesNetted, parseMeteoraPoolSnapshot, resolveMeteoraProtocolFeeShare } from "./meteora-daily-apr";
 
 const DAY = 86_400;
 const D0 = 1_793_145_600; // 2026-10-28 00:00 UTC
@@ -46,6 +46,56 @@ describe("buildMeteoraDailyAprPoints", () => {
     expect(apr({ feesUsd: 1, protocolFeesUsd: null, protocolFeeShare: 0.05 })).toBeCloseTo(0.95, 10);
     // neither published: gross 1%
     expect(apr({ feesUsd: 1 })).toBeCloseTo(1, 10);
+  });
+});
+
+
+describe("inferMeteoraProtocolFeeShare / resolveMeteoraProtocolFeeShare", () => {
+  it("uses the snapshot share when it is in [0, 1], including zero, and does not infer", () => {
+    const days = [{ feesUsd: 10, protocolFeesUsd: 2 }];
+    expect(resolveMeteoraProtocolFeeShare(0.05, days)).toBe(0.05);
+    expect(resolveMeteoraProtocolFeeShare(0, days)).toBe(0);
+  });
+  it("infers the median protocol share from days that published both fees and protocol_fees", () => {
+    expect(inferMeteoraProtocolFeeShare([
+      { feesUsd: 10, protocolFeesUsd: 1 },
+      { feesUsd: 10, protocolFeesUsd: null },
+      { feesUsd: 20, protocolFeesUsd: 4 },
+      { feesUsd: 0, protocolFeesUsd: 0 },
+    ])).toBeCloseTo(0.15, 10); // median of 0.10 and 0.20
+    expect(inferMeteoraProtocolFeeShare([
+      { feesUsd: 10, protocolFeesUsd: 0 },
+    ])).toBe(0);
+    expect(inferMeteoraProtocolFeeShare([
+      { feesUsd: 10, protocolFeesUsd: null },
+      { feesUsd: 0, protocolFeesUsd: 1 },
+    ])).toBeNull();
+  });
+  it("falls back to the inferred share when the snapshot has no protocol_fee_pct", () => {
+    expect(resolveMeteoraProtocolFeeShare(null, [{ feesUsd: 10, protocolFeesUsd: 1 }])).toBeCloseTo(0.1, 10);
+    expect(resolveMeteoraProtocolFeeShare(undefined, [{ feesUsd: 10, protocolFeesUsd: null }])).toBeNull();
+  });
+});
+
+describe("displayedMeteoraHistoryDays / meteoraDailyFeesNetted", () => {
+  it("drops the creation day and the incomplete current day, so a missing protocol_fees on today does not flip the series to gross", () => {
+    const days = [
+      { time: D0, feesUsd: 1, protocolFeesUsd: 0.1 },
+      { time: D0 + DAY, feesUsd: 1, protocolFeesUsd: 0.1 },
+      { time: D0 + 2 * DAY, feesUsd: 1, protocolFeesUsd: null }, // incomplete today
+    ];
+    const displayed = displayedMeteoraHistoryDays(days, D0 + 3 * 3600, D0 + 2 * DAY + 600);
+    expect(displayed.map((day) => day.time)).toEqual([D0 + DAY]);
+    expect(meteoraDailyFeesNetted(displayed, null)).toBe(true);
+    expect(meteoraDailyFeesNetted(days, null)).toBe(false); // raw history would be all-or-nothing false
+  });
+  it("is true for mixed published/missing protocol_fees once a fallback share is supplied", () => {
+    const days = [
+      { feesUsd: 1, protocolFeesUsd: 0.1 },
+      { feesUsd: 1, protocolFeesUsd: null },
+    ];
+    expect(meteoraDailyFeesNetted(days, null)).toBe(false);
+    expect(meteoraDailyFeesNetted(days, 0.1)).toBe(true);
   });
 });
 
@@ -117,5 +167,34 @@ describe("fetchMeteoraPoolDailyApr", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  it("nets every displayed day when only some publish protocol_fees, by inferring the share, and does not let the incomplete day make the caption gross", async () => {
+    // No protocol_fee_pct on the snapshot. Two complete days (one with protocol_fees, one without) plus today.
+    const pool = { tvl: 36_500, pool_config: { base_fee_pct: 0.01 }, fee_tvl_ratio: { "24h": 0.001 }, created_at: (D0 - DAY) * 1000 };
+    const history = { data: [
+      { timestamp: D0, volume: 10_000, fees: 1, protocol_fees: 0.1 },
+      { timestamp: D0 + DAY, volume: 10_000, fees: 1 },
+      { timestamp: D0 + 2 * DAY, volume: 10_000, fees: 1 },
+    ] };
+    const fetcher = vi.fn(async (url: string | URL | Request) => (String(url).includes("/volume/history") ? json(history) : json(pool)));
+    const result = await fetchMeteoraPoolDailyApr("P", { fetcher: fetcher as typeof fetch, nowSeconds: D0 + 2 * DAY + 600, bypassCache: true });
+    expect(result.points.map((point) => point.date)).toEqual(["2026-10-28", "2026-10-29"]);
+    expect(result.points[0]!.aprPct).toBeCloseTo(0.9, 10);
+    expect(result.points[1]!.aprPct).toBeCloseTo(0.9, 10); // inferred 10% share, not gross 1%
+    expect(result.assumptions).toMatch(/Fees are the LP share/);
+    expect(result.assumptions).toMatch(/from the pool's protocol_fee_pct or from days that published protocol_fees/);
+    expect(result.assumptions).not.toMatch(/fees are gross/);
+  });
+  it("keeps a gross caption when no displayed day can be netted and no share can be inferred", async () => {
+    const pool = { tvl: 36_500, pool_config: { base_fee_pct: 0.01 }, fee_tvl_ratio: { "24h": 0.001 }, created_at: (D0 - DAY) * 1000 };
+    const history = { data: [
+      { timestamp: D0, volume: 10_000, fees: 1 },
+      { timestamp: D0 + DAY, volume: 10_000, fees: 1 },
+    ] };
+    const fetcher = vi.fn(async (url: string | URL | Request) => (String(url).includes("/volume/history") ? json(history) : json(pool)));
+    const result = await fetchMeteoraPoolDailyApr("P", { fetcher: fetcher as typeof fetch, nowSeconds: D0 + 2 * DAY, bypassCache: true });
+    expect(result.points[0]!.aprPct).toBeCloseTo(1, 10);
+    expect(result.assumptions).toMatch(/fees are gross/);
+    expect(result.assumptions).not.toMatch(/Fees are the LP share/);
   });
 });

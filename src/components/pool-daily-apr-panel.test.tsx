@@ -35,8 +35,10 @@ describe("PoolDailyAprChart (position page)", () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
     const text = container.textContent ?? "";
     expect(text).toContain("Est. daily fee APR");
+    expect(text).toContain("Estimated pool trading-fee APR by day. LP share after the protocol fee. Not a prediction.");
     expect(text).toContain("Position realized fee APR");
     expect(text).toContain("Raydium 7d feeApr 3.91%");
     expect(text).not.toMatch(/30d|2\.88/);
+    expect(text).not.toMatch(/backtest|\bearn\b|yield|APY|guaranteed|open source/i);
   });
 });
