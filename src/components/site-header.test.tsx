@@ -91,6 +91,13 @@ describe("SiteHeader", () => {
     expect(app).not.toContain('data-testid="home-wallet"');
   });
 
+  it("marks Pools active on the pools list the same way on the server (internal /en/app/rwa-pairs) and in the browser (/pools)", () => {
+    const server = header("/en/app/rwa-pairs");
+    const browser = header("/pools");
+    expect(server).toBe(browser);
+    expect(appNav(server)).toMatch(/<a aria-current="page"[^>]*href="\/pools">Pools<\/a>/);
+  });
+
   it("uses the same InkNav wallet slot on every page; the cream Connect wallet button is gone", () => {
     const marketing = header("/learn");
     const app = header("/app/portfolio");
