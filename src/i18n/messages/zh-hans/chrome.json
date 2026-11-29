@@ -31,5 +31,13 @@
   "notFound": {
     "title": "此页面不存在。",
     "subline": "请返回首页，或打开流动性池列表。"
+  },
+  "docs": {
+    "nav": "文档",
+    "heading": "文档",
+    "guides": "教程",
+    "pagination": "文档翻页",
+    "previous": "上一页",
+    "next": "下一页"
   }
 }

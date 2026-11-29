@@ -1,18 +1,23 @@
 import Link from "next/link";
 import { DocsArticle } from "@/components/docs/docs-article";
-import { DOCS_PAGES } from "@/lib/docs-nav";
+import { DOCS_PAGES, DOCS_EXAMPLE_TX } from "@/lib/docs-nav";
+import { ZhHansDocsGettingStarted } from "@/components/docs/zh-hans/getting-started";
+import { paramsLocale } from "@/i18n/params";
 import { APP_ROUTES, DOCS_ROUTES } from "@/lib/public-urls";
 import { EXTERNAL_LINK_PROPS } from "@/lib/social-links";
 import { docsPageMetadata } from "@/lib/seo";
 
-export const metadata = docsPageMetadata("getting-started");
+type Params = Promise<{ locale: string }>;
 
-const EXAMPLE_TX =
-  "https://solscan.io/tx/3YkXwPpSotg8pJEv4XAFYWrU71kY8Wf8U7iHZunve8E7J5b26hbynwXV3tWm9X1WCh4m6FaeFhb1RXTXwQoTev3t";
+export async function generateMetadata({ params }: { params: Params }) {
+  return docsPageMetadata("getting-started", await paramsLocale(params));
+}
 
-export default function DocsGettingStartedPage() {
+export default async function DocsGettingStartedPage({ params }: { params: Params }) {
+  const locale = await paramsLocale(params);
   return (
-    <DocsArticle page={DOCS_PAGES[0]!}>
+    <DocsArticle page={DOCS_PAGES[0]!} locale={locale}>
+      {locale === "zh-hans" ? <ZhHansDocsGettingStarted /> : <>
       <h2>Who holds your money?</h2>
       <p>
         You do. SoFinance never takes custody of your tokens or private keys. Your funds stay in{" "}
@@ -38,7 +43,7 @@ export default function DocsGettingStartedPage() {
       </p>
       <p>
         Example transaction (for illustration only — not a live deposit of yours):{" "}
-        <a href={EXAMPLE_TX} {...EXTERNAL_LINK_PROPS}>
+        <a href={DOCS_EXAMPLE_TX} {...EXTERNAL_LINK_PROPS}>
           example transaction
         </a>
         .
@@ -98,6 +103,7 @@ export default function DocsGettingStartedPage() {
         Transactions you sign are verifiable on Solscan. SoFinance does not hold keys and does not
         custody your position NFT.
       </p>
+    </>}
     </DocsArticle>
   );
 }

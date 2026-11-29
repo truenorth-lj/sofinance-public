@@ -1,14 +1,22 @@
 import Link from "next/link";
 import { DocsArticle } from "@/components/docs/docs-article";
 import { DOCS_PAGES } from "@/lib/docs-nav";
+import { ZhHansDocsRisks } from "@/components/docs/zh-hans/risks";
+import { paramsLocale } from "@/i18n/params";
 import { DOCS_ROUTES } from "@/lib/public-urls";
 import { docsPageMetadata } from "@/lib/seo";
 
-export const metadata = docsPageMetadata("risks");
+type Params = Promise<{ locale: string }>;
 
-export default function DocsRisksPage() {
+export async function generateMetadata({ params }: { params: Params }) {
+  return docsPageMetadata("risks", await paramsLocale(params));
+}
+
+export default async function DocsRisksPage({ params }: { params: Params }) {
+  const locale = await paramsLocale(params);
   return (
-    <DocsArticle page={DOCS_PAGES[2]!}>
+    <DocsArticle page={DOCS_PAGES[2]!} locale={locale}>
+      {locale === "zh-hans" ? <ZhHansDocsRisks /> : <>
       <h2>Can I lose money?</h2>
       <p>Yes. Providing liquidity is not risk-free. Plain examples:</p>
       <ul>
@@ -118,6 +126,7 @@ export default function DocsRisksPage() {
           transaction can be looked up on the Robinhood Chain explorer at robinhoodchain.blockscout.com.
         </li>
       </ul>
+    </>}
     </DocsArticle>
   );
 }

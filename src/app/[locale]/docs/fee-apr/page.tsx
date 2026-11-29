@@ -1,14 +1,22 @@
 import Link from "next/link";
 import { DocsArticle } from "@/components/docs/docs-article";
 import { DOCS_PAGES } from "@/lib/docs-nav";
+import { ZhHansDocsFeeApr } from "@/components/docs/zh-hans/fee-apr";
+import { paramsLocale } from "@/i18n/params";
 import { DOCS_ROUTES } from "@/lib/public-urls";
 import { docsPageMetadata } from "@/lib/seo";
 
-export const metadata = docsPageMetadata("fee-apr");
+type Params = Promise<{ locale: string }>;
 
-export default function DocsFeeAprPage() {
+export async function generateMetadata({ params }: { params: Params }) {
+  return docsPageMetadata("fee-apr", await paramsLocale(params));
+}
+
+export default async function DocsFeeAprPage({ params }: { params: Params }) {
+  const locale = await paramsLocale(params);
   return (
-    <DocsArticle page={DOCS_PAGES[1]!}>
+    <DocsArticle page={DOCS_PAGES[1]!} locale={locale}>
+      {locale === "zh-hans" ? <ZhHansDocsFeeApr /> : <>
       <h2>Where do trading fees come from?</h2>
       <p>
         SoFinance helps you provide liquidity on Raydium pools in a price range you choose — especially
@@ -50,6 +58,7 @@ export default function DocsFeeAprPage() {
         <li>Your realized result also depends on price path, swaps, and fees — see{" "}
           <Link href={DOCS_ROUTES.fees}>Fees</Link>.</li>
       </ul>
+    </>}
     </DocsArticle>
   );
 }

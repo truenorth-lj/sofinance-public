@@ -1,18 +1,23 @@
 import Link from "next/link";
 import { DocsArticle } from "@/components/docs/docs-article";
-import { DOCS_PAGES } from "@/lib/docs-nav";
+import { DOCS_PAGES, DOCS_EXAMPLE_TX } from "@/lib/docs-nav";
+import { ZhHansDocsSecurity } from "@/components/docs/zh-hans/security";
+import { paramsLocale } from "@/i18n/params";
 import { APP_ROUTES, DOCS_ROUTES } from "@/lib/public-urls";
 import { EXTERNAL_LINK_PROPS } from "@/lib/social-links";
 import { docsPageMetadata } from "@/lib/seo";
 
-export const metadata = docsPageMetadata("security");
+type Params = Promise<{ locale: string }>;
 
-const EXAMPLE_TX =
-  "https://solscan.io/tx/3YkXwPpSotg8pJEv4XAFYWrU71kY8Wf8U7iHZunve8E7J5b26hbynwXV3tWm9X1WCh4m6FaeFhb1RXTXwQoTev3t";
+export async function generateMetadata({ params }: { params: Params }) {
+  return docsPageMetadata("security", await paramsLocale(params));
+}
 
-export default function DocsSecurityPage() {
+export default async function DocsSecurityPage({ params }: { params: Params }) {
+  const locale = await paramsLocale(params);
   return (
-    <DocsArticle page={DOCS_PAGES[5]!}>
+    <DocsArticle page={DOCS_PAGES[5]!} locale={locale}>
+      {locale === "zh-hans" ? <ZhHansDocsSecurity /> : <>
       <h2>Non-custodial by design</h2>
       <p>
         SoFinance does not hold your private keys and does not take custody of your tokens. An AI
@@ -33,7 +38,7 @@ export default function DocsSecurityPage() {
           Solscan
         </a>{" "}
         to confirm what moved. Example transaction (illustration only):{" "}
-        <a href={EXAMPLE_TX} {...EXTERNAL_LINK_PROPS}>
+        <a href={DOCS_EXAMPLE_TX} {...EXTERNAL_LINK_PROPS}>
           example transaction
         </a>
         .
@@ -59,6 +64,7 @@ export default function DocsSecurityPage() {
         <Link href={APP_ROUTES.ai}>Use AI</Link> to let an assistant prepare transactions you approve. Start from{" "}
         <Link href={DOCS_ROUTES.gettingStarted}>Getting started</Link> if you are new.
       </p>
+    </>}
     </DocsArticle>
   );
 }

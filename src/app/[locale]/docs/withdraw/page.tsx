@@ -1,15 +1,23 @@
 import Link from "next/link";
 import { DocsArticle } from "@/components/docs/docs-article";
 import { DOCS_PAGES } from "@/lib/docs-nav";
+import { ZhHansDocsWithdraw } from "@/components/docs/zh-hans/withdraw";
+import { paramsLocale } from "@/i18n/params";
 import { DOCS_ROUTES } from "@/lib/public-urls";
 import { EXTERNAL_LINK_PROPS } from "@/lib/social-links";
 import { docsPageMetadata } from "@/lib/seo";
 
-export const metadata = docsPageMetadata("withdraw");
+type Params = Promise<{ locale: string }>;
 
-export default function DocsWithdrawPage() {
+export async function generateMetadata({ params }: { params: Params }) {
+  return docsPageMetadata("withdraw", await paramsLocale(params));
+}
+
+export default async function DocsWithdrawPage({ params }: { params: Params }) {
+  const locale = await paramsLocale(params);
   return (
-    <DocsArticle page={DOCS_PAGES[4]!}>
+    <DocsArticle page={DOCS_PAGES[4]!} locale={locale}>
+      {locale === "zh-hans" ? <ZhHansDocsWithdraw /> : <>
       <h2>Withdraw anytime</h2>
       <p>
         You can reduce or close a position from the App whenever you want. There is no lockup period
@@ -64,6 +72,7 @@ export default function DocsWithdrawPage() {
         </a>
         . More on custody: <Link href={DOCS_ROUTES.security}>Security &amp; non-custodial</Link>.
       </p>
+    </>}
     </DocsArticle>
   );
 }

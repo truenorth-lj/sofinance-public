@@ -20,8 +20,9 @@ import FaqPage from "./page";
 const decode = (html: string) =>
   html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
+const html = renderToStaticMarkup(await FaqPage({ params: Promise.resolve({ locale: "en" }) }));
+
 describe("/faq", () => {
-  const html = renderToStaticMarkup(<FaqPage />);
   const jsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!.replace(/\\u003c/g, "<"));
 
   it("ships FAQPage JSON-LD that matches the visible questions and answers exactly", () => {

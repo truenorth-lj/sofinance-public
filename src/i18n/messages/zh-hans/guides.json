@@ -11,5 +11,11 @@
   "blogEyebrow": "博客",
   "appCtaTitle": "打开应用",
   "appCtaBody": "浏览 Solana 与 Robinhood Chain 上的同股票池，比较价格区间（在 Solana 上，基于过去 7 天的手续费数据挑选），并从你自己的钱包开仓。",
-  "appCtaButton": "前往应用"
+  "appCtaButton": "前往应用",
+  "blogIndexMetaTitle": "博客",
+  "blogIndexMetaDescription": "SoFinance 关于链上做市、集中流动性和代币化股票池的长文笔记。",
+  "blogIndexTitle": "链上做市笔记",
+  "blogIndexSubline": "SoFinance 的长文。AMM 如何演进、负 Gamma 让 LP 付出什么代价，以及同股票池在这张图中的位置。",
+  "blogName": "SoFinance 博客",
+  "readArticle": "阅读文章"
 }

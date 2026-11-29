@@ -13,17 +13,24 @@ vi.mock("next/font/google", () => {
 });
 
 type Page = { path: string; load: () => Promise<{ metadata: Metadata }> };
+type PageModule = { metadata: Metadata } | { generateMetadata: (props: { params: Promise<{ locale: string }> }) => Promise<Metadata> };
+
+/** English metadata of a page module: its static `metadata`, or `generateMetadata` for the en locale. */
+const english = async (module: Promise<PageModule>) => {
+  const loaded = await module;
+  return { metadata: "metadata" in loaded ? loaded.metadata : await loaded.generateMetadata({ params: Promise.resolve({ locale: "en" }) }) };
+};
 
 const PAGES: Page[] = [
   { path: "/", load: () => import("@/app/[locale]/page") },
   { path: "/pools", load: () => import("@/app/[locale]/app/rwa-pairs/layout") },
-  { path: "/faq", load: () => import("@/app/[locale]/faq/page") },
-  { path: "/docs", load: () => import("@/app/[locale]/docs/page") },
-  { path: "/docs/fee-apr", load: () => import("@/app/[locale]/docs/fee-apr/page") },
-  { path: "/docs/risks", load: () => import("@/app/[locale]/docs/risks/page") },
+  { path: "/faq", load: () => english(import("@/app/[locale]/faq/page")) },
+  { path: "/docs", load: () => english(import("@/app/[locale]/docs/page")) },
+  { path: "/docs/fee-apr", load: () => english(import("@/app/[locale]/docs/fee-apr/page")) },
+  { path: "/docs/risks", load: () => english(import("@/app/[locale]/docs/risks/page")) },
   { path: "/docs/fees", load: () => import("@/app/[locale]/docs/fees/page") },
-  { path: "/docs/withdraw", load: () => import("@/app/[locale]/docs/withdraw/page") },
-  { path: "/docs/security", load: () => import("@/app/[locale]/docs/security/page") },
+  { path: "/docs/withdraw", load: () => english(import("@/app/[locale]/docs/withdraw/page")) },
+  { path: "/docs/security", load: () => english(import("@/app/[locale]/docs/security/page")) },
 ];
 
 const titleText = (title: Metadata["title"]) =>
