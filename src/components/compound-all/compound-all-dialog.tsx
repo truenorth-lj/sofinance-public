@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Check, CircleAlert, LoaderCircle, Pause } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { COMPOUND_ALL_RECOVERY_PATH, compoundAllApprovals, summarizeCompoundAll, type CompoundAllRow, type CompoundAllState } from "@/lib/compound-all/state";
 import { ActionDialog } from "../portfolio/action-dialog";
 import { approvalsLine, cleanupStatusLabel, COMPOUND_ALL_COPY as COPY, rowResultUnconfirmed, rowStatusLabel, summaryHeading, summaryItems } from "./compound-all-copy";
+import { COMPOUND_ALL_DEFAULT_SKIP_PREF, COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS, estimatedNetworkCostUsd, feesBelowSkipThreshold,
+  formatNetworkCostUsd, normalizeCompoundAllSkipPref, type CompoundAllSkipPref } from "@/lib/compound-all/skip-threshold";
+import { formatUsd } from "@/lib/format/usd";
 
 type CompoundAllRowLabel = { title: string; subtitle?: string };
 export type CompoundAllActions = {
@@ -28,37 +31,94 @@ export const compoundAllDismissible = (state: CompoundAllState | null) => !state
  * pauses (every 10 rows, and on any failure with Retry / Skip), the one final Raydium cleanup row, and the summary.
  * It only renders the runner's state and forwards the user's answers; the runner signs nothing ahead of its turn.
  */
-export function CompoundAllDialog({ open, state, labelOf, dexName, actions, onClose }: {
+export function CompoundAllDialog({ open, state, labelOf, dexName, actions, onClose, skipPref, onSkipPrefChange }: {
   open: boolean; state: CompoundAllState | null; labelOf: (key: CompoundAllRow["key"]) => CompoundAllRowLabel;
   dexName: (dex: CompoundAllRow["dex"]) => string; actions: CompoundAllActions; onClose: () => void;
+  skipPref?: CompoundAllSkipPref; onSkipPrefChange?: (pref: CompoundAllSkipPref) => void;
 }) {
   const dismissible = compoundAllDismissible(state);
   return <ActionDialog open={open} onClose={onClose} title={COPY.title} testId="compound-all-popup" size="md" dismissible={dismissible}>
-    {state ? <CompoundAllBody state={state} labelOf={labelOf} dexName={dexName} actions={actions} onClose={onClose} /> : null}
+    {state ? <CompoundAllBody open={open} state={state} labelOf={labelOf} dexName={dexName} actions={actions} onClose={onClose}
+      skipPref={skipPref ?? COMPOUND_ALL_DEFAULT_SKIP_PREF} onSkipPrefChange={onSkipPrefChange} /> : null}
   </ActionDialog>;
 }
 
-function CompoundAllBody({ state, labelOf, dexName, actions, onClose }: {
-  state: CompoundAllState; labelOf: (key: CompoundAllRow["key"]) => CompoundAllRowLabel; dexName: (dex: CompoundAllRow["dex"]) => string;
-  actions: CompoundAllActions; onClose: () => void;
+/** One request to the existing SOL/USDC price route, only while the popup is open. No polling, no per-row RPC. */
+function useSolUsdWhenOpen(open: boolean) {
+  const [rate, setRate] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const pending = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch("/api/sol-usdc-price", { signal: AbortSignal.any([pending.signal, AbortSignal.timeout(8_000)]), cache: "no-store" });
+        if (!response.ok) return;
+        const body = await response.json() as { rate?: unknown };
+        if (typeof body.rate === "number" && Number.isFinite(body.rate) && body.rate > 0) setRate(body.rate);
+      } catch { /* keep the last rate, or null */ }
+    })();
+    return () => pending.abort();
+  }, [open]);
+  return rate;
+}
+
+function CompoundAllBody({ open, state, labelOf, dexName, actions, onClose, skipPref, onSkipPrefChange }: {
+  open: boolean; state: CompoundAllState; labelOf: (key: CompoundAllRow["key"]) => CompoundAllRowLabel; dexName: (dex: CompoundAllRow["dex"]) => string;
+  actions: CompoundAllActions; onClose: () => void; skipPref: CompoundAllSkipPref; onSkipPrefChange?: (pref: CompoundAllSkipPref) => void;
 }) {
   const setup = state.phase === "setup";
   const ended = state.phase === "finished" || state.phase === "cancelled";
   const rows = setup || ended ? state.rows : state.rows.filter((row) => row.selected);
   const approvals = compoundAllApprovals(state);
   const showCleanup = setup ? approvals.cleanup > 0 : state.cleanup.status !== "none";
+  const solUsd = useSolUsdWhenOpen(open);
+  const networkCostUsd = estimatedNetworkCostUsd(solUsd, COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS);
   return <div data-testid="compound-all-body" data-phase={state.phase}>
     {setup ? <>
       <p className="mt-2 text-sm leading-6 text-cream/80">{COPY.intro}</p>
       <ApprovalPreview approvals={approvals} />
+      {onSkipPrefChange ? <SkipUnderControl pref={skipPref} onChange={onSkipPrefChange} /> : null}
     </> : ended ? <Summary state={state} /> : <Progress state={state} />}
     <ol className="mt-4 divide-y divide-white/10 rounded-2xl border border-white/10" data-testid="compound-all-rows">
       {rows.map((row) => <Row key={row.key} row={row} label={labelOf(row.key)} dexName={dexName(row.dex)} setup={setup}
-        active={state.active === row.key} onSelect={(selected) => actions.select(row.key, selected)} />)}
+        active={state.active === row.key} skipPref={skipPref} networkCostUsd={networkCostUsd}
+        onSelect={(selected) => actions.select(row.key, selected)} />)}
       {showCleanup ? <CleanupRow state={state} /> : null}
     </ol>
     {setup ? <p className="mt-3 text-xs text-smoke">{COPY.unlisted}</p> : null}
     <Controls state={state} actions={actions} onClose={onClose} approvalsTotal={approvals.total} />
+  </div>;
+}
+
+function SkipUnderControl({ pref, onChange }: { pref: CompoundAllSkipPref; onChange: (pref: CompoundAllSkipPref) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = (raw: string) => {
+    const parsed = Number(raw);
+    const next = normalizeCompoundAllSkipPref({ ...pref, amountUsd: Number.isFinite(parsed) ? parsed : pref.amountUsd });
+    setDraft(null);
+    onChange(next);
+  };
+  return <div data-testid="compound-all-skip-under" className="mt-4 rounded-2xl border border-white/15 bg-white/[0.04] p-4">
+    <label className="flex items-start gap-3 text-sm text-cream">
+      <input type="checkbox" checked={pref.enabled} data-testid="compound-all-skip-under-check"
+        onChange={(event) => onChange(normalizeCompoundAllSkipPref({ ...pref, enabled: event.target.checked }))}
+        className="mt-0.5 size-4 shrink-0 accent-[#fff27f]" />
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>{COPY.skipUnder}</span>
+          <span className="inline-flex items-center gap-1 font-semibold tabular-nums">
+            <span aria-hidden="true">$</span>
+            <input type="text" inputMode="decimal" aria-label="Skip positions with unclaimed fees under this USD amount"
+              data-testid="compound-all-skip-under-amount" value={draft ?? pref.amountUsd.toFixed(2)} disabled={!pref.enabled}
+              onChange={(event) => setDraft(event.target.value)}
+              onBlur={(event) => commit(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") (event.target as HTMLInputElement).blur(); }}
+              className="w-20 rounded-lg border border-white/20 bg-ink/40 px-2 py-1 text-sm font-semibold tabular-nums text-cream outline-none focus:border-lemon disabled:opacity-40" />
+          </span>
+        </span>
+        <span className="mt-1 block text-xs text-smoke">{COPY.skipUnderHint}</span>
+      </span>
+    </label>
   </div>;
 }
 
@@ -86,11 +146,13 @@ function StatusIcon({ status }: { status: string }) {
   return <span aria-hidden="true" className="block size-4 shrink-0 rounded-full border border-white/25" />;
 }
 
-function Row({ row, label, dexName, setup, active, onSelect }: {
-  row: CompoundAllRow; label: CompoundAllRowLabel; dexName: string; setup: boolean; active: boolean; onSelect: (selected: boolean) => void;
+function Row({ row, label, dexName, setup, active, skipPref, networkCostUsd, onSelect }: {
+  row: CompoundAllRow; label: CompoundAllRowLabel; dexName: string; setup: boolean; active: boolean;
+  skipPref: CompoundAllSkipPref; networkCostUsd: number | null; onSelect: (selected: boolean) => void;
 }) {
   const status = rowStatusLabel(row);
   const failed = FAILED.has(row.status);
+  const below = feesBelowSkipThreshold(row.unclaimedFeesUsd, skipPref);
   return <li data-testid="compound-all-row" data-key={row.key} data-status={row.status} data-selected={row.selected}
     className={cn("flex items-start gap-3 px-4 py-3", active && "bg-white/[0.05]")}>
     {setup
@@ -100,6 +162,12 @@ function Row({ row, label, dexName, setup, active, onSelect }: {
     <div className="min-w-0 flex-1">
       <p className="truncate text-sm font-semibold text-cream">{label.title}</p>
       <p className="truncate text-xs text-smoke">{[label.subtitle, dexName].filter(Boolean).join(" · ")}</p>
+      {setup ? <p data-testid="compound-all-row-costs" className="mt-1 text-xs tabular-nums text-cream/80">
+        {COPY.unclaimedFees} {formatUsd(row.unclaimedFeesUsd)}
+        <span className="text-smoke"> · </span>
+        {COPY.networkCost} {formatNetworkCostUsd(networkCostUsd)}
+      </p> : null}
+      {setup && below ? <p data-testid="compound-all-below-threshold" className="mt-1 text-xs text-cream/80">{COPY.belowThreshold(formatUsd(skipPref.amountUsd))}</p> : null}
       {row.partToWallet ? <p data-testid="compound-all-out-of-range" className="mt-1 text-xs text-cream/80">
         <span className="mr-1.5 rounded-full border border-white/25 px-1.5 py-px text-[11px] font-semibold">Out of range</span>{setup ? COPY.outOfRange : null}</p> : null}
       {failed && row.error ? <p role="alert" className="mt-1 text-xs text-cream/80">{row.error}</p> : null}

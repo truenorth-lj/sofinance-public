@@ -25,6 +25,17 @@ describe("default selection and approval count", () => {
     ]);
     expect(state.phase).toBe("setup");
   });
+  it("starts under-threshold rows unchecked, including when they are also out of range", () => {
+    const state = createCompoundAllState([
+      { ...ray(1), unclaimedFeesUsd: 0.05, belowThreshold: true },
+      { ...ray(2), unclaimedFeesUsd: 1.5, belowThreshold: false },
+      { ...met(2, true), unclaimedFeesUsd: 0.02, belowThreshold: true },
+    ]);
+    expect(state.rows.map((r) => [r.key, r.selected, r.unclaimedFeesUsd])).toEqual([
+      ["raydium-clmm:ray1", false, 0.05], ["raydium-clmm:ray2", true, 1.5], ["meteora-dlmm:met2", false, 0.02],
+    ]);
+    expect(compoundAllApprovals(state)).toEqual({ rows: 1, cleanup: 1, total: 2 });
+  });
   it("counts one approval per selected row plus one for the Raydium cleanup batch", () => {
     let state = createCompoundAllState([ray(1), ray(2), met(1), met(2, true)]);
     expect(compoundAllApprovals(state)).toEqual({ rows: 3, cleanup: 1, total: 4 });
