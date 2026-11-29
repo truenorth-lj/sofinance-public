@@ -18,10 +18,16 @@ import { cn } from "@/lib/cn";
  * catalog: each link is the target language's own name with `lang`/`hrefLang`, so this ships no i18n runtime.
  */
 export function LanguageSwitch({ className }: { className?: string }) {
+  const path = usePathnameWithoutLocale();
+  const others = useOtherLocales();
+  return others.length ? <LanguageNav className={className} others={others} path={path} /> : null;
+}
+
+/** Other languages this page exists in (empty while it has no translation). The header uses it to make room on mobile. */
+export function useOtherLocales(): Locale[] {
   const locale = useLocale();
   const path = usePathnameWithoutLocale();
-  const others = localesFor(path).filter((other) => other !== locale);
-  return others.length ? <LanguageNav className={className} others={others} path={path} /> : null;
+  return localesFor(path).filter((other) => other !== locale);
 }
 
 function LanguageNav({ className, others, path }: { className?: string; others: Locale[]; path: string }) {

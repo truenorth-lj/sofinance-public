@@ -7,7 +7,7 @@ import { Menu, X as CloseIcon } from "lucide-react";
 import { HomepageWalletIsland } from "@/components/homepage-wallet-island";
 import { homepageWallet, useHomepageWallet } from "@/components/homepage-wallet";
 import { InkNav, type InkNavProps } from "@/components/ink/InkNav";
-import { LanguageSwitch } from "@/components/language-switch";
+import { LanguageSwitch, useOtherLocales } from "@/components/language-switch";
 import { SiteLogo } from "@/components/site-logo";
 import { cn } from "@/lib/cn";
 import { navGroup } from "@/lib/nav-group";
@@ -43,6 +43,8 @@ export function SiteHeader(props: InkNavProps = {}) {
   const island = useHomepageWallet();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
+  // With the language switch in the mobile row, the Menu button drops its word (icon + aria-label) to stay on screen.
+  const compactMenu = useOtherLocales().length > 0;
   const items = group === "app" ? APP_NAV_ITEMS : MARKETING_NAV_ITEMS;
   // App pages already inside Providers pass Solana handlers; InkNav then reads EVM from context.
   // Marketing pages and /pools/[slug] omit handlers, so the lazy island feeds both chains via the store.
@@ -121,7 +123,7 @@ export function SiteHeader(props: InkNavProps = {}) {
             >
               {menuOpen ? <CloseIcon className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
               {/* The word is 375+ only: at 360 the row is already flush, and CI fonts overflow the page. */}
-              <span className="max-[374px]:hidden">Menu</span>
+              <span className={compactMenu ? "max-sm:hidden" : "max-[374px]:hidden"}>Menu</span>
             </button>
           </div>
         </div>
