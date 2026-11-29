@@ -37,6 +37,7 @@ const SPECIAL = [
   "/zh-hans/pools/nope", "/zh-hans/fees", "/sitemap.xml", "/robots.txt", "/llms.txt", "/server.json",
   "/manifest.webmanifest", "/.well-known/mcp/server-card.json", "/favicon.ico", "/icon.svg", "/og.png",
   "/zh-hans/pools", "/zh-hans/app/rwa-pairs", "/zh-hans/blog", "/zh-hans/docs", "/zh-hans/terms", "/zh-hans/?x=1",
+  "/zh-hans/faq", "/zh-hans/docs/fees", "/zh-hans/docs/nope", "/zh-hans/blog/nope", "/zh-hans/blog/dex-evolution",
   "/api/health", "/apix/learn", "/lumenx", "/en-us", "/app/rhc/x", "/app/sign/abc.def", "/sign/abc.def", "/app/sign/eyJhIjoxfQ.c2ln",
 ];
 

@@ -1,0 +1,8 @@
+# B2 evidence (FAQ, docs except fees, blog index + remaining posts)
+
+Builds: base = main 9dcb4040 (port 3101), head = this branch (port 3102), `next build --webpack` + `next start`, fresh `.next`. Servers stopped by PID afterwards.
+
+- `route-parity.txt` / `.json`: 114 paths (58 from the head sitemap, plus the fixed list, now including `/zh-hans/faq`, `/zh-hans/docs/fees`, `/zh-hans/docs/nope`, `/zh-hans/blog/nope`, `/zh-hans/blog/dex-evolution`). All 15 new zh URLs are 200 by expectation, each with lang=zh-Hans, a self canonical and hreflang en/zh-Hans/x-default (the 5 B1 zh URLs are unchanged). `/zh-hans/docs/fees`, `/zh-hans/docs/nope`, `/zh-hans/blog/nope`, `/zh-hans`, `/zh-hans/pools`, `/zh-hans/fees`, `/zh-hans/terms`, `/zh-hans/app/*` stay 404. 16 differences, all intended: hreflang added on the 15 English pages that now have a zh pair (`/faq`, `/docs` + 4 docs pages, `/blog` + 8 posts) and the sitemap (+15 `/zh-hans/*` locs, 5 → 20; xhtml:link 30 → 120). English `/docs/fees` is unchanged.
+- `screenshot-diff.txt` + `*-main-vs-b2.png`: the 15 English pages main vs B2 at 1280/375. Only the header row changes (the language switch appears): 0.353% (FAQ, docs 1280), 0.799% (blog index and posts 1280), 0.875% (all 375).
+- `zh-*-b2.png`: the 15 zh pages at 1280/375, plus `zh-docs-fees-404` (`/zh-hans/docs/fees`, still 404).
+- `copy-table.md`: English vs 简体中文, one row per string, paragraph, list item or table row (957 rows), generated from the code: new catalog keys, FAQ, docs nav/heroes, the rendered docs bodies in both locales, and all 9 blog posts (B1's `lp-position-out-of-range` is included because its links changed to the new zh pages).
