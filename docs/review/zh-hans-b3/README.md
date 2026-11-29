@@ -10,3 +10,16 @@ Builds: base = main 210aa93b (port 3101), head = this branch at 36b7fb29 (port 3
 - `copy-table.md`: English vs 简体中文, 156 rows (both use cases, learn index changes, every string in `src/lib/pools-copy.ts`, the B2 links that now go to `/zh-hans/pools`).
 
 Still English on zh pool pages (C1, `/app` scope): open-position / calculator / Robinhood Chain dialogs, server reasons (`action.reason`, APR "missing" reasons), issuer names, share-multiplier and volume notes. `rwa_pairs_view` unchanged (PM asks LJ).
+
+## Header language switch at 360px and 375px (head b056a104)
+
+Production build of b056a104, captured with the Menu closed, then at 360px with the Menu opened (`[data-testid=nav-menu]`):
+
+| Page | Width | Horizontal overflow | Switch visible (Menu closed) | Switch in open Menu |
+|---|---|---|---|---|
+| /zh-hans/learn | 360 | 0px | 0 | 1 |
+| /learn | 360 | 0px | 0 | 1 |
+| /zh-hans/learn | 375 | 0px | 1 (header) | n/a |
+| /learn | 375 | 0px | 1 (header) | n/a |
+
+Files: `header-zh-learn-360.png`, `header-zh-learn-360-menu-open.png`, `header-learn-360.png`, `header-learn-360-menu-open.png`, `header-zh-learn-375.png`, `header-learn-375.png`.
