@@ -4,12 +4,12 @@ import { useId, useMemo } from "react";
 import Decimal from "decimal.js";
 import { breakEvenInPeriod } from "@/lib/lp-plan-chart";
 import type { PlanYieldComparison } from "@/lib/lp-plan-yield";
+import { EN_CALC_CHART, type CalcCopy } from "@/lib/calc-copy";
 import { formatCents, formatInUnit, USD_UNIT, type AmountUnit } from "../plan/format";
 
 const W = 1000;
 const H = 280;
 const DAY_MS = 86_400_000;
-const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 /** "$1,135" for the axis (whole dollars once the range is wide enough, cents when it is not). */
 function axisUsd(value: number, span: number): string {
@@ -28,8 +28,10 @@ function axisAsset(value: number, span: number): string {
  * dates along the bottom from today and values on the right, in the pools page's dark style. SVG for the shapes only
  * (stretched to the box); every label is HTML, so text stays the same size at any width.
  */
-export function ProjectionChart({ comparison, low = null, now, unit = USD_UNIT }: {
+export function ProjectionChart({ comparison, low = null, now, unit = USD_UNIT, copy = EN_CALC_CHART }: {
   comparison: PlanYieldComparison;
+  /** Chart wording and date ticks; English by default. */
+  copy?: CalcCopy["chart"];
   /** What amounts are counted in (SP-2: the pool's asset); dollars by default. */
   unit?: AmountUnit;
   low?: PlanYieldComparison | null;
@@ -78,7 +80,7 @@ export function ProjectionChart({ comparison, low = null, now, unit = USD_UNIT }
         <div key={tick.value} className="absolute inset-x-0 border-t border-dotted border-white/10" style={{ top: `${tick.top}%` }} />
       ))}
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible"
-        role="img" aria-label={`Projected value over ${comparison.days} days, from ${formatInUnit(comparison.capital, unit)} to ${formatInUnit(comparison.exitValue, unit)}`}>
+        role="img" aria-label={copy.aria(comparison.days, formatInUnit(comparison.capital, unit), formatInUnit(comparison.exitValue, unit))}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={stroke} stopOpacity="0.28" />
@@ -91,7 +93,7 @@ export function ProjectionChart({ comparison, low = null, now, unit = USD_UNIT }
       </svg>
       {/* HODL: the same money, held. */}
       <div className="absolute inset-x-0 border-t border-dashed border-cream/35" style={{ top: `${chart.holdTop}%` }}>
-        <span className="absolute -top-5 left-1 text-[11px] text-smoke">HODL</span>
+        <span className="absolute -top-5 left-1 text-[11px] text-smoke">{copy.hodl}</span>
       </div>
       {chart.breakEven ? <span aria-hidden="true" className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-char bg-cream"
         style={{ left: `${chart.breakEven.left}%`, top: `${chart.breakEven.top}%` }} /> : null}
@@ -106,7 +108,7 @@ export function ProjectionChart({ comparison, low = null, now, unit = USD_UNIT }
       {chart.dateTicks.map((day, index) => (
         <span key={`${day}-${index}`} className="absolute -translate-x-1/2 whitespace-nowrap first:translate-x-0 last:-translate-x-full"
           style={{ left: `${(day / comparison.days) * 100}%` }}>
-          {shortDate.format(new Date(now + day * DAY_MS))}
+          {copy.date(now + day * DAY_MS)}
         </span>
       ))}
     </div>

@@ -19,7 +19,8 @@ const PLAN_SMALL_POOL_TVL_USD = HOMEPAGE_MIN_TVL_USD;
  */
 export const PLAN_HIDDEN_RISK_LINE = "Fees not guaranteed. A pool can pay less than before, or nothing.";
 
-export type PlanDataNotice = { kind: "hide" | "warn" | "info"; message: string } | null;
+/** `message` is the English text; `shortDays` / `smallPoolUsd` are its facts, for other locales. */
+export type PlanDataNotice = { kind: "hide" | "warn" | "info"; message: string; shortDays?: number; smallPoolUsd?: number } | null;
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
@@ -32,10 +33,12 @@ export function planDataNotice(input: { sampleDays: number; poolTvlUsd: number |
   if (poolTvlUsd !== null && poolTvlUsd !== undefined && Number.isFinite(poolTvlUsd) && poolTvlUsd < PLAN_SMALL_POOL_TVL_USD) {
     return {
       kind: "warn",
+      ...(short ? { shortDays: sampleDays } : {}),
+      smallPoolUsd: poolTvlUsd,
       message: [short, `Small pool: about ${usd.format(poolTvlUsd)} in it. These numbers are capped at the fees this pool actually ` +
         "paid, shared with your deposit. With so little in the pool, a few trades can swing them a lot."].filter(Boolean).join(" "),
     };
   }
-  if (short) return { kind: "info", message: short };
+  if (short) return { kind: "info", message: short, shortDays: sampleDays };
   return null;
 }

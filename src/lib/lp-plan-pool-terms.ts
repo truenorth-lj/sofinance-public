@@ -35,8 +35,22 @@ export type PlanExitCost = {
   label: string;
 };
 
+/**
+ * The numbers behind the calculator's cost labels, so another locale can word them from the same facts (the English
+ * labels above stay the source for English). Percents are `planOpenCostPctLabel` strings, as in the labels.
+ */
+export type PlanTermsFacts = {
+  /** The DEX's cut of swap fees: null when LPs keep all of it. */
+  lpCut: { who: string; pct: string } | null;
+  /** Opening: the legacy flat estimate, or swap cost plus the platform fee (0 = none). */
+  open: { kind: "legacy"; pct: string } | { kind: "swap"; swapPct: string; feePct: string | null };
+  /** Closing per exit: swap cost (USDC only) and platform fee (null = none). `legacyNoSwap`: the legacy "no swap" text. */
+  exit: Readonly<Record<ExitAsset, { swapPct: string | null; feePct: string | null; legacyNoSwap?: true }>>;
+};
+
 export type PlanPoolTerms = {
   openCost: PlanOpenCost;
+  facts: PlanTermsFacts;
   /** Share of the pool's gross swap fees an LP keeps after the DEX's cut; the projection scales the pool fee APR by it. */
   lpFeeShare: number;
   /** "after Raydium's usual 16% cut" — what `lpFeeShare` takes out, for the copy. */
@@ -108,6 +122,9 @@ const LEGACY_EXIT_COST: Readonly<Record<ExitAsset, PlanExitCost>> = {
   tokens: { bps: 0, label: "no swap when you take the pool tokens" },
 };
 
+const cutFact = (share: number, who: string) =>
+  share >= 1 ? null : { who, pct: planOpenCostPctLabel(Math.round((1 - share) * 10_000)) };
+
 const cutLabel = (share: number, who: string) =>
   share >= 1 ? "with no protocol cut" : `after ${who}'s ${planOpenCostPctLabel(Math.round((1 - share) * 10_000))}% cut`;
 
@@ -145,6 +162,11 @@ export function planPoolTerms(input: {
   if (!useDescriptor || !descriptor) {
     return {
       openCost: LEGACY_COST,
+      facts: {
+        lpCut: cutFact(LEGACY_LP_FEE_SHARE, "Raydium"),
+        open: { kind: "legacy", pct: planOpenCostPctLabel(PLAN_OPEN_COST_BPS) },
+        exit: { usdc: { swapPct: planOpenCostPctLabel(PLAN_SWAP_COST_BPS), feePct: null }, tokens: { swapPct: null, feePct: null, legacyNoSwap: true } },
+      },
       lpFeeShare: LEGACY_LP_FEE_SHARE,
       lpShareLabel: cutLabel(LEGACY_LP_FEE_SHARE, "Raydium"),
       exitCost: LEGACY_EXIT_COST,
@@ -157,8 +179,18 @@ export function planPoolTerms(input: {
   const outputs = caps.withdraw.supported ? caps.withdrawOutputs : [];
   const exits = LEGACY_EXITS.filter((exit) => outputs.includes(exit === "usdc" ? "usdc" : "pool-tokens"));
   const lpFeeShare = descriptor.meta.planLpFeeShare ?? 1;
+  const pctOrNull = (bps: number) => (bps === 0 ? null : planOpenCostPctLabel(bps));
+  const policy = descriptor.meta.feePolicy;
   return {
     openCost: descriptorCost(descriptor),
+    facts: {
+      lpCut: cutFact(lpFeeShare, descriptor.displayName),
+      open: { kind: "swap", swapPct: planOpenCostPctLabel(PLAN_SWAP_COST_BPS), feePct: pctOrNull(feeRuleBps(policy.open)) },
+      exit: {
+        usdc: { swapPct: planOpenCostPctLabel(PLAN_SWAP_COST_BPS), feePct: pctOrNull(feeRuleBps(policy.withdrawUsdc)) },
+        tokens: { swapPct: null, feePct: pctOrNull(feeRuleBps(policy.withdrawPoolTokens)) },
+      },
+    },
     lpFeeShare,
     lpShareLabel: cutLabel(lpFeeShare, descriptor.displayName),
     exitCost: descriptorExitCost(descriptor),

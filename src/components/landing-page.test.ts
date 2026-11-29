@@ -115,6 +115,7 @@ describe("landing page copy and routes", () => {
       "src/components/plan/hodl-vs-pool.tsx",
       "src/components/unified-pools/share-calc-dialog.tsx",
       "src/lib/lp-plan-notice.ts",
+      "src/lib/calc-copy.ts",
     ];
     // Local variable names (e.g. `earn` in hodl-vs-pool) are code, not copy.
     const code = (text: string) => text.replace(/import .*$/gm, "").replace(/(const |\$?\{)earn\b/g, "$1_");
@@ -165,7 +166,8 @@ describe("landing page copy and routes", () => {
     }
     expect(copyOf("src/components/homepage-fee-estimator.tsx")).toContain("planAprLabel(best)");
     expect(copyOf("src/components/plan/pool-plan-basis.ts")).toContain("`Est. fee APR · ${aprWindowAvgLabel(window)}`");
-    expect(copyOf("src/components/unified-pools/share-calc-dialog.tsx")).toContain("label={planAprLabel(best)}");
+    expect(copyOf("src/components/unified-pools/share-calc-dialog.tsx")).toContain("label={copy.aprLabel(best)}");
+    expect(copyOf("src/lib/calc-copy.ts")).toContain("aprLabel: planAprLabel,");
     expect(copyOf("src/app/[locale]/page.tsx")).not.toMatch(/\bAPR\b/);
     expect(table).not.toMatch(/apr24h|hideApr24h|APR · 24h/i); // one APR site-wide: the 7-day estimate
   });

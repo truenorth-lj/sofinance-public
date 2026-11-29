@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import type { DailyAprPoint } from "@/lib/apr-series";
 import { selectBestPlanApr, type BestPlanApr } from "@/lib/lp-plan-best-apr";
 
+/** English reason when the pool has no complete day of data (the calculator words it per locale). */
+export const POOL_YIELD_NO_DAYS = "No complete UTC days with both volume and TVL, so there is no average fee rate to show.";
+
 export type PoolDailyAprPayload = {
   poolId: string;
   points: DailyAprPoint[];
@@ -82,7 +85,7 @@ export function usePoolYield(poolId: string | undefined, options?: {
             ? {
               status: "unavailable",
               poolId,
-              reason: "No complete UTC days with both volume and TVL, so there is no average fee rate to show.",
+              reason: POOL_YIELD_NO_DAYS,
             }
             : {
               status: "ready",

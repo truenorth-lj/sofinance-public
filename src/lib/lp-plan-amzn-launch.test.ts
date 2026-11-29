@@ -76,12 +76,12 @@ describe("trailingWindowAverage pool fees", () => {
 describe("planDataNotice", () => {
   it("warns on a pool under $5k with enough days, and says nothing for a bigger one", () => {
     expect(planDataNotice({ sampleDays: 12, poolTvlUsd: 1238.25 })).toEqual({
-      kind: "warn",
+      kind: "warn", smallPoolUsd: 1238.25,
       message: "Small pool: about $1,238 in it. These numbers are capped at the fees this pool actually paid, shared with your deposit. With so little in the pool, a few trades can swing them a lot.",
     });
     expect(planDataNotice({ sampleDays: 12, poolTvlUsd: 5_000 })).toBeNull();
     expect(planDataNotice({ sampleDays: 7, poolTvlUsd: null })).toBeNull();
-    expect(planDataNotice({ sampleDays: 1, poolTvlUsd: 1e9 })).toEqual({ kind: "info", message: "Based on 1 day of data." });
+    expect(planDataNotice({ sampleDays: 1, poolTvlUsd: 1e9 })).toEqual({ kind: "info", message: "Based on 1 day of data.", shortDays: 1 });
     expect(planDataNotice({ sampleDays: 0, poolTvlUsd: 1e9 })?.kind).toBe("hide");
   });
 });
