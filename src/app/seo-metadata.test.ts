@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { COVERAGE } from "@/i18n/coverage";
 import { articleCanonicalPath, listBlogArticles } from "@/lib/blog";
 import { DOCS_PAGES } from "@/lib/docs-nav";
 import { GUIDE_PAGES } from "@/lib/guides";
@@ -61,7 +62,10 @@ describe("SEO metadata routes", () => {
     expect(blogPaths).toContain("/blog/xstocks-xpoints");
     expect(blogPaths).toContain("/blog/competitor-comparison");
 
-    const urls = toSitemapUrls(publicSitemapEntries()).map((entry) => entry.url);
+    const all = toSitemapUrls(publicSitemapEntries()).map((entry) => entry.url);
+    // Translated pages (coverage.ts) are listed again at their /zh-hans URL, right after the English one.
+    expect(all.filter((url) => url.includes("/zh-hans"))).toEqual(COVERAGE["zh-hans"].map((path) => `${CANONICAL_SITE_URL}/zh-hans${path}`));
+    const urls = all.filter((url) => !url.includes("/zh-hans"));
     expect(urls).toEqual([
       CANONICAL_SITE_URL,
       `${CANONICAL_SITE_URL}/pools`,

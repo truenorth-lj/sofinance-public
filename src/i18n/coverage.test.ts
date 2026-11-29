@@ -4,10 +4,19 @@ import { COVERAGE, isCovered, localesFor, prerenderedLocales, type Coverage } fr
 const SAMPLE: Coverage = { "zh-hans": ["/learn", "/learn/*", "/"] };
 
 describe("coverage", () => {
-  it("publishes no zh page yet (A1 ships plumbing only)", () => {
-    expect(COVERAGE["zh-hans"]).toEqual([]);
-    expect(prerenderedLocales()).toEqual(["en"]);
-    for (const path of ["/", "/learn", "/pools", "/app/portfolio", "/terms"]) expect(localesFor(path), path).toEqual(["en"]);
+  it("publishes exactly the B1 zh pages, and English everywhere", () => {
+    expect(COVERAGE["zh-hans"]).toEqual([
+      "/learn",
+      "/learn/what-is-a-same-stock-lp-pool",
+      "/learn/how-to-open-an-lp-position",
+      "/learn/impermanent-loss-on-same-stock-pools",
+      "/blog/lp-position-out-of-range",
+    ]);
+    expect(prerenderedLocales()).toEqual(["en", "zh-hans"]);
+    for (const path of ["/", "/pools", "/app/portfolio", "/terms", "/fees", "/docs/fees", "/blog", "/learn/x", "/use-cases/tsla-same-stock-lp"]) {
+      expect(localesFor(path), path).toEqual(["en"]);
+    }
+    expect(localesFor("/learn")).toEqual(["en", "zh-hans"]);
   });
 
   it("matches exact paths and subtrees", () => {

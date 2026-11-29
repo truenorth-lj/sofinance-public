@@ -6,11 +6,21 @@ import { DEFAULT_LOCALE, LOCALES, type Locale, type PrefixedLocale } from "./con
  *
  * This list is the single gate for a translated page going live: the proxy answers every other `/zh-hans/*` path with a
  * real 404, the language switcher hides itself, and pages, hreflang and the sitemap emit nothing for the locale. A
- * translation PR adds its area here in the same commit as its copy. Empty until B1.
+ * translation PR adds its area here in the same commit as its copy; coverage.test checks every entry against the zh
+ * content (no listed page without a translation, no translation left unlisted).
  */
 export type Coverage = Readonly<Record<PrefixedLocale, readonly string[]>>;
 
-export const COVERAGE: Coverage = { "zh-hans": [] };
+export const COVERAGE: Coverage = {
+  "zh-hans": [
+    // B1: the /learn index, three core guides and one blog post.
+    "/learn",
+    "/learn/what-is-a-same-stock-lp-pool",
+    "/learn/how-to-open-an-lp-position",
+    "/learn/impermanent-loss-on-same-stock-pools",
+    "/blog/lp-position-out-of-range",
+  ],
+};
 
 function matches(rule: string, path: string) {
   return rule.endsWith("/*") ? path.startsWith(rule.slice(0, -1)) : rule === path;

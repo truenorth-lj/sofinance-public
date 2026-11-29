@@ -8,7 +8,8 @@ const BANNED_EN = /backtest|\bearn(?:s|ed|ing)?\b|\byields?\b|\bAPY\b|guaranteed
 const ALLOWED_EN = /Fees not guaranteed/gi;
 
 /** Chinese: no earning or return promises, no "free"/"zero fee", no location words. 手续费不保证 is the one allowed 保证. */
-const BANNED_ZH = /赚|收益|被动收入|保本|保证|年化收益|复利收益|零费用|免费|免手续费|海外|境外|yield|earn|APY|guaranteed/i;
+// English words as whole words, like BANNED_EN: zh copy links to /learn/* pages, and "learn" is not "earn".
+const BANNED_ZH = /赚|收益|被动收入|保本|保证|年化收益|复利收益|零费用|免费|免手续费|海外|境外|\byields?\b|\bearn(?:s|ed|ing)?\b|\bAPY\b|guaranteed|backtest|open source/i;
 const ALLOWED_ZH = /手续费不保证/g;
 
 /** Traditional-only characters that have a different Simplified form. Mainland Simplified only (no zh-Hant). */

@@ -14,6 +14,9 @@ describe("copy rules", () => {
       expect(chineseCopyViolations(text), text).not.toEqual([]);
     }
     expect(chineseCopyViolations("收取交易手续费。手续费不保证。零绩效费。")).toEqual([]);
+    // English words count as whole words: a /learn link is fine, "earn" or "yields" is not.
+    expect(chineseCopyViolations("请先阅读[如何开设 LP 仓位](/zh-hans/learn/how-to-open-an-lp-position)。")).toEqual([]);
+    for (const text of ["可以earn手续费", "高 yields", "APY 10%", "backtest 结果"]) expect(chineseCopyViolations(text), text).not.toEqual([]);
   });
 
   it("rejects Traditional characters and Taiwan terms", () => {
