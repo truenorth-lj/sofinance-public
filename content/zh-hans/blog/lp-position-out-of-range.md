@@ -69,7 +69,7 @@ faq:
 
 - **发行方溢价或折价**。当需求、铸造与赎回渠道或做市覆盖不同时，一家发行方的代币可能略高于或略低于另一家。
 - **周末与休市**。标的股票市场休市，但代币仍在链上交易。在市场重新开盘前，价差可能扩大。
-- **公司行动**。xStocks 对股息和拆股使用乘数，因此两种代币之间的合理比值可能发生变化。参见[我们的乘数说明（英文）](/blog/xstocks-multiplier-explained)。
+- **公司行动**。xStocks 对股息和拆股使用乘数，因此两种代币之间的合理比值可能发生变化。参见[我们的乘数说明](/zh-hans/blog/xstocks-multiplier-explained)。
 
 ## 仓位超出区间时你的选择
 
@@ -89,7 +89,7 @@ faq:
 
 ### 4. 下次使用更宽的区间
 
-更宽的区间在较大的价格变动中也能保持在区间内，但在区间内时，每一美元收取的手续费份额更小。在 Solana 上，SoFinance 会根据你输入的金额，用最近 7 天的手续费数据为四种区间预设（Micro、Tight、Standard 和 Wide）评分，并突出显示估算手续费 APR 最高的一种。如果你希望更少离开区间，可以选择更宽的预设。该估算来自 7 天的时间窗口，并假设近期交易量持续。非价格预测。手续费不保证。参见[估算的计算方式（英文）](/docs/fee-apr)。
+更宽的区间在较大的价格变动中也能保持在区间内，但在区间内时，每一美元收取的手续费份额更小。在 Solana 上，SoFinance 会根据你输入的金额，用最近 7 天的手续费数据为四种区间预设（Micro、Tight、Standard 和 Wide）评分，并突出显示估算手续费 APR 最高的一种。如果你希望更少离开区间，可以选择更宽的预设。该估算来自 7 天的时间窗口，并假设近期交易量持续。非价格预测。手续费不保证。参见[估算的计算方式](/zh-hans/docs/fee-apr)。
 
 ## 如何检查仓位是否在区间内
 
@@ -135,10 +135,12 @@ faq:
 
 ## 资料来源
 
+第三方资料均为英文。
+
 - Raydium 文档：[CLMM fees and rewards](https://docs.raydium.io/products/clmm/fees) 和 [Add or remove liquidity](https://docs.raydium.io/user-flows/add-remove-liquidity)
 - Meteora 文档：[DLMM Dynamic Positions](https://docs.meteora.ag/core-products/dlmm/dynamic-positions)
 - xStocks 文档：[Dividends and Stock Splits](https://docs.xstocks.fi/docs/dividends-and-stock-splits)
-- SoFinance：[Fee APR](/docs/fee-apr)、[Risks](/docs/risks) 和 [Withdraw anytime](/docs/withdraw)（均为英文）
+- SoFinance：[手续费 APR](/zh-hans/docs/fee-apr)、[风险说明](/zh-hans/docs/risks) 和 [随时提取](/zh-hans/docs/withdraw)
 
 ---
 

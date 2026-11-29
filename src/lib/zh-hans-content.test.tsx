@@ -243,9 +243,12 @@ describe.each(zhBlog.map((article) => [article.slug] as const))("zh blog: %s", (
     // CommonMark: ** next to CJK punctuation does not open or close bold; the rendered text must have no stray **.
     const rendered = renderToStaticMarkup(<ReactMarkdown remarkPlugins={[remarkGfm]}>{zh.body}</ReactMarkdown>).replace(/<[^>]+>/g, "");
     expect(rendered.match(/.{0,20}\*\*.{0,20}/g) ?? []).toEqual([]);
-    for (const [, label, href] of prose.matchAll(/(?<!!)\[([^\]]+)\]\((\/[^)]*)\)/g)) {
+    for (const [, label, href] of zh.body.matchAll(/(?<!!)\[([^\]]+)\]\((\/[^)]*)\)/g)) {
       if (href!.startsWith("/zh-hans/")) expect(isCovered("zh-hans", href!.slice("/zh-hans".length).split("#")[0]!), href).toBe(true);
-      else expect(label, href).toMatch(/（英文）$/);
+      else {
+        expect(label, href).toMatch(/（英文）$/);
+        expect(isCovered("zh-hans", href!.split("#")[0]!), `${href} has a zh page: link it`).toBe(false);
+      }
     }
     // Links to the English site by absolute URL are marked too (the zh page exists or the label says English).
     for (const [, label, href] of prose.matchAll(/(?<!!)\[([^\]]+)\]\(https:\/\/sofinancelab\.xyz(\/[^)]*)?\)/g)) {
