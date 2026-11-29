@@ -16,28 +16,39 @@ function render(pathname: string, { zh = ["/learn"], search = "", locale = pathn
   return renderToString(<LocaleProvider locale={locale as "en" | "zh-hans"}><LanguageSwitch /></LocaleProvider>);
 }
 
+function renderList(pathname: string) {
+  Object.assign(state, { pathname, zh: ["/learn"], search: "" });
+  return renderToString(<LocaleProvider locale="zh-hans"><LanguageSwitch list /></LocaleProvider>);
+}
+
 describe("LanguageSwitch", () => {
   it("renders nothing on a page without a translation (every page today)", () => {
     expect(render("/learn", { zh: [] })).toBe("");
     expect(render("/en/blog")).toBe("");
   });
 
-  it("links an English page to its zh pair, labelled in Chinese with lang/hrefLang", () => {
+  it("an English page: the trigger shows English; the menu lists English (checked) and 简体中文, each a link with lang/hrefLang", () => {
     const html = render("/en/learn");
-    expect(html).toContain('href="/zh-hans/learn"');
-    expect(html).toContain('lang="zh-Hans"');
-    expect(html).toContain('hrefLang="zh-Hans"');
-    expect(html).toContain('aria-label="简体中文"');
-    expect(html).toContain(">中文</span>");
-    expect(html).toContain(">简体中文</span>");
+    expect(html).toMatch(/aria-haspopup="menu" aria-expanded="false"[^>]*data-testid="language-switch-trigger"/);
+    expect(html).toMatch(/<span>English<\/span>/);
+    expect(html).toContain('role="menu"');
+    expect(html).toMatch(/<a href="\/learn" lang="en" hrefLang="en" role="menuitemradio" aria-checked="true"[^>]*>.*?English<\/a>/);
+    expect(html).toMatch(/<a href="\/zh-hans\/learn" lang="zh-Hans" hrefLang="zh-Hans" role="menuitemradio" aria-checked="false"[^>]*>.*?简体中文<\/a>/);
   });
 
-  it("links a zh page back to English, with the zh label", () => {
+  it("a zh page: the trigger shows 简体中文 and 简体中文 is checked; English links back to the English page", () => {
     const html = render("/zh-hans/learn");
-    expect(html).toContain('href="/learn"');
-    expect(html).toContain('lang="en"');
-    expect(html).toContain('aria-label="English"');
-    expect(html).toContain(">EN</span>");
+    expect(html).toMatch(/<span>简体中文<\/span>/);
+    expect(html).toMatch(/<a href="\/learn" lang="en"[^>]*aria-checked="false"/);
+    expect(html).toMatch(/<a href="\/zh-hans\/learn" lang="zh-Hans"[^>]*aria-checked="true"/);
+  });
+
+  it("the Menu-panel list form: the same two links, the current one aria-current, no popup", () => {
+    const html = renderList("/zh-hans/learn");
+    expect(html).not.toContain('role="menu"');
+    expect(html).toContain('role="group"');
+    expect(html).toMatch(/<a href="\/learn" lang="en" hrefLang="en" class="[^"]*">English<\/a>/);
+    expect(html).toMatch(/<a href="\/zh-hans\/learn" lang="zh-Hans" hrefLang="zh-Hans" aria-current="true"[^>]*>.*?简体中文<\/a>/);
   });
 
   it("follows the rendered tree, not the URL: an untranslated /zh-hans URL renders the English 404 and no switch", () => {
@@ -48,6 +59,7 @@ describe("LanguageSwitch", () => {
 
   it("keeps the query string and uses only the URL (no cookie, no storage)", () => {
     expect(render("/learn", { search: "ref=x" })).toContain('href="/zh-hans/learn?ref=x"');
+    expect(render("/learn", { search: "ref=x" })).toContain('href="/learn?ref=x"');
     const source = (async () => (await import("node:fs")).readFileSync(new URL("./language-switch.tsx", import.meta.url), "utf8"))();
     return source.then((text) => expect(text).not.toMatch(/document\.cookie|localStorage|sessionStorage|navigator\.language/));
   });

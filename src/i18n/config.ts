@@ -26,9 +26,6 @@ export const LOCALE_OG: Record<Locale, string> = { en: "en_US", "zh-hans": "zh_C
 /** Each language's own name, shown by the switcher in that language. */
 export const LOCALE_LABEL: Record<Locale, string> = { en: "English", "zh-hans": "简体中文" };
 
-/** Short form of LOCALE_LABEL for the mobile header row, where the full name would push the Menu button off screen. */
-export const LOCALE_SHORT_LABEL: Record<Locale, string> = { en: "EN", "zh-hans": "中文" };
-
 /**
  * Amounts, USD, percentages and token quantities are formatted en-US in every locale (zh-Hans compact notation would
  * give 万/亿 instead of K/M). `src/lib/format` never reads the page locale; i18n-isolation.test.ts keeps it that way.

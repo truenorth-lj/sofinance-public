@@ -168,7 +168,7 @@ export function SiteHeader({ hideLanguageSwitch = false, ...props }: InkNavProps
               </Link>
             );
           })}
-          {hideLanguageSwitch ? null : <LanguageSwitch className="col-span-2 min-[375px]:hidden" />}
+          {hideLanguageSwitch ? null : <LanguageSwitch list className="col-span-2 min-[375px]:hidden" />}
         </nav>
       </header>
       {/* Lazy island only when this header is not already inside the app Providers tree.
