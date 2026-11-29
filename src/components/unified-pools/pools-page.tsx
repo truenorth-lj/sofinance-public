@@ -10,6 +10,7 @@ import { RhcOpenDialog } from "./rhc-open-dialog";
 import { PUBLIC_POOLS_SSR_HEADING } from "@/lib/public-pools-table";
 import { UnifiedPoolsPanel, type UnifiedPoolFlags } from "./unified-pools-panel";
 import { usePoolsCopy } from "@/lib/use-pools-copy";
+import { useLocale } from "@/i18n/locale-context";
 
 /** Visible page title on /pools; the only h1 on that page. */
 export const POOLS_PAGE_TITLE = "Pools";
@@ -30,6 +31,7 @@ export function PoolsPage({ flags, rhcSigningEnabled, deepLinkPool, deepLinkCalc
   const { address, connected, restoring, restoreStalled, connect, disconnect } = useWalletConnection();
   const [rhcOpen, setRhcOpen] = useState<RhcPoolView | null>(null);
   const copy = usePoolsCopy();
+  const locale = useLocale();
   return <InkShell>
     <SiteHeader wallet={address} connected={connected} restoring={restoring} restoreStalled={restoreStalled} onConnect={connect} onDisconnect={disconnect} />
     <main id="main">
@@ -40,6 +42,6 @@ export function PoolsPage({ flags, rhcSigningEnabled, deepLinkPool, deepLinkCalc
     <UnifiedPoolsPanel flags={flags} deepLinkPool={deepLinkPool} deepLinkCalc={deepLinkCalc} initialQuery={initialQuery} detailHrefs={detailHrefs} onOpenRhc={({ pool }) => setRhcOpen(pool)} />
     </main>
     {rhcOpen && <RhcOpenDialog pool={rhcOpen} signingEnabled={rhcSigningEnabled} onClose={() => setRhcOpen(null)} />}
-    <SiteFooter variant="app" />
+    <SiteFooter variant="app" locale={locale} />
   </InkShell>;
 }

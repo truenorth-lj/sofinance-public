@@ -126,7 +126,7 @@ export function PublicPoolPage({ model, locale = DEFAULT_LOCALE }: { model: Publ
           </p>
         </section>
       </main>
-      <SiteFooter variant="marketing" />
+      <SiteFooter variant="marketing" locale={locale} />
     </InkShell>
   );
 }

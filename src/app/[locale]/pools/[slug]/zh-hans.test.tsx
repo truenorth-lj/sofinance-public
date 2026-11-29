@@ -15,6 +15,7 @@ import { OpenButton, PoolTable } from "@/components/unified-pools/pool-list";
 import { isCovered } from "@/i18n/coverage";
 import { chineseCopyViolations } from "@/i18n/lint/copy-rules";
 import { LocaleProvider } from "@/i18n/locale-context";
+import { chromeMessages } from "@/i18n/chrome";
 import { POOLS_COPY, type PoolsCopy } from "@/lib/pools-copy";
 import { publicPoolDetailHrefs } from "@/lib/public-pool-pages";
 import { publicPoolsItemListJsonLd } from "@/lib/public-pools-table";
@@ -149,5 +150,6 @@ describe("/zh-hans/pools/[slug] (noindex)", () => {
     expect(html).toContain('href="/zh-hans/learn"');
     for (const [, path] of html.matchAll(/href="\/zh-hans(\/[^"#?]*)/g)) expect(isCovered("zh-hans", path!), path).toBe(true);
     expect(html).not.toMatch(/>(Pool facts|All pools|Open position|Home)</);
+    expect(html).toContain(`SoFinance · ${chromeMessages("zh-hans").footer.tagline}`); // zh footer
   });
 });
