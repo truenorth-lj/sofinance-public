@@ -1,6 +1,7 @@
 import type { DexDescriptor, DexId } from "@/lib/dex/types";
 import type { PositionKey } from "@/lib/unified-positions/model";
 import type { CleanupFailureReason } from "@/lib/cleanup-outcome";
+import { feesUnpricedUsd, initialCompoundAllSelected } from "./skip-threshold";
 
 /**
  * Compound all (LJ 11/26, PM-approved plan): one checklist of every position's compound, signed strictly one after the
@@ -27,7 +28,12 @@ export function compoundAllFlowFor(descriptor: Pick<DexDescriptor, "capabilities
 }
 
 /** One position with something to compound. `outOfRange` only matters for the registry flow (part of the fees go to the wallet). */
-export type CompoundAllRowInput = { key: PositionKey; dex: DexId; flow: CompoundAllFlow; positionId: string; outOfRange?: boolean };
+export type CompoundAllRowInput = { key: PositionKey; dex: DexId; flow: CompoundAllFlow; positionId: string; outOfRange?: boolean;
+  /** Portfolio's unclaimed-fees USD for this position (`null` if it could not be read). Used to skip small fees. */
+  unclaimedFeesUsd?: number | null;
+  /** Pre-computed by the skip-threshold helper; when set, overrides the default selected state together with out-of-range. */
+  belowThreshold?: boolean;
+};
 
 export type RowFailure = "rejected" | "expired" | "failed";
 export type RowStage = "preparing" | "awaiting-wallet" | "confirming";
@@ -36,6 +42,8 @@ export type CompoundAllRow = Readonly<{
   key: PositionKey; dex: DexId; flow: CompoundAllFlow; positionId: string;
   /** Registry flow out of range (Meteora): only one token's fees go back into the position, the rest go to the wallet. */
   partToWallet: boolean;
+  /** Portfolio unclaimed-fees USD when the checklist opened (`null` if unread). */
+  unclaimedFeesUsd?: number | null;
   selected: boolean; status: RowStatus;
   /** Prepares so far (a retry prepares a fresh transaction). */
   attempts: number;
@@ -46,6 +54,8 @@ export type CompoundAllRow = Readonly<{
   outcomeUnconfirmed?: boolean;
   /** A non-explicit wallet cancel whose send may still land: the row says "Couldn't send", not "Rejected in wallet". */
   couldntSend?: boolean;
+  /** The user changed this checkbox in setup; skip-pref changes must not overwrite it. */
+  selectionTouched?: boolean;
 }>;
 
 export type CleanupStatus = "none" | "pending" | "offered" | RowStage | "done" | "failed" | "skipped";
@@ -83,7 +93,7 @@ export type CompoundAllState = Readonly<{
 }>;
 
 export type CompoundAllEvent =
-  | { type: "select"; key: PositionKey; selected: boolean }
+  | { type: "select"; key: PositionKey; selected: boolean; source?: "user" | "pref" }
   | { type: "start" }
   | { type: "row/stage"; key: PositionKey; stage: RowStage; signature?: string }
   | { type: "row/done"; key: PositionKey; signature: string }
@@ -107,7 +117,7 @@ export const COMPOUND_ALL_RECOVERY_PATH = "/app/portfolio/recovery";
 const IN_FLIGHT: readonly string[] = ["preparing", "awaiting-wallet", "confirming"] satisfies RowStage[];
 const FAILURES: readonly RowStatus[] = ["rejected", "expired", "failed"];
 
-/** The checklist before Start: Meteora rows out of range start unselected, every other row selected. */
+/** The checklist before Start: out-of-range, under-threshold, and unpriced-USD rows start unselected; every other row is selected. */
 export function createCompoundAllState(inputs: readonly CompoundAllRowInput[], checkpointEvery = COMPOUND_ALL_CHECKPOINT_EVERY): CompoundAllState {
   if (!Number.isInteger(checkpointEvery) || checkpointEvery < 1) throw new Error("checkpointEvery must be a positive integer");
   const seen = new Set<string>();
@@ -115,7 +125,11 @@ export function createCompoundAllState(inputs: readonly CompoundAllRowInput[], c
     if (seen.has(input.key)) throw new Error(`Duplicate compound-all row ${input.key}`);
     seen.add(input.key);
     const partToWallet = input.flow === "registry" && input.outOfRange === true;
-    return Object.freeze({ key: input.key, dex: input.dex, flow: input.flow, positionId: input.positionId, partToWallet, selected: !partToWallet, status: "queued", attempts: 0 });
+    const unclaimedFeesUsd = typeof input.unclaimedFeesUsd === "number" && Number.isFinite(input.unclaimedFeesUsd) ? input.unclaimedFeesUsd
+      : input.unclaimedFeesUsd === undefined ? undefined : null;
+    const belowThreshold = input.belowThreshold === true;
+    return Object.freeze({ key: input.key, dex: input.dex, flow: input.flow, positionId: input.positionId, partToWallet, unclaimedFeesUsd,
+      selected: initialCompoundAllSelected(partToWallet, belowThreshold, feesUnpricedUsd(unclaimedFeesUsd)), status: "queued", attempts: 0 });
   });
   return Object.freeze({ phase: "setup", rows: Object.freeze(rows), cleanup: Object.freeze({ status: "none", sources: Object.freeze([]) }), active: null,
     sinceCheckpoint: 0, checkpointEvery, cancelRequested: false, rowsComplete: false, cancelled: false });
@@ -174,7 +188,10 @@ export function compoundAllReducer(state: CompoundAllState, event: CompoundAllEv
     case "select": {
       const row = rowOf(state, event.key);
       if (state.phase !== "setup" || !row || row.selected === event.selected) return state;
-      return patchRow(state, event.key, { selected: event.selected });
+      return patchRow(state, event.key, {
+        selected: event.selected,
+        ...(event.source === "pref" ? {} : { selectionTouched: true as const }),
+      });
     }
     case "start":
       if (state.phase !== "setup" || !state.rows.some((row) => row.selected)) return state;

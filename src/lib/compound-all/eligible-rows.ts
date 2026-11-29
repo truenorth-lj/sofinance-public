@@ -38,6 +38,7 @@ export function compoundAllRows(candidates: readonly CompoundAllCandidate[],
     const descriptor = descriptorFor(position.source);
     const flow = compoundAllFlowFor(descriptor);
     if (!descriptor || !flow) return [];
-    return [{ key: position.key, dex: descriptor.id, flow, positionId: position.nativeId, outOfRange: outOfRange(position.rangeStatus) }];
+    return [{ key: position.key, dex: descriptor.id, flow, positionId: position.nativeId, outOfRange: outOfRange(position.rangeStatus),
+      unclaimedFeesUsd: fees.unclaimedFeesUsd }];
   });
 }

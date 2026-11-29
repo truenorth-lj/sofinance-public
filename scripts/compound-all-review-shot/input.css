@@ -1,0 +1,4 @@
+@import "../../src/app/globals.css";
+@source "../../src/components/compound-all/compound-all-dialog.tsx";
+@source "../../src/components/portfolio/action-dialog.tsx";
+@source "./mount.tsx";

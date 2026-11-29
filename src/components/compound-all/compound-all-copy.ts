@@ -5,6 +5,16 @@ export const COMPOUND_ALL_COPY = {
   title: "Compound all",
   intro: "Adds each selected position's fees back into its range, one position at a time. Your wallet asks you to approve each one.",
   unlisted: "Positions with no unclaimed fees (or fees that could not be read) are not listed.",
+  skipUnder: "Skip positions with fees under",
+  skipUnderHint: "On by default. Positions under this amount start unchecked; you can still tick them.",
+  belowThreshold: (amount: string) => `Unclaimed fees are under ${amount}, so this starts unchecked.`,
+  unpricedFees: "Unclaimed fees could not be priced in USD, so this starts unchecked.",
+  unclaimedFees: "Unclaimed fees",
+  networkCost: "Est. network",
+  networkCostTypically: "typically",
+  /** Typical/floor vs #547 priority cap; wallet may add a priority fee. Harvest rent is returned by cleanup. */
+  networkCostNote: (typical: string, max: string) =>
+    `Typical network fee for one compound transaction is ${typical}, and can be up to ${max} if the priority fee is at its cap. Your wallet may add a priority fee. This does not include temporary harvest-account rent (returned by the cleanup) or rent for a new token account, if one has to be created.`,
   outOfRange: "Out of range: only one token's fees can go back into the position; the rest go to your wallet. Unchecked by default.",
   cleanupRow: "Clean up harvest accounts",
   cleanupDetail: "One approval at the end closes the Raydium harvest accounts this run created and returns their balances and rent.",
