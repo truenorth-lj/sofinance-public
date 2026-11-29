@@ -43,7 +43,7 @@ export function ZhHansDocsGettingStarted() {
           在<Link href={APP_ROUTES.home}>应用（英文）</Link>中连接 Solana 或 EVM 钱包。
         </li>
         <li>
-          浏览<Link href={APP_ROUTES.rwaPairs}>流动性池（英文）</Link>（Raydium、Meteora 和 Robinhood Chain），或在
+          浏览<Link href={zh(APP_ROUTES.rwaPairs)}>流动性池</Link>（Raydium、Meteora 和 Robinhood Chain），或在
           <Link href={APP_ROUTES.home}>持仓（英文）</Link>中选择一个已有仓位。
         </li>
         <li>

@@ -79,7 +79,7 @@ xStocks 文档中的例子是乘数从 1.0 变为 1.008。一个原始代币现�
 
 ## 为什么这对同股票池很重要
 
-同股票池把同一股票的两个版本配对，例如 [Raydium 上的 TSLAx / TSLA（英文）](/pools/tsla-tslax)或 [Meteora 上的 NVDAx / NVDA（英文）](/pools/nvda-nvdax-meteora)。人们常常以为池子价格应该正好是 1。但如果两家发行方的原始代币代表的股份数量不同，合理的原始代币比值就不是 1:1。
+同股票池把同一股票的两个版本配对，例如 [Raydium 上的 TSLAx / TSLA](/zh-hans/pools/tsla-tslax)或 [Meteora 上的 NVDAx / NVDA](/zh-hans/pools/nvda-nvdax-meteora)。人们常常以为池子价格应该正好是 1。但如果两家发行方的原始代币代表的股份数量不同，合理的原始代币比值就不是 1:1。
 
 假设代币 A 代表 1.008 股，代币 B 代表 1.000 股。不考虑市场溢价或折价，一个原始 A 应该大约值 1.008 个原始 B。原始池子价格在 1.008 附近才是合理的，而不是 0.8% 的套利价差。
 
@@ -99,7 +99,7 @@ xStocks 文档说，乘数在公司行动除权日后一天的 00:30 UTC 生效�
 
 它处理的是公司行动；它不会让代币等同于券商账户中的股票，也不会消除发行方、资格、智能合约或价格风险。在统一单位之后，两家发行方的代币仍然可能以溢价或折价交易，LP 仓位仍然可能出现[无常损失](/zh-hans/learn/impermanent-loss-on-same-stock-pools)。
 
-如果你想查看我们支持的同股票池，请从[流动性池页面（英文）](/pools)开始。如果你刚接触这种设置，请先阅读[什么是同股票 LP 池？](/zh-hans/learn/what-is-a-same-stock-lp-pool)。
+如果你想查看我们支持的同股票池，请从[流动性池页面](/zh-hans/pools)开始。如果你刚接触这种设置，请先阅读[什么是同股票 LP 池？](/zh-hans/learn/what-is-a-same-stock-lp-pool)。
 
 ## 常见问题
 

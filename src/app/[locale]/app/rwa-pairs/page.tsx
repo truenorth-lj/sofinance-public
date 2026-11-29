@@ -1,4 +1,5 @@
 import { HideOnMount } from "@/components/hide-on-mount";
+import { paramsLocale } from "@/i18n/params";
 import { PublicPoolsTable } from "@/components/public-pools-table";
 import { PoolsPage } from "@/components/unified-pools/pools-page";
 import { loadHomepagePoolsSnapshot } from "@/lib/homepage-pools-snapshot";
@@ -19,17 +20,19 @@ export const revalidate = 900;
  * `/app?openPool=` links are redirected). `?calc=<id>` opens the share calculator. Legacy open links still parse.
  * `?q=` prefills the list search (the homepage hero search submits here).
  */
-export default async function RwaPairsPage({ searchParams }: {
+export default async function RwaPairsPage({ searchParams, params = Promise.resolve({ locale: "en" }) }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
+  params?: Promise<{ locale: string }>;
 }) {
+  const locale = await paramsLocale(params);
   const query = await searchParams;
   const deepLinkPool = parseOpenPoolParam(query);
   const deepLinkCalc = parseCalcParam(query);
   const initialQuery = firstQueryValue(query.q);
   const { rhcSigning, ...flags } = unifiedPoolFlags();
   const snapshot = await loadHomepagePoolsSnapshot();
-  const detailHrefs = publicPoolDetailHrefs(snapshot);
-  const itemList = publicPoolsItemListJsonLd(snapshot);
+  const detailHrefs = publicPoolDetailHrefs(snapshot, locale);
+  const itemList = publicPoolsItemListJsonLd(snapshot, locale);
   return (
     <>
       {itemList && (
@@ -39,7 +42,7 @@ export default async function RwaPairsPage({ searchParams }: {
         />
       )}
       <HideOnMount>
-        <PublicPoolsTable snapshot={snapshot} />
+        <PublicPoolsTable snapshot={snapshot} locale={locale} />
       </HideOnMount>
       <PoolsPage flags={flags} rhcSigningEnabled={rhcSigning} deepLinkPool={deepLinkPool || undefined} deepLinkCalc={deepLinkCalc || undefined} initialQuery={initialQuery || undefined} detailHrefs={detailHrefs} />
     </>

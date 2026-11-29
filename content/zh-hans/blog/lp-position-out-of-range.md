@@ -97,7 +97,7 @@ faq:
 - 在 **Raydium** 上，从 portfolio 页面打开你的仓位，比较当前价格与你的最低价和最高价。
 - 在 **Meteora** 上，仓位列表会显示你的 bin 区间与活跃 bin 的对比。
 
-如果你刚接触价格区间，请先阅读[如何开设 LP 仓位](/zh-hans/learn/how-to-open-an-lp-position)，然后在[流动性池页面（英文）](/pools)选择一个池子，例如 [Meteora DLMM 上的 TSLAx / TSLA（英文）](/pools/tsla-tslax-meteora) 或 [Raydium CLMM 上的 SPCXx / SPCX（英文）](/pools/spcx-spcxx-raydium-1bps)。
+如果你刚接触价格区间，请先阅读[如何开设 LP 仓位](/zh-hans/learn/how-to-open-an-lp-position)，然后在[流动性池页面](/zh-hans/pools)选择一个池子，例如 [Meteora DLMM 上的 TSLAx / TSLA](/zh-hans/pools/tsla-tslax-meteora) 或 [Raydium CLMM 上的 SPCXx / SPCX](/zh-hans/pools/spcx-spcxx-raydium-1bps)。
 
 ## 常见问题
 
