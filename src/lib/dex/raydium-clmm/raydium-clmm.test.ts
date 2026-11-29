@@ -28,7 +28,7 @@ describe("Raydium CLMM registry UI (E3)", () => {
     expect(policy.open).toEqual({ kind: "swap-input-bps", bps: 10 });
     expect(policy.add).toEqual({ kind: "swap-input-bps", bps: 10 });
     expect(policy.compound).toEqual({ kind: "swap-input-bps", bps: 10 });
-    expect(policy.withdrawUsdc).toEqual({ kind: "swap-input-bps", bps: 10 });
+    expect(policy.withdrawUsdc).toEqual({ kind: "swap-output-bps", bps: 10 });
     expect(policy.withdrawPoolTokens).toEqual({ kind: "none" });
     expect(policy.claim).toEqual({ kind: "none" });
   });
