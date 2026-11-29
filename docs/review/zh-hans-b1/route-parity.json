@@ -2202,6 +2202,126 @@
     }
   },
   {
+    "path": "/zh-hans/learn/how-to-open-an-lp-position",
+    "ok": true,
+    "expected": 200,
+    "diff": [
+      "status",
+      "lang",
+      "title",
+      "canonical",
+      "robots",
+      "hreflang",
+      "ogLocale"
+    ],
+    "base": {
+      "status": 404,
+      "location": null,
+      "lang": "en",
+      "title": "SoFinance: collect trading fees on tokenized stocks",
+      "canonical": null,
+      "robots": "noindex",
+      "hreflang": null,
+      "ogLocale": "en_US",
+      "xml": null,
+      "cookies": null,
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
+    },
+    "head": {
+      "status": 200,
+      "location": null,
+      "lang": "zh-Hans",
+      "title": "如何在 Raydium、Meteora 或 Robinhood Chain 上开设 LP 仓位 · SoFinance",
+      "canonical": "https://sofinancelab.xyz/zh-hans/learn/how-to-open-an-lp-position",
+      "robots": null,
+      "hreflang": "en=https://sofinancelab.xyz/learn/how-to-open-an-lp-position x-default=https://sofinancelab.xyz/learn/how-to-open-an-lp-position zh-Hans=https://sofinancelab.xyz/zh-hans/learn/how-to-open-an-lp-position",
+      "ogLocale": "zh_CN",
+      "xml": null,
+      "cookies": null,
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
+    }
+  },
+  {
+    "path": "/zh-hans/learn/impermanent-loss-on-same-stock-pools",
+    "ok": true,
+    "expected": 200,
+    "diff": [
+      "status",
+      "lang",
+      "title",
+      "canonical",
+      "robots",
+      "hreflang",
+      "ogLocale"
+    ],
+    "base": {
+      "status": 404,
+      "location": null,
+      "lang": "en",
+      "title": "SoFinance: collect trading fees on tokenized stocks",
+      "canonical": null,
+      "robots": "noindex",
+      "hreflang": null,
+      "ogLocale": "en_US",
+      "xml": null,
+      "cookies": null,
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
+    },
+    "head": {
+      "status": 200,
+      "location": null,
+      "lang": "zh-Hans",
+      "title": "同股票池的无常损失（TSLA/TSLAx、SPCX/SPCXx） · SoFinance",
+      "canonical": "https://sofinancelab.xyz/zh-hans/learn/impermanent-loss-on-same-stock-pools",
+      "robots": null,
+      "hreflang": "en=https://sofinancelab.xyz/learn/impermanent-loss-on-same-stock-pools x-default=https://sofinancelab.xyz/learn/impermanent-loss-on-same-stock-pools zh-Hans=https://sofinancelab.xyz/zh-hans/learn/impermanent-loss-on-same-stock-pools",
+      "ogLocale": "zh_CN",
+      "xml": null,
+      "cookies": null,
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
+    }
+  },
+  {
+    "path": "/zh-hans/blog/lp-position-out-of-range",
+    "ok": true,
+    "expected": 200,
+    "diff": [
+      "status",
+      "lang",
+      "title",
+      "canonical",
+      "robots",
+      "hreflang",
+      "ogLocale"
+    ],
+    "base": {
+      "status": 404,
+      "location": null,
+      "lang": "en",
+      "title": "SoFinance: collect trading fees on tokenized stocks",
+      "canonical": null,
+      "robots": "noindex",
+      "hreflang": null,
+      "ogLocale": "en_US",
+      "xml": null,
+      "cookies": null,
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
+    },
+    "head": {
+      "status": 200,
+      "location": null,
+      "lang": "zh-Hans",
+      "title": "Raydium 或 Meteora 上的 LP 仓位超出区间？含义与应对方法 · SoFinance",
+      "canonical": "https://sofinancelab.xyz/zh-hans/blog/lp-position-out-of-range",
+      "robots": null,
+      "hreflang": "en=https://sofinancelab.xyz/blog/lp-position-out-of-range x-default=https://sofinancelab.xyz/blog/lp-position-out-of-range zh-Hans=https://sofinancelab.xyz/zh-hans/blog/lp-position-out-of-range",
+      "ogLocale": "zh_CN",
+      "xml": null,
+      "cookies": null,
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
+    }
+  },
+  {
     "path": "/zh-hans/app/portfolio",
     "ok": true,
     "expected": null,
