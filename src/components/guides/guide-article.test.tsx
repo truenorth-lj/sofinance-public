@@ -10,7 +10,7 @@ vi.mock("@/components/ink", async (importOriginal) => ({
 }));
 
 import { GuideArticle } from "./guide-article";
-import LearnIndexPage from "@/app/learn/page";
+import LearnIndexPage from "@/app/[locale]/learn/page";
 
 const decode = (html: string) =>
   html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");

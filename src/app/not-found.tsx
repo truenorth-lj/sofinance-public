@@ -1,16 +1,15 @@
-import { InkShell } from "@/components/ink";
-import { PageHeader } from "@/components/page-header";
-import { SiteFooter } from "@/components/site-footer";
-import { SiteHeader } from "@/components/site-header";
+import { NotFoundView } from "@/components/not-found-view";
+import { SiteRootDocument } from "@/components/site-root-document";
+import { DEFAULT_LOCALE, LOCALE_HTML_LANG } from "@/i18n/config";
 
+/**
+ * Unmatched URLs (no route, `dynamicParams = false` misses, the proxy's missing-route rewrites). The top-level layout
+ * renders no `<html>`, so this page brings the shared document itself. No experimental `global-not-found` needed.
+ */
 export default function NotFound() {
   return (
-    <InkShell>
-      <SiteHeader />
-      <main id="main">
-        <PageHeader title="This page does not exist." subline="Try the homepage, or open the pool list." />
-      </main>
-      <SiteFooter variant="marketing" />
-    </InkShell>
+    <SiteRootDocument lang={LOCALE_HTML_LANG[DEFAULT_LOCALE]}>
+      <NotFoundView />
+    </SiteRootDocument>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "@/i18n/navigation";
 import type { ReactNode } from "react";
 import { InkShell } from "@/components/ink";
 import { SiteFooter } from "@/components/site-footer";
@@ -19,7 +19,7 @@ function isActive(pathname: string, href: string) {
 }
 
 export function DocsShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname() || DOCS_ROUTES.gettingStarted;
+  const pathname = usePublicPathname() || DOCS_ROUTES.gettingStarted;
 
   return (
     <InkShell>

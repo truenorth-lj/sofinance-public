@@ -38,10 +38,8 @@ describe("canonical /pools list", () => {
 
     const rewrites = nextConfig.rewrites ? await nextConfig.rewrites() : [];
     if (Array.isArray(rewrites)) throw new Error("expected beforeFiles/afterFiles rewrites");
-    expect(rewrites.beforeFiles).toEqual([
-      { source: "/pools", destination: "/app/rwa-pairs" },
-    ]);
-    expect(rewrites.beforeFiles?.some((entry) => entry.source.startsWith("/pools/"))).toBe(false);
+    // Exact /pools → /app/rwa-pairs moved into the proxy's locale step (src/i18n/routing.test.ts covers it).
+    expect(rewrites.beforeFiles ?? []).toEqual([]);
   });
 });
 

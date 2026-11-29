@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { TERMS_JURISDICTION_EN } from "@/lib/terms-content";
 import { LEGAL_ROUTES } from "@/lib/public-urls";
 
-const page = readFileSync(resolve("src/app/terms/page.tsx"), "utf8");
+const page = readFileSync(resolve("src/app/[locale]/terms/page.tsx"), "utf8");
 
 describe("/terms page", () => {
   it("asks users to confirm their own local law, with no region list or IP blocking (Section 3)", () => {

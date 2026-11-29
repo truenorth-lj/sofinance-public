@@ -1,0 +1,13 @@
+main 3ed4a00a (left) vs A0 (right), local next start, both warmed at the same moment, viewport-only.
+home-1280: 2.239% pixels differ, bbox=(437, 799, 843, 900)
+home-375: 0.000% pixels differ, bbox=None
+learn-1280: 0.000% pixels differ, bbox=None
+learn-375: 0.000% pixels differ, bbox=None
+not-found-1280: 0.000% pixels differ, bbox=None
+not-found-375: 0.000% pixels differ, bbox=None
+pools-1280: 0.051% pixels differ, bbox=(461, 466, 629, 481)
+pools-375: 2.211% pixels differ, bbox=(37, 315, 345, 762)
+portfolio-1280: 0.000% pixels differ, bbox=None
+portfolio-375: 0.000% pixels differ, bbox=None
+zh-hans-404-1280: 0.000% pixels differ, bbox=None
+zh-hans-404-375: 0.000% pixels differ, bbox=None

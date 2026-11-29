@@ -20,6 +20,16 @@ export const ISR_WARMUP_PATHS = ["/", "/sitemap.xml"] as const;
 
 export const ISR_REVALIDATE_ROUTE = "/api/internal/revalidate";
 
+/**
+ * What `/api/internal/revalidate` passes to `revalidatePath` for each warm-up path. Pages live under `[locale]`
+ * (the proxy rewrites `/` → `/en`), so the home page is revalidated by its route pattern, which covers every locale;
+ * the warm-up itself still requests the public `/`. Metadata routes such as `/sitemap.xml` are not localized.
+ */
+export const ISR_REVALIDATE_TARGETS: Readonly<Record<(typeof ISR_WARMUP_PATHS)[number], { path: string; type?: "page" }>> = {
+  "/": { path: "/[locale]", type: "page" },
+  "/sitemap.xml": { path: "/sitemap.xml" },
+};
+
 export type IsrWarmupResult = "warmed" | "skipped" | "failed";
 
 export interface IsrWarmupDeps {

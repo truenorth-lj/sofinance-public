@@ -21,12 +21,12 @@ vi.mock("@/components/wallet-connection", () => ({
 }));
 
 import { PageHeader, PAGE_HEADER_TITLE_CLASS, PAGE_HEADER_SUBLINE_CLASS } from "./page-header";
-import LearnIndexPage from "@/app/learn/page";
-import FaqPage from "@/app/faq/page";
-import TermsPage from "@/app/terms/page";
-import NotFound from "@/app/not-found";
-import BlogIndexPage from "@/app/blog/page";
-import AIManagementPage from "@/app/app/ai/page";
+import LearnIndexPage from "@/app/[locale]/learn/page";
+import FaqPage from "@/app/[locale]/faq/page";
+import TermsPage from "@/app/[locale]/terms/page";
+import NotFound from "@/app/[locale]/not-found";
+import BlogIndexPage from "@/app/[locale]/blog/page";
+import AIManagementPage from "@/app/[locale]/app/ai/page";
 import { BlogArticleView } from "@/components/blog/blog-article-view";
 import { DocsArticle } from "@/components/docs/docs-article";
 import { GuideArticle } from "@/components/guides/guide-article";
@@ -183,28 +183,28 @@ describe("converted page headers", () => {
   });
 
   it("does not change SEO metadata exports on the converted pages", () => {
-    const learn = readFileSync(resolve("src/app/learn/page.tsx"), "utf8");
+    const learn = readFileSync(resolve("src/app/[locale]/learn/page.tsx"), "utf8");
     expect(learn).toContain("pageMetadata({ title: LEARN_INDEX.metaTitle, description: LEARN_INDEX.metaDescription, path: LEARN_INDEX.path })");
 
-    const faq = readFileSync(resolve("src/app/faq/page.tsx"), "utf8");
+    const faq = readFileSync(resolve("src/app/[locale]/faq/page.tsx"), "utf8");
     expect(faq).toContain('title: "FAQ: LP fees, xStocks and tokenized stocks"');
     expect(faq).toContain("Plain answers on how liquidity providers collect trading fees, what xStocks, Backpack and Robinhood stock tokens are, how to buy stocks onchain, and where SoFinance fits.");
 
-    const terms = readFileSync(resolve("src/app/terms/page.tsx"), "utf8");
+    const terms = readFileSync(resolve("src/app/[locale]/terms/page.tsx"), "utf8");
     expect(terms).toContain('title: "Terms of Service"');
     expect(terms).toContain("Terms of Service for SoFinance, a self-custodial software interface for Raydium CLMM positions on Solana.");
 
-    const fees = readFileSync(resolve("src/app/fees/page.tsx"), "utf8");
+    const fees = readFileSync(resolve("src/app/[locale]/fees/page.tsx"), "utf8");
     expect(fees).toContain("pageMetadata({ title: page.metaTitle, description: page.metaDescription, path: page.path })");
     expect(fees).toContain('guideBySlug("pricing", "fees")');
 
-    const docs = readFileSync(resolve("src/app/docs/page.tsx"), "utf8");
+    const docs = readFileSync(resolve("src/app/[locale]/docs/page.tsx"), "utf8");
     expect(docs).toContain('docsPageMetadata("getting-started")');
 
-    const blog = readFileSync(resolve("src/app/blog/page.tsx"), "utf8");
+    const blog = readFileSync(resolve("src/app/[locale]/blog/page.tsx"), "utf8");
     expect(blog).toContain("export const metadata = blogIndexMetadata();");
 
-    const sign = readFileSync(resolve("src/app/app/sign/[token]/page.tsx"), "utf8");
+    const sign = readFileSync(resolve("src/app/[locale]/app/sign/[token]/page.tsx"), "utf8");
     expect(sign).toContain('title="Sign transaction"');
     expect(sign).toContain('subline="Review and sign the prepared transaction"');
     expect(sign).not.toContain("InkHero");

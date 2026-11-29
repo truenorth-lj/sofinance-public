@@ -12,7 +12,7 @@ import { HSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@/lib/rwa-allo
 import { poolSitemapEntries } from "@/lib/public-pool-pages";
 import { PUBLIC_COPY_UPDATED, TERMS_UPDATED, publicSitemapEntries, publicSitemapPaths, revalidate as sitemapRevalidate, toSitemapUrls } from "./sitemap";
 
-function docsHrefsFromAppDir(root = resolve("src/app/docs")): string[] {
+function docsHrefsFromAppDir(root = resolve("src/app/[locale]/docs")): string[] {
   const hrefs: string[] = [];
   const walk = (dir: string, url: string) => {
     for (const name of readdirSync(dir)) {
@@ -209,7 +209,7 @@ describe("SEO metadata routes", () => {
     const snapshotSource = readFileSync(resolve("src/lib/homepage-pools-snapshot.ts"), "utf8");
     const snapshotWindow = snapshotSource.match(/export const HOMEPAGE_POOLS_REVALIDATE_SECONDS = (\d+)/);
     expect(Number(snapshotWindow?.[1])).toBe(sitemapRevalidate);
-    const poolPageSource = readFileSync(resolve("src/app/pools/[slug]/page.tsx"), "utf8");
+    const poolPageSource = readFileSync(resolve("src/app/[locale]/pools/[slug]/page.tsx"), "utf8");
     expect(poolPageSource).toMatch(/export const revalidate = 900\b/);
   });
 });

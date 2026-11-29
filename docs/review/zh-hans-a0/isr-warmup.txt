@@ -1,0 +1,20 @@
+# ISR warm-up proof (A0 head build, local, 2026-11-29 18:10 CST)
+Started with scripts/railway-web-start.ts, PORT=3103, RAILWAY_PROJECT_ID=local-a0-proof, a random local CRON_SECRET (not stored).
+
+## warm-up log
+isr-warmup {"path":"/","status":200,"cache":"MISS","bytes":67028}
+isr-warmup {"path":"/sitemap.xml","status":200,"cache":"MISS","bytes":5291}
+isr-warmup warmed
+
+## control: same build, plain next start, no warm-up: first GET / →
+x-nextjs-cache: HIT   (the build-time copy is served)
+
+After POST /api/internal/revalidate (revalidatePath('/[locale]', 'page')), the first GET / is a MISS: the build-time home page was invalidated and re-rendered from the runtime env, then HIT on later requests.
+
+## same-moment run: main 3ed4a00a vs A0 started together with scripts/railway-web-start.ts (ports 3111 / 3112)
+main: isr-warmup {"path":"/","status":200,"cache":"HIT","bytes":61244}
+main: isr-warmup {"path":"/sitemap.xml","status":200,"cache":"MISS","bytes":8299}
+main: isr-warmup warmed
+A0:   isr-warmup {"path":"/","status":200,"cache":"MISS","bytes":67018}
+A0:   isr-warmup {"path":"/sitemap.xml","status":200,"cache":"MISS","bytes":8299}
+A0:   isr-warmup warmed
