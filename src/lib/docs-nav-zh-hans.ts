@@ -57,13 +57,13 @@ export const ZH_HANS_GUIDE_LABELS: Readonly<Record<string, string>> = {
   "/learn/what-is-a-same-stock-lp-pool": "什么是同股票 LP 池？",
   "/learn/how-to-open-an-lp-position": "如何开设 LP 仓位",
   "/learn/impermanent-loss-on-same-stock-pools": "同股票池的无常损失",
+  "/use-cases/tsla-same-stock-lp": "TSLA 同股票 LP",
+  "/use-cases/spcx-same-stock-lp": "SPCX 同股票 LP",
 };
 
 /** English-only guides in the docs sidebar, labelled as on the zh /learn index. */
 const ZH_HANS_GUIDE_ENGLISH_LABELS: Readonly<Record<string, string>> = {
   [GUIDE_ROUTES.fees]: "定价（英文）",
-  [GUIDE_ROUTES.tslaUseCase]: "TSLA 同股票 LP（英文）",
-  [GUIDE_ROUTES.spcxUseCase]: "SPCX 同股票 LP（英文）",
 };
 
 /** `path` is the locale-free docs path (for the active pill); `href` is where the link goes in `locale`. */

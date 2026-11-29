@@ -1,0 +1,10 @@
+pools-1280: 2.250% pixels differ, bbox=(43, 20, 1106, 892)
+pools-375: 0.944% pixels differ, bbox=(153, 12, 363, 463)
+pool-tsla-1280: 0.383% pixels differ, bbox=(268, 20, 1045, 569)
+pool-tsla-375: 0.918% pixels differ, bbox=(153, 12, 363, 605)
+use-case-tsla-1280: 0.353% pixels differ, bbox=(254, 20, 1045, 60)
+use-case-tsla-375: 0.875% pixels differ, bbox=(153, 12, 363, 52)
+use-case-spcx-1280: 0.353% pixels differ, bbox=(254, 20, 1045, 60)
+use-case-spcx-375: 0.875% pixels differ, bbox=(153, 12, 363, 52)
+learn-1280: 0.000% pixels differ, bbox=None
+learn-375: 0.000% pixels differ, bbox=None

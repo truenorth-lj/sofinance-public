@@ -12,7 +12,6 @@ import { pairIssuerLabel } from "@/lib/rwa-pair-names";
 import type { TokenIconMap } from "@/lib/token-icons/map";
 import { scaledUiFairNote } from "@/lib/fair-price";
 import { isLowTvl, PROTOCOL_LABELS, type UnifiedPool } from "@/lib/unified-pools/model";
-import { CALCULATE_LABEL } from "@/lib/unified-pools/calculate-label";
 import { poolPlanCapability } from "@/lib/unified-pools/plan-support";
 import { InfoTip } from "../info-tip";
 import { PairTokenIcons } from "../pair-token-icons";
@@ -22,13 +21,15 @@ import { delayedSnapshotTitle } from "@/lib/snapshot-updated";
 import { APR7D_SHORT, Apr7dValue, NEW_POOL_LABEL, newPoolTitle, rangeApr7dLabel, ChainBadge, chip, iconPair, LowTvlTag, money, OpenButton, type OpenAction } from "./pool-list";
 import type { Apr7dState } from "./use-pools-apr7d";
 import { chainMeta } from "./use-pool-sources";
+import { POOLS_COPY } from "@/lib/pools-copy";
+import { usePoolsCopy } from "@/lib/use-pools-copy";
 
 /**
  * The card APR's ⓘ: what the number is ("Standard-range APR · 7d", or the new-pool / missing wording) on its first line,
  * then how it is estimated. The card shows no label line under the APR any more (Sophie, 2026-11-10); this is where it went.
  */
 function AprTip({ label, children }: { label: string; children?: ReactNode }) {
-  return <InfoTip label="About Est. highest range APR" tone="light">
+  return <InfoTip label={usePoolsCopy().apr.aboutCard} tone="light">
     <span data-testid="apr7d-label" className="block font-semibold">{label}</span>
     {children ? <span className="mt-1 block">{children}</span> : null}
   </InfoTip>;
@@ -66,6 +67,8 @@ export function PoolCard({ pool, apr, action, icons, onCalculate, calculateHref,
   const scaledNote = scaledUiFairNote(pool);
   const externalUrl = ui.externalPoolUrl?.(pool.poolAddress);
   const plan = poolPlanCapability(pool);
+  const copy = usePoolsCopy();
+  const en = copy === POOLS_COPY.en;
   return <li className="flex min-w-0 flex-col rounded-[28px] bg-cream p-6 text-ink" data-pool={pool.key} data-chain={pool.chain}>
     <div className="flex flex-wrap items-center gap-1.5"><ChainBadge chain={pool.chain} /><span className={cn(chip, "border border-ink/25")}>{PROTOCOL_LABELS[pool.protocol]}</span>
       {isLowTvl(pool) && apr?.status !== "new" && <LowTvlTag tone="light" />}</div>
@@ -83,51 +86,51 @@ export function PoolCard({ pool, apr, action, icons, onCalculate, calculateHref,
       {/* The APR pill with its ⓘ beside it on one row; what the number is lives in the ⓘ, not in a label line. */}
       <div className="flex shrink-0 items-center gap-1.5" data-testid="apr7d-row">
         <Apr7dValue state={apr} />
-        {ready ? <AprTip label={rangeApr7dLabel(ready.rangeLabel, ready.days)}>
-          {withVolumeNote(cardRangeAprHelp(ready.days))}{ready.lowConfidence ? " Low confidence for this pool: thin or patchy recent trading." : ""}
+        {ready ? <AprTip label={rangeApr7dLabel(ready.rangeLabel, ready.days, copy)}>
+          {withVolumeNote(en ? cardRangeAprHelp(ready.days) : copy.apr.cardHelp(ready.days))}{ready.lowConfidence ? copy.apr.lowConfidence : ""}
         </AprTip>
-          : apr?.status === "new" ? <AprTip label={NEW_POOL_LABEL}>{newPoolTitle()}</AprTip>
-          : apr?.status === "missing" ? <AprTip label={APR7D_SHORT}>{apr.degraded ? `${unavailableReasonText("degraded-data")}.` : apr.reason}</AprTip>
-          : <AprTip label={APR7D_SHORT} />}
+          : apr?.status === "new" ? <AprTip label={en ? NEW_POOL_LABEL : copy.apr.tooNew}>{en ? newPoolTitle() : copy.apr.tooNewTitle}</AprTip>
+          : apr?.status === "missing" ? <AprTip label={en ? APR7D_SHORT : copy.apr.short}>{apr.degraded ? `${unavailableReasonText("degraded-data")}.` : apr.reason}</AprTip>
+          : <AprTip label={en ? APR7D_SHORT : copy.apr.short} />}
       </div>
     </div>
     {apr?.status === "missing" && <p className="mt-2 text-xs text-ink/60">{apr.reason}</p>}
     {apr?.status === "new" && <p className="mt-2 text-xs text-ink/60" data-testid="apr7d-new-note">
-      Too new for an APR: it shows once the pool has {MIN_APR_DATA_DAYS} complete day of data.</p>}
+      {en ? <>Too new for an APR: it shows once the pool has {MIN_APR_DATA_DAYS} complete day of data.</> : copy.apr.tooNewNote}</p>}
     {ready && isShortAprWindow(ready.days) && <p className="mt-2 text-xs text-ink/60" data-testid="apr7d-short-note">
-      {basedOnDataDaysLabel(ready.days)}.</p>}
+      {en ? basedOnDataDaysLabel(ready.days) : copy.apr.basedOnDays(ready.days)}{en ? "." : "。"}</p>}
     {/* No "Updated …" time on the card; only a late snapshot says so (its time in the title, like the table). */}
     {freshness?.delayed && <p className="mt-2 text-xs text-ink/60" data-testid="apr-delayed"
-      title={delayedSnapshotTitle(freshness.snapshotAt)}>Data delayed</p>}
+      title={delayedSnapshotTitle(freshness.snapshotAt)}>{copy.apr.delayed}</p>}
     {chain?.showHighestRange && <div className="mt-4">
       <p className={cn("flex items-center gap-1", cardEyebrow)}>
-        {HIGHEST_RANGE_COLUMN_LABEL}
-        {ready && <InfoTip label="About Highest range" placement="above" tone="light">{HIGHEST_RANGE_HELP}</InfoTip>}
+        {en ? HIGHEST_RANGE_COLUMN_LABEL : copy.apr.highestRange}
+        {ready && <InfoTip label={copy.apr.aboutHighestRange} placement="above" tone="light">{en ? HIGHEST_RANGE_HELP : copy.apr.highestRangeHelp}</InfoTip>}
       </p>
       <span data-testid="highest-range" className={cn("mt-1.5 inline-block max-w-full truncate rounded-full px-3 py-1 align-top text-sm font-medium", ready ? "bg-lilac" : "bg-ink/10")}>
         {ready ? ready.rangeLabel : apr?.status === "missing" || apr?.status === "new" ? "—" : "…"}
       </span>
     </div>}
     <dl className="mt-5 grid grid-cols-3 gap-x-4 gap-y-4 border-t border-ink/20 pt-4">
-      <div><dt className={cardEyebrow}>TVL</dt><dd className="mt-1 font-semibold tabular-nums">{money(pool.tvlUsd)}</dd></div>
-      <div><dt className={cardEyebrow}>24h vol</dt><dd className="mt-1 font-semibold tabular-nums">{money(pool.volume24hUsd)}</dd></div>
-      <div><dt className={cardEyebrow}>Fee</dt><dd className="mt-1 font-semibold tabular-nums">{pool.feeTierBps === null ? (chain?.nullFeeLabel ?? "—") : `${pool.feeTierBps} bps`}</dd></div>
+      <div><dt className={cardEyebrow}>{copy.card.tvl}</dt><dd className="mt-1 font-semibold tabular-nums">{money(pool.tvlUsd)}</dd></div>
+      <div><dt className={cardEyebrow}>{copy.card.volume}</dt><dd className="mt-1 font-semibold tabular-nums">{money(pool.volume24hUsd)}</dd></div>
+      <div><dt className={cardEyebrow}>{copy.card.fee}</dt><dd className="mt-1 font-semibold tabular-nums">{pool.feeTierBps === null ? (chain?.nullFeeLabel ?? "—") : `${pool.feeTierBps} bps`}</dd></div>
     </dl>
     <div className="mt-auto flex flex-wrap items-center gap-3 pt-5">
       <OpenButton action={action} label={pool.pairLabel} />
       {/* `border-beam` (globals.css): a quiet streak of light circling the border; still for reduced motion. */}
       {plan?.supported && (calculateHref
-        ? <Link href={calculateHref} aria-label={`${CALCULATE_LABEL} for ${pool.pairLabel}`}
+        ? <Link href={calculateHref} aria-label={copy.card.calculateFor(pool.pairLabel)}
           className="border-beam inline-flex h-11 items-center rounded-full border border-ink/25 px-4 text-sm font-semibold outline-none transition-colors hover:border-ink/60 focus-visible:shadow-[0_0_0_3px_var(--color-lilac)]">
-          {CALCULATE_LABEL}
+          {copy.card.calculate}
         </Link>
-        : <button type="button" onClick={onCalculate} aria-haspopup="dialog" aria-label={`${CALCULATE_LABEL} for ${pool.pairLabel}`}
+        : <button type="button" onClick={onCalculate} aria-haspopup="dialog" aria-label={copy.card.calculateFor(pool.pairLabel)}
           className="border-beam inline-flex h-11 items-center rounded-full border border-ink/25 px-4 text-sm font-semibold outline-none transition-colors hover:border-ink/60 focus-visible:shadow-[0_0_0_3px_var(--color-lilac)]">
-          {CALCULATE_LABEL}
+          {copy.card.calculate}
         </button>)}
       {plan && !plan.supported && <span aria-disabled="true" title={plan.reason} data-testid="plan-unavailable"
         className="inline-flex h-11 cursor-not-allowed items-center rounded-full border border-ink/15 px-4 text-sm font-semibold text-ink/40">
-        {CALCULATE_LABEL}<span className="sr-only">: {plan.reason}</span>
+        {copy.card.calculate}<span className="sr-only">: {plan.reason}</span>
       </span>}
       {externalUrl
         ? <a href={externalUrl} target="_blank" rel="noreferrer" title={`Open pool ${pool.poolAddress} on Raydium`}

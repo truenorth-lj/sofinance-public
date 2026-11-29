@@ -107,8 +107,9 @@ export function SiteHeader({ hideLanguageSwitch = false, ...props }: InkNavProps
         <div className="flex w-full items-center gap-1.5 sm:contents sm:gap-2">
           <SiteLogo className="sm:order-1" />
           <div className="ml-auto flex items-center gap-1.5 sm:order-3 sm:ml-0 sm:gap-2">
-            {/* Top-right on every width; renders nothing on pages without a translation. */}
-            {hideLanguageSwitch ? null : <LanguageSwitch />}
+            {/* Top-right from 375px; renders nothing on pages without a translation. Below 375px the row (logo, two
+                wallet pills, Menu) is already flush, so the switch moves into the Menu panel instead. */}
+            {hideLanguageSwitch ? null : <LanguageSwitch className="max-[374px]:hidden" />}
             <InkNav
               wallet={solana.wallet}
               connected={solana.connected}
@@ -167,6 +168,7 @@ export function SiteHeader({ hideLanguageSwitch = false, ...props }: InkNavProps
               </Link>
             );
           })}
+          {hideLanguageSwitch ? null : <LanguageSwitch className="col-span-2 min-[375px]:hidden" />}
         </nav>
       </header>
       {/* Lazy island only when this header is not already inside the app Providers tree.

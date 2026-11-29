@@ -16,6 +16,11 @@ import {
 import { pageMetadata } from "@/lib/seo";
 import { scaledUiFairNote } from "@/lib/fair-price";
 import { CHAIN_LABELS, type UnifiedPool } from "@/lib/unified-pools/model";
+import { DEFAULT_LOCALE, LOCALE_HTML_LANG, type Locale } from "@/i18n/config";
+import { isIndexed } from "@/i18n/coverage";
+import { localizedHref } from "@/i18n/links";
+import { localizedPath } from "@/i18n/routing";
+import { poolsCopy } from "@/lib/pools-copy";
 
 const SLUG_TOKEN = /[^a-z0-9]+/g;
 const dash = "—";
@@ -200,18 +205,37 @@ export function slugForPool(snapshot: HomepagePoolsSnapshot | null, poolKey: str
 }
 
 /** Server-built `pool.key → /pools/<slug>` map for card and list-row name links. Pools without a slug are omitted. */
-export function publicPoolDetailHrefs(snapshot: HomepagePoolsSnapshot | null): Readonly<Record<string, string>> {
+export function publicPoolDetailHrefs(snapshot: HomepagePoolsSnapshot | null, locale: Locale = DEFAULT_LOCALE): Readonly<Record<string, string>> {
   const pools = seoPublicPools(snapshot);
   if (pools.length === 0) return {};
   const slugs = assignPublicPoolSlugs(pools);
   const hrefs: Record<string, string> = {};
-  for (const [key, slug] of slugs) hrefs[key] = publicPoolPath(slug);
+  for (const [key, slug] of slugs) hrefs[key] = localizedHref(publicPoolPath(slug), locale);
   return hrefs;
 }
 
-export function publicPoolJsonLd(model: PublicPoolPageModel): JsonLd {
-  const url = `${CANONICAL_SITE_URL}${model.path}`;
-  const listUrl = `${CANONICAL_SITE_URL}${model.listHref}`;
+/**
+ * The pool page in `locale`: English as built; zh with its title, meta and APR help in Chinese (pair, DEX, chain and
+ * numbers unchanged). `path` and `listHref` stay locale-free; the page and JSON-LD prefix them.
+ */
+export function localizedPoolPageModel(model: PublicPoolPageModel, locale: Locale): PublicPoolPageModel {
+  if (locale === DEFAULT_LOCALE) return model;
+  const copy = poolsCopy(locale);
+  const title = copy.detail.title(model.pairLabel, model.dex);
+  const feeTier = model.feeTier === dash ? null : model.feeTier;
+  return {
+    ...model,
+    title,
+    metaTitle: copy.detail.metaTitle(title, model.chain, feeTier),
+    metaDescription: copy.detail.metaDescription(model.pairLabel, model.dex, model.chain, isCuratedCryptoPool(model.pool)),
+    aprHelp: copy.apr.aprHelp,
+  };
+}
+
+export function publicPoolJsonLd(model: PublicPoolPageModel, locale: Locale = DEFAULT_LOCALE): JsonLd {
+  const url = `${CANONICAL_SITE_URL}${localizedPath(model.path, locale)}`;
+  const listUrl = `${CANONICAL_SITE_URL}${localizedPath(model.listHref, locale)}`;
+  const copy = poolsCopy(locale);
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -222,13 +246,13 @@ export function publicPoolJsonLd(model: PublicPoolPageModel): JsonLd {
         description: model.metaDescription,
         url,
         isPartOf: { "@id": `${CANONICAL_SITE_URL}/#website` },
-        inLanguage: "en",
+        inLanguage: LOCALE_HTML_LANG[locale],
       },
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "Home", item: CANONICAL_SITE_URL },
-          { "@type": "ListItem", position: 2, name: "Liquidity pools", item: listUrl },
+          { "@type": "ListItem", position: 1, name: copy.detail.home, item: CANONICAL_SITE_URL },
+          { "@type": "ListItem", position: 2, name: copy.listName, item: listUrl },
           { "@type": "ListItem", position: 3, name: model.title, item: url },
         ],
       },
@@ -236,12 +260,15 @@ export function publicPoolJsonLd(model: PublicPoolPageModel): JsonLd {
   };
 }
 
-export function publicPoolMetadata(model: PublicPoolPageModel) {
-  return pageMetadata({
+/** English: indexable as before. zh: `noindex,follow` with a self canonical and no hreflang (coverage NOINDEX). */
+export function publicPoolMetadata(model: PublicPoolPageModel, locale: Locale = DEFAULT_LOCALE) {
+  const metadata = pageMetadata({
     title: model.metaTitle,
     description: model.metaDescription,
     path: model.path,
+    locale,
   });
+  return isIndexed(locale, model.path) ? metadata : { ...metadata, robots: { index: false, follow: true } };
 }
 
 export function poolSitemapEntries(

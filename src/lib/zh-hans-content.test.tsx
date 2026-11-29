@@ -17,7 +17,7 @@ import { chromeMessages } from "@/i18n/chrome";
 import { getT } from "@/i18n/server";
 import { BLOG_CONTENT_DIRS, getBlogArticle, listBlogArticles, ZH_HANS_BLOG_DIR, blogArticleJsonLd, blogArticleMetadata, articleCanonicalPath } from "@/lib/blog";
 import { GUIDE_RISK_LINE, guideAnswerText, guideBySlug, type GuidePage } from "@/lib/guides";
-import { ZH_HANS_GUIDES, ZH_HANS_LEARN_INDEX, zhHansGuideSource } from "@/lib/guides-zh-hans";
+import { ZH_HANS_GUIDES, ZH_HANS_LEARN_INDEX, zhHansGuideSource, zhHansGuidesOfKind } from "@/lib/guides-zh-hans";
 import { DOCS_PAGES } from "@/lib/docs-nav";
 import { ZH_HANS_DOCS_PAGES } from "@/lib/docs-nav-zh-hans";
 import { buildLlmsTxt } from "@/lib/llms-txt";
@@ -35,6 +35,7 @@ import DocsSecurityPage from "@/app/[locale]/docs/security/page";
 import { DOCS_ROUTES, getCanonicalSiteUrl } from "@/lib/public-urls";
 import { NotFoundView } from "@/components/not-found-view";
 import LearnGuidePage, { generateMetadata as guideMetadata, generateStaticParams as guideParams } from "@/app/[locale]/learn/[slug]/page";
+import UseCasePage, { generateMetadata as useCaseMetadata, generateStaticParams as useCaseParams } from "@/app/[locale]/use-cases/[slug]/page";
 import LearnIndexPage, { generateMetadata as indexMetadata } from "@/app/[locale]/learn/page";
 import { generateStaticParams as blogParams } from "@/app/[locale]/blog/[slug]/page";
 
@@ -92,13 +93,15 @@ const ZH_HANS_DOCS_PATHS = DOCS_PAGES.filter((page) => ZH_HANS_DOCS_PAGES[page.s
 const renderZh = (node: ReactNode) => renderToStaticMarkup(<LocaleProvider locale="zh-hans">{node}</LocaleProvider>);
 
 describe("zh-hans coverage", () => {
-  it("lists exactly the translated pages: the /learn and /blog indexes, every zh guide and blog article, the FAQ and the docs except fees", () => {
-    const content = ["/learn", "/blog", "/faq", ...ZH_HANS_DOCS_PATHS, ...ZH_HANS_GUIDES.map((page) => page.path), ...zhBlog.map((article) => articleCanonicalPath(article.slug))];
+  it("lists exactly the translated pages: the /learn and /blog indexes, every zh guide and blog article, the FAQ, the docs except fees, and the pools list and pool pages", () => {
+    const content = ["/learn", "/blog", "/faq", "/pools", "/pools/*", ...ZH_HANS_DOCS_PATHS, ...ZH_HANS_GUIDES.map((page) => page.path), ...zhBlog.map((article) => articleCanonicalPath(article.slug))];
     expect([...COVERAGE["zh-hans"]].sort()).toEqual(content.sort());
   });
 
   it("prerenders only the translated slugs under /zh-hans", () => {
-    expect(guideParams({ params: { locale: "zh-hans" } }).map((each) => each.slug)).toEqual(ZH_HANS_GUIDES.map((page) => page.slug));
+    expect(guideParams({ params: { locale: "zh-hans" } }).map((each) => each.slug)).toEqual(zhHansGuidesOfKind("learn").map((page) => page.slug));
+    expect(useCaseParams({ params: { locale: "zh-hans" } }).map((each) => each.slug)).toEqual(zhHansGuidesOfKind("use-case").map((page) => page.slug));
+    expect(zhHansGuidesOfKind("learn").length + zhHansGuidesOfKind("use-case").length).toBe(ZH_HANS_GUIDES.length);
     expect(blogParams({ params: { locale: "zh-hans" } }).map((each) => each.slug).sort()).toEqual(zhBlog.map((article) => article.slug).sort());
     expect(blogParams({ params: { locale: "en" } }).length).toBe(listBlogArticles().length);
   });
@@ -106,6 +109,8 @@ describe("zh-hans coverage", () => {
 
 describe.each(ZH_HANS_GUIDES.map((page) => [page.slug, page] as const))("zh guide %s", (_slug, page) => {
   const source = zhHansGuideSource(page)!;
+  const GuideRoute = page.kind === "use-case" ? UseCasePage : LearnGuidePage;
+  const routeMetadata = page.kind === "use-case" ? useCaseMetadata : guideMetadata;
 
   it("tracks its English source: same slug, path, kind, date and question ids in order", () => {
     expect(source).toBeDefined();
@@ -150,7 +155,7 @@ describe.each(ZH_HANS_GUIDES.map((page) => [page.slug, page] as const))("zh guid
 
   it("renders in Chinese: zh links, JSON-LD in zh-Hans matching the visible text, zh header and footer", async () => {
     nav.pathname = `/zh-hans${page.path}`;
-    const html = renderZh(await LearnGuidePage({ params: Promise.resolve({ locale: "zh-hans", slug: page.slug }) }));
+    const html = renderZh(await GuideRoute({ params: Promise.resolve({ locale: "zh-hans", slug: page.slug }) }));
     const jsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!.replace(/\\u003c/g, "<"));
     const [article, faq, breadcrumbs] = jsonLd["@graph"];
     expect(article.inLanguage).toBe("zh-Hans");
@@ -166,17 +171,18 @@ describe.each(ZH_HANS_GUIDES.map((page) => [page.slug, page] as const))("zh guid
     expect(html).toContain("更新于 2026年11月14日");
     expect(html).toContain(`SoFinance · ${chromeMessages("zh-hans").footer.tagline}`);
     expect(html).toContain('href="/zh-hans/learn"'); // header Learn pill and footer Learn link
-    expect(html).toContain('href="/pools"'); // untranslated pages stay English
+    expect(html).toContain('href="/zh-hans/pools"'); // header Pools pill (B3)
+    expect(html).toContain('href="/terms"'); // untranslated pages stay English
     expect(html).toContain("Not available to US persons or restricted regions."); // region line is legal-PR scope
-    expect(html).toMatch(/<a[^>]*href="\/learn\/[^"]+"[^>]*hrefLang="en"/i); // the switch goes to the English pair
+    expect(html).toMatch(new RegExp(`<a[^>]*href="${page.path}"[^>]*hrefLang="en"`, "i")); // the switch goes to the English pair
     for (const [, path] of html.matchAll(/href="\/zh-hans(\/[^"#?]*)/g)) expect(isCovered("zh-hans", path!), path).toBe(true);
   });
 
   it("has a self canonical and hreflang for both languages, on the zh page and its English pair", async () => {
-    const zh = await guideMetadata({ params: Promise.resolve({ locale: "zh-hans", slug: page.slug }) });
+    const zh = await routeMetadata({ params: Promise.resolve({ locale: "zh-hans", slug: page.slug }) });
     expect(zh.alternates).toEqual({ canonical: `/zh-hans${page.path}`, languages: { en: page.path, "zh-Hans": `/zh-hans${page.path}`, "x-default": page.path } });
     expect(zh.openGraph).toMatchObject({ locale: "zh_CN", alternateLocale: ["en_US"], title: `${page.metaTitle} · SoFinance` });
-    const en = await guideMetadata({ params: Promise.resolve({ locale: "en", slug: page.slug }) });
+    const en = await routeMetadata({ params: Promise.resolve({ locale: "en", slug: page.slug }) });
     expect(en.alternates).toEqual({ ...zh.alternates, canonical: page.path });
     expect(en.title).toBe(source.metaTitle);
   });
@@ -195,7 +201,7 @@ describe("zh /learn index", () => {
     const jsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!.replace(/\\u003c/g, "<"));
     expect(jsonLd["@graph"][0].inLanguage).toBe("zh-Hans");
     expect(jsonLd["@graph"][0].mainEntity.itemListElement.map((item: { item: string }) => item.item)).toEqual(ZH_HANS_GUIDES.map((page) => `https://sofinancelab.xyz/zh-hans${page.path}`));
-    for (const text of [ZH_HANS_LEARN_INDEX.metaTitle, ZH_HANS_LEARN_INDEX.metaDescription, ZH_HANS_LEARN_INDEX.title, ZH_HANS_LEARN_INDEX.subline, ZH_HANS_LEARN_INDEX.learnGroup, ZH_HANS_LEARN_INDEX.englishGroup]) {
+    for (const text of [ZH_HANS_LEARN_INDEX.metaTitle, ZH_HANS_LEARN_INDEX.metaDescription, ZH_HANS_LEARN_INDEX.title, ZH_HANS_LEARN_INDEX.subline, ZH_HANS_LEARN_INDEX.learnGroup, ZH_HANS_LEARN_INDEX.useCaseGroup, ZH_HANS_LEARN_INDEX.englishGroup]) {
       expect(chineseCopyViolations(text), text).toEqual([]);
     }
     expect([...ZH_HANS_LEARN_INDEX.metaDescription].length).toBeLessThanOrEqual(80);
@@ -302,7 +308,8 @@ describe("zh chrome", () => {
     const text = buildLlmsTxt();
     const section = text.slice(text.indexOf("## Simplified Chinese pages (简体中文页面)"));
     expect(section.length).toBeGreaterThan(40);
-    for (const path of COVERAGE["zh-hans"]) expect(section).toContain(`(https://sofinancelab.xyz/zh-hans${path})`);
+    for (const path of COVERAGE["zh-hans"].filter((rule) => !rule.endsWith("/*"))) expect(section).toContain(`(https://sofinancelab.xyz/zh-hans${path})`);
+    expect(section).not.toContain("/zh-hans/pools/"); // the noindex pool pages are not listed
     expect(text.slice(0, text.indexOf("## Simplified Chinese pages"))).not.toContain("/zh-hans");
   });
 });

@@ -196,7 +196,7 @@ Raydium CLMM 和 Orca Whirlpools 使用 tick，并给你一个仓位 NFT。Meteo
 
 ## SoFinance 的位置
 
-SoFinance 是一个自托管工具，用于 Solana 上 Raydium CLMM 和 Meteora DLMM 以及 Robinhood Chain 上 Uniswap v4 的同股票仓位。你可以用单一代币开仓，查看基于近期手续费数据的建议区间，并在自己的钱包中签名。仓位始终是标准的 Raydium 或 Meteora 仓位，所以你也可以直接在该交易场所上管理它。我们只在替你兑换代币时收取 0.10%；参见[定价（英文）](/fees)。我们目前不支持 Orca。完整的池子列表在[流动性池页面（英文）](/pools)。
+SoFinance 是一个自托管工具，用于 Solana 上 Raydium CLMM 和 Meteora DLMM 以及 Robinhood Chain 上 Uniswap v4 的同股票仓位。你可以用单一代币开仓，查看基于近期手续费数据的建议区间，并在自己的钱包中签名。仓位始终是标准的 Raydium 或 Meteora 仓位，所以你也可以直接在该交易场所上管理它。我们只在替你兑换代币时收取 0.10%；参见[定价（英文）](/fees)。我们目前不支持 Orca。完整的池子列表在[流动性池页面](/zh-hans/pools)。
 
 相关阅读：[仓位超出区间时怎么办](/zh-hans/blog/lp-position-out-of-range)、[如何在 Raydium 和 Meteora 上复投 LP 交易手续费](/zh-hans/blog/compound-lp-trading-fees-raydium-meteora)、[同股票池与股票/USDC 池](/zh-hans/blog/same-stock-pool-vs-stock-usdc-pool)、[xStocks 乘数详解](/zh-hans/blog/xstocks-multiplier-explained)和 [Uniswap v4 上的 Robinhood Chain 股票 LP](/zh-hans/blog/robinhood-chain-stock-lp-uniswap-v4)。
 

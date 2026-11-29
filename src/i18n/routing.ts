@@ -81,6 +81,15 @@ export function localeInternalPath(locale: Locale, path: string): string {
 }
 
 /**
+ * Internal route path → the public page path it serves, the inverse of `localeInternalPath`'s `/pools` rewrite:
+ * `/app/rwa-pairs` is the `/pools` list. Server prerender sees the internal path, the browser the public one; page
+ * checks (nav pill, language switch, coverage) must agree on `/pools` in both.
+ */
+export function publicPagePath(path: string): string {
+  return path === "/app/rwa-pairs" ? "/pools" : path;
+}
+
+/**
  * Internal or prefixed path → the locale-free path components compare against (`/en/learn` → `/learn`,
  * `/zh-hans/learn` → `/learn`, `/en` → `/`). For "which page is this" checks (active nav item, docs section).
  */

@@ -64,7 +64,7 @@ describe("SEO metadata routes", () => {
 
     const all = toSitemapUrls(publicSitemapEntries()).map((entry) => entry.url);
     // Translated pages (coverage.ts) are listed again at their /zh-hans URL, right after the English one.
-    expect(all.filter((url) => url.includes("/zh-hans")).sort()).toEqual(COVERAGE["zh-hans"].map((path) => `${CANONICAL_SITE_URL}/zh-hans${path}`).sort());
+    expect(all.filter((url) => url.includes("/zh-hans")).sort()).toEqual(COVERAGE["zh-hans"].filter((rule) => !rule.endsWith("/*")).map((path) => `${CANONICAL_SITE_URL}/zh-hans${path}`).sort());
     all.forEach((url, index) => {
       if (url.includes("/zh-hans")) expect(all[index - 1], url).toBe(url.replace("/zh-hans", ""));
     });

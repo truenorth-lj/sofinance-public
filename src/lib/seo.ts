@@ -3,7 +3,7 @@ import { docsPageBySlug, type DocsSlug } from "@/lib/docs-nav";
 import { docsPageCopy } from "@/lib/docs-nav-zh-hans";
 import { getCanonicalSiteUrl } from "@/lib/public-urls";
 import { DEFAULT_LOCALE, LOCALE_HTML_LANG, LOCALE_OG, type Locale } from "@/i18n/config";
-import { COVERAGE, localesFor, type Coverage } from "@/i18n/coverage";
+import { COVERAGE, indexedLocalesFor, type Coverage } from "@/i18n/coverage";
 import { localizedPath } from "@/i18n/routing";
 
 export const SITE_NAME = "SoFinance";
@@ -49,7 +49,7 @@ type PageSeo = {
  */
 export function localizedAlternates(path: string, locale: Locale = DEFAULT_LOCALE, coverage: Coverage = COVERAGE): NonNullable<Metadata["alternates"]> {
   const canonical = localizedPath(path, locale);
-  const locales = localesFor(path, coverage);
+  const locales = indexedLocalesFor(path, coverage);
   if (locales.length < 2) return { canonical };
   const languages = Object.fromEntries(locales.map((each) => [LOCALE_HTML_LANG[each], localizedPath(path, each)]));
   return { canonical, languages: { ...languages, "x-default": path } };
@@ -59,7 +59,9 @@ export function localizedAlternates(path: string, locale: Locale = DEFAULT_LOCAL
 export function pageMetadata({ title, description, path, absoluteTitle, locale = DEFAULT_LOCALE }: PageSeo): Metadata {
   const shareTitle = absoluteTitle ? title : `${title} · ${SITE_NAME}`;
   const alternates = localizedAlternates(path, locale);
-  const alternateLocale = localesFor(path).filter((each) => each !== locale).map((each) => LOCALE_OG[each]);
+  // A noindex page (coverage NOINDEX) names no other-language version, like its hreflang.
+  const indexed = indexedLocalesFor(path);
+  const alternateLocale = indexed.includes(locale) ? indexed.filter((each) => each !== locale).map((each) => LOCALE_OG[each]) : [];
   return {
     title: absoluteTitle ? { absolute: title } : title,
     description,
