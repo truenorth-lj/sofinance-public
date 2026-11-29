@@ -14,6 +14,7 @@ describe("coverage", () => {
       "/blog",
       "/blog/compound-lp-trading-fees-raydium-meteora",
       "/blog/competitor-comparison",
+      "/blog/dex-evolution",
       "/blog/how-to-provide-liquidity-raydium-orca-meteora",
       "/blog/robinhood-chain-stock-lp-uniswap-v4",
       "/blog/same-stock-pool-vs-stock-usdc-pool",
