@@ -120,13 +120,14 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
 
 export const FAQ_ITEMS: readonly FaqItem[] = FAQ_SECTIONS.flatMap((section) => section.items);
 
-export function faqJsonLd(pageUrl: string): JsonLd {
+export function faqJsonLd(pageUrl: string, items: readonly FaqItem[] = FAQ_ITEMS, inLanguage?: string): JsonLd {
   return {
     "@context": "https://schema.org",
     "@type": "FAQPage",
     "@id": `${pageUrl}#faq`,
     url: pageUrl,
-    mainEntity: FAQ_ITEMS.map((item) => ({
+    ...(inLanguage ? { inLanguage } : {}),
+    mainEntity: items.map((item) => ({
       "@type": "Question",
       name: item.question,
       acceptedAnswer: { "@type": "Answer", text: item.answer },

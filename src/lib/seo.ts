@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { docsPageBySlug, type DocsSlug } from "@/lib/docs-nav";
+import { docsPageCopy } from "@/lib/docs-nav-zh-hans";
 import { getCanonicalSiteUrl } from "@/lib/public-urls";
 import { DEFAULT_LOCALE, LOCALE_HTML_LANG, LOCALE_OG, type Locale } from "@/i18n/config";
 import { COVERAGE, localesFor, type Coverage } from "@/i18n/coverage";
@@ -83,7 +84,8 @@ export function pageMetadata({ title, description, path, absoluteTitle, locale =
   };
 }
 
-export function docsPageMetadata(slug: DocsSlug): Metadata {
+export function docsPageMetadata(slug: DocsSlug, locale: Locale = DEFAULT_LOCALE): Metadata {
   const page = docsPageBySlug(slug);
-  return pageMetadata({ title: page.metaTitle, description: page.metaDescription, path: page.href });
+  const copy = docsPageCopy(page, locale);
+  return pageMetadata({ title: copy.metaTitle, description: copy.metaDescription, path: page.href, locale });
 }

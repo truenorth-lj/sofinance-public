@@ -251,30 +251,34 @@ export function blogArticleMetadata(article: BlogArticle, locale: Locale = DEFAU
   };
 }
 
-export function blogIndexMetadata(): Metadata {
-  const canonical = absoluteUrl(BLOG_ROUTES.home);
+/** Blog index: self canonical per locale, hreflang once the index has a translated pair (`coverage.ts`). */
+export function blogIndexMetadata(locale: Locale = DEFAULT_LOCALE): Metadata {
+  const t = getT(locale, "guides");
+  const canonical = absoluteUrl(localizedPath(BLOG_ROUTES.home, locale));
+  const { languages } = localizedAlternates(BLOG_ROUTES.home, locale);
+  const alternateLocale = localesFor(BLOG_ROUTES.home).filter((each) => each !== locale).map((each) => LOCALE_OG[each]);
+  const title = t("blogIndexMetaTitle");
+  const description = t("blogIndexMetaDescription");
   return {
-    title: "Blog",
-    description:
-      "Long-form notes from SoFinance on on-chain market making, concentrated liquidity, and tokenized-stock pools.",
-    alternates: { canonical },
+    title,
+    description,
+    alternates: { canonical, ...(languages ? { languages } : {}) },
     openGraph: {
       type: "website",
-      title: "Blog · SoFinance",
-      description:
-        "Long-form notes from SoFinance on on-chain market making, concentrated liquidity, and tokenized-stock pools.",
+      title: `${title} · SoFinance`,
+      description,
       url: canonical,
       siteName: BLOG_ORGANIZATION,
-      locale: "en_US",
+      locale: LOCALE_OG[locale],
+      ...(alternateLocale.length ? { alternateLocale } : {}),
       images: [{ ...OG_IMAGE }],
     },
     twitter: {
       card: "summary_large_image",
       site: SITE_X_HANDLE,
       images: [OG_IMAGE.url],
-      title: "Blog · SoFinance",
-      description:
-        "Long-form notes from SoFinance on on-chain market making, concentrated liquidity, and tokenized-stock pools.",
+      title: `${title} · SoFinance`,
+      description,
     },
   };
 }
@@ -335,12 +339,14 @@ export function blogArticleJsonLd(article: BlogArticle, locale: Locale = DEFAULT
   };
 }
 
-export function blogIndexJsonLd(articles: BlogArticle[]): JsonLd {
+export function blogIndexJsonLd(articles: BlogArticle[], locale: Locale = DEFAULT_LOCALE): JsonLd {
+  const t = getT(locale, "guides");
   return {
     "@context": "https://schema.org",
     "@type": "Blog",
-    name: "SoFinance Blog",
-    url: absoluteUrl(BLOG_ROUTES.home),
+    name: t("blogName"),
+    url: absoluteUrl(localizedPath(BLOG_ROUTES.home, locale)),
+    ...(locale === DEFAULT_LOCALE ? {} : { inLanguage: LOCALE_HTML_LANG[locale] }),
     publisher: {
       "@type": "Organization",
       "@id": ORGANIZATION_ID,
@@ -352,7 +358,7 @@ export function blogIndexJsonLd(articles: BlogArticle[]): JsonLd {
       headline: article.title,
       description: article.description,
       datePublished: article.datePublished,
-      url: absoluteUrl(articleCanonicalPath(article.slug)),
+      url: absoluteUrl(localizedPath(articleCanonicalPath(article.slug), locale)),
     })),
   };
 }

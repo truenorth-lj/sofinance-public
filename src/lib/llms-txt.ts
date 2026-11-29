@@ -1,7 +1,10 @@
 import { localizedPath } from "@/i18n/routing";
 import { articleCanonicalPath, listBlogArticles, ZH_HANS_BLOG_DIR } from "@/lib/blog";
 import { ZH_HANS_GUIDES, ZH_HANS_LEARN_INDEX } from "@/lib/guides-zh-hans";
+import { getT } from "@/i18n/server";
 import { DOCS_PAGES } from "@/lib/docs-nav";
+import { ZH_HANS_DOCS_PAGES } from "@/lib/docs-nav-zh-hans";
+import { ZH_HANS_FAQ_PAGE } from "@/lib/faq-zh-hans";
 import { FAQ_RISK_LINE } from "@/lib/faq";
 import { APP_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES } from "@/lib/public-urls";
 import { SOCIAL_LINKS } from "@/lib/social-links";
@@ -58,9 +61,16 @@ export function buildLlmsTxt(): string {
   const docs = DOCS_PAGES.map((page) => `- [${page.title}](${url(page.href)}): ${page.metaDescription}`);
   // Appended section: the translated pages, at their /zh-hans URLs (each has an English pair listed above).
   const zh = (path: string) => url(localizedPath(path, "zh-hans"));
+  const guides = getT("zh-hans", "guides");
   const zhHans = [
     `- [${ZH_HANS_LEARN_INDEX.title}](${zh(ZH_HANS_LEARN_INDEX.path)}): ${ZH_HANS_LEARN_INDEX.metaDescription}`,
     ...ZH_HANS_GUIDES.map((page) => `- [${page.title}](${zh(page.path)}): ${page.metaDescription}`),
+    `- [${ZH_HANS_FAQ_PAGE.title}](${zh(FAQ_ROUTE)}): ${ZH_HANS_FAQ_PAGE.metaDescription}`,
+    ...DOCS_PAGES.flatMap((page) => {
+      const own = ZH_HANS_DOCS_PAGES[page.slug];
+      return own ? [`- [文档：${own.title}](${zh(page.href)}): ${own.metaDescription}`] : [];
+    }),
+    `- [${guides("blogIndexTitle")}](${zh("/blog")}): ${guides("blogIndexMetaDescription")}`,
     ...listBlogArticles(ZH_HANS_BLOG_DIR).map((article) => `- [博客：${article.title}](${zh(articleCanonicalPath(article.slug))}): ${article.description}`),
   ];
   const blog = listBlogArticles().map(
@@ -140,7 +150,7 @@ ${docs.join("\n")}
 ${blog.join("\n")}
 - [X: @SoFinancelab](${SOCIAL_LINKS.x.href})
 
-## Simplified Chinese tutorials (简体中文教程)
+## Simplified Chinese pages (简体中文页面)
 
 ${zhHans.join("\n")}
 `;

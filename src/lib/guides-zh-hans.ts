@@ -7,7 +7,7 @@ import { guideBySlug, type GuideBlock, type GuidePage } from "@/lib/guides";
  * Same slug, path and `qas[].id` order as the English page; `sourceUpdated` is the English `updated` this copy was
  * translated from, so guides-zh-hans.test fails when the English page changes and the translation has not caught up.
  * Copy rules (glossary.md): 收取交易手续费, never 赚/收益; 手续费不保证 is the one allowed 保证; numbers, tickers and
- * product names exactly as in English. `related` links only to translated pages, or to `/docs/risks` marked （英文）.
+ * product names exactly as in English. `related` links only to translated pages, (the risks page is translated since B2).
  */
 export type ZhHansGuide = GuidePage & { locale: "zh-hans"; sourceSlug: string; sourceUpdated: string };
 
@@ -15,7 +15,7 @@ const p = (text: string): GuideBlock => ({ kind: "p", text });
 const ul = (...items: string[]): GuideBlock => ({ kind: "ul", items });
 const ol = (...items: string[]): GuideBlock => ({ kind: "ol", items });
 
-const RISKS_LINK = { href: DOCS_ROUTES.risks, label: "风险说明（英文）" } as const;
+const RISKS_LINK = { href: DOCS_ROUTES.risks, label: "风险说明" } as const;
 
 const PRESETS_LINE =
   "SoFinance 会根据你输入的金额，用最近 7 天的手续费数据为 4 种区间预设（Micro、Tight、Standard 和 Wide）评分，并突出显示估算手续费 APR 最高的一种；你也可以选择其他预设，或输入自定义区间。";

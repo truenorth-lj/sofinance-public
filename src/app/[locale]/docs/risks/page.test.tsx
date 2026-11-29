@@ -15,8 +15,9 @@ import DocsRisksPage from "./page";
 const decode = (html: string) =>
   html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
+const html = renderToStaticMarkup(await DocsRisksPage({ params: Promise.resolve({ locale: "en" }) }));
+
 describe("/docs/risks Robinhood Chain section", () => {
-  const html = renderToStaticMarkup(<DocsRisksPage />);
   const start = html.indexOf('<h2 id="robinhood-chain">');
   const section = decode(html.slice(start, html.indexOf("</ul>", start)));
 

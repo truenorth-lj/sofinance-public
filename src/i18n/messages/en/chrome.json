@@ -31,5 +31,13 @@
   "notFound": {
     "title": "This page does not exist.",
     "subline": "Try the homepage, or open the pool list."
+  },
+  "docs": {
+    "nav": "Documentation",
+    "heading": "Docs",
+    "guides": "Guides",
+    "pagination": "Docs pagination",
+    "previous": "Previous",
+    "next": "Next"
   }
 }

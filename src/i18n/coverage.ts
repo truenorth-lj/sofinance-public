@@ -19,6 +19,21 @@ export const COVERAGE: Coverage = {
     "/learn/how-to-open-an-lp-position",
     "/learn/impermanent-loss-on-same-stock-pools",
     "/blog/lp-position-out-of-range",
+    // B2: the blog index and the other blog posts except dex-evolution (English until LJ signs off its fee copy), the FAQ, and the docs except /docs/fees (that waits for #549).
+    "/blog",
+    "/blog/compound-lp-trading-fees-raydium-meteora",
+    "/blog/competitor-comparison",
+    "/blog/how-to-provide-liquidity-raydium-orca-meteora",
+    "/blog/robinhood-chain-stock-lp-uniswap-v4",
+    "/blog/same-stock-pool-vs-stock-usdc-pool",
+    "/blog/xstocks-multiplier-explained",
+    "/blog/xstocks-xpoints",
+    "/faq",
+    "/docs",
+    "/docs/fee-apr",
+    "/docs/risks",
+    "/docs/withdraw",
+    "/docs/security",
   ],
 };
 
