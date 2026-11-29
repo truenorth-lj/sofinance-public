@@ -106,7 +106,7 @@ describe("converted page headers", () => {
   it("uses exactly one h1 and the existing title/subline wording on /learn, /faq, /terms and 404", async () => {
     const pages = [
       { name: "learn", html: renderToStaticMarkup(await LearnIndexPage({ params: Promise.resolve({ locale: "en" }) })), title: "Same-stock LP, explained", subline: "Short guides that answer the common questions first: what a same-stock pool is, how to open a position, impermanent loss, pricing, and worked use cases." },
-      { name: "faq", html: renderToStaticMarkup(createElement(FaqPage)), title: "Questions about same-stock LP", subline: "How liquidity providers collect trading fees, what tokenized stocks are, and where SoFinance fits." },
+      { name: "faq", html: renderToStaticMarkup(await FaqPage({ params: Promise.resolve({ locale: "en" }) })), title: "Questions about same-stock LP", subline: "How liquidity providers collect trading fees, what tokenized stocks are, and where SoFinance fits." },
       { name: "terms", html: renderToStaticMarkup(createElement(TermsPage)), title: "Terms of Service", subline: `Last updated ${TERMS_LAST_UPDATED}` },
       { name: "not-found", html: renderToStaticMarkup(createElement(NotFound)), title: "This page does not exist.", subline: "Try the homepage, or open the pool list." },
     ];
@@ -153,8 +153,8 @@ describe("converted page headers", () => {
     }
   });
 
-  it("uses exactly one h1 on the blog index and each article, keeping the existing wording", () => {
-    const index = renderToStaticMarkup(createElement(BlogIndexPage));
+  it("uses exactly one h1 on the blog index and each article, keeping the existing wording", async () => {
+    const index = renderToStaticMarkup(await BlogIndexPage({ params: Promise.resolve({ locale: "en" }) }));
     expect(h1s(index)).toEqual(["Notes on on-chain market making"]);
     expect(visible(index)).toContain(
       "Long-form writing from SoFinance. How AMMs evolved, what negative gamma costs an LP, and how same-stock pools fit on that map.",
@@ -188,7 +188,7 @@ describe("converted page headers", () => {
     expect(learn).toContain("metaTitle: LEARN_INDEX.metaTitle,\n    metaDescription: LEARN_INDEX.metaDescription,");
 
     const faq = readFileSync(resolve("src/app/[locale]/faq/page.tsx"), "utf8");
-    expect(faq).toContain('title: "FAQ: LP fees, xStocks and tokenized stocks"');
+    expect(faq).toContain('metaTitle: "FAQ: LP fees, xStocks and tokenized stocks"');
     expect(faq).toContain("Plain answers on how liquidity providers collect trading fees, what xStocks, Backpack and Robinhood stock tokens are, how to buy stocks onchain, and where SoFinance fits.");
 
     const terms = readFileSync(resolve("src/app/[locale]/terms/page.tsx"), "utf8");
@@ -200,10 +200,10 @@ describe("converted page headers", () => {
     expect(fees).toContain('guideBySlug("pricing", "fees")');
 
     const docs = readFileSync(resolve("src/app/[locale]/docs/page.tsx"), "utf8");
-    expect(docs).toContain('docsPageMetadata("getting-started")');
+    expect(docs).toContain('docsPageMetadata("getting-started", await paramsLocale(params))');
 
     const blog = readFileSync(resolve("src/app/[locale]/blog/page.tsx"), "utf8");
-    expect(blog).toContain("export const metadata = blogIndexMetadata();");
+    expect(blog).toContain("return blogIndexMetadata(await pageLocale(params));");
 
     const sign = readFileSync(resolve("src/app/[locale]/app/sign/[token]/page.tsx"), "utf8");
     expect(sign).toContain('title="Sign transaction"');

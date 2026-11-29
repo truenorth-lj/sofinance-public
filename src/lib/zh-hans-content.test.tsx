@@ -18,6 +18,8 @@ import { getT } from "@/i18n/server";
 import { BLOG_CONTENT_DIRS, getBlogArticle, listBlogArticles, ZH_HANS_BLOG_DIR, blogArticleJsonLd, blogArticleMetadata, articleCanonicalPath } from "@/lib/blog";
 import { GUIDE_RISK_LINE, guideAnswerText, guideBySlug, type GuidePage } from "@/lib/guides";
 import { ZH_HANS_GUIDES, ZH_HANS_LEARN_INDEX, zhHansGuideSource } from "@/lib/guides-zh-hans";
+import { DOCS_PAGES } from "@/lib/docs-nav";
+import { ZH_HANS_DOCS_PAGES } from "@/lib/docs-nav-zh-hans";
 import { buildLlmsTxt } from "@/lib/llms-txt";
 import { DOCS_ROUTES, getCanonicalSiteUrl } from "@/lib/public-urls";
 import { NotFoundView } from "@/components/not-found-view";
@@ -73,19 +75,20 @@ function guideText(page: GuidePage): string[] {
 }
 
 const zhBlog = listBlogArticles(ZH_HANS_BLOG_DIR);
+const ZH_HANS_DOCS_PATHS = DOCS_PAGES.filter((page) => ZH_HANS_DOCS_PAGES[page.slug]).map((page) => page.href);
 
 /** Server render inside the zh document's locale context (what the [locale] layout provides). */
 const renderZh = (node: ReactNode) => renderToStaticMarkup(<LocaleProvider locale="zh-hans">{node}</LocaleProvider>);
 
 describe("zh-hans coverage", () => {
-  it("lists exactly the translated pages: the /learn index, every zh guide and every zh blog article", () => {
-    const content = ["/learn", ...ZH_HANS_GUIDES.map((page) => page.path), ...zhBlog.map((article) => articleCanonicalPath(article.slug))];
+  it("lists exactly the translated pages: the /learn and /blog indexes, every zh guide and blog article, the FAQ and the docs except fees", () => {
+    const content = ["/learn", "/blog", "/faq", ...ZH_HANS_DOCS_PATHS, ...ZH_HANS_GUIDES.map((page) => page.path), ...zhBlog.map((article) => articleCanonicalPath(article.slug))];
     expect([...COVERAGE["zh-hans"]].sort()).toEqual(content.sort());
   });
 
   it("prerenders only the translated slugs under /zh-hans", () => {
     expect(guideParams({ params: { locale: "zh-hans" } }).map((each) => each.slug)).toEqual(ZH_HANS_GUIDES.map((page) => page.slug));
-    expect(blogParams({ params: { locale: "zh-hans" } })).toEqual([{ slug: "lp-position-out-of-range" }]);
+    expect(blogParams({ params: { locale: "zh-hans" } }).map((each) => each.slug).sort()).toEqual(zhBlog.map((article) => article.slug).sort());
     expect(blogParams({ params: { locale: "en" } }).length).toBe(listBlogArticles().length);
   });
 });
@@ -126,10 +129,10 @@ describe.each(ZH_HANS_GUIDES.map((page) => [page.slug, page] as const))("zh guid
     expect(others.map((other) => other.metaDescription)).not.toContain(page.metaDescription);
   });
 
-  it("links only to zh pages, or to the risks page marked （英文）", () => {
+  it("links only to zh pages", () => {
     for (const link of page.related) {
-      if (link.href === DOCS_ROUTES.risks) expect(link.label).toBe("风险说明（英文）");
-      else expect(isCovered("zh-hans", link.href), link.href).toBe(true);
+      expect(link.label).not.toContain("（英文）");
+      expect(isCovered("zh-hans", link.href), link.href).toBe(true);
       expect(link.href).not.toMatch(/^\/app/);
     }
   });
@@ -147,14 +150,15 @@ describe.each(ZH_HANS_GUIDES.map((page) => [page.slug, page] as const))("zh guid
     expect(breadcrumbs.itemListElement.map((item: { name: string }) => item.name)).toEqual(["首页", "教程", page.title]);
     expect(breadcrumbs.itemListElement[1].item).toBe("https://sofinancelab.xyz/zh-hans/learn");
     expect(html).toContain(getT("zh-hans", "guides")("riskLine"));
-    expect(html).toContain("风险说明（英文）");
+    expect(html).toContain(`href="/zh-hans${DOCS_ROUTES.risks}"`);
+    expect(html).not.toContain("风险说明（英文）");
     expect(html).toContain("更新于 2026年11月14日");
     expect(html).toContain(`SoFinance · ${chromeMessages("zh-hans").footer.tagline}`);
     expect(html).toContain('href="/zh-hans/learn"'); // header Learn pill and footer Learn link
     expect(html).toContain('href="/pools"'); // untranslated pages stay English
     expect(html).toContain("Not available to US persons or restricted regions."); // region line is legal-PR scope
     expect(html).toMatch(/<a[^>]*href="\/learn\/[^"]+"[^>]*hrefLang="en"/i); // the switch goes to the English pair
-    expect(html).not.toMatch(/href="\/zh-hans\/(?!learn|blog\/lp-position-out-of-range)/);
+    for (const [, path] of html.matchAll(/href="\/zh-hans(\/[^"#?]*)/g)) expect(isCovered("zh-hans", path!), path).toBe(true);
   });
 
   it("has a self canonical and hreflang for both languages, on the zh page and its English pair", async () => {
@@ -282,9 +286,9 @@ describe("zh chrome", () => {
 
   it("appends the zh pages to llms.txt", () => {
     const text = buildLlmsTxt();
-    const section = text.slice(text.indexOf("## Simplified Chinese tutorials (简体中文教程)"));
+    const section = text.slice(text.indexOf("## Simplified Chinese pages (简体中文页面)"));
     expect(section.length).toBeGreaterThan(40);
     for (const path of COVERAGE["zh-hans"]) expect(section).toContain(`(https://sofinancelab.xyz/zh-hans${path})`);
-    expect(text.slice(0, text.indexOf("## Simplified Chinese tutorials"))).not.toContain("/zh-hans");
+    expect(text.slice(0, text.indexOf("## Simplified Chinese pages"))).not.toContain("/zh-hans");
   });
 });

@@ -4,19 +4,34 @@ import { COVERAGE, isCovered, localesFor, prerenderedLocales, type Coverage } fr
 const SAMPLE: Coverage = { "zh-hans": ["/learn", "/learn/*", "/"] };
 
 describe("coverage", () => {
-  it("publishes exactly the B1 zh pages, and English everywhere", () => {
+  it("publishes exactly the B1 and B2 zh pages, and English everywhere", () => {
     expect(COVERAGE["zh-hans"]).toEqual([
       "/learn",
       "/learn/what-is-a-same-stock-lp-pool",
       "/learn/how-to-open-an-lp-position",
       "/learn/impermanent-loss-on-same-stock-pools",
       "/blog/lp-position-out-of-range",
+      "/blog",
+      "/blog/compound-lp-trading-fees-raydium-meteora",
+      "/blog/competitor-comparison",
+      "/blog/dex-evolution",
+      "/blog/how-to-provide-liquidity-raydium-orca-meteora",
+      "/blog/robinhood-chain-stock-lp-uniswap-v4",
+      "/blog/same-stock-pool-vs-stock-usdc-pool",
+      "/blog/xstocks-multiplier-explained",
+      "/blog/xstocks-xpoints",
+      "/faq",
+      "/docs",
+      "/docs/fee-apr",
+      "/docs/risks",
+      "/docs/withdraw",
+      "/docs/security",
     ]);
     expect(prerenderedLocales()).toEqual(["en", "zh-hans"]);
-    for (const path of ["/", "/pools", "/app/portfolio", "/terms", "/fees", "/docs/fees", "/blog", "/learn/x", "/use-cases/tsla-same-stock-lp"]) {
+    for (const path of ["/", "/pools", "/app/portfolio", "/terms", "/fees", "/docs/fees", "/docs/x", "/blog/x", "/learn/x", "/use-cases/tsla-same-stock-lp"]) {
       expect(localesFor(path), path).toEqual(["en"]);
     }
-    expect(localesFor("/learn")).toEqual(["en", "zh-hans"]);
+    for (const path of ["/learn", "/blog", "/faq", "/docs", "/docs/risks"]) expect(localesFor(path), path).toEqual(["en", "zh-hans"]);
   });
 
   it("matches exact paths and subtrees", () => {

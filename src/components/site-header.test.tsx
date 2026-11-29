@@ -138,7 +138,7 @@ describe("SiteHeader", () => {
     const pages: Record<string, string> = {
       blog: renderToStaticMarkup(createElement(BlogShell, null, "x")),
       docs: renderToStaticMarkup(createElement(DocsShell, null, "x")),
-      faq: renderToStaticMarkup(createElement(FaqPage)),
+      faq: renderToStaticMarkup(await FaqPage({ params: Promise.resolve({ locale: "en" }) })),
       terms: renderToStaticMarkup(createElement(TermsPage)),
       learn: renderToStaticMarkup(await LearnPage({ params: Promise.resolve({ locale: "en" }) })),
       notFound: renderToStaticMarkup(createElement(NotFound)),
@@ -218,14 +218,14 @@ describe("SiteHeader", () => {
     expect(ink).not.toContain("BLOG_ROUTES");
   });
 
-  it("puts a skip link to #main at the top of the header, and shells expose that landmark", () => {
+  it("puts a skip link to #main at the top of the header, and shells expose that landmark", async () => {
     const html = header("/docs");
     expect(html).toMatch(/<a[^>]*href="#main"[^>]*>Skip to content<\/a>/);
     nav.pathname = "/docs";
     const pages = {
       blog: createElement(BlogShell, null, "x"),
       docs: createElement(DocsShell, null, "x"),
-      faq: createElement(FaqPage),
+      faq: await FaqPage({ params: Promise.resolve({ locale: "en" }) }),
       terms: createElement(TermsPage),
       notFound: createElement(NotFound),
     };
