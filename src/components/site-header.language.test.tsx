@@ -28,4 +28,12 @@ describe("SiteHeader language switch", () => {
     expect(html.indexOf("language-switch")).toBeLessThan(html.indexOf('data-testid="nav-menu"'));
     expect(html).toContain('<span class="max-sm:hidden">Menu</span>');
   });
+
+  it("moves the switch into the Menu panel below 375px, where the row (logo, two wallets, Menu) is already flush", () => {
+    const html = header(["/learn"]);
+    const row = html.slice(0, html.indexOf('data-testid="nav-menu"'));
+    const panel = html.slice(html.indexOf("<nav"));
+    expect(row).toMatch(/data-testid="language-switch" class="[^"]*max-\[374px\]:hidden/);
+    expect(panel).toMatch(/data-testid="language-switch" class="[^"]*col-span-2 min-\[375px\]:hidden/);
+  });
 });
