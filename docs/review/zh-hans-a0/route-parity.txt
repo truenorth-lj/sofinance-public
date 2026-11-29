@@ -25,83 +25,23 @@ OK   200 /blog/how-to-provide-liquidity-raydium-orca-meteora
 OK   200 /blog/competitor-comparison
 OK   200 /blog/xstocks-xpoints
 OK   200 /blog/dex-evolution
-DIFF 404 /pools/qqq-qqqon  [status,lang,title,canonical,robots]
-       status: 200 → 404
-       lang: "en" → null
-       title: "QQQ / QQQon pool on Uniswap v4 (Robinhood Chain) · SoFinance" → "SoFinance: collect trading fees on tokenized stocks"
-       canonical: "https://sofinancelab.xyz/pools/qqq-qqqon" → null
-       robots: null → "noindex"
-DIFF 404 /pools/nvda-nvdaon  [status,lang,title,canonical,robots]
-       status: 200 → 404
-       lang: "en" → null
-       title: "NVDA / NVDAon pool on Uniswap v4 (Robinhood Chain) · SoFinance" → "SoFinance: collect trading fees on tokenized stocks"
-       canonical: "https://sofinancelab.xyz/pools/nvda-nvdaon" → null
-       robots: null → "noindex"
-DIFF 404 /pools/spcx-spcxon  [status,lang,title,canonical,robots]
-       status: 200 → 404
-       lang: "en" → null
-       title: "SPCX / SPCXon pool on Uniswap v4 (Robinhood Chain) · SoFinance" → "SoFinance: collect trading fees on tokenized stocks"
-       canonical: "https://sofinancelab.xyz/pools/spcx-spcxon" → null
-       robots: null → "noindex"
-DIFF 404 /pools/gme-gmeon  [status,lang,title,canonical,robots]
-       status: 200 → 404
-       lang: "en" → null
-       title: "GME / GMEon pool on Uniswap v4 (Robinhood Chain) · SoFinance" → "SoFinance: collect trading fees on tokenized stocks"
-       canonical: "https://sofinancelab.xyz/pools/gme-gmeon" → null
-       robots: null → "noindex"
-DIFF 404 /pools/aapl-aaplon  [status,lang,title,canonical,robots]
-       status: 200 → 404
-       lang: "en" → null
-       title: "AAPL / AAPLon pool on Uniswap v4 (Robinhood Chain) · SoFinance" → "SoFinance: collect trading fees on tokenized stocks"
-       canonical: "https://sofinancelab.xyz/pools/aapl-aaplon" → null
-       robots: null → "noindex"
-DIFF 404 /pools/tsla-tslaon  [status,lang,title,canonical,robots]
-       status: 200 → 404
-       lang: "en" → null
-       title: "TSLA / TSLAon pool on Uniswap v4 (Robinhood Chain) · SoFinance" → "SoFinance: collect trading fees on tokenized stocks"
-       canonical: "https://sofinancelab.xyz/pools/tsla-tslaon" → null
-       robots: null → "noindex"
-DIFF 404 /pools/googl-googlon  [status,lang,title,canonical,robots]
-       status: 200 → 404
-       lang: "en" → null
-       title: "GOOGL / GOOGLon pool on Uniswap v4 (Robinhood Chain) · SoFinance" → "SoFinance: collect trading fees on tokenized stocks"
-       canonical: "https://sofinancelab.xyz/pools/googl-googlon" → null
-       robots: null → "noindex"
-DIFF 404 /pools/mstr-mstron  [status,lang,title,canonical,robots]
-       status: 200 → 404
-       lang: "en" → null
-       title: "MSTR / MSTRon pool on Uniswap v4 (Robinhood Chain) · SoFinance" → "SoFinance: collect trading fees on tokenized stocks"
-       canonical: "https://sofinancelab.xyz/pools/mstr-mstron" → null
-       robots: null → "noindex"
-DIFF 404 /pools/spy-spyon  [status,lang,title,canonical,robots]
-       status: 200 → 404
-       lang: "en" → null
-       title: "SPY / SPYon pool on Uniswap v4 (Robinhood Chain) · SoFinance" → "SoFinance: collect trading fees on tokenized stocks"
-       canonical: "https://sofinancelab.xyz/pools/spy-spyon" → null
-       robots: null → "noindex"
-DIFF 404 /pools/meta-metaon  [status,lang,title,canonical,robots]
-       status: 200 → 404
-       lang: "en" → null
-       title: "META / METAon pool on Uniswap v4 (Robinhood Chain) · SoFinance" → "SoFinance: collect trading fees on tokenized stocks"
-       canonical: "https://sofinancelab.xyz/pools/meta-metaon" → null
-       robots: null → "noindex"
-DIFF 404 /pools/crcl-crclon  [status,lang,title,canonical,robots]
-       status: 200 → 404
-       lang: "en" → null
-       title: "CRCL / CRCLon pool on Uniswap v4 (Robinhood Chain) · SoFinance" → "SoFinance: collect trading fees on tokenized stocks"
-       canonical: "https://sofinancelab.xyz/pools/crcl-crclon" → null
-       robots: null → "noindex"
+OK   200 /pools/qqq-qqqon
+OK   200 /pools/nvda-nvdaon
+OK   200 /pools/spcx-spcxon
+OK   200 /pools/gme-gmeon
+OK   200 /pools/aapl-aaplon
+OK   200 /pools/tsla-tslaon
+OK   200 /pools/googl-googlon
+OK   200 /pools/mstr-mstron
+OK   200 /pools/spy-spyon
+OK   200 /pools/meta-metaon
+OK   200 /pools/crcl-crclon
 OK   200 /pools/spcx-spcxx-raydium-5bps
-OK   200 /pools/tsla-tslax
+OK   404 /pools/tsla-tslax
 OK   200 /pools/meta-metax
 OK   200 /pools/ant-antx
 OK   200 /pools/sol-hsol
-DIFF 404 /pools/spy-spyx  [status,lang,title,canonical,robots]
-       status: 200 → 404
-       lang: "en" → null
-       title: "SPYx / SPY pool on Raydium CLMM, 25 bps (Solana) · SoFinance" → "SoFinance: collect trading fees on tokenized stocks"
-       canonical: "https://sofinancelab.xyz/pools/spy-spyx" → null
-       robots: null → "noindex"
+OK   404 /pools/spy-spyx
 OK   200 /pools/hood-hoodx
 OK   200 /pools/skhy-skhyx
 OK   200 /pools/ttwo-ttwox
@@ -175,4 +115,4 @@ OK   308 /sign/abc.def
 OK   200 /app/sign/eyJhIjoxfQ.c2ln
 OK   404 /zh-hans/pools/qqq-qqqon
 
-116 paths (65 from sitemap), 12 unexpected differences
+116 paths (65 from sitemap), 0 unexpected differences

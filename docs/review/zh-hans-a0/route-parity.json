@@ -649,15 +649,9 @@
   },
   {
     "path": "/pools/qqq-qqqon",
-    "ok": false,
+    "ok": true,
     "expected": null,
-    "diff": [
-      "status",
-      "lang",
-      "title",
-      "canonical",
-      "robots"
-    ],
+    "diff": [],
     "base": {
       "status": 200,
       "location": null,
@@ -668,26 +662,20 @@
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
-      "status": 404,
+      "status": 200,
       "location": null,
-      "lang": null,
-      "title": "SoFinance: collect trading fees on tokenized stocks",
-      "canonical": null,
-      "robots": "noindex",
+      "lang": "en",
+      "title": "QQQ / QQQon pool on Uniswap v4 (Robinhood Chain) · SoFinance",
+      "canonical": "https://sofinancelab.xyz/pools/qqq-qqqon",
+      "robots": null,
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     }
   },
   {
     "path": "/pools/nvda-nvdaon",
-    "ok": false,
+    "ok": true,
     "expected": null,
-    "diff": [
-      "status",
-      "lang",
-      "title",
-      "canonical",
-      "robots"
-    ],
+    "diff": [],
     "base": {
       "status": 200,
       "location": null,
@@ -698,26 +686,20 @@
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
-      "status": 404,
+      "status": 200,
       "location": null,
-      "lang": null,
-      "title": "SoFinance: collect trading fees on tokenized stocks",
-      "canonical": null,
-      "robots": "noindex",
+      "lang": "en",
+      "title": "NVDA / NVDAon pool on Uniswap v4 (Robinhood Chain) · SoFinance",
+      "canonical": "https://sofinancelab.xyz/pools/nvda-nvdaon",
+      "robots": null,
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     }
   },
   {
     "path": "/pools/spcx-spcxon",
-    "ok": false,
+    "ok": true,
     "expected": null,
-    "diff": [
-      "status",
-      "lang",
-      "title",
-      "canonical",
-      "robots"
-    ],
+    "diff": [],
     "base": {
       "status": 200,
       "location": null,
@@ -728,26 +710,20 @@
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
-      "status": 404,
+      "status": 200,
       "location": null,
-      "lang": null,
-      "title": "SoFinance: collect trading fees on tokenized stocks",
-      "canonical": null,
-      "robots": "noindex",
+      "lang": "en",
+      "title": "SPCX / SPCXon pool on Uniswap v4 (Robinhood Chain) · SoFinance",
+      "canonical": "https://sofinancelab.xyz/pools/spcx-spcxon",
+      "robots": null,
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     }
   },
   {
     "path": "/pools/gme-gmeon",
-    "ok": false,
+    "ok": true,
     "expected": null,
-    "diff": [
-      "status",
-      "lang",
-      "title",
-      "canonical",
-      "robots"
-    ],
+    "diff": [],
     "base": {
       "status": 200,
       "location": null,
@@ -758,26 +734,20 @@
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
-      "status": 404,
+      "status": 200,
       "location": null,
-      "lang": null,
-      "title": "SoFinance: collect trading fees on tokenized stocks",
-      "canonical": null,
-      "robots": "noindex",
+      "lang": "en",
+      "title": "GME / GMEon pool on Uniswap v4 (Robinhood Chain) · SoFinance",
+      "canonical": "https://sofinancelab.xyz/pools/gme-gmeon",
+      "robots": null,
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     }
   },
   {
     "path": "/pools/aapl-aaplon",
-    "ok": false,
+    "ok": true,
     "expected": null,
-    "diff": [
-      "status",
-      "lang",
-      "title",
-      "canonical",
-      "robots"
-    ],
+    "diff": [],
     "base": {
       "status": 200,
       "location": null,
@@ -788,26 +758,20 @@
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
-      "status": 404,
+      "status": 200,
       "location": null,
-      "lang": null,
-      "title": "SoFinance: collect trading fees on tokenized stocks",
-      "canonical": null,
-      "robots": "noindex",
+      "lang": "en",
+      "title": "AAPL / AAPLon pool on Uniswap v4 (Robinhood Chain) · SoFinance",
+      "canonical": "https://sofinancelab.xyz/pools/aapl-aaplon",
+      "robots": null,
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     }
   },
   {
     "path": "/pools/tsla-tslaon",
-    "ok": false,
+    "ok": true,
     "expected": null,
-    "diff": [
-      "status",
-      "lang",
-      "title",
-      "canonical",
-      "robots"
-    ],
+    "diff": [],
     "base": {
       "status": 200,
       "location": null,
@@ -818,26 +782,20 @@
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
-      "status": 404,
+      "status": 200,
       "location": null,
-      "lang": null,
-      "title": "SoFinance: collect trading fees on tokenized stocks",
-      "canonical": null,
-      "robots": "noindex",
+      "lang": "en",
+      "title": "TSLA / TSLAon pool on Uniswap v4 (Robinhood Chain) · SoFinance",
+      "canonical": "https://sofinancelab.xyz/pools/tsla-tslaon",
+      "robots": null,
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     }
   },
   {
     "path": "/pools/googl-googlon",
-    "ok": false,
+    "ok": true,
     "expected": null,
-    "diff": [
-      "status",
-      "lang",
-      "title",
-      "canonical",
-      "robots"
-    ],
+    "diff": [],
     "base": {
       "status": 200,
       "location": null,
@@ -848,26 +806,20 @@
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
-      "status": 404,
+      "status": 200,
       "location": null,
-      "lang": null,
-      "title": "SoFinance: collect trading fees on tokenized stocks",
-      "canonical": null,
-      "robots": "noindex",
+      "lang": "en",
+      "title": "GOOGL / GOOGLon pool on Uniswap v4 (Robinhood Chain) · SoFinance",
+      "canonical": "https://sofinancelab.xyz/pools/googl-googlon",
+      "robots": null,
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     }
   },
   {
     "path": "/pools/mstr-mstron",
-    "ok": false,
+    "ok": true,
     "expected": null,
-    "diff": [
-      "status",
-      "lang",
-      "title",
-      "canonical",
-      "robots"
-    ],
+    "diff": [],
     "base": {
       "status": 200,
       "location": null,
@@ -878,26 +830,20 @@
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
-      "status": 404,
+      "status": 200,
       "location": null,
-      "lang": null,
-      "title": "SoFinance: collect trading fees on tokenized stocks",
-      "canonical": null,
-      "robots": "noindex",
+      "lang": "en",
+      "title": "MSTR / MSTRon pool on Uniswap v4 (Robinhood Chain) · SoFinance",
+      "canonical": "https://sofinancelab.xyz/pools/mstr-mstron",
+      "robots": null,
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     }
   },
   {
     "path": "/pools/spy-spyon",
-    "ok": false,
+    "ok": true,
     "expected": null,
-    "diff": [
-      "status",
-      "lang",
-      "title",
-      "canonical",
-      "robots"
-    ],
+    "diff": [],
     "base": {
       "status": 200,
       "location": null,
@@ -908,26 +854,20 @@
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
-      "status": 404,
+      "status": 200,
       "location": null,
-      "lang": null,
-      "title": "SoFinance: collect trading fees on tokenized stocks",
-      "canonical": null,
-      "robots": "noindex",
+      "lang": "en",
+      "title": "SPY / SPYon pool on Uniswap v4 (Robinhood Chain) · SoFinance",
+      "canonical": "https://sofinancelab.xyz/pools/spy-spyon",
+      "robots": null,
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     }
   },
   {
     "path": "/pools/meta-metaon",
-    "ok": false,
+    "ok": true,
     "expected": null,
-    "diff": [
-      "status",
-      "lang",
-      "title",
-      "canonical",
-      "robots"
-    ],
+    "diff": [],
     "base": {
       "status": 200,
       "location": null,
@@ -938,26 +878,20 @@
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
-      "status": 404,
+      "status": 200,
       "location": null,
-      "lang": null,
-      "title": "SoFinance: collect trading fees on tokenized stocks",
-      "canonical": null,
-      "robots": "noindex",
+      "lang": "en",
+      "title": "META / METAon pool on Uniswap v4 (Robinhood Chain) · SoFinance",
+      "canonical": "https://sofinancelab.xyz/pools/meta-metaon",
+      "robots": null,
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     }
   },
   {
     "path": "/pools/crcl-crclon",
-    "ok": false,
+    "ok": true,
     "expected": null,
-    "diff": [
-      "status",
-      "lang",
-      "title",
-      "canonical",
-      "robots"
-    ],
+    "diff": [],
     "base": {
       "status": 200,
       "location": null,
@@ -968,12 +902,12 @@
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
-      "status": 404,
+      "status": 200,
       "location": null,
-      "lang": null,
-      "title": "SoFinance: collect trading fees on tokenized stocks",
-      "canonical": null,
-      "robots": "noindex",
+      "lang": "en",
+      "title": "CRCL / CRCLon pool on Uniswap v4 (Robinhood Chain) · SoFinance",
+      "canonical": "https://sofinancelab.xyz/pools/crcl-crclon",
+      "robots": null,
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     }
   },
@@ -1007,21 +941,21 @@
     "expected": null,
     "diff": [],
     "base": {
-      "status": 200,
+      "status": 404,
       "location": null,
-      "lang": "en",
-      "title": "TSLAx / TSLA pool on Raydium CLMM, 5 bps (Solana) · SoFinance",
-      "canonical": "https://sofinancelab.xyz/pools/tsla-tslax",
-      "robots": null,
+      "lang": null,
+      "title": "SoFinance: collect trading fees on tokenized stocks",
+      "canonical": null,
+      "robots": "noindex",
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
-      "status": 200,
+      "status": 404,
       "location": null,
-      "lang": "en",
-      "title": "TSLAx / TSLA pool on Raydium CLMM, 5 bps (Solana) · SoFinance",
-      "canonical": "https://sofinancelab.xyz/pools/tsla-tslax",
-      "robots": null,
+      "lang": null,
+      "title": "SoFinance: collect trading fees on tokenized stocks",
+      "canonical": null,
+      "robots": "noindex",
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     }
   },
@@ -1099,22 +1033,16 @@
   },
   {
     "path": "/pools/spy-spyx",
-    "ok": false,
+    "ok": true,
     "expected": null,
-    "diff": [
-      "status",
-      "lang",
-      "title",
-      "canonical",
-      "robots"
-    ],
+    "diff": [],
     "base": {
-      "status": 200,
+      "status": 404,
       "location": null,
-      "lang": "en",
-      "title": "SPYx / SPY pool on Raydium CLMM, 25 bps (Solana) · SoFinance",
-      "canonical": "https://sofinancelab.xyz/pools/spy-spyx",
-      "robots": null,
+      "lang": null,
+      "title": "SoFinance: collect trading fees on tokenized stocks",
+      "canonical": null,
+      "robots": "noindex",
       "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
     },
     "head": {
