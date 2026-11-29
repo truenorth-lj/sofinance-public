@@ -284,7 +284,9 @@ const ZH_REASONS: ReadonlyArray<readonly [RegExp, (...groups: string[]) => strin
   [/^Small amounts in a narrow range may not settle\. Try Standard or Wide\.$/, () => "小额资金放在窄区间可能无法成交。试试 Standard 或 Wide。"],
   [/^This range initializes tick array\(s\), costing about ([\d.]+) SOL that is not refunded when you close the position\.$/, (sol) => `此区间需要初始化 tick array，约花费 ${sol} SOL，平仓时不会退还。`],
   [/^This tick range has no protocol position yet; opening pays extra one-time rent that is not returned to you\.$/, () => "此 tick 区间还没有 protocol position；开仓需要额外支付一次性账户租金，不会退还给你。"],
-  // Robinhood Chain wallet and preview messages.
+  // Robinhood Chain wallet and preview messages. The engine's preview notes arrive in zh-Hant (open-constants.ts); zh-Hans words them here.
+  [/^價格剛變動，已重新報價，請再確認一次$/, () => "价格刚变动，已重新报价，请再确认一次"],
+  [/^約 (.+?)% 無法放進區間，會在同一筆交易退回你的錢包$/, (x) => `约 ${x}% 无法放进区间，会在同一笔交易退回你的钱包`],
   [/^Wallet signing is currently disabled here\. No signing or send request was made\.$/, () => "这里目前停用钱包签名。没有发出任何签名或发送请求。"],
   [/^You rejected the request in your wallet\. Nothing was sent\.$/, () => "你在钱包中拒绝了请求。未发送任何交易。"],
   [/^The wallet request outcome is unknown\. Check your wallet activity before opening again; do not resend\.$/, () => "钱包请求的结果未知。再次开仓前请先查看钱包活动；不要重复发送。"],
@@ -342,11 +344,11 @@ const ZH_HANS: OpenCopy = {
     unavailable: (reason) => ZH_UNAVAILABLE[reason],
     inRange: (pct, preview, deposit) => `近期约 ${pct}% 的交易量发生在此区间内。${preview ? "预览按" : "按"}约 ${deposit} 的存入估算；假设价格一直在区间内。`,
     lowConfidence: "可信度低：近期交易稀少或不连续，仅供粗略参考。",
-    bestExplainer: (resolved, deposit) => `此流动性池的 Best 是 ${resolved}：过去 7 天各候选区间中估算手续费 APR 最高的一个${deposit ? `（按约 ${deposit} 的存入）` : ""}。非价格预测。`,
-    otherRanges: "其他区间", aprLabel: "估算手续费 APR · 非价格预测", about: (label) => `关于 ${label}`,
-    caveat: "这是估算，不是价格预测。依据该池最近 7 个完整日的交易量和每个价格档位当前的流动性。假设交易量和价格与近期相似，且只计算价格在区间内时的手续费；未计无常损失和成本。按你输入的数量估算（未输入时约 $100）；存入越多，自己分到的手续费比例越被摊薄，费率也越低。区间越窄，每美元收取的手续费越多，但也越快超出区间。",
+    bestExplainer: (resolved, deposit) => `此流动性池的 Best 是 ${resolved}：过去 7 天各候选区间中估算手续费 APR 最高的一个${deposit ? `（按约 ${deposit} 的存入）` : ""}。不是预测。`,
+    otherRanges: "其他区间", aprLabel: "估算手续费 APR · 不是预测", about: (label) => `关于 ${label}`,
+    caveat: "这是估算，不是预测。依据该池最近 7 个完整日的交易量和每个价格档位当前的流动性。假设交易量和价格与近期相似，且只计算价格在区间内时的手续费；未计无常损失和成本。按你输入的数量估算（未输入时约 $100）；存入越多，自己分到的手续费比例越被摊薄，费率也越低。区间越窄，每美元收取的手续费越多，但也越快超出区间。",
     best: BEST_LABEL,
-    bestHelp: "此流动性池过去 7 天估算手续费 APR 最高的区间（Micro、Tight、Standard 或 Wide；相同时取较宽的区间），按你输入的数量计算。非价格预测。APR 越高通常意味着区间越窄，超出区间的风险也越高。",
+    bestHelp: "此流动性池过去 7 天估算手续费 APR 最高的区间（Micro、Tight、Standard 或 Wide；相同时取较宽的区间），按你输入的数量计算。不是预测。APR 越高通常意味着区间越窄，超出区间的风险也越高。",
     feeAprLink: "手续费 APR", findingBest: "正在寻找最佳区间…", custom: "自定义", minMax: "最低–最高",
     minPrice: "最低价", maxPrice: "最高价", min: "最低", max: "最高",
     presetHelp: (english) => (english.startsWith("The narrowest candidate")

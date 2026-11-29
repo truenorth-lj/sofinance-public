@@ -107,7 +107,7 @@ const ZH_HANS: CalcCopy = {
   closingCost: (exit) => (exit === "usdc" ? "平仓成本（换回 USDC）" : "平仓成本（保留代币）"),
   atLow: (window) => `按池子 ${zhWindow(window, "平均")}`,
   footnote: ({ asset, terms, exit, capped, priceUnknown, pool }) =>
-    `按该池过去的手续费估算的最好情况，每天手续费相同（不复投），以 ${asset} 计：手续费${zhCut(terms.facts.lpCut)}，开仓${zhOpen(terms.facts.open)}，${zhExit(exit, terms.facts.exit)}。${capped ? "手续费以该池实际支付的为上限，并与你的存入资金分摊。" : priceUnknown ? `该池 ${asset} 的价格目前未知，因此手续费不以该池实际支付的为上限，也不显示美元价值。` : ""}${isNeutralAssetCopyPool(pool) ? "两种代币追踪同一资产，这部分价格变动不计入。" : "股票本身的价格变动对两边影响相同，不计入。"}未计网络费。非价格预测。`,
+    `按该池过去的手续费估算的最好情况，每天手续费相同（不复投），以 ${asset} 计：手续费${zhCut(terms.facts.lpCut)}，开仓${zhOpen(terms.facts.open)}，${zhExit(exit, terms.facts.exit)}。${capped ? "手续费以该池实际支付的为上限，并与你的存入资金分摊。" : priceUnknown ? `该池 ${asset} 的价格目前未知，因此手续费不以该池实际支付的为上限，也不显示美元价值。` : ""}${isNeutralAssetCopyPool(pool) ? "两种代币追踪同一资产，这部分价格变动不计入。" : "股票本身的价格变动对两边影响相同，不计入。"}未计网络费。不是预测。`,
   hiddenRisk: "手续费不保证。流动性池支付的手续费可能比以前少，甚至为零。",
   notice: (notice) => {
     const short = notice.shortDays !== undefined ? `${POOLS_COPY["zh-hans"].apr.basedOnDays(notice.shortDays)}。` : "";

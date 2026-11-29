@@ -6,6 +6,7 @@ import Link from "next/link";
 import { DOCS_ROUTES } from "@/lib/public-urls";
 import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
+import { localizedHref } from "@/i18n/links";
 
 /** Shared Create-position sheet. Visual contract is Raydium's OpenPositionModal. */
 export function OpenPositionChrome({
@@ -31,7 +32,8 @@ export function OpenPositionChrome({
   showRisksLink?: boolean;
   children: ReactNode;
 }) {
-  const copy = OPEN_COPY[useLocale()].chrome;
+  const locale = useLocale();
+  const copy = OPEN_COPY[locale].chrome;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented && !closeLocked) onClose(); };
     document.addEventListener("keydown", onKey);
@@ -55,7 +57,7 @@ export function OpenPositionChrome({
         </div>
         {showRisksLink ? (
           <div className="mb-4 flex flex-wrap items-center gap-1">
-            <Link href={DOCS_ROUTES.risks} className="text-[11px] text-lemon underline underline-offset-2 hover:text-[#fff27f]">
+            <Link href={localizedHref(DOCS_ROUTES.risks, locale)} className="text-[11px] text-lemon underline underline-offset-2 hover:text-[#fff27f]">
               {copy.risks}
             </Link>
           </div>

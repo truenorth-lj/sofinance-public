@@ -384,6 +384,7 @@ describe("RegistryOpenModal in zh-hans", () => {
     expect(text).toContain("开仓");
     expect(text).toContain("存入资产");
     expect(text).toContain("确认前请阅读风险说明");
+    expect(container.querySelector("a[href='/zh-hans/docs/risks']")!.textContent).toBe("确认前请阅读风险说明");
     expect(text).toContain("暂时无法开仓：此区间跨 200 个 bin，一个仓位最多容纳 70 个。");
     const costs = container.querySelector("[data-testid=registry-open-costs]")!.textContent!;
     expect(costs).toContain("仓位账户租金：约 0.0419 SOL，平仓时退还。");

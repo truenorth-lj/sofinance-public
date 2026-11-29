@@ -113,7 +113,7 @@ describe("zh pools copy", () => {
     zh.forEach((text, index) => {
       expect(chineseCopyViolations(text), text).toEqual([]);
       expect(digits(text), `${en[index]} → ${text}`).toEqual(digits(en[index]!));
-      expect(text.match(/非价格预测/g)?.length ?? 0, text).toBe(en[index]!.match(/not a prediction/gi)?.length ?? 0);
+      expect(text.match(/不是预测/g)?.length ?? 0, text).toBe(en[index]!.match(/not a prediction/gi)?.length ?? 0);
       expect(text.match(/手续费不保证/g)?.length ?? 0, text).toBe(en[index]!.match(/Fees not guaranteed/g)?.length ?? 0);
     });
   });

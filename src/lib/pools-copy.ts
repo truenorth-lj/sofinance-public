@@ -150,7 +150,7 @@ const ZH_HANS: PoolsCopy = {
   h1: "流动性池",
   heading: "Solana 与 Robinhood Chain 上的流动性池",
   listName: "流动性池",
-  intro: "Solana 上的 Raydium CLMM 和 Meteora DLMM，以及 Robinhood Chain 上的 Uniswap v4。根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。非价格预测。手续费不保证。",
+  intro: "Solana 上的 Raydium CLMM 和 Meteora DLMM，以及 Robinhood Chain 上的 Uniswap v4。根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。不是预测。手续费不保证。",
   learn: "教程",
   docsLink: "估算方法",
   unavailable: "实时列表暂时无法加载。开启 JavaScript 后，下方的交互式列表会加载。",
@@ -169,10 +169,10 @@ const ZH_HANS: PoolsCopy = {
     short: "估算 APR · 7 天",
     rangeLabel: (range) => `${range} 区间 APR`,
     basedOnDays: (days) => `基于 ${days} 天的数据`,
-    aprHelp: "根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。非价格预测。手续费不保证。",
+    aprHelp: "根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。不是预测。手续费不保证。",
     cardHelp: (days) => days >= 1 && days < 7
-      ? `根据平均交易量和 LP 净手续费估算，基于 ${days} 天的数据，按在此区间存入 $1,000 计算。非价格预测。手续费不保证。`
-      : "根据过去 7 天的平均交易量和 LP 净手续费估算，按在此区间存入 $1,000 计算。非价格预测。手续费不保证。",
+      ? `根据平均交易量和 LP 净手续费估算，基于 ${days} 天的数据，按在此区间存入 $1,000 计算。不是预测。手续费不保证。`
+      : "根据过去 7 天的平均交易量和 LP 净手续费估算，按在此区间存入 $1,000 计算。不是预测。手续费不保证。",
     lowConfidence: " 此池可信度较低：近期交易稀少或不连续。",
     aboutCard: "关于估算最高区间 APR",
     tooNew: "太新",
@@ -206,8 +206,8 @@ const ZH_HANS: PoolsCopy = {
     subline: (chain, dex, feeTier) => `${chain} · ${dex} · 费率档位 ${feeTier}`,
     metaTitle: (title, chain, feeTier) => feeTier ? `${title}，${feeTier}（${chain}）` : `${title}（${chain}）`,
     metaDescription: (pair, dex, chain, curated) => curated
-      ? `${dex}（${chain}）上的 ${pair} 流动性池：TVL、24h 交易量和估算的 7 天手续费 APR。非价格预测。手续费收入会变化。`
-      : `${dex}（${chain}）上的 ${pair} 同股票池：TVL、24h 交易量和估算的 7 天手续费 APR。非价格预测。手续费不保证。`,
+      ? `${dex}（${chain}）上的 ${pair} 流动性池：TVL、24h 交易量和估算的 7 天手续费 APR。不是预测。手续费收入会变化。`
+      : `${dex}（${chain}）上的 ${pair} 同股票池：TVL、24h 交易量和估算的 7 天手续费 APR。不是预测。手续费不保证。`,
     facts: "流动性池信息", pair: "交易对", chain: "链", dex: "DEX", feeTier: "费率档位", tvl: "TVL", volume24h: "24h 交易量", apr: "7 天 APR",
     multiplier: "股份乘数", allPools: "全部流动性池",
   },

@@ -38,7 +38,7 @@ describe("calculator copy", () => {
       zh.footnote({ asset: "TSLA", terms, exit, capped, priceUnknown: !capped, pool: STOCK }))));
     for (const line of lines) {
       expect(line).not.toMatch(ZH_BANNED);
-      expect(line).toContain("非价格预测");
+      expect(line).toContain("不是预测");
       expect(line).not.toMatch(/Best case|Network fees|forecast/);
     }
     const fee = meteora.facts.open.kind === "swap" ? meteora.facts.open.feePct : null;

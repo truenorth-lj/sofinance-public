@@ -9,6 +9,7 @@ const flags = vi.hoisted(() => ({ signing: false }));
 vi.mock("@/lib/protocol-flags", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/protocol-flags")>(), isRhcUniv4WalletSigningEnabled: () => flags.signing }));
 
 import { OpenPreview, type RhcPoolView, RhcUniv4OpenPanel, StepList } from "./rhc-univ4-open-panel";
+import { LocaleProvider } from "@/i18n/locale-context";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -475,5 +476,26 @@ describe("prepare tick reconfirm", () => {
     const lastPrepare = (fetchMock.mock.calls as unknown as [string, RequestInit][]).filter(([url]) => url === "/api/rhc-univ4-open").at(-1)!;
     expect(JSON.parse(lastPrepare[1].body as string)).toMatchObject({ action: "prepare", tickLower: 10, tickUpper: 30 });
     expect(container.querySelector("[data-testid=open-preview]")).not.toBeNull();
+  });
+});
+
+describe("OpenPreview in zh-hans", () => {
+  // Characters of the engine's zh-Hant notes that differ in Simplified Chinese.
+  const TRADITIONAL = /[價剛變報請確認約無進區間會筆錢]/;
+  const confirmAgain = () => ({ ...needsSig(false), state: "confirm_again", attempt: 1, tx: {}, gas: { estimate: "1", limit: "500000" } }) as unknown as OpenFlowResult;
+  it("words the engine's zh-Hant re-quote and leftover notes in Simplified Chinese, with no English line", () => {
+    render(<LocaleProvider locale="zh-hans"><OpenPreview result={confirmAgain()} pool={pool()} /></LocaleProvider>);
+    const retry = container.querySelector("[data-testid=retry-notice]")!.textContent!;
+    const note = container.querySelector("[data-testid=leftover-note]")!.textContent!;
+    expect(retry).toBe("价格刚变动，已重新报价，请再确认一次");
+    expect(note).toBe("约 2.5% 无法放进区间，会在同一笔交易退回你的钱包");
+    expect(retry).not.toMatch(TRADITIONAL);
+    expect(note).not.toMatch(TRADITIONAL);
+  });
+  it("keeps English unchanged: the engine's zh line, then the English line", () => {
+    render(createElement(OpenPreview, { result: confirmAgain(), pool: pool() }));
+    expect(container.querySelector("[data-testid=retry-notice]")!.innerHTML).toBe("價格剛變動，已重新報價，請再確認一次<br>Price just moved. We re-quoted it, please confirm once more.");
+    expect(container.querySelector("[data-testid=leftover-note]")!.innerHTML).toBe(
+      "約 2.5% 無法放進區間，會在同一筆交易退回你的錢包<br><span class=\"text-cream/70\">About 2.5% won't fit in the range and is returned to your wallet in the same transaction</span>");
   });
 });

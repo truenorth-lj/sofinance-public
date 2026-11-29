@@ -81,11 +81,11 @@ SoFinance 是一个自托管工具，可以为你开设同股票 LP：你选择�
 
 打开 [Pools（英文）](https://sofinancelab.xyz/pools)。每张卡片显示配对、链、DEX、**Est. APR · 7d**、TVL、24h 交易量和手续费档位。
 
-![Pools：每个池子一张卡片，带有 Open position 和 Calculate。卡片上的 APR 是截至 2026年11月20日（UTC）的 7 天估算。非价格预测。手续费不保证。](/blog/xstocks-xpoints/steps/step06_pools_list.png)
+![Pools：每个池子一张卡片，带有 Open position 和 Calculate。卡片上的 APR 是截至 2026年11月20日（UTC）的 7 天估算。不是预测。手续费不保证。](/blog/xstocks-xpoints/steps/step06_pools_list.png)
 
 在 **Search tokens** 框中输入 **SPCX**。当同一条链上的同一个 DEX 对同一配对有不止一个池子时，列表只显示估算 7 天 APR 最高的那个池子。点击 **Show duplicates (N)** 查看其他池子。2026年11月20日，搜索显示 Solana 上有两张 SPCXx/SPCX 卡片（Meteora 和 Raydium，都是 **1 bps**），以及 Robinhood Chain 上的 SPCX/SPCXon 池子；**Show duplicates (1)** 显示了 Raydium 的 **5 bps** 池子。
 
-![Search tokens：SPCX。Solana 上有两个 SPCXx/SPCX 池子，Robinhood Chain 上有一个。APR 是截至 2026年11月20日（UTC）的 7 天估算。非价格预测。手续费不保证。](/blog/xstocks-xpoints/steps/step07_pools_search_spcx.png)
+![Search tokens：SPCX。Solana 上有两个 SPCXx/SPCX 池子，Robinhood Chain 上有一个。APR 是截至 2026年11月20日（UTC）的 7 天估算。不是预测。手续费不保证。](/blog/xstocks-xpoints/steps/step07_pools_search_spcx.png)
 
 ## 5. 可选：Calculate
 
@@ -95,7 +95,7 @@ SoFinance 是一个自托管工具，可以为你开设同股票 LP：你选择�
 
 也可以直接在卡片上点击 **Open position**。选择一种投入资产（**USDC** 或其中一种池子代币）、金额和价格区间。**Best** 是建议的默认选项：过去 7 天估算手续费 APR 最高的区间（这里是 **Micro ±0.02%**）。对话框会列出仓位租金、对我们兑换部分收取的 0.1% 平台费，以及你的钱包将请求多少次批准。
 
-![Open position：Meteora 上的 SPCXx/SPCX，Best = Micro ±0.02%，估算手续费 APR 约 16%（过去 7 天，约 $1,000 存入，截至 2026年11月20日 UTC）。非价格预测。手续费不保证。](/blog/xstocks-xpoints/steps/step08_open_position_dialog.png)
+![Open position：Meteora 上的 SPCXx/SPCX，Best = Micro ±0.02%，估算手续费 APR 约 16%（过去 7 天，约 $1,000 存入，截至 2026年11月20日 UTC）。不是预测。手续费不保证。](/blog/xstocks-xpoints/steps/step08_open_position_dialog.png)
 
 ## 7. 在钱包中批准
 
