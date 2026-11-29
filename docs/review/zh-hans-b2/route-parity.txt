@@ -43,8 +43,7 @@ DIFF 200 /blog/competitor-comparison  [hreflang]
        hreflang: null → "en=https://sofinancelab.xyz/blog/competitor-comparison x-default=https://sofinancelab.xyz/blog/competitor-comparison zh-Hans=https://sofinancelab.xyz/zh-hans/blog/competitor-comparison"
 DIFF 200 /blog/xstocks-xpoints  [hreflang]
        hreflang: null → "en=https://sofinancelab.xyz/blog/xstocks-xpoints x-default=https://sofinancelab.xyz/blog/xstocks-xpoints zh-Hans=https://sofinancelab.xyz/zh-hans/blog/xstocks-xpoints"
-DIFF 200 /blog/dex-evolution  [hreflang]
-       hreflang: null → "en=https://sofinancelab.xyz/blog/dex-evolution x-default=https://sofinancelab.xyz/blog/dex-evolution zh-Hans=https://sofinancelab.xyz/zh-hans/blog/dex-evolution"
+OK   200 /blog/dex-evolution
 OK   200 /pools/qqq-qqqon
 OK   200 /pools/nvda-nvdaon
 OK   200 /pools/spcx-spcxon
@@ -70,7 +69,6 @@ OK   200 /zh-hans/blog/xstocks-multiplier-explained (expect 200)  [status,lang,t
 OK   200 /zh-hans/blog/how-to-provide-liquidity-raydium-orca-meteora (expect 200)  [status,lang,title,canonical,robots,hreflang,ogLocale]
 OK   200 /zh-hans/blog/competitor-comparison (expect 200)  [status,lang,title,canonical,robots,hreflang,ogLocale]
 OK   200 /zh-hans/blog/xstocks-xpoints (expect 200)  [status,lang,title,canonical,robots,hreflang,ogLocale]
-OK   200 /zh-hans/blog/dex-evolution (expect 200)  [status,lang,title,canonical,robots,hreflang,ogLocale]
 OK   308 /rwa-pairs
 OK   308 /app/rwa-pairs
 OK   307 /use-cases
@@ -103,7 +101,7 @@ OK   404 /zh-hans/app/portfolio
 OK   404 /zh-hans/pools/nope
 OK   404 /zh-hans/fees
 DIFF 200 /sitemap.xml  [xml]
-       xml: "/ /blog /blog/competitor-comparison /blog/compound-lp-trading-fees-raydium-meteora /blog/dex-evolution /blog/how-to-provide-liquidity-raydium-orca-meteora /blog/lp-position-out-of-range /blog/robinhood-chain-stock-lp-uniswap-v4 /blog/same-stock-pool-vs-stock-usdc-pool /blog/xstocks-multiplier-explained /blog/xstocks-xpoints /docs /docs/fee-apr /docs/fees /docs/risks /docs/security /docs/withdraw /faq /fees /learn /learn/how-to-open-an-lp-position /learn/impermanent-loss-on-same-stock-pools /learn/what-is-a-same-stock-lp-pool /pools /pools/aapl-aaplon /pools/crcl-crclon /pools/gme-gmeon /pools/googl-googlon /pools/meta-metaon /pools/mstr-mstron /pools/nvda-nvdaon /pools/qqq-qqqon /pools/spcx-spcxon /pools/spy-spyon /pools/tsla-tslaon /terms /use-cases/spcx-same-stock-lp /use-cases/tsla-same-stock-lp /zh-hans/blog/lp-position-out-of-range /zh-hans/learn /zh-hans/learn/how-to-open-an-lp-position /zh-hans/learn/impermanent-loss-on-same-stock-pools /zh-hans/learn/what-is-a-same-stock-lp-pool | xhtml:link=30" → "/ /blog /blog/competitor-comparison /blog/compound-lp-trading-fees-raydium-meteora /blog/dex-evolution /blog/how-to-provide-liquidity-raydium-orca-meteora /blog/lp-position-out-of-range /blog/robinhood-chain-stock-lp-uniswap-v4 /blog/same-stock-pool-vs-stock-usdc-pool /blog/xstocks-multiplier-explained /blog/xstocks-xpoints /docs /docs/fee-apr /docs/fees /docs/risks /docs/security /docs/withdraw /faq /fees /learn /learn/how-to-open-an-lp-position /learn/impermanent-loss-on-same-stock-pools /learn/what-is-a-same-stock-lp-pool /pools /pools/aapl-aaplon /pools/crcl-crclon /pools/gme-gmeon /pools/googl-googlon /pools/meta-metaon /pools/mstr-mstron /pools/nvda-nvdaon /pools/qqq-qqqon /pools/spcx-spcxon /pools/spy-spyon /pools/tsla-tslaon /terms /use-cases/spcx-same-stock-lp /use-cases/tsla-same-stock-lp /zh-hans/blog /zh-hans/blog/competitor-comparison /zh-hans/blog/compound-lp-trading-fees-raydium-meteora /zh-hans/blog/dex-evolution /zh-hans/blog/how-to-provide-liquidity-raydium-orca-meteora /zh-hans/blog/lp-position-out-of-range /zh-hans/blog/robinhood-chain-stock-lp-uniswap-v4 /zh-hans/blog/same-stock-pool-vs-stock-usdc-pool /zh-hans/blog/xstocks-multiplier-explained /zh-hans/blog/xstocks-xpoints /zh-hans/docs /zh-hans/docs/fee-apr /zh-hans/docs/risks /zh-hans/docs/security /zh-hans/docs/withdraw /zh-hans/faq /zh-hans/learn /zh-hans/learn/how-to-open-an-lp-position /zh-hans/learn/impermanent-loss-on-same-stock-pools /zh-hans/learn/what-is-a-same-stock-lp-pool | xhtml:link=120"
+       xml: "/ /blog /blog/competitor-comparison /blog/compound-lp-trading-fees-raydium-meteora /blog/dex-evolution /blog/how-to-provide-liquidity-raydium-orca-meteora /blog/lp-position-out-of-range /blog/robinhood-chain-stock-lp-uniswap-v4 /blog/same-stock-pool-vs-stock-usdc-pool /blog/xstocks-multiplier-explained /blog/xstocks-xpoints /docs /docs/fee-apr /docs/fees /docs/risks /docs/security /docs/withdraw /faq /fees /learn /learn/how-to-open-an-lp-position /learn/impermanent-loss-on-same-stock-pools /learn/what-is-a-same-stock-lp-pool /pools /terms /use-cases/spcx-same-stock-lp /use-cases/tsla-same-stock-lp /zh-hans/blog/lp-position-out-of-range /zh-hans/learn /zh-hans/learn/how-to-open-an-lp-position /zh-hans/learn/impermanent-loss-on-same-stock-pools /zh-hans/learn/what-is-a-same-stock-lp-pool | xhtml:link=30" → "/ /blog /blog/competitor-comparison /blog/compound-lp-trading-fees-raydium-meteora /blog/dex-evolution /blog/how-to-provide-liquidity-raydium-orca-meteora /blog/lp-position-out-of-range /blog/robinhood-chain-stock-lp-uniswap-v4 /blog/same-stock-pool-vs-stock-usdc-pool /blog/xstocks-multiplier-explained /blog/xstocks-xpoints /docs /docs/fee-apr /docs/fees /docs/risks /docs/security /docs/withdraw /faq /fees /learn /learn/how-to-open-an-lp-position /learn/impermanent-loss-on-same-stock-pools /learn/what-is-a-same-stock-lp-pool /pools /pools/aapl-aaplon /pools/crcl-crclon /pools/gme-gmeon /pools/googl-googlon /pools/meta-metaon /pools/mstr-mstron /pools/nvda-nvdaon /pools/qqq-qqqon /pools/spcx-spcxon /pools/spy-spyon /pools/tsla-tslaon /terms /use-cases/spcx-same-stock-lp /use-cases/tsla-same-stock-lp /zh-hans/blog /zh-hans/blog/competitor-comparison /zh-hans/blog/compound-lp-trading-fees-raydium-meteora /zh-hans/blog/how-to-provide-liquidity-raydium-orca-meteora /zh-hans/blog/lp-position-out-of-range /zh-hans/blog/robinhood-chain-stock-lp-uniswap-v4 /zh-hans/blog/same-stock-pool-vs-stock-usdc-pool /zh-hans/blog/xstocks-multiplier-explained /zh-hans/blog/xstocks-xpoints /zh-hans/docs /zh-hans/docs/fee-apr /zh-hans/docs/risks /zh-hans/docs/security /zh-hans/docs/withdraw /zh-hans/faq /zh-hans/learn /zh-hans/learn/how-to-open-an-lp-position /zh-hans/learn/impermanent-loss-on-same-stock-pools /zh-hans/learn/what-is-a-same-stock-lp-pool | xhtml:link=114"
 OK   200 /robots.txt
 OK   200 /llms.txt
 OK   200 /server.json
@@ -119,6 +117,7 @@ OK   308 /zh-hans/?x=1
 OK   404 /zh-hans/docs/fees (expect 404)
 OK   404 /zh-hans/docs/nope (expect 404)
 OK   404 /zh-hans/blog/nope (expect 404)
+OK   404 /zh-hans/blog/dex-evolution (expect 404)
 OK   200 /api/health
 OK   404 /apix/learn
 OK   404 /lumenx
@@ -129,4 +128,4 @@ OK   308 /sign/abc.def
 OK   200 /app/sign/eyJhIjoxfQ.c2ln
 OK   404 /zh-hans/pools/qqq-qqqon
 
-114 paths (58 from sitemap), 16 unexpected differences
+114 paths (57 from sitemap), 15 unexpected differences
