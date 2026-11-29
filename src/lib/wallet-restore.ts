@@ -1,3 +1,4 @@
+import { safeLocalStorage, safeSessionStorage } from "@/lib/safe-storage";
 /** Shown when restoring the remembered Solana wallet fails or never finishes (a locked extension, a closed popup). */
 export const WALLET_RESTORE_FAILED = "Wallet restoration failed, please reconnect.";
 
@@ -16,13 +17,13 @@ export const APPKIT_CONNECTIONS = "@appkit/connections";
  */
 export function abandonStalledRestore(): boolean {
   try {
-    const storage = window.localStorage;
+    const storage = safeLocalStorage();
     storage.removeItem(APPKIT_SOLANA_CONNECTOR);
     const connections = JSON.parse(storage.getItem(APPKIT_CONNECTIONS) || "null");
     if (connections && typeof connections === "object" && "solana" in connections) {
       storage.setItem(APPKIT_CONNECTIONS, JSON.stringify({ ...connections, solana: [] }));
     }
-    window.sessionStorage.setItem(OPEN_PICKER_AFTER_RELOAD, "1");
+    safeSessionStorage().setItem(OPEN_PICKER_AFTER_RELOAD, "1");
   } catch {
     return false;
   }
@@ -33,7 +34,7 @@ export function abandonStalledRestore(): boolean {
 /** Peek (does not consume): the wallet providers must load after the reload even though no wallet is remembered now. */
 export function hasPickerRequestAfterReload(): boolean {
   try {
-    return window.sessionStorage.getItem(OPEN_PICKER_AFTER_RELOAD) === "1";
+    return safeSessionStorage().getItem(OPEN_PICKER_AFTER_RELOAD) === "1";
   } catch {
     return false;
   }
@@ -42,8 +43,8 @@ export function hasPickerRequestAfterReload(): boolean {
 /** True once after abandonStalledRestore's reload: the visitor already asked for the picker. */
 export function takePickerRequestAfterReload(): boolean {
   try {
-    if (window.sessionStorage.getItem(OPEN_PICKER_AFTER_RELOAD) !== "1") return false;
-    window.sessionStorage.removeItem(OPEN_PICKER_AFTER_RELOAD);
+    if (safeSessionStorage().getItem(OPEN_PICKER_AFTER_RELOAD) !== "1") return false;
+    safeSessionStorage().removeItem(OPEN_PICKER_AFTER_RELOAD);
     return true;
   } catch {
     return false;

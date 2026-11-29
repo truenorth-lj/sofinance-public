@@ -1,8 +1,8 @@
 import { engineEnv } from "../host";
-import { PUBLIC_SOLANA_RPC_URL, isRetiredRpcEndpoint } from "./urls";
+import { PUBLIC_SOLANA_RPC_URL, usableRpcEndpoint } from "./urls";
 import type { ProviderPair, ResolvedProvider, RpcConfig, RpcEnv, RpcMetricId, RpcProviderId } from "./types";
 
-export { PUBLIC_SOLANA_RPC_URL, RETIRED_RPC_HOSTS, isRetiredRpcEndpoint } from "./urls";
+export { PUBLIC_SOLANA_RPC_URL, RETIRED_RPC_HOSTS, isRetiredRpcEndpoint, usableRpcEndpoint } from "./urls";
 
 export type RpcProviderDefinition = {
   id: RpcProviderId;
@@ -32,10 +32,9 @@ export const RPC_PROVIDERS: readonly RpcProviderDefinition[] = [
 ];
 
 function resolveDefinition(def: RpcProviderDefinition, env: RpcEnv): ResolvedProvider | null {
-  const endpoint = def.endpoint(env);
+  // Blank, non-http(s), or a retired host is skipped like an unset key (falls through to public).
+  const endpoint = usableRpcEndpoint(def.endpoint(env));
   if (!endpoint) return null;
-  // A SOLANA_RPC_URL on a retired vendor host is skipped like an unset key.
-  if (isRetiredRpcEndpoint(endpoint)) return null;
   return {
     id: def.id,
     metricId: def.metricId,

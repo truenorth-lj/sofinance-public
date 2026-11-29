@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { hasRegionNoticeCookie, REGION_NOTICE_DISMISS_KEY, REGION_NOTICE_TEXT } from "@/lib/region-notice";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -10,7 +11,7 @@ const subscribe = (listener: () => void) => {
 };
 
 function dismissed() {
-  try { return window.localStorage.getItem(REGION_NOTICE_DISMISS_KEY) === "1"; } catch { return false; }
+  try { return safeLocalStorage().getItem(REGION_NOTICE_DISMISS_KEY) === "1"; } catch { return false; }
 }
 
 const visible = () => hasRegionNoticeCookie(document.cookie) && !dismissed();
@@ -24,7 +25,7 @@ export function RegionNotice() {
   if (!show) return null;
 
   const dismiss = () => {
-    try { window.localStorage.setItem(REGION_NOTICE_DISMISS_KEY, "1"); } catch { /* storage unavailable: hide for this view */ }
+    try { safeLocalStorage().setItem(REGION_NOTICE_DISMISS_KEY, "1"); } catch { /* storage unavailable: hide for this view */ }
     listeners.forEach((listener) => listener());
   };
 

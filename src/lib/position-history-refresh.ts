@@ -4,6 +4,7 @@
  * ignored: they could hold a signature the history sync can never see (a compound's cleanup tx, which never touches the
  * position account), which kept the row's cumulative fees on "Updating" forever.
  */
+import { safeLocalStorage } from "@/lib/safe-storage";
 export const POSITION_HISTORY_REFRESH_STORAGE_KEY = "sofinance:position-history-refresh:v2";
 /** A required signature the history has not acknowledged within this window stops blocking the row. */
 export const POSITION_HISTORY_SIGNATURE_TTL_MS = 10 * 60_000;
@@ -48,19 +49,19 @@ function readEntries(): Entry[] {
     // Quota failures can leave storage readable but stale. Keep our newer state
     // authoritative until the entire marker set can be persisted successfully.
     try {
-      window.localStorage.setItem(POSITION_HISTORY_REFRESH_STORAGE_KEY, JSON.stringify(fallback));
+      safeLocalStorage().setItem(POSITION_HISTORY_REFRESH_STORAGE_KEY, JSON.stringify(fallback));
       persistencePending = false;
     } catch { /* Preserve pending markers and their compare-and-clear versions. */ }
     return fallback.map(withoutExpired);
   }
-  try { return parseEntries(window.localStorage.getItem(POSITION_HISTORY_REFRESH_STORAGE_KEY)); }
+  try { return parseEntries(safeLocalStorage().getItem(POSITION_HISTORY_REFRESH_STORAGE_KEY)); }
   catch { return fallback.map(withoutExpired); }
 }
 
 function saveEntries(entries: Entry[]) {
   fallback = entries.slice(-MAX_POSITIONS);
   try {
-    window.localStorage.setItem(POSITION_HISTORY_REFRESH_STORAGE_KEY, JSON.stringify(fallback));
+    safeLocalStorage().setItem(POSITION_HISTORY_REFRESH_STORAGE_KEY, JSON.stringify(fallback));
     persistencePending = false;
   } catch {
     persistencePending = true;

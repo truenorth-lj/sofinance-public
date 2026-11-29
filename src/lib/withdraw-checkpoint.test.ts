@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { assertWithdrawHistory, isWithdrawCheckpoint, readWithdrawHistory, writeWithdrawHistory, withdrawCheckpointKey } from "./withdraw-checkpoint";
+import { safeLocalStorage } from "./safe-storage";
 import { withdrawCheckpoint, withdrawKey, withdrawPosition, withdrawWallet } from "./test-support/withdraw-checkpoint-fixtures";
 
 beforeEach(() => localStorage.clear());
@@ -44,9 +45,17 @@ it("only actual absence is missing, and malformed raw is never removed", () => {
   expect(localStorage.getItem(withdrawKey)).toBe(raw);
  }
 });
-it("fails closed if browser storage property itself is unavailable", () => {
+it("uses in-memory fallback when browser storage is blocked, without throwing WithdrawHistoryError", () => {
  vi.spyOn(globalThis, "localStorage", "get").mockImplementation(() => { throw new Error("denied"); });
- expect(readWithdrawHistory(withdrawWallet, withdrawPosition)).toEqual({ kind: "unavailable" });
+ const fallback = safeLocalStorage();
+ fallback.clear();
+ expect(readWithdrawHistory(withdrawWallet, withdrawPosition)).toEqual({ kind: "missing", raw: null });
+ const value = withdrawCheckpoint();
+ const written = writeWithdrawHistory(withdrawWallet, withdrawPosition, { kind: "missing", raw: null }, value);
+ expect(written).toEqual({ kind: "valid", raw: JSON.stringify(value), checkpoint: value });
+ expect(readWithdrawHistory(withdrawWallet, withdrawPosition)).toEqual(written);
+ expect(fallback.getItem(withdrawKey)).toBe(JSON.stringify(value));
+ fallback.clear();
 });
 it("rejects newly changed valid records too, without deleting/replacing them", () => {
  const value = withdrawCheckpoint(); localStorage.setItem(withdrawKey, JSON.stringify(value));

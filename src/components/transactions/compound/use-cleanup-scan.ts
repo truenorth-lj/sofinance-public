@@ -6,6 +6,7 @@ import { post } from "./compound-client";
 import {
   emptyCompoundError, emptyCompoundScan, type CompoundControllerAction, type CompoundScanState,
 } from "./compound-controller-state";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 type DiscoveryPage = { wallet: string; receipts: CompoundReceipt[]; nextCursor: string | null; scanned: number;
   totalCandidates: number; incomplete: boolean; errors: number };
@@ -43,8 +44,8 @@ export function useCleanupScan({
         if (response.wallet !== requestedWallet || !Array.isArray(response.receipts) || response.receipts.some(item => item.wallet !== requestedWallet)) {
           throw new Error("Harvest account query does not match connected wallet");
         }
-        for (const receipt of response.receipts) persistCompoundReceipt(window.localStorage, receipt);
-        dispatch({ type: "receipts/set", receipts: loadCompoundReceipts(window.localStorage, requestedWallet).receipts });
+        for (const receipt of response.receipts) persistCompoundReceipt(safeLocalStorage(), receipt);
+        dispatch({ type: "receipts/set", receipts: loadCompoundReceipts(safeLocalStorage(), requestedWallet).receipts });
         const incomplete = response.incomplete || response.errors > 0;
         scanned += response.scanned;
         const nextCursor = response.nextCursor;
@@ -83,8 +84,8 @@ export function useCleanupScan({
       if (response.receipt.wallet !== requestedWallet || response.receipt.sourceSignature !== requestedSignature) {
         throw new Error("Harvest account and query wallet or transaction signature mismatch");
       }
-      persistCompoundReceipt(window.localStorage, response.receipt);
-      dispatch({ type: "receipts/set", receipts: loadCompoundReceipts(window.localStorage, requestedWallet).receipts });
+      persistCompoundReceipt(safeLocalStorage(), response.receipt);
+      dispatch({ type: "receipts/set", receipts: loadCompoundReceipts(safeLocalStorage(), requestedWallet).receipts });
     } catch (caught) {
       if (mounted.current && walletRef.current === requestedWallet && operationRequest.current === requestedOperation) {
         dispatch({

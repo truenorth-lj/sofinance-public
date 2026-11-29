@@ -1,5 +1,6 @@
 "use client";
 import "@/lib/engine-host";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -178,7 +179,7 @@ export default function SignPage() {
         flow, wallet: txWallet,
         successTitle: flow === "add" ? "Liquidity added" : flow === "withdraw" ? "Withdrawal confirmed"
           : flow === "open" ? "Position opened" : "Compound confirmed",
-        storage: window.localStorage,
+        storage: safeLocalStorage(),
         prepared: {
           // No check permit here (agent tokens carry no prepare-time block height): after a wallet error the
           // on-chain lookup answers "unknown" at once instead of polling against an unbounded height.

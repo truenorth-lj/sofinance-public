@@ -1,5 +1,6 @@
 "use client";
 import "@/lib/engine-host";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { OpenPositionQuote } from "@sofinance/engine/open-types";
@@ -188,7 +189,7 @@ export function useOpenSubmissionCommand({ pair, wallet, inputMint, inputKind, a
         rangePreset, centerOnParity, minPrice, maxPrice, relayStore: jupiterStoreRef.current,
         solSwapSignature: receipt?.signature, beforeWallet: blockedBeforeWallet,
       }, {
-        wallet: txWallet, storage: window.localStorage, isCurrent: current, retry,
+        wallet: txWallet, storage: safeLocalStorage(), isCurrent: current, retry,
         // "expiring" is never emitted here (this adapter has no pre-wallet guard); typed as busy for completeness.
         onStage: (stage) => setSubmitStage(stage === "confirming" ? "broadcasting" : stage === "expiring" ? "checking" : stage),
         // Show the exact quote the wallet is about to sign, even if the wallet then refuses.
