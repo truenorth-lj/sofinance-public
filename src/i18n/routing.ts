@@ -9,7 +9,7 @@ const LOCALE_SEGMENTS: readonly string[] = LOCALES;
  * - `file`: not a page (API, PostHog relay, Next assets, metadata routes, `public/` files). Left exactly as today.
  * - `redirect`: `/en` and `/en/*` → the unprefixed URL (308), so English has one public URL.
  * - `missing`: a prefixed path whose page is not translated (not in `coverage.ts`) → rewrite to a missing route for a
- *   real 404 status, rendered in `locale` (see `notFoundLocale`). (A page-level `notFound()` would stream as 200 under the
+ *   real 404 status (target path under `notFoundLocale`; the 404 page itself is still English, see src/proxy.ts). (A page-level `notFound()` would stream as 200 under the
  *   root Suspense; see src/lib/flagged-pages.ts.)
  * - `page`: a page in `locale`; `path` is the locale-free public path the rest of the proxy works on.
  */
@@ -52,8 +52,8 @@ export function localeRoute(pathname: string, coverage: Coverage = COVERAGE): Lo
 }
 
 /**
- * The language a 404 renders in: the request's, once that locale is prerendered (has any translated page), so a
- * `/zh-hans/*` miss gets the Chinese 404 inside the Chinese document; else English.
+ * The locale tree a 404 rewrite targets: the request's, once that locale is prerendered (has any translated page), else
+ * English. The target matches no route, so the page shown is still the English top-level 404 for now (src/proxy.ts).
  */
 export function notFoundLocale(locale: Locale, coverage: Coverage = COVERAGE): Locale {
   return prerenderedLocales(coverage).includes(locale) ? locale : DEFAULT_LOCALE;

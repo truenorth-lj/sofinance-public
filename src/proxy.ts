@@ -33,8 +33,10 @@ export function proxy(request: NextRequest) {
   if (route.kind === "redirect") {
     return NextResponse.redirect(new URL(`${route.to}${request.nextUrl.search}`, request.url), 308);
   }
-  // Missing routes are rewritten to a path no page matches, inside the request's locale tree once it is prerendered
-  // (else English), so the 404 renders through the normal root layout in that language.
+  // Missing routes are rewritten to a path no page matches (under the request's locale once it is prerendered, else
+  // English) for a real 404 status. Today every such miss, `/zh-hans/*` included, renders the English top-level
+  // `app/not-found.tsx` (lang="en"): an unmatched route never reaches `[locale]/not-found.tsx`. The zh 404 copy is a
+  // follow-up.
   if (route.kind === "missing") {
     return withRegionNotice(request, rewriteTo(request, localeInternalPath(notFoundLocale(route.locale), FLAG_OFF_NOT_FOUND_PATH)));
   }

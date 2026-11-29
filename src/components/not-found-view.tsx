@@ -8,8 +8,8 @@ import { chromeMessages } from "@/i18n/chrome";
 import { useLocale } from "@/i18n/locale-context";
 
 /**
- * The 404 page body, used by `[locale]/not-found.tsx` (notFound() in a page, and the proxy's missing-route rewrite)
- * and `app/not-found.tsx` (unmatched URLs). A client component because not-found files get no params: the language
+ * The 404 page body, used by `[locale]/not-found.tsx` (notFound() in a page) and `app/not-found.tsx` (unmatched URLs and
+ * the proxy's missing-route rewrites, so those are English for now). A client component because not-found files get no params: the language
  * is the rendered tree's (`LocaleProvider`). No language switch: a 404 URL has no page to switch to.
  */
 export function NotFoundView() {
