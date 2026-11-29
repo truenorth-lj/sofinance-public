@@ -17,7 +17,7 @@ import { BLOG_CONTENT_DIRS, getBlogArticle, listBlogArticles, ZH_HANS_BLOG_DIR, 
 import { GUIDE_RISK_LINE, guideAnswerText, guideBySlug, type GuidePage } from "@/lib/guides";
 import { ZH_HANS_GUIDES, ZH_HANS_LEARN_INDEX, zhHansGuideSource } from "@/lib/guides-zh-hans";
 import { buildLlmsTxt } from "@/lib/llms-txt";
-import { DOCS_ROUTES } from "@/lib/public-urls";
+import { DOCS_ROUTES, getCanonicalSiteUrl } from "@/lib/public-urls";
 import { NotFoundView } from "@/components/not-found-view";
 import LearnGuidePage, { generateMetadata as guideMetadata, generateStaticParams as guideParams } from "@/app/[locale]/learn/[slug]/page";
 import LearnIndexPage, { generateMetadata as indexMetadata } from "@/app/[locale]/learn/page";
@@ -225,10 +225,10 @@ describe("zh blog: lp-position-out-of-range", () => {
 
   it("has zh metadata with hreflang to the English article, and the English article gets the same alternates", () => {
     const zhMeta = blogArticleMetadata(zh, "zh-hans");
-    expect(zhMeta.alternates).toEqual({ canonical: "https://sofinancelab.xyz/zh-hans/blog/lp-position-out-of-range", languages: { en: "/blog/lp-position-out-of-range", "zh-Hans": "/zh-hans/blog/lp-position-out-of-range", "x-default": "/blog/lp-position-out-of-range" } });
+    expect(zhMeta.alternates).toEqual({ canonical: `${getCanonicalSiteUrl()}/zh-hans/blog/lp-position-out-of-range`, languages: { en: "/blog/lp-position-out-of-range", "zh-Hans": "/zh-hans/blog/lp-position-out-of-range", "x-default": "/blog/lp-position-out-of-range" } });
     expect(zhMeta.openGraph).toMatchObject({ locale: "zh_CN", alternateLocale: ["en_US"] });
     const enMeta = blogArticleMetadata(en);
-    expect(enMeta.alternates).toEqual({ ...zhMeta.alternates, canonical: "https://sofinancelab.xyz/blog/lp-position-out-of-range" });
+    expect(enMeta.alternates).toEqual({ ...zhMeta.alternates, canonical: `${getCanonicalSiteUrl()}/blog/lp-position-out-of-range` });
     expect(enMeta.openGraph).toMatchObject({ locale: "en_US", alternateLocale: ["zh_CN"] });
   });
 
