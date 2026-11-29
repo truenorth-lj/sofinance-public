@@ -244,7 +244,7 @@ describe.each(zhBlog.map((article) => [article.slug] as const))("zh blog: %s", (
       const own = zhSections[index]!;
       expect(numbers(own), section.slice(0, 40)).toEqual(numbers(section));
       expect(count(own, /手续费不保证/g), section.slice(0, 40)).toBe(count(section, /Fees not guaranteed/g));
-      expect(count(own, /不是预测/g), section.slice(0, 40)).toBe(count(section, /Not a prediction/g));
+      expect(count(own, /不是预测/g), section.slice(0, 40)).toBe(count(section, /not a (prediction|forecast)/gi));
     });
     zh.faq.forEach((item, index) => expect(numbers(`${item.question} ${item.answer}`)).toEqual(numbers(`${en.faq[index]!.question} ${en.faq[index]!.answer}`)));
     expect(numbers(zh.title)).toEqual(numbers(en.title));
@@ -354,7 +354,7 @@ describe("zh FAQ (B2)", () => {
       const id = `${section.id}[${i}]`;
       expect(numbers(`${item.question} ${item.answer}`), id).toEqual(numbers(`${en.question} ${en.answer}`));
       expect(count(item.answer, /手续费不保证/g), id).toBe(count(en.answer, /Fees not guaranteed/g));
-      expect(count(item.answer, /不是预测|不是预测/g), id).toBe(count(en.answer, /not a prediction/gi));
+      expect(count(item.answer, /不是预测/g), id).toBe(count(en.answer, /not a prediction/gi));
       for (const text of [section.title, item.question, item.answer]) expect(chineseCopyViolations(text), text.slice(0, 40)).toEqual([]);
     }));
     for (const text of Object.values(ZH_HANS_FAQ_PAGE)) expect(chineseCopyViolations(text), text).toEqual([]);
@@ -406,7 +406,7 @@ describe.each(DOCS_RENDERS)("zh docs %s (B2)", (slug, Page) => {
     const en = visibleText(renderToStaticMarkup(await Page(enParams)));
     expect(numbers(zh)).toEqual(numbers(en));
     expect(count(zh, /手续费不保证/g)).toBe(count(en, /Fees not guaranteed/g));
-    expect(count(zh, /不是预测|不是预测/g)).toBe(count(en, /not a prediction/gi));
+    expect(count(zh, /不是预测/g)).toBe(count(en, /not a prediction/gi));
     expect(chineseCopyViolations(zh)).toEqual([]);
     expect(zh).toContain(own.title);
     expect(zh).toContain(own.description);
