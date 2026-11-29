@@ -68,7 +68,7 @@ export const meteoraDlmmDescriptor: DexDescriptor = Object.freeze({
     claim: SUPPORTED,
     /** PR8: claim fees and deposit them back into the same range in one transaction (no swap, no fee). */
     compound: SUPPORTED,
-    /** PR9: /app/plan from the Meteora daily fee APR series (datapi fees ÷ current TVL; module `poolDailyApr`). */
+    /** PR9: /app/plan from the Meteora daily fee APR series (datapi LP-share fees ÷ current TVL; module `poolDailyApr`). */
     plan: SUPPORTED,
     /** PR9: the Performance tab (adapter `performance`: the position's own history, current prices; no paid API). */
     performance: SUPPORTED,

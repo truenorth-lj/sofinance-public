@@ -6,7 +6,7 @@ import type { DailyVolumeSample } from "./daily-volume";
 import type { RawCandle } from "./gecko-candles";
 import type { VolumeSource } from "./types";
 
-export type DailyFeePoint = { time: number; volumeUsd: number; feesUsd: number; protocolFeesUsd: number };
+export type DailyFeePoint = { time: number; volumeUsd: number; feesUsd: number; protocolFeesUsd: number | null };
 
 export type PoolHistory = {
   daily: (DailyVolumeSample & { source: VolumeSource }) | null;
@@ -39,6 +39,6 @@ export type FeeTotals = { volumeUsd: number; feesUsd: number; protocolFeesUsd: n
 
 export function feeTotals(points: readonly DailyFeePoint[]): FeeTotals {
   return points.reduce((sum, point) => ({
-    volumeUsd: sum.volumeUsd + point.volumeUsd, feesUsd: sum.feesUsd + point.feesUsd, protocolFeesUsd: sum.protocolFeesUsd + point.protocolFeesUsd,
+    volumeUsd: sum.volumeUsd + point.volumeUsd, feesUsd: sum.feesUsd + point.feesUsd, protocolFeesUsd: sum.protocolFeesUsd + (point.protocolFeesUsd ?? 0),
   }), { volumeUsd: 0, feesUsd: 0, protocolFeesUsd: 0 });
 }

@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Byte-identical guard for Raydium pools: the response body and headers of GET /api/pool-daily-apr for a Raydium pool
- * are pinned in a file snapshot recorded on the route before it learned about other pool sources (PR9). Any change to
- * the Raydium output fails here. Upstreams are fixed fixtures; the clock is frozen so ageSeconds / fetchedAt are stable.
+ * are pinned in a file snapshot. The series is the LP share of the pool fee (net of the protocol+fund cut). Upstreams
+ * are fixed fixtures; the clock is frozen so ageSeconds / fetchedAt are stable.
  */
 vi.mock("server-only", () => ({}));
 // unstable_cache keeps only resolved values (as Next does); `nextCache` records what it would have kept.
@@ -138,14 +138,14 @@ describe("GET /api/pool-daily-apr (listed Meteora pools, recorded datapi)", () =
     expect(body.sources.every((source: string) => source.startsWith("https://dlmm.datapi.meteora.ag/"))).toBe(true);
   });
 
-  it("8k2c 2026-10-30: datapi fees ÷ current TVL × 365", async () => {
+  it("8k2c 2026-10-30: datapi LP-share fees ÷ current TVL × 365", async () => {
     const { GET } = await import("./route");
     const body = await (await GET(new Request(`http://localhost/api/pool-daily-apr?poolId=${METEORA_TSLA}`))).json();
     const day = body.points.find((point: { date: string }) => point.date === "2026-10-30");
     const row = DATAPI_VOLUME_TSLA_TSLAX.data.find((item) => item.timestamp_str.startsWith("2026-10-30"))!;
     expect(day.volumeUsd).toBe(row.volume);
     expect(day.tvlUsd).toBe(DATAPI_POOL_TSLA_TSLAX.tvl);
-    expect(day.aprPct).toBeCloseTo((row.fees / DATAPI_POOL_TSLA_TSLAX.tvl) * 365 * 100, 10);
+    expect(day.aprPct).toBeCloseTo(((row.fees - row.protocol_fees) / DATAPI_POOL_TSLA_TSLAX.tvl) * 365 * 100, 10);
   });
 
   it("a day with a stored daily TVL divides by it; the other days use today's TVL, and the details say so", async () => {
@@ -155,10 +155,10 @@ describe("GET /api/pool-daily-apr (listed Meteora pools, recorded datapi)", () =
     const row = (date: string) => DATAPI_VOLUME_TSLA_TSLAX.data.find((item) => item.timestamp_str.startsWith(date))!;
     const stored = body.points.find((point: { date: string }) => point.date === "2026-10-30");
     expect(stored.tvlUsd).toBe(20_000);
-    expect(stored.aprPct).toBeCloseTo((row("2026-10-30").fees / 20_000) * 365 * 100, 10);
+    expect(stored.aprPct).toBeCloseTo(((row("2026-10-30").fees - row("2026-10-30").protocol_fees) / 20_000) * 365 * 100, 10);
     const other = body.points.find((point: { date: string }) => point.date === "2026-10-31");
     expect(other.tvlUsd).toBe(DATAPI_POOL_TSLA_TSLAX.tvl);
-    expect(other.aprPct).toBeCloseTo((row("2026-10-31").fees / DATAPI_POOL_TSLA_TSLAX.tvl) * 365 * 100, 10);
+    expect(other.aprPct).toBeCloseTo(((row("2026-10-31").fees - row("2026-10-31").protocol_fees) / DATAPI_POOL_TSLA_TSLAX.tvl) * 365 * 100, 10);
     expect(body.assumptions).toMatch(/1 of 3 days use that day's stored TVL\. Other days use today's TVL/);
     expect(body.sources).toContain("SoFinance store: the Meteora datapi pool TVL saved once per UTC day (1 day)");
   });

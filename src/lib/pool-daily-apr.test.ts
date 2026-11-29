@@ -68,12 +68,13 @@ describe("fetchPoolDailyApr", () => {
     const result = await fetchPoolDailyApr(POOL, { fetcher, nowSeconds: D3, bypassCache: true });
     expect(result.label).toBe("Pool fee APR (daily, estimated)");
     expect(result.assumptions).toMatch(/not Raydium-published daily feeApr/i);
+    expect(result.assumptions).toMatch(/LP share of the pool fee/);
     expect(result.published.dayFeeApr).toBeCloseTo(1.46);
     expect(result.sources.some((s) => s.includes("pools/line/liquidity"))).toBe(true);
     expect(result.sources.some((s) => s.includes("geckoterminal"))).toBe(true);
     const byDate = Object.fromEntries(result.points.map((p) => [p.date, p]));
-    expect(byDate["2026-10-07"]?.aprPct).toBeCloseTo((50_000 * 0.0001 / 180_000) * 365 * 100, 6);
-    expect(byDate["2026-10-08"]?.aprPct).toBeCloseTo((60_000 * 0.0001 / 190_000) * 365 * 100, 6);
+    expect(byDate["2026-10-07"]?.aprPct).toBeCloseTo((50_000 * 0.0001 * 0.84 / 180_000) * 365 * 100, 6);
+    expect(byDate["2026-10-08"]?.aprPct).toBeCloseTo((60_000 * 0.0001 * 0.84 / 190_000) * 365 * 100, 6);
     expect(byDate["2026-10-09"]).toBeUndefined();
   });
 
@@ -104,7 +105,7 @@ describe("fetchPoolDailyApr", () => {
     const result = await fetchPoolDailyApr(POOL, { fetcher, nowSeconds: now, bypassCache: true });
     expect(result.points.map((p) => p.date)).toEqual(["2026-10-08"]);
     expect(result.assumptions).toMatch(/incomplete UTC day/i);
-    expect(result.points[0]?.aprPct).toBeCloseTo((60_000 * 0.0001 / 190_000) * 365 * 100, 6);
+    expect(result.points[0]?.aprPct).toBeCloseTo((60_000 * 0.0001 * 0.84 / 190_000) * 365 * 100, 6);
   });
 
   it("still returns a series when GeckoTerminal is down, using complete-day TVL+volume only", async () => {
