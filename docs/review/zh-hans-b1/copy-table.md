@@ -10,14 +10,14 @@ One row per string, paragraph or list item, in page order, for PM line-by-line r
 | 2 | header.menu | Menu | 菜单 |
 | 3 | header.sectionsNav | Sections | 栏目 |
 | 4 | header.appNav | App | 应用 |
-| 5 | header.pools | Pools | 资金池 |
+| 5 | header.pools | Pools | 流动性池 |
 | 6 | header.portfolio | Portfolio | 持仓 |
 | 7 | header.learn | Learn | 教程 |
 | 8 | header.aiAgents | AI agents | AI 智能体 |
 | 9 | header.blog | Blog | 博客 |
 | 10 | footer.tagline | Self-custodial liquidity on Solana and Robinhood Chain | Solana 与 Robinhood Chain 上的自托管流动性 |
 | 11 | footer.product | Product | 产品 |
-| 12 | footer.pools | Pools | 资金池 |
+| 12 | footer.pools | Pools | 流动性池 |
 | 13 | footer.portfolio | Portfolio | 持仓 |
 | 14 | footer.aiAgents | AI agents | AI 智能体 |
 | 15 | footer.learnGroup | Learn | 学习 |
@@ -32,7 +32,7 @@ One row per string, paragraph or list item, in page order, for PM line-by-line r
 | 24 | footer.elsewhere | Elsewhere | 其他渠道 |
 | 25 | footer.llmsTxtTitle | Plain-text summary for AI assistants | 供 AI 助手使用的纯文本概要 |
 | 26 | notFound.title | This page does not exist. | 此页面不存在。 |
-| 27 | notFound.subline | Try the homepage, or open the pool list. | 请返回首页，或打开资金池列表。 |
+| 27 | notFound.subline | Try the homepage, or open the pool list. | 请返回首页，或打开流动性池列表。 |
 
 ## Catalog `guides` (src/i18n/messages/*/guides.json)
 
@@ -128,7 +128,7 @@ One row per string, paragraph or list item, in page order, for PM line-by-line r
 | 100 | #after question | What should I do after opening a position? | 开仓后应该做什么？ |
 | 101 | #after p1 | After opening, check whether the price is still inside your range, because the position collects trading fees only while it is. There is no auto-rebalance: if the pool price leaves your range, the position collects no trading fees until the price comes back or you withdraw and open a new range. One-click compound is available for Raydium and Meteora positions on Solana; Robinhood Chain positions have no compound. Withdrawing as the two pool tokens costs 0 in SoFinance fees. | 开仓后，请检查价格是否仍在你的区间内，因为只有在区间内时，仓位才会收取交易手续费。SoFinance 不会自动再平衡：如果池子价格离开你的区间，仓位将不再收取任何交易手续费，直到价格回到区间内，或你提取后重新开设一个区间。Solana 上的 Raydium 和 Meteora 仓位支持一键复投（将已收取的手续费加回仓位）；Robinhood Chain 仓位不支持复投。以池中两种代币提取时，SoFinance 费用为 0。 |
 | 102 | #how-much question | How much should I deposit for my first position? | 第一个仓位应该存入多少？ |
-| 103 | #how-much p1 | Start with an amount you can afford to lose while you learn how ranges behave. Very small deposits in the narrowest presets can fail to settle quotes, so the app may suggest a little more. Larger deposits in the same range usually collect fees at a lower rate than the reference amount the estimate starts from. Fees not guaranteed. | 在了解区间如何运作的阶段，请从你能承受损失的金额开始。在最窄的预设中，存入金额过小可能导致报价无法结算，因此应用可能会建议你多存入一些。在同一区间内，较大的存入金额收取手续费的比率，通常低于估算所基于的参考金额。手续费不保证。 |
+| 103 | #how-much p1 | Start with an amount you can afford to lose while you learn how ranges behave. Very small deposits in the narrowest presets can fail to settle quotes, so the app may suggest a little more. Larger deposits in the same range usually collect fees at a lower rate than the reference amount the estimate starts from. Fees not guaranteed. | 在了解区间如何运作的阶段，请从你能承受损失的金额开始。在最窄的预设中，存入金额过小可能导致报价无法结算，因此应用可能会建议你多存入一些。在同一区间内，存入金额较大时，手续费的收取比率通常低于估算所依据的参考金额对应的比率。手续费不保证。 |
 | 104 | related | Open the pools page (/pools)<br>What is a same-stock LP pool? (/learn/what-is-a-same-stock-lp-pool)<br>Pricing (/fees)<br>Withdraw anytime (/docs/withdraw) | 什么是同股票 LP 池？ (/learn/what-is-a-same-stock-lp-pool)<br>风险说明（英文） (/docs/risks) |
 
 ## /learn/impermanent-loss-on-same-stock-pools → /zh-hans/learn/impermanent-loss-on-same-stock-pools
