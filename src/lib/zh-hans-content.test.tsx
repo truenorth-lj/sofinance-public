@@ -461,10 +461,10 @@ describe("zh blog index (B2)", () => {
     expect(html).toContain(t("readArticle"));
     // English-only posts are listed after the zh ones, linking the English page and marked （英文）.
     const englishOnly = listBlogArticles().filter((article) => !zhBlog.some((each) => each.slug === article.slug));
-    expect(englishOnly.map((article) => article.slug)).toEqual(["dex-evolution"]);
+    expect(englishOnly.map((article) => article.slug)).toEqual(["us-stocks-23-5-trading-tokenized-stocks-weekend", "dex-evolution"]);
     expect(html).toContain(t("blogEnglishGroup"));
     for (const article of englishOnly) {
-      expect(html).toMatch(new RegExp(`<a[^>]*href="/blog/${article.slug}"[^>]*>${article.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}（英文）</a>`));
+      expect(html).toMatch(new RegExp(`<a[^>]*href="/blog/${article.slug}"[^>]*>${article.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "(?:&#x27;|&apos;|')")}（英文）</a>`));
       expect(isCovered("zh-hans", `/blog/${article.slug}`)).toBe(false);
     }
     expectZhLinks(html);
