@@ -33,7 +33,7 @@ const SPECIAL = [
   "/zh-hans", "/zh-hans/learn", "/zh-hans/learn/what-is-a-same-stock-lp-pool", "/zh-hans/app/portfolio",
   "/zh-hans/pools/nope", "/zh-hans/fees", "/sitemap.xml", "/robots.txt", "/llms.txt", "/server.json",
   "/manifest.webmanifest", "/.well-known/mcp/server-card.json", "/favicon.ico", "/icon.svg", "/og.png",
-  "/api/health", "/apix/learn", "/lumenx", "/en-us", "/app/rhc/x",
+  "/api/health", "/apix/learn", "/lumenx", "/en-us", "/app/rhc/x", "/app/sign/abc.def", "/sign/abc.def", "/app/sign/eyJhIjoxfQ.c2ln",
 ];
 
 async function probe(origin, path) {

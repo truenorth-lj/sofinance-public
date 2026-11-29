@@ -2,7 +2,7 @@ import { readdirSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { config as proxyConfig } from "@/proxy";
-import { isNonPagePath, localeInternalPath, localeRoute, stripLocale } from "./routing";
+import { isNonPagePath, localeInternalPath, localeRoute, NON_PAGE_FILE_EXTENSIONS, stripLocale } from "./routing";
 
 function publicFiles(dir = "public"): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -19,6 +19,12 @@ describe("localeRoute", () => {
     for (const path of ["/", "/learn", "/learn/what-is-a-same-stock-lp-pool", "/blog/dex-evolution", "/pools", "/pools/tslax-tsla",
       "/app", "/app/portfolio", "/app/sign/abc", "/docs/fee-apr", "/terms", "/english", "/enx", "/zh-hansx"]) {
       expect(localeRoute(path)).toEqual({ kind: "page", locale: "en", path });
+    }
+  });
+
+  it("keeps page params that contain a dot on the page path (sign tokens are <data>.<signature>)", () => {
+    for (const path of ["/app/sign/eyJhIjoxfQ.c2ln", "/sign/abc.def", "/app/sign/two.parts", "/pools/a.b"]) {
+      expect(localeRoute(path), path).toEqual({ kind: "page", locale: "en", path });
     }
   });
 
@@ -52,7 +58,10 @@ describe("localeRoute", () => {
 
   it("fails when public/ gets a file type the proxy matcher does not skip", () => {
     const extensions = new Set(publicFiles().map((file) => extname(file).toLowerCase()));
-    for (const extension of extensions) expect(MATCHER_SKIPPED_PUBLIC_EXTENSIONS, extension).toContain(extension);
+    for (const extension of extensions) {
+      expect(MATCHER_SKIPPED_PUBLIC_EXTENSIONS, extension).toContain(extension);
+      expect(NON_PAGE_FILE_EXTENSIONS as readonly string[], extension).toContain(extension.slice(1));
+    }
     const matcher = proxyConfig.matcher.join(" ");
     for (const extension of MATCHER_SKIPPED_PUBLIC_EXTENSIONS) expect(matcher).toContain(`\\${extension}$`);
   });

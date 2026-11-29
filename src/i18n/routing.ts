@@ -23,8 +23,14 @@ const NON_PAGE_PREFIXES = ["/api", "/lumen", "/_next", "/.well-known"] as const;
 /** Top-level non-page files served by route handlers or metadata routes. */
 const NON_PAGE_FILES = new Set(["/server.json", "/manifest.webmanifest", "/sitemap.xml", "/robots.txt", "/llms.txt"]);
 
-/** Any path whose last segment has a file extension (`public/` files, icons, metadata files). No page uses a dot. */
-const FILE_EXTENSION = /\.[a-zA-Z0-9]+$/;
+/**
+ * File types served outside `[locale]`: everything in `public/` (png, svg, ico) and the metadata/route-handler files
+ * (xml, txt, json, webmanifest). A known list, not "any dot": page params can contain dots (sign tokens are
+ * `<data>.<signature>`), and those must still get the locale rewrite. routing.test.ts fails when `public/` gains a
+ * type that is not listed here and in the proxy matcher.
+ */
+export const NON_PAGE_FILE_EXTENSIONS = ["png", "svg", "ico", "xml", "txt", "json", "webmanifest"] as const;
+const FILE_EXTENSION = new RegExp(`\\.(${NON_PAGE_FILE_EXTENSIONS.join("|")})$`, "i");
 
 function underPrefix(path: string, prefix: string) {
   return path === prefix || path.startsWith(`${prefix}/`);
