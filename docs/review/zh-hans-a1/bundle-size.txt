@@ -1,12 +1,12 @@
 Initial JS per page (every <script src> in the server HTML, gzip -9), main (left) vs head (right)
 page                                      main gz    head gz   delta gz  delta raw html delta
-/                                        471.2 KB   472.6 KB     +1342B     +3736B       +41B
-/learn                                   357.5 KB   358.8 KB     +1341B     +3736B        -7B
-/learn/what-is-a-same-stock-lp-pool      357.5 KB   358.8 KB     +1341B     +3736B        -7B
-/pools                                   527.6 KB   529.0 KB     +1341B     +3736B        -9B
-/app/portfolio                           675.0 KB   676.3 KB     +1344B     +3732B        -8B
-/blog                                    357.4 KB   358.8 KB     +1339B     +3736B        -8B
-/docs                                    482.1 KB   483.4 KB     +1338B     +3734B        -7B
-/nope                                    356.5 KB   357.4 KB      +942B     +2623B        -9B
+/                                        471.2 KB   472.7 KB     +1478B     +4016B      +278B
+/learn                                   357.5 KB   358.9 KB     +1477B     +4016B      +154B
+/learn/what-is-a-same-stock-lp-pool      357.5 KB   358.9 KB     +1477B     +4016B      +154B
+/pools                                   645.0 KB   646.5 KB     +1496B     +4039B      +154B
+/app/portfolio                           675.0 KB   676.5 KB     +1480B     +4012B      +154B
+/blog                                    357.4 KB   358.9 KB     +1475B     +4016B      +153B
+/docs                                    482.1 KB   483.5 KB     +1473B     +4013B      +153B
+/nope                                    356.5 KB   357.5 KB     +1007B     +2781B      +263B
 
-All client chunks (.next/static/chunks/**/*.js): main 209 files 5930.9 KB raw / 1846.9 KB gz; head 209 files 5934.5 KB raw / 1848.2 KB gz; delta +3693 B raw / +1319 B gz
+All client chunks (.next/static/chunks/**/*.js): main 209 files 5930.9 KB raw / 1846.9 KB gz; head 209 files 5934.8 KB raw / 1848.3 KB gz; delta +4011 B raw / +1464 B gz
