@@ -8,6 +8,7 @@ const nav = vi.hoisted(() => ({ pathname: "/docs" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 
 import { SiteHeader } from "./site-header";
+import { chromeMessages } from "@/i18n/chrome";
 import { BlogShell } from "./blog/blog-shell";
 import { DocsShell } from "./docs/docs-shell";
 import { PublicPoolPage } from "./public-pool-page";
@@ -132,14 +133,14 @@ describe("SiteHeader", () => {
     }
   });
 
-  it("is the marketing header on the blog, docs, FAQ, terms, learn and 404 pages", () => {
+  it("is the marketing header on the blog, docs, FAQ, terms, learn and 404 pages", async () => {
     nav.pathname = "/docs";
     const pages: Record<string, string> = {
       blog: renderToStaticMarkup(createElement(BlogShell, null, "x")),
       docs: renderToStaticMarkup(createElement(DocsShell, null, "x")),
       faq: renderToStaticMarkup(createElement(FaqPage)),
       terms: renderToStaticMarkup(createElement(TermsPage)),
-      learn: renderToStaticMarkup(createElement(LearnPage)),
+      learn: renderToStaticMarkup(await LearnPage({ params: Promise.resolve({ locale: "en" }) })),
       notFound: renderToStaticMarkup(createElement(NotFound)),
     };
     for (const [name, html] of Object.entries(pages)) {
@@ -206,7 +207,8 @@ describe("SiteHeader", () => {
     expect(headerSrc).not.toContain("variant=");
     expect(headerSrc).not.toContain('variant ===');
     expect(headerSrc).toContain("BLOG_ROUTES.home");
-    expect(headerSrc).toContain('label: "AI agents"');
+    expect(headerSrc).toContain('label: "aiAgents"');
+    expect(chromeMessages("en").header.aiAgents).toBe("AI agents");
     expect(headerSrc).not.toContain('label: "Use AI"');
     expect(headerSrc).not.toContain("#pools");
     expect(headerSrc).toContain("HomepageWalletIsland");

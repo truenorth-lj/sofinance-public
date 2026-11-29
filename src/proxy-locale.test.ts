@@ -58,7 +58,8 @@ describe("proxy locale step", () => {
       expect(rewrittenTo(run("/zh-hans/learn"))).toBe("/zh-hans/learn");
       expect(rewrittenTo(run("/zh-hans/learn/x?ref=a"))).toBe("/zh-hans/learn/x");
       expect(rewrittenTo(run("/zh-hans/pools"))).toBe("/zh-hans/app/rwa-pairs");
-      expect(rewrittenTo(run("/zh-hans/blog")), "uncovered stays 404").toBe(`/en${FLAG_OFF_NOT_FOUND_PATH}`);
+      // Once zh has any page, the 404 rewrite targets the zh tree (the page shown is still the English 404, see proxy.ts).
+      expect(rewrittenTo(run("/zh-hans/blog")), "uncovered stays 404").toBe(`/zh-hans${FLAG_OFF_NOT_FOUND_PATH}`);
       // The unified-app 307s read the locale-free path and keep the request's locale.
       const zh = run("/zh-hans/app");
       expect(zh.status).toBe(307);

@@ -1,23 +1,41 @@
 import { notFound } from "next/navigation";
 import { GuideArticle } from "@/components/guides/guide-article";
-import { guideBySlug, guidesOfKind } from "@/lib/guides";
+import { isLocale, type Locale } from "@/i18n/config";
+import { guideBySlug, guidesOfKind, type GuidePage } from "@/lib/guides";
+import { ZH_HANS_GUIDES, zhHansGuideBySlug } from "@/lib/guides-zh-hans";
 import { pageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-static";
 export const dynamicParams = false;
 
-export function generateStaticParams() {
-  return guidesOfKind("learn").map((page) => ({ slug: page.slug }));
+type Params = { locale: string; slug: string };
+
+/** English: every learn guide. Chinese: only the translated ones (the proxy 404s the rest before they get here). */
+export function generateStaticParams({ params }: { params: { locale: string } }) {
+  const pages = params.locale === "zh-hans" ? ZH_HANS_GUIDES : guidesOfKind("learn");
+  return pages.map((page) => ({ slug: page.slug }));
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
-  const page = guideBySlug("learn", (await params).slug);
-  if (!page) return {};
-  return pageMetadata({ title: page.metaTitle, description: page.metaDescription, path: page.path });
+function guideFor(locale: Locale, slug: string): GuidePage | undefined {
+  return locale === "zh-hans" ? zhHansGuideBySlug(slug) : guideBySlug("learn", slug);
 }
 
-export default async function LearnGuidePage({ params }: { params: Promise<{ slug: string }> }) {
-  const page = guideBySlug("learn", (await params).slug);
-  if (!page) notFound();
-  return <GuideArticle page={page} />;
+async function resolve(params: Promise<Params>) {
+  const { locale, slug } = await params;
+  if (!isLocale(locale)) return null;
+  const page = guideFor(locale, slug);
+  return page ? { locale, page } : null;
+}
+
+export async function generateMetadata({ params }: { params: Promise<Params> }) {
+  const found = await resolve(params);
+  if (!found) return {};
+  const { locale, page } = found;
+  return pageMetadata({ title: page.metaTitle, description: page.metaDescription, path: page.path, locale });
+}
+
+export default async function LearnGuidePage({ params }: { params: Promise<Params> }) {
+  const found = await resolve(params);
+  if (!found) notFound();
+  return <GuideArticle page={found.page} locale={found.locale} />;
 }

@@ -103,9 +103,9 @@ describe("PageHeader", () => {
 });
 
 describe("converted page headers", () => {
-  it("uses exactly one h1 and the existing title/subline wording on /learn, /faq, /terms and 404", () => {
+  it("uses exactly one h1 and the existing title/subline wording on /learn, /faq, /terms and 404", async () => {
     const pages = [
-      { name: "learn", html: renderToStaticMarkup(createElement(LearnIndexPage)), title: "Same-stock LP, explained", subline: "Short guides that answer the common questions first: what a same-stock pool is, how to open a position, impermanent loss, pricing, and worked use cases." },
+      { name: "learn", html: renderToStaticMarkup(await LearnIndexPage({ params: Promise.resolve({ locale: "en" }) })), title: "Same-stock LP, explained", subline: "Short guides that answer the common questions first: what a same-stock pool is, how to open a position, impermanent loss, pricing, and worked use cases." },
       { name: "faq", html: renderToStaticMarkup(createElement(FaqPage)), title: "Questions about same-stock LP", subline: "How liquidity providers collect trading fees, what tokenized stocks are, and where SoFinance fits." },
       { name: "terms", html: renderToStaticMarkup(createElement(TermsPage)), title: "Terms of Service", subline: `Last updated ${TERMS_LAST_UPDATED}` },
       { name: "not-found", html: renderToStaticMarkup(createElement(NotFound)), title: "This page does not exist.", subline: "Try the homepage, or open the pool list." },
@@ -184,7 +184,8 @@ describe("converted page headers", () => {
 
   it("does not change SEO metadata exports on the converted pages", () => {
     const learn = readFileSync(resolve("src/app/[locale]/learn/page.tsx"), "utf8");
-    expect(learn).toContain("pageMetadata({ title: LEARN_INDEX.metaTitle, description: LEARN_INDEX.metaDescription, path: LEARN_INDEX.path })");
+    expect(learn).toContain("pageMetadata({ title: index.metaTitle, description: index.metaDescription, path: LEARN_INDEX.path, locale })");
+    expect(learn).toContain("metaTitle: LEARN_INDEX.metaTitle,\n    metaDescription: LEARN_INDEX.metaDescription,");
 
     const faq = readFileSync(resolve("src/app/[locale]/faq/page.tsx"), "utf8");
     expect(faq).toContain('title: "FAQ: LP fees, xStocks and tokenized stocks"');

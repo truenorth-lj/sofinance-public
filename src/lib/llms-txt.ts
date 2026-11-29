@@ -1,4 +1,6 @@
-import { articleCanonicalPath, listBlogArticles } from "@/lib/blog";
+import { localizedPath } from "@/i18n/routing";
+import { articleCanonicalPath, listBlogArticles, ZH_HANS_BLOG_DIR } from "@/lib/blog";
+import { ZH_HANS_GUIDES, ZH_HANS_LEARN_INDEX } from "@/lib/guides-zh-hans";
 import { DOCS_PAGES } from "@/lib/docs-nav";
 import { FAQ_RISK_LINE } from "@/lib/faq";
 import { APP_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES } from "@/lib/public-urls";
@@ -54,6 +56,13 @@ const ROBINHOOD_CHAIN_POOLS = [
 /** `/llms.txt` (llmstxt.org): a plain-text map of the public site for AI assistants and answer engines. */
 export function buildLlmsTxt(): string {
   const docs = DOCS_PAGES.map((page) => `- [${page.title}](${url(page.href)}): ${page.metaDescription}`);
+  // Appended section: the translated pages, at their /zh-hans URLs (each has an English pair listed above).
+  const zh = (path: string) => url(localizedPath(path, "zh-hans"));
+  const zhHans = [
+    `- [${ZH_HANS_LEARN_INDEX.title}](${zh(ZH_HANS_LEARN_INDEX.path)}): ${ZH_HANS_LEARN_INDEX.metaDescription}`,
+    ...ZH_HANS_GUIDES.map((page) => `- [${page.title}](${zh(page.path)}): ${page.metaDescription}`),
+    ...listBlogArticles(ZH_HANS_BLOG_DIR).map((article) => `- [博客：${article.title}](${zh(articleCanonicalPath(article.slug))}): ${article.description}`),
+  ];
   const blog = listBlogArticles().map(
     (article) => `- [Blog: ${article.title}](${url(articleCanonicalPath(article.slug))}): ${article.description}`,
   );
@@ -130,5 +139,9 @@ ${docs.join("\n")}
 - [Use with an AI agent (MCP)](${url(APP_ROUTES.ai)})
 ${blog.join("\n")}
 - [X: @SoFinancelab](${SOCIAL_LINKS.x.href})
+
+## Simplified Chinese tutorials (简体中文教程)
+
+${zhHans.join("\n")}
 `;
 }

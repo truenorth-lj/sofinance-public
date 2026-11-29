@@ -1,0 +1,35 @@
+{
+  "header": {
+    "skipToContent": "跳到正文",
+    "menu": "菜单",
+    "sectionsNav": "栏目",
+    "appNav": "应用",
+    "pools": "流动性池",
+    "portfolio": "持仓",
+    "learn": "教程",
+    "aiAgents": "AI 智能体",
+    "blog": "博客"
+  },
+  "footer": {
+    "tagline": "Solana 与 Robinhood Chain 上的自托管流动性",
+    "product": "产品",
+    "pools": "流动性池",
+    "portfolio": "持仓",
+    "aiAgents": "AI 智能体",
+    "learnGroup": "学习",
+    "learn": "教程",
+    "docs": "文档",
+    "faq": "常见问题",
+    "pricing": "定价",
+    "blog": "博客",
+    "legal": "法律",
+    "risks": "风险说明",
+    "terms": "条款",
+    "elsewhere": "其他渠道",
+    "llmsTxtTitle": "供 AI 助手使用的纯文本概要"
+  },
+  "notFound": {
+    "title": "此页面不存在。",
+    "subline": "请返回首页，或打开流动性池列表。"
+  }
+}

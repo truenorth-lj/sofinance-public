@@ -1,15 +1,20 @@
 import type { Locale } from "../config";
+import enChrome from "./en/chrome.json";
 import enCommon from "./en/common.json";
+import enGuides from "./en/guides.json";
+import zhHansChrome from "./zh-hans/chrome.json";
 import zhHansCommon from "./zh-hans/common.json";
+import zhHansGuides from "./zh-hans/guides.json";
 
 /**
  * Message catalogs, one JSON file per product area (namespace) and locale: `messages/<locale>/<namespace>.json`.
  * English is the source of truth: `Messages` is typed from it, so a wrong key is a compile error, and a zh catalog
  * missing a key does not type-check. catalog.test.ts also checks key sets and ICU placeholders in CI.
  *
- * `common` holds one fixture string until B1 adds the header, footer and 404 copy; nothing renders from it yet.
+ * `chrome` is the header, footer and 404 copy (read directly by those components, see `../chrome.ts`); `common` holds
+ * one fixture string; `guides` is the shared chrome of guide and blog articles (server only, via `getT`).
  */
-const en = { common: enCommon };
+const en = { chrome: enChrome, common: enCommon, guides: enGuides };
 
 export type Messages = typeof en;
 export type Namespace = keyof Messages;
@@ -18,7 +23,7 @@ export const NAMESPACES = Object.keys(en) as Namespace[];
 
 export const CATALOGS: Readonly<Record<Locale, Messages>> = {
   en,
-  "zh-hans": { common: zhHansCommon },
+  "zh-hans": { chrome: zhHansChrome, common: zhHansCommon, guides: zhHansGuides },
 };
 
 type Tree = { readonly [key: string]: string | Tree };
