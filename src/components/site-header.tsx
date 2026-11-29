@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "@/i18n/navigation";
 import { Menu, X as CloseIcon } from "lucide-react";
 import { HomepageWalletIsland } from "@/components/homepage-wallet-island";
 import { homepageWallet, useHomepageWallet } from "@/components/homepage-wallet";
@@ -37,7 +37,7 @@ const MARKETING_NAV_ITEMS = [
  * through a lazy client island so SSR/SEO and anonymous browsing stay unchanged.
  */
 export function SiteHeader(props: InkNavProps = {}) {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const group = navGroup(pathname);
   const island = useHomepageWallet();
   const [menuOpen, setMenuOpen] = useState(false);

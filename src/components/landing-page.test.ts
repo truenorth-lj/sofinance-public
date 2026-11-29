@@ -36,8 +36,8 @@ describe("landing page copy and routes", () => {
     "src/lib/homepage-pools.ts",
     "src/lib/homepage-pools-snapshot.ts",
     "src/lib/snapshot-updated.ts",
-    "src/app/page.tsx",
-    "src/app/layout.tsx",
+    "src/app/[locale]/page.tsx",
+    "src/app/[locale]/layout.tsx",
     "src/app/manifest.ts",
   ];
 
@@ -91,10 +91,10 @@ describe("landing page copy and routes", () => {
 
   it("keeps the forbidden words out of the public pages, blog and app copy", () => {
     const files = [
-      "src/app/page.tsx",
-      "src/app/terms/page.tsx",
-      "src/app/docs/fee-apr/page.tsx",
-      "src/app/docs/risks/page.tsx",
+      "src/app/[locale]/page.tsx",
+      "src/app/[locale]/terms/page.tsx",
+      "src/app/[locale]/docs/fee-apr/page.tsx",
+      "src/app/[locale]/docs/risks/page.tsx",
       "src/components/blog/blog-shell.tsx",
       "src/components/site-header.tsx",
       "src/components/site-footer.tsx",
@@ -165,7 +165,7 @@ describe("landing page copy and routes", () => {
     expect(copyOf("src/components/homepage-fee-estimator.tsx")).toContain("planAprLabel(best)");
     expect(copyOf("src/components/plan/pool-plan-basis.ts")).toContain("`Est. fee APR · ${aprWindowAvgLabel(window)}`");
     expect(copyOf("src/components/unified-pools/share-calc-dialog.tsx")).toContain("label={planAprLabel(best)}");
-    expect(copyOf("src/app/page.tsx")).not.toMatch(/\bAPR\b/);
+    expect(copyOf("src/app/[locale]/page.tsx")).not.toMatch(/\bAPR\b/);
     expect(table).not.toMatch(/apr24h|hideApr24h|APR · 24h/i); // one APR site-wide: the 7-day estimate
   });
 
@@ -284,9 +284,9 @@ describe("landing page copy and routes", () => {
       "src/components/homepage-market.tsx",
       "src/components/homepage-pools-table.tsx",
       "src/components/unified-pools/pool-results.tsx",
-      "src/app/page.tsx",
+      "src/app/[locale]/page.tsx",
       "src/components/blog/blog-shell.tsx",
-      "src/app/docs/fee-apr/page.tsx",
+      "src/app/[locale]/docs/fee-apr/page.tsx",
       "src/lib/llms-txt.ts",
       "src/lib/faq.ts",
       "content/blog/dex-evolution.md",

@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { usePublicPathname } from "@/i18n/navigation";
 import {
   applyPlanChange,
   parsePlanSetup,
@@ -66,7 +67,7 @@ function useClientNow(): number | null {
 
 export function PlanApp() {
   const params = useSearchParams();
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const wallet = useWalletConnection();
   const positionId = parseSolanaAddress(params.get("position"));
   const urlPool = parseSolanaAddress(params.get("pool"));

@@ -13,10 +13,10 @@ import { DocsShell } from "./docs/docs-shell";
 import { PublicPoolPage } from "./public-pool-page";
 import { publicPoolPageModel } from "@/lib/public-pool-pages";
 import type { HomepagePool } from "@/lib/homepage-pools";
-import FaqPage from "@/app/faq/page";
-import TermsPage from "@/app/terms/page";
-import NotFound from "@/app/not-found";
-import LearnPage from "@/app/learn/page";
+import FaqPage from "@/app/[locale]/faq/page";
+import TermsPage from "@/app/[locale]/terms/page";
+import NotFound from "@/app/[locale]/not-found";
+import LearnPage from "@/app/[locale]/learn/page";
 
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
 const labels = (html: string) => [...html.matchAll(/href="[^"]*"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
@@ -193,7 +193,7 @@ describe("SiteHeader", () => {
   });
 
   it("keeps the site header on /app/sign/[token] and does not render a footer", () => {
-    const sign = readFileSync(resolve("src/app/app/sign/[token]/page.tsx"), "utf8");
+    const sign = readFileSync(resolve("src/app/[locale]/app/sign/[token]/page.tsx"), "utf8");
     expect(sign).toContain("<SiteHeader wallet=");
     expect(sign).not.toContain("variant=");
     expect(sign).not.toContain("SiteFooter");

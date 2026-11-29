@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 
 describe("app chrome copy", () => {
   it("describes Solana and Robinhood Chain, not Raydium only", () => {
-    const layout = readFileSync(resolve("src/app/app/layout.tsx"), "utf8");
+    const layout = readFileSync(resolve("src/app/[locale]/app/layout.tsx"), "utf8");
     const manifest = readFileSync(resolve("src/app/manifest.ts"), "utf8");
-    const ai = readFileSync(resolve("src/app/app/ai/page.tsx"), "utf8");
+    const ai = readFileSync(resolve("src/app/[locale]/app/ai/page.tsx"), "utf8");
     expect(layout).toContain("LP positions on Solana and Robinhood Chain");
     expect(layout).not.toContain("manage Raydium CLMM positions");
     expect(manifest).toContain("LP positions on Solana and Robinhood Chain");

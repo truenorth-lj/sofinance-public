@@ -14,12 +14,9 @@ export const nextConfig: NextConfig = {
   skipTrailingSlashRedirect: true,
   async rewrites() {
     return {
-      // Exact /pools only — /pools/[slug] stays the public per-pool pages.
-      // Redirects run first and are not re-applied to the rewritten path, so this
-      // does not loop with the /app/rwa-pairs → /pools 308 below.
-      beforeFiles: [
-        { source: "/pools", destination: "/app/rwa-pairs" },
-      ],
+      // `/pools` → `/app/rwa-pairs` is done by the proxy's locale step (src/i18n/routing.ts `localeInternalPath`):
+      // beforeFiles runs after the proxy, which has already added the locale. Redirects run first and are not
+      // re-applied to rewritten paths, so it still does not loop with the /app/rwa-pairs → /pools 308 below.
       afterFiles: posthogRelayRewrites(process.env.NEXT_PUBLIC_POSTHOG_HOST),
     };
   },

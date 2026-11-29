@@ -18,7 +18,7 @@ describe("docs routes and copy guards", () => {
   });
 
   it("keeps forbidden marketing claims out of docs copy", () => {
-    const roots = [resolve("src/app/docs"), resolve("src/components/docs"), resolve("src/lib/docs-nav.ts")];
+    const roots = [resolve("src/app/[locale]/docs"), resolve("src/components/docs"), resolve("src/lib/docs-nav.ts")];
     const files: string[] = [];
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {

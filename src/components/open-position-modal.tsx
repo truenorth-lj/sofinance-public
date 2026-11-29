@@ -231,6 +231,8 @@ export function OpenPositionModal({
             <a className="block text-cream/90 underline" href={solscanTxUrl(c.signature)} target="_blank" rel="noreferrer">
               View on Solscan
             </a>
+            {/* Plain link on purpose (unchanged since before the [locale] move); the lint rule now sees /[locale]/app. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a className="block text-cream/90 underline" href="/app/portfolio">
               Open in Positions{c.positionMint ? ` (${shortAddress(c.positionMint)})` : ""}
             </a>

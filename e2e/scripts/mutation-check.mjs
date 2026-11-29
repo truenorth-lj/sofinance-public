@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const PAGE = "src/app/app/sign/[token]/page.tsx";
+const PAGE = "src/app/[locale]/app/sign/[token]/page.tsx";
 const TOKEN = "src/lib/pending-sign-token.ts";
 // kind: "kill" = the suite must fail; "equivalent" = documented as not observable through the UI (the run must stay green,
 // and is reported so a future change that makes it observable shows up as an unexpected kill).

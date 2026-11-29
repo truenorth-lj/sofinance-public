@@ -111,7 +111,7 @@ describe("/pools/[slug]", () => {
   });
 
   it("keeps metadata, canonical and JSON-LD, uses the app header, and does not wrap the page in Providers", async () => {
-    const src = readFileSync(resolve("src/app/pools/[slug]/page.tsx"), "utf8");
+    const src = readFileSync(resolve("src/app/[locale]/pools/[slug]/page.tsx"), "utf8");
     expect(src).toContain("generateMetadata");
     expect(src).toContain("publicPoolMetadata");
     expect(src).toContain("publicPoolJsonLd");

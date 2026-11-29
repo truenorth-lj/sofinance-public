@@ -43,7 +43,7 @@ describe("daily APR chart wiring", () => {
     expect(terms).toContain("buildPlanComparison");
     // With the Plan page off (it redirects to the pools list), the dialog is the only planner and links nowhere else.
     expect(calc).not.toContain("buildPlanPath");
-    const planRoute = readFileSync(resolve("src/app/app/plan/page.tsx"), "utf8");
+    const planRoute = readFileSync(resolve("src/app/[locale]/app/plan/page.tsx"), "utf8");
     expect(planRoute).toContain("redirect(APP_ROUTES.rwaPairs)");
   });
 

@@ -84,6 +84,6 @@ describe("/faq", () => {
   });
 
   it("is a static page", () => {
-    expect(readFileSync(resolve("src/app/faq/page.tsx"), "utf8")).toContain('export const dynamic = "force-static"');
+    expect(readFileSync(resolve("src/app/[locale]/faq/page.tsx"), "utf8")).toContain('export const dynamic = "force-static"');
   });
 });
