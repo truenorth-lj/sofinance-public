@@ -1,0 +1,10 @@
+/zh-hans/fees          404 name="robots" content="noindex" x-nextjs-cache: HIT 
+/zh-hans               404 name="robots" content="noindex" x-nextjs-cache: HIT 
+/zh-hans/learn/nope    404 name="robots" content="noindex" x-nextjs-cache: HIT 
+/zh-hans/pools/nope    404 name="robots" content="noindex" x-nextjs-cache: HIT 
+/nope                  404 <html lang="en" This page does not exist name="robots" content="noindex" x-nextjs-cache: HIT 
+/learn/nope            404 <html lang="en" This page does not exist name="robots" content="noindex" x-nextjs-cache: HIT 
+/blog/nope             404 <html lang="en" This page does not exist name="robots" content="noindex" x-nextjs-cache: HIT 
+/app/rhc               307 
+/zh-hans/learn         200 <html lang="zh-Hans" language-switch x-nextjs-cache: HIT 
+/learn                 200 <html lang="en" language-switch x-nextjs-cache: HIT 
