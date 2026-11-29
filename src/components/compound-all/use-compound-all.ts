@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createCompoundAllRunner, type CleanupOutcome, type CompoundAllDeps, type CompoundAllRunner } from "@/lib/compound-all/runner";
 import type { CompoundAllRowInput, CompoundAllState, RowStage } from "@/lib/compound-all/state";
-import { feesBelowSkipThreshold, initialCompoundAllSelected, loadCompoundAllSkipPref, persistCompoundAllSkipPref,
+import { loadCompoundAllSkipPref, persistCompoundAllSkipPref, selectedAfterSkipPrefChange,
   withSkipThreshold, type CompoundAllSkipPref } from "@/lib/compound-all/skip-threshold";
 import { safeLocalStorage } from "@/lib/safe-storage";
 import type { CleanupBatchOutcome, CleanupBatchStage } from "../use-cleanup-batch-controller";
@@ -80,12 +80,13 @@ export function useCompoundAll({ wallet, createDeps, onEnded }: {
   }, [running, runner, state]);
 
   const setSkipPref = useCallback((pref: CompoundAllSkipPref) => {
+    latest.current = { ...latest.current, skipPref: pref };
     setSkipPrefState(pref);
     persistCompoundAllSkipPref(safeLocalStorage(), pref);
     const current = runner?.state;
     if (!runner || !current || current.phase !== "setup") return;
     for (const row of current.rows) {
-      runner.select(row.key, initialCompoundAllSelected(row.partToWallet, feesBelowSkipThreshold(row.unclaimedFeesUsd, pref)));
+      runner.select(row.key, selectedAfterSkipPrefChange(row, pref), "pref");
     }
   }, [runner]);
   const actions: CompoundAllActions = {

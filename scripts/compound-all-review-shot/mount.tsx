@@ -35,7 +35,7 @@ function markReady() {
     Boolean(approvals?.textContent?.includes("4 wallet approvals")) &&
     Boolean(approvals?.textContent?.includes("3 compounds + 1 cleanup")) &&
     costs.length === 5 &&
-    costs.every((el) => el.textContent?.includes("$0.0018"));
+    costs.every((el) => el.textContent?.includes("typically $0.0018"));
   if (ready) {
     document.documentElement.dataset.reviewReady = "1";
     return;

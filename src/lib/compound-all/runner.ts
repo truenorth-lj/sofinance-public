@@ -96,7 +96,7 @@ export function createCompoundAllRunner(inputs: readonly CompoundAllRowInput[], 
     subscribe(listener: (state: CompoundAllState) => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     approvals: () => compoundAllApprovals(state),
     summary: () => summarizeCompoundAll(state),
-    select: (key: CompoundAllRow["key"], selected: boolean) => dispatch({ type: "select", key, selected }),
+    select: (key: CompoundAllRow["key"], selected: boolean, source: "user" | "pref" = "user") => dispatch({ type: "select", key, selected, source }),
     /** Starts the run once; resolves with the final state (finished or cancelled). */
     start() {
       if (loop) return loop;

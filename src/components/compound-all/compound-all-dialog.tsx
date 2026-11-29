@@ -8,12 +8,12 @@ import { COMPOUND_ALL_RECOVERY_PATH, compoundAllApprovals, summarizeCompoundAll,
 import { ActionDialog } from "../portfolio/action-dialog";
 import { approvalsLine, cleanupStatusLabel, COMPOUND_ALL_COPY as COPY, rowResultUnconfirmed, rowStatusLabel, summaryHeading, summaryItems } from "./compound-all-copy";
 import { COMPOUND_ALL_DEFAULT_SKIP_PREF, COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS, estimatedNetworkCostUsd, feesBelowSkipThreshold,
-  formatNetworkCostUsd, normalizeCompoundAllSkipPref, type CompoundAllSkipPref } from "@/lib/compound-all/skip-threshold";
+  feesUnpricedUsd, formatNetworkCostUsd, networkCostRangeLabels, normalizeCompoundAllSkipPref, type CompoundAllSkipPref } from "@/lib/compound-all/skip-threshold";
 import { formatUsd } from "@/lib/format/usd";
 
 type CompoundAllRowLabel = { title: string; subtitle?: string };
 export type CompoundAllActions = {
-  select: (key: CompoundAllRow["key"], selected: boolean) => void;
+  select: (key: CompoundAllRow["key"], selected: boolean, source?: "user" | "pref") => void;
   start: () => void; retry: () => void; skip: () => void; continue: () => void; cancel: () => void;
   runCleanup: () => void; skipCleanup: () => void;
 };
@@ -73,6 +73,7 @@ function CompoundAllBody({ open, state, labelOf, dexName, actions, onClose, skip
   const showCleanup = setup ? approvals.cleanup > 0 : state.cleanup.status !== "none";
   const solUsd = useSolUsdWhenOpen(open);
   const networkCostUsd = estimatedNetworkCostUsd(solUsd, COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS);
+  const networkRange = networkCostRangeLabels(solUsd);
   return <div data-testid="compound-all-body" data-phase={state.phase}>
     {setup ? <>
       <p className="mt-2 text-sm leading-6 text-cream/80">{COPY.intro}</p>
@@ -87,7 +88,7 @@ function CompoundAllBody({ open, state, labelOf, dexName, actions, onClose, skip
     </ol>
     {setup ? <>
       <p className="mt-3 text-xs text-smoke">{COPY.unlisted}</p>
-      <p data-testid="compound-all-network-note" className="mt-2 text-xs text-smoke">{COPY.networkCostNote}</p>
+      <p data-testid="compound-all-network-note" className="mt-2 text-xs text-smoke">{COPY.networkCostNote(networkRange.typical, networkRange.max)}</p>
     </> : null}
     <Controls state={state} actions={actions} onClose={onClose} approvalsTotal={approvals.total} />
   </div>;
@@ -168,9 +169,10 @@ function Row({ row, label, dexName, setup, active, skipPref, networkCostUsd, onS
       {setup ? <p data-testid="compound-all-row-costs" className="mt-1 text-xs tabular-nums text-cream/80">
         {COPY.unclaimedFees} {formatUsd(row.unclaimedFeesUsd)}
         <span className="text-smoke"> · </span>
-        {COPY.networkCost} {formatNetworkCostUsd(networkCostUsd)}
+        {COPY.networkCost} {networkCostUsd === null ? formatNetworkCostUsd(networkCostUsd) : `${COPY.networkCostTypically} ${formatNetworkCostUsd(networkCostUsd)}`}
       </p> : null}
       {setup && below ? <p data-testid="compound-all-below-threshold" className="mt-1 text-xs text-cream/80">{COPY.belowThreshold(formatUsd(skipPref.amountUsd))}</p> : null}
+      {setup && feesUnpricedUsd(row.unclaimedFeesUsd) ? <p data-testid="compound-all-unpriced" className="mt-1 text-xs text-cream/80">{COPY.unpricedFees}</p> : null}
       {row.partToWallet ? <p data-testid="compound-all-out-of-range" className="mt-1 text-xs text-cream/80">
         <span className="mr-1.5 rounded-full border border-white/25 px-1.5 py-px text-[11px] font-semibold">Out of range</span>{setup ? COPY.outOfRange : null}</p> : null}
       {failed && row.error ? <p role="alert" className="mt-1 text-xs text-cream/80">{row.error}</p> : null}

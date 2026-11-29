@@ -10,7 +10,7 @@ import {
   compoundAllReviewLabelOf,
 } from "./compound-all-review-fixture";
 import { cleanupThroughHost, CLEANUP_WAITING } from "./use-compound-all";
-import { COMPOUND_ALL_DEFAULT_SKIP_PREF, feesBelowSkipThreshold, initialCompoundAllSelected,
+import { COMPOUND_ALL_DEFAULT_SKIP_PREF, selectedAfterSkipPrefChange,
   type CompoundAllSkipPref, withSkipThreshold } from "@/lib/compound-all/skip-threshold";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => createElement("a", { href, ...rest }, children as never) }));
@@ -40,7 +40,7 @@ function harness(rows: CompoundAllRowInput[], outcomes: Record<string, RowOutcom
   const setSkipPref = (pref: CompoundAllSkipPref) => {
     skipPref = pref;
     for (const row of runner.state.rows) {
-      runner.select(row.key, initialCompoundAllSelected(row.partToWallet, feesBelowSkipThreshold(row.unclaimedFeesUsd, pref)));
+      runner.select(row.key, selectedAfterSkipPrefChange(row, pref), "pref");
     }
   };
   const actions: CompoundAllActions = { select: runner.select, start: () => { void runner.start(); }, retry: runner.retry, skip: runner.skip,
@@ -98,7 +98,10 @@ describe("Compound all popup", () => {
     expect(q("compound-all-approvals")!.textContent).toContain("3 compounds + 1 cleanup");
     expect(q("compound-all-cleanup-row")).not.toBeNull();
     expect(q("compound-all-cleanup-row")!.querySelector("input[type=checkbox]")).toBeNull();
-    expect(q("compound-all-network-note")!.textContent).toMatch(/one compound transaction/i);
+    expect(q("compound-all-network-note")!.textContent).toMatch(/Typical network fee for one compound transaction/i);
+    expect(q("compound-all-network-note")!.textContent).toMatch(/\$0\.0018 \(12,000 lamports\)/);
+    expect(q("compound-all-network-note")!.textContent).toMatch(/up to 55,000 lamports/);
+    expect(q("compound-all-network-note")!.textContent).toMatch(/wallet may add a priority fee/i);
     expect(q("compound-all-network-note")!.textContent).toMatch(/does not include temporary harvest-account rent/i);
     expect(container.textContent).not.toMatch(/backtest|earn|yield|apy|guarantee|open source/i);
   });
@@ -116,9 +119,9 @@ describe("Compound all popup", () => {
     expect(q("compound-all-approvals")!.textContent).toContain("Start asks for 2 wallet approvals");
     expect(q("compound-all-approvals")!.textContent).toContain("1 compound + 1 cleanup");
     expect(qa("compound-all-row-costs").map((el) => el.textContent)).toEqual([
-      "Unclaimed fees $2.95 · Est. network $0.0018",
-      "Unclaimed fees $0.04 · Est. network $0.0018",
-      "Unclaimed fees $0.50 · Est. network $0.0018",
+      "Unclaimed fees $2.95 · Est. network typically $0.0018",
+      "Unclaimed fees $0.04 · Est. network typically $0.0018",
+      "Unclaimed fees $0.50 · Est. network typically $0.0018",
     ]);
     expect(q("compound-all-below-threshold")!.textContent).toBe("Unclaimed fees are under $0.10, so this starts unchecked.");
     await act(async () => { checks[1]!.click(); });
@@ -144,6 +147,43 @@ describe("Compound all popup", () => {
     await settle();
     expect((qa("compound-all-row-check") as HTMLInputElement[]).map((c) => c.checked)).toEqual([true, true]);
     expect(runner.approvals()).toEqual({ rows: 2, cleanup: 1, total: 3 });
+  });
+
+  it("starts a row with no USD price unchecked, shows why, and still lets the user tick it", async () => {
+    const { render, runner } = harness([
+      { ...ray(1), unclaimedFeesUsd: 0.76 },
+      { ...ray(2), unclaimedFeesUsd: null },
+    ]);
+    await render();
+    const checks = qa("compound-all-row-check") as HTMLInputElement[];
+    expect(checks.map((c) => c.checked)).toEqual([true, false]);
+    expect(q("compound-all-unpriced")!.textContent).toBe("Unclaimed fees could not be priced in USD, so this starts unchecked.");
+    expect(qa("compound-all-row-costs")[1]!.textContent).toContain("Unclaimed fees —");
+    expect(q("compound-all-approvals")!.textContent).toContain("Start asks for 2 wallet approvals");
+    await act(async () => { checks[1]!.click(); });
+    await settle();
+    expect(runner.approvals()).toEqual({ rows: 2, cleanup: 1, total: 3 });
+    expect(q("compound-all-approvals")!.textContent).toContain("3 wallet approvals");
+  });
+
+  it("keeps manual checks and unchecks when the skip amount or the control changes", async () => {
+    const { render, runner, setSkipPref } = harness([
+      { ...ray(1), unclaimedFeesUsd: 0.2 },
+      { ...met(1), unclaimedFeesUsd: 0.05 },
+    ]);
+    await render();
+    const checks = qa("compound-all-row-check") as HTMLInputElement[];
+    expect(checks.map((c) => c.checked)).toEqual([true, false]);
+    await act(async () => { checks[0]!.click(); checks[1]!.click(); }); // uncheck large, check small
+    await settle();
+    expect((qa("compound-all-row-check") as HTMLInputElement[]).map((c) => c.checked)).toEqual([false, true]);
+    await act(async () => { setSkipPref({ enabled: true, amountUsd: 0.5 }); });
+    await settle();
+    expect((qa("compound-all-row-check") as HTMLInputElement[]).map((c) => c.checked)).toEqual([false, true]);
+    await act(async () => { setSkipPref({ enabled: false, amountUsd: 0.5 }); });
+    await settle();
+    expect((qa("compound-all-row-check") as HTMLInputElement[]).map((c) => c.checked)).toEqual([false, true]);
+    expect(runner.approvals()).toEqual({ rows: 1, cleanup: 0, total: 1 });
   });
 
   it("no Raydium row selected: no cleanup row and no cleanup approval; nothing selected disables Start", async () => {
