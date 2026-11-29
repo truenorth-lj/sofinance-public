@@ -88,8 +88,3 @@ export function stripLocale(pathname: string): string {
 export function stripDefaultLocale(pathname: string): string {
   return underPrefix(pathname, `/${DEFAULT_LOCALE}`) ? pathname.slice(DEFAULT_LOCALE.length + 1) || "/" : pathname;
 }
-
-/** The locale a public or internal path is in: its prefix, else English. */
-export function localeOfPath(pathname: string): Locale {
-  return PREFIXED_LOCALES.find((segment) => underPrefix(pathname, `/${segment}`)) ?? DEFAULT_LOCALE;
-}

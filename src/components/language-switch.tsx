@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { LOCALE_HTML_LANG, LOCALE_LABEL, type Locale } from "@/i18n/config";
 import { localesFor } from "@/i18n/coverage";
-import { useLocale, usePathnameWithoutLocale } from "@/i18n/navigation";
+import { useLocale } from "@/i18n/locale-context";
+import { usePathnameWithoutLocale } from "@/i18n/navigation";
 import { localizedPath } from "@/i18n/routing";
 import { cn } from "@/lib/cn";
 

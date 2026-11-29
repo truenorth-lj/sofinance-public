@@ -1,8 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { Locale } from "./config";
-import { localeOfPath, stripDefaultLocale, stripLocale } from "./routing";
+import { stripDefaultLocale, stripLocale } from "./routing";
 
 /**
  * The URL path the visitor sees: `/learn` for English (the proxy's internal `/en/learn` hidden), `/zh-hans/learn` for
@@ -18,9 +17,4 @@ export function usePublicPathname(): string {
  */
 export function usePathnameWithoutLocale(): string {
   return stripLocale(usePathname() ?? "/");
-}
-
-/** The page's locale, read from the URL (the only place the locale lives). */
-export function useLocale(): Locale {
-  return localeOfPath(usePathname() ?? "/");
 }

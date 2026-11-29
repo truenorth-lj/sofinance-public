@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 const pathname = vi.hoisted(() => ({ current: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
 
-const { useLocale, usePathnameWithoutLocale, usePublicPathname } = await import("./navigation");
+const { usePathnameWithoutLocale, usePublicPathname } = await import("./navigation");
 
 function render(hook: () => string, raw: string) {
   pathname.current = raw;
@@ -34,10 +34,3 @@ describe("usePathnameWithoutLocale (which page is this)", () => {
   });
 });
 
-describe("useLocale", () => {
-  it("reads the locale from the URL", () => {
-    for (const [raw, expected] of [["/learn", "en"], ["/en/learn", "en"], ["/zh-hans/learn", "zh-hans"], ["/zh-hans", "zh-hans"], ["/zh-hansx", "en"]] as const) {
-      expect(render(useLocale, raw), raw).toBe(expected);
-    }
-  });
-});
