@@ -35,7 +35,7 @@ export type OpenCopy = {
   modal: {
     explainer: string; solRefused: string; noRangeFits: string; loadingRanges: string; gettingQuote: string;
     range: (lower: string, upper: string, units: number, unit: string) => string;
-    statusTitle: string; status: (side: string | null | undefined) => string | null;
+    statusTitle: string; status: (side: string | null | undefined) => string | null; rangeStatus: (side: string | null | undefined) => string | null;
     feeLine: (rule: FeeRuleLike, swapNoun: string) => string; feeAbout: (amount: string, symbol: string) => string;
     networkFee: string; solReserve: string; approveSteps: (steps: number) => string;
     solShort: (need: string, have: string, missing: string) => string;
@@ -46,6 +46,19 @@ export type OpenCopy = {
   tx: {
     preparing: string; wallet: string; confirming: string; secondsLeft: (seconds: number) => string;
     solscan: string; tryAgain: string; stepOnSolscan: (step: number) => string; dismiss: string;
+  };
+  raydium: {
+    explainer: string; assetPlaceholder: string;
+    /** Field label (English key) and its help tip. */
+    field: (label: string) => string; help: (label: string) => string;
+    totalCostHelp: (pct: string, symbol: string) => string;
+    feesDetails: string; upfront: (amount: string) => string; secondsLeft: (seconds: number) => string; expired: string;
+    upfrontNote: string; fetching: string; solTwoStep: string;
+    pendingSwap: (label: string) => string; pendingSwapNote: (until: string) => string; continue2: string; dismiss: string; viewSwap: string;
+    freshQuote: string; tryAgain: string; keepOpen: string; refresh: string; viewOriginal: string; checkStatus: string;
+    unconfirmedSwap: string; viewOriginalSwap: string; checkingSwap: string; recheckSwap: string;
+    opened: string; solscan: string; openInPositions: (suffix: string) => string; createAnother: string;
+    submit: (pending: boolean, twoStep: boolean) => string; ineligible: string;
   };
   rhc: {
     subtitle: string; explainer: string; closeAria: string; switching: string; switchNetwork: string;
@@ -63,6 +76,37 @@ export type OpenCopy = {
     rangeMoved: (to: number, lower: number, upper: number, prevLower: number, prevUpper: number) => string; confirmRange: string;
     rangeLabel: string; ticks: (ticks: number) => string; estimate7d: string; preview: string;
   };
+};
+
+/** Raydium (legacy) open: field help, verbatim from the modal. */
+export const RAYDIUM_FIELD_HELP: Readonly<Record<string, string>> = {
+  "Token A": "The conservative amount of token A available to open your LP position. The position may use less; any remaining tokens stay in your wallet.",
+  "Token B": "The conservative amount of token B available to open your LP position. The position may use less; any remaining tokens stay in your wallet.",
+  "Aligned range": "Your actual price range after alignment to the pool's supported ticks, expressed as token B per 1 token A.",
+  "Status": "In range means the current pool price is within your selected range and the position can collect trading fees. It stops collecting trading fees while the price is outside the range.",
+  "Quote validity": "Time remaining before this quote expires. Quotes refresh every 3 seconds, and transaction preparation obtains a fresh quote. Expired quotes cannot be signed.",
+  "Total cost": "",
+  "Refundable rent (NFT)": "Estimated account deposits for the position NFT, its token account and your personal position account. You can recover the corresponding deposits when the position and accounts are closed.",
+  "Wallet token account rent": "Deposits to create missing wallet accounts for the two pool tokens. These accounts remain in your wallet after closing the position; their deposits can be recovered by closing them once empty.",
+  "Non-refundable rent": "Estimated one-time cost to create shared protocol-position or tick-array accounts. These accounts remain after your position closes, so this cost is not returned to you.",
+  "Network fee (est.)": "Estimated Solana transaction fee, confirmed during preparation. It is separate from your investment and account deposits.",
+  "Wallet SOL": "Your wallet's total SOL balance. Keep enough SOL to cover account deposits and network fees in addition to your investment.",
+  "Protocol fee": "SoFinance takes 0.10% of the part of your deposit that is swapped, in the token you deposit, as the Jupiter platform fee inside that swap. Any part deposited without a swap is not charged. There is no separate transfer to the fee wallet. This is not a performance fee on LP fees.",
+};
+
+const ZH_FIELD: Record<string, [string, string]> = {
+  "Token A": ["代币 A", "可用于开 LP 仓位的代币 A 保守数量。仓位可能用得更少；剩余代币留在你的钱包中。"],
+  "Token B": ["代币 B", "可用于开 LP 仓位的代币 B 保守数量。仓位可能用得更少；剩余代币留在你的钱包中。"],
+  "Aligned range": ["对齐后的区间", "按该池支持的 tick 对齐后的实际价格区间，以每 1 个代币 A 对应的代币 B 表示。"],
+  "Status": ["状态", "“区间内”表示当前池内价格在你选择的区间内，仓位可以收取交易手续费。价格超出区间时，仓位停止收取交易手续费。"],
+  "Quote validity": ["报价有效期", "此报价过期前的剩余时间。报价每 3 秒刷新一次，准备交易时会获取新的报价。过期的报价无法签名。"],
+  "Total cost": ["总成本", ""],
+  "Refundable rent (NFT)": ["可退还的账户租金（NFT）", "仓位 NFT、其代币账户和你的个人仓位账户的预估账户押金。关闭仓位和账户后，可以取回相应押金。"],
+  "Wallet token account rent": ["钱包代币账户租金", "为两种池内代币创建缺少的钱包账户所需的押金。平仓后这些账户仍留在你的钱包中；清空后关闭即可取回押金。"],
+  "Non-refundable rent": ["不可退还的账户租金", "创建共享的 protocol-position 或 tick-array 账户的预估一次性成本。这些账户在你平仓后仍然存在，因此这笔成本不会退还给你。"],
+  "Network fee (est.)": ["网络费（估算）", "预估的 Solana 交易费，在准备交易时确认。它与你的投入资金和账户押金分开计算。"],
+  "Wallet SOL": ["钱包 SOL", "你钱包中的 SOL 总余额。除了投入资金外，请留足 SOL 支付账户押金和网络费。"],
+  "Protocol fee": ["协议费", "SoFinance 对你存入资金中被兑换的部分收取 0.10%，以你存入的代币计，作为该笔兑换中的 Jupiter 平台费。未经兑换直接存入的部分不收费。不会另行转账到费用钱包。这不是对 LP 手续费收取的业绩费。"],
 };
 
 const FEE_SWAPPED_EN = (swapNoun: string) => (swapNoun ? `the part we swap ${swapNoun}` : "the part we swap");
@@ -98,7 +142,7 @@ const EN: OpenCopy = {
     noRangeFits: "No range of this pool fits one position, so it is not available to open yet.",
     loadingRanges: "Loading this pool's ranges…", gettingQuote: "Getting a quote…",
     range: (lower, upper, units, unit) => `Range: ${lower} – ${upper} (${units} ${unit}s)`,
-    statusTitle: EN_STEP_IN_RANGE_TITLE, status: (side) => { const text = formatRangeStatus(side); return text === null ? null : `Status: ${text}`; },
+    statusTitle: EN_STEP_IN_RANGE_TITLE, rangeStatus: formatRangeStatus, status: (side) => { const text = formatRangeStatus(side); return text === null ? null : `Status: ${text}`; },
     feeLine: englishFeeLine, feeAbout: (amount, symbol) => ` About ${amount} ${symbol} on this open.`,
     networkFee: "Network fee is set by your wallet.",
     solReserve: "Keep some SOL beyond the rent. Your wallet may add a priority fee to each step (often about 0.001–0.002 SOL), and that fee must also fit in your SOL.",
@@ -112,6 +156,25 @@ const EN: OpenCopy = {
   tx: {
     preparing: "Preparing the transaction…", wallet: "Confirm in your wallet…", confirming: "Confirming on Solana…",
     secondsLeft: (seconds) => ` About ${seconds} s left.`, solscan: "View on Solscan", tryAgain: "Try again", stepOnSolscan: (step) => `Step ${step} on Solscan`, dismiss: "Dismiss",
+  },
+  raydium: {
+    explainer: "Choose a wallet asset and price range. We swap into the pool tokens as needed, then create a new LP position and add liquidity in one transaction.",
+    assetPlaceholder: "Select SOL, USDC, or a pool token",
+    field: (label) => label, help: (label) => RAYDIUM_FIELD_HELP[label] ?? "",
+    totalCostHelp: (pct, symbol) => `Estimated round-trip cost: about ${pct}% (assuming you open the position, immediately withdraw, and swap back to ${symbol}). This conservative estimate includes swap fees, price impact, and slippage tolerance. It does not block signing.`,
+    feesDetails: "Fees & details", upfront: (amount) => `~${amount} upfront`, secondsLeft: (seconds) => `${seconds} seconds remaining`, expired: "Expired",
+    upfrontNote: "Upfront costs include refundable account deposits, one-time account setup and the estimated network fee. These are separate from your investment. Quotes refresh every 3 seconds. USDC values use the current Jupiter SOL/USDC reference price, refreshed every minute. Network fees and account rent are paid in SOL. The protocol fee is 10 bps of the token you deposit, taken inside the Jupiter swap on the swapped part only.",
+    fetching: "Fetching the best price on Jupiter",
+    solTwoStep: "SOL deposits take two wallet approvals: 1/2 swaps your SOL to a pool token, and 2/2 opens the position with exactly what the swap delivered. The 10 bps protocol fee is included in both the swap and the open.",
+    pendingSwap: (label) => `Your wallet already has ${label} from step 1/2 (the SOL swap you just made). Open the position with it?`,
+    pendingSwapNote: (until) => `Step 2/2 deposits exactly this amount and includes the 10 bps protocol fee. Amount and input asset edits don't apply to it; you can still change the range. Available until ${until}.`,
+    continue2: "Continue (2/2)", dismiss: "Dismiss", viewSwap: "View swap on Solscan",
+    freshQuote: "Getting a fresh quote…", tryAgain: "Try again", keepOpen: "Keep this window open until the transaction is sent.", refresh: "Refresh quote",
+    viewOriginal: "View original transaction on Solscan", checkStatus: "Check transaction status",
+    unconfirmedSwap: "Your SOL swap still needs confirmation. Check it before opening another position.", viewOriginalSwap: "View original swap on Solscan",
+    checkingSwap: "Checking original swap…", recheckSwap: "Recheck original SOL swap",
+    opened: "Position opened", solscan: "View on Solscan", openInPositions: (suffix) => `Open in Positions${suffix}`, createAnother: "Create another position",
+    submit: (pending, twoStep) => (pending ? "Continue open (2/2)" : twoStep ? "Create position (2 steps)" : "Create position"), ineligible: "ineligible",
   },
   rhc: {
     subtitle: "Robinhood Chain",
@@ -186,6 +249,41 @@ const ZH_REASONS: ReadonlyArray<readonly [RegExp, (...groups: string[]) => strin
   [/^Waiting for the previous request to expire…$/, () => "正在等待上一个请求过期…"],
   [/^An earlier run stopped part-way: (?:step 1|steps 1–(\d+))(?: of (\d+))? (?:was|were) sent to Solana, but step (\d+)(?: of \d+)? was never sent\. Check the steps on Solscan and the position, then run it again to finish\.$/,
     (done, of, step) => `上一次操作中途停止：${done ? `第 1–${done} 步` : "第 1 步"}${of ? `（共 ${of} 步）` : ""}已发送到 Solana，但第 ${step} 步从未发送。请在 Solscan 上查看各步骤和仓位，然后再次运行以完成。`],
+  // Raydium (legacy) open: status line, blocked reasons and quote notes.
+  [/^Step (\d)\/2 · (.+)$/s, (step, rest) => `第 ${step}/2 步 · ${zhReason(rest)}`],
+  [/^Preparing SOL swap…$/, () => "正在准备 SOL 兑换…"],
+  [/^Sign the SOL swap in your wallet…$/, () => "请在钱包中签署 SOL 兑换…"],
+  [/^Your wallet returned an error\. Checking Solana in case the swap went through…$/, () => "你的钱包返回了错误。正在检查 Solana，以防兑换已经成功…"],
+  [/^Sending SOL swap…$/, () => "正在发送 SOL 兑换…"],
+  [/^Waiting for the swap to confirm…$/, () => "正在等待兑换确认…"],
+  [/^Preparing open position…$/, () => "正在准备开仓…"],
+  [/^Sign the open position in your wallet…$/, () => "请在钱包中签署开仓…"],
+  [/^Your wallet returned an error\. Checking Solana in case it went through…$/, () => "你的钱包返回了错误。正在检查 Solana，以防交易已经成功…"],
+  [/^Sending open position…$/, () => "正在发送开仓…"],
+  [/^Preparing latest transaction…$/, () => "正在准备最新交易…"],
+  [/^Confirm in your wallet…$/, () => "请在钱包中确认…"],
+  [/^Your wallet returned an error\. Checking Solana in case it went through; please wait…$/, () => "你的钱包返回了错误。正在检查 Solana，以防交易已经成功；请稍候…"],
+  [/^Sending transaction…$/, () => "正在发送交易…"],
+  [/^Waiting for on-chain confirmation…$/, () => "正在等待链上确认…"],
+  [/^A safety check stopped it on-chain, so nothing changed except the network fee\.$/, () => "链上安全检查阻止了这笔交易，因此除网络费外没有任何变化。"],
+  [/^It expired before Solana included it, so nothing changed\.$/, () => "交易在被 Solana 收录前已过期，因此没有任何变化。"],
+  [/^Position opened$/, () => "已开仓"],
+  [/^Fetching quote…$/, () => "正在获取报价…"],
+  [/^Ready to sign$/, () => "可以签名"],
+  [/^Connect a wallet to create a position$/, () => "连接钱包后即可开仓"],
+  [/^No eligible SOL, USDC, or pool token in this wallet$/, () => "此钱包中没有可用的 SOL、USDC 或池内代币"],
+  [/^Selected asset is not eligible$/, () => "所选资产不可用"],
+  [/^Check the original SOL swap before opening again$/, () => "再次开仓前请先检查原 SOL 兑换"],
+  [/^Checking the original open-position transaction before opening again$/, () => "再次开仓前正在检查原开仓交易"],
+  [/^Enter an amount to get a quote$/, () => "输入数量以获取报价"],
+  [/^Waiting for quote…$/, () => "正在等待报价…"],
+  [/^Quote expired, refreshing…$/, () => "报价已过期，正在刷新…"],
+  [/^Enter a custom min and max price \(B per 1 A\)$/, () => "请输入自定义的最低价和最高价（每 1 A 对应的 B）"],
+  [/^SOL deposits are temporarily unavailable — please use another token\.$/, () => "暂时无法存入 SOL，请使用其他代币。"],
+  [/^SOL can't be used to open this pool yet\. Use hSOL, USDC, or wrapped SOL already in your wallet\.$/, () => "暂时不能用 SOL 开这个流动性池的仓位。请使用钱包中已有的 hSOL、USDC 或 wrapped SOL。"],
+  [/^Small amounts in a narrow range may not settle\. Try Standard or Wide\.$/, () => "小额资金放在窄区间可能无法成交。试试 Standard 或 Wide。"],
+  [/^This range initializes tick array\(s\), costing about ([\d.]+) SOL that is not refunded when you close the position\.$/, (sol) => `此区间需要初始化 tick array，约花费 ${sol} SOL，平仓时不会退还。`],
+  [/^This tick range has no protocol position yet; opening pays extra one-time rent that is not returned to you\.$/, () => "此 tick 区间还没有 protocol position；开仓需要额外支付一次性账户租金，不会退还给你。"],
   // Robinhood Chain wallet and preview messages.
   [/^Wallet signing is currently disabled here\. No signing or send request was made\.$/, () => "这里目前停用钱包签名。没有发出任何签名或发送请求。"],
   [/^You rejected the request in your wallet\. Nothing was sent\.$/, () => "你在钱包中拒绝了请求。未发送任何交易。"],
@@ -264,6 +362,7 @@ const ZH_HANS: OpenCopy = {
     range: (lower, upper, units, unit) => `区间：${lower} – ${upper}（${units} 个 ${unit}）`,
     statusTitle: "“区间内”表示当前池内价格在你选择的区间内，仓位可以收取交易手续费。价格超出区间时，仓位停止收取交易手续费。",
     status: (side) => (side && ZH_RANGE_STATUS[side] ? `状态：${ZH_RANGE_STATUS[side]}` : null),
+    rangeStatus: (side) => (side && ZH_RANGE_STATUS[side]) || null,
     feeLine: (rule, swapNoun) => {
       if (rule.kind === "none") return "不收平台费。";
       const percent = `${(rule as { bps: number }).bps / 100}%`;
@@ -296,6 +395,25 @@ const ZH_HANS: OpenCopy = {
   tx: {
     preparing: "正在准备交易…", wallet: "请在钱包中确认…", confirming: "正在 Solana 上确认…",
     secondsLeft: (seconds) => `约剩 ${seconds} 秒。`, solscan: "在 Solscan 上查看", tryAgain: "重试", stepOnSolscan: (step) => `在 Solscan 上查看第 ${step} 步`, dismiss: "关闭提示",
+  },
+  raydium: {
+    explainer: "选择钱包资产和价格区间。我们会按需兑换成池内代币，然后在一笔交易中创建新的 LP 仓位并添加流动性。",
+    assetPlaceholder: "选择 SOL、USDC 或池内代币",
+    field: (label) => ZH_FIELD[label]?.[0] ?? label, help: (label) => ZH_FIELD[label]?.[1] ?? RAYDIUM_FIELD_HELP[label] ?? "",
+    totalCostHelp: (pct, symbol) => `预估往返成本：约 ${pct}%（假设你开仓后立即提取，并兑换回 ${symbol}）。这个保守估算包含兑换手续费、价格影响和滑点容差。它不会阻止签名。`,
+    feesDetails: "费用和详情", upfront: (amount) => `预付约 ${amount}`, secondsLeft: (seconds) => `剩余 ${seconds} 秒`, expired: "已过期",
+    upfrontNote: "预付成本包括可退还的账户押金、一次性账户设置和预估网络费。这些与你的投入资金分开计算。报价每 3 秒刷新一次。USDC 价值使用 Jupiter 当前的 SOL/USDC 参考价，每分钟刷新一次。网络费和账户租金以 SOL 支付。协议费为你存入代币的 10 bps，仅对兑换的部分在 Jupiter 兑换中收取。",
+    fetching: "正在从 Jupiter 获取最优价格",
+    solTwoStep: "存入 SOL 需要两次钱包批准：1/2 把你的 SOL 兑换成池内代币，2/2 用兑换得到的数量开仓。兑换和开仓都包含 10 bps 协议费。",
+    pendingSwap: (label) => `你的钱包已经有第 1/2 步（你刚完成的 SOL 兑换）得到的 ${label}。要用它开仓吗？`,
+    pendingSwapNote: (until) => `第 2/2 步会存入正好这个数量，并包含 10 bps 协议费。修改数量和存入资产对它无效；你仍然可以修改区间。有效期至 ${until}。`,
+    continue2: "继续（2/2）", dismiss: "关闭提示", viewSwap: "在 Solscan 上查看兑换",
+    freshQuote: "正在获取新报价…", tryAgain: "重试", keepOpen: "交易发送前请不要关闭此窗口。", refresh: "刷新报价",
+    viewOriginal: "在 Solscan 上查看原交易", checkStatus: "检查交易状态",
+    unconfirmedSwap: "你的 SOL 兑换仍需确认。开另一个仓位前请先检查。", viewOriginalSwap: "在 Solscan 上查看原兑换",
+    checkingSwap: "正在检查原兑换…", recheckSwap: "重新检查原 SOL 兑换",
+    opened: "已开仓", solscan: "在 Solscan 上查看", openInPositions: (suffix) => `在仓位中打开${suffix}`, createAnother: "再开一个仓位",
+    submit: (pending, twoStep) => (pending ? "继续开仓（2/2）" : twoStep ? "开仓（2 步）" : "开仓"), ineligible: "不可用",
   },
   rhc: {
     subtitle: "Robinhood Chain",

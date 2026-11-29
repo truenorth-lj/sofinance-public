@@ -376,8 +376,7 @@ describe("RegistryOpenModal range-center copy", () => {
 
 describe("RegistryOpenModal in zh-hans", () => {
   it("words the form, costs, fee line and cap reason in zh; English-only parts are names, symbols and numbers", async () => {
-    await act(async () => root.render(createElement(LocaleProvider, { locale: "zh-hans" },
-      createElement(RegistryOpenModal, { pool, descriptor, ranges, apr, onClose: vi.fn() }))));
+    await act(async () => root.render(<LocaleProvider locale="zh-hans"><RegistryOpenModal pool={pool} descriptor={descriptor} ranges={ranges} apr={apr} onClose={vi.fn()} /></LocaleProvider>));
     const select = container.querySelector<HTMLSelectElement>("#registry-open-token")!;
     await act(async () => { select.value = USDC_MINT; select.dispatchEvent(new Event("change", { bubbles: true })); });
     await type("1");

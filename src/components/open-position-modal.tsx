@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { formatSolCost } from "@/lib/sol-cost";
 import { useSolUsdcPrice } from "./use-sol-usdc-price";
 import { formatAmount } from "@sofinance/engine/amount";
-import { formatPositionPriceRange, formatRangeStatus, balanceSymbol, sentenceBalanceLabel, tokenSymbol } from "@/lib/position-label";
+import { formatPositionPriceRange, balanceSymbol, sentenceBalanceLabel, tokenSymbol } from "@/lib/position-label";
 import { ChevronDown, Info, RefreshCw } from "lucide-react";
 import { useOpenPositionController, type OpenPositionPair } from "./use-open-position-controller";
 import { smallAmountNarrowRangeHint } from "@/lib/open-range-hint";
@@ -24,36 +24,27 @@ import { openPositionStatusCopy } from "@/lib/status-copy";
 import { shortAddress } from "@/lib/format/address";
 import { solscanTxUrl } from "@/lib/format/explorer";
 import { formatUtcTime } from "@/lib/format/datetime";
+import { OPEN_COPY } from "@/lib/open-copy";
+import { useLocale } from "@/i18n/locale-context";
 
-const FIELD_HELP = {
-  "Token A": "The conservative amount of token A available to open your LP position. The position may use less; any remaining tokens stay in your wallet.",
-  "Token B": "The conservative amount of token B available to open your LP position. The position may use less; any remaining tokens stay in your wallet.",
-  "Aligned range": "Your actual price range after alignment to the pool's supported ticks, expressed as token B per 1 token A.",
-  "Status": "In range means the current pool price is within your selected range and the position can collect trading fees. It stops collecting trading fees while the price is outside the range.",
-  "Quote validity": "Time remaining before this quote expires. Quotes refresh every 3 seconds, and transaction preparation obtains a fresh quote. Expired quotes cannot be signed.",
-  "Total cost": "",
-  "Refundable rent (NFT)": "Estimated account deposits for the position NFT, its token account and your personal position account. You can recover the corresponding deposits when the position and accounts are closed.",
-  "Wallet token account rent": "Deposits to create missing wallet accounts for the two pool tokens. These accounts remain in your wallet after closing the position; their deposits can be recovered by closing them once empty.",
-  "Non-refundable rent": "Estimated one-time cost to create shared protocol-position or tick-array accounts. These accounts remain after your position closes, so this cost is not returned to you.",
-  "Network fee (est.)": "Estimated Solana transaction fee, confirmed during preparation. It is separate from your investment and account deposits.",
-  "Wallet SOL": "Your wallet's total SOL balance. Keep enough SOL to cover account deposits and network fees in addition to your investment.",
-  "Protocol fee": "SoFinance takes 0.10% of the part of your deposit that is swapped, in the token you deposit, as the Jupiter platform fee inside that swap. Any part deposited without a swap is not charged. There is no separate transfer to the fee wallet. This is not a performance fee on LP fees.",
-} as const;
+type FieldName = "Token A" | "Token B" | "Aligned range" | "Status" | "Quote validity" | "Total cost" | "Refundable rent (NFT)"
+  | "Wallet token account rent" | "Non-refundable rent" | "Network fee (est.)" | "Wallet SOL" | "Protocol fee";
 
-function FieldLabel({ label, help }: { label: keyof typeof FIELD_HELP; help?: string }) {
+function FieldLabel({ label, help }: { label: FieldName; help?: string }) {
+  const copy = OPEN_COPY[useLocale()].raydium;
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
     <dt className="relative flex items-center gap-1.5 text-smoke">
-      {label}
-      <button type="button" aria-label={`About ${label}`} aria-describedby={open ? id : undefined}
+      {copy.field(label)}
+      <button type="button" aria-label={OPEN_COPY[useLocale()].picker.about(copy.field(label))} aria-describedby={open ? id : undefined}
         onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
         onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
         className="inline-flex shrink-0 rounded text-smoke hover:text-cream/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream/70">
         <Info size={24} strokeWidth={2} className="preview-icon h-3.5 w-3.5" aria-hidden="true" />
       </button>
       {open && <span id={id} role="tooltip" className="pointer-events-none absolute left-0 top-full z-20 mt-1 w-64 max-w-[75vw] rounded-lg border border-white/20 bg-char px-3 py-2 text-left text-xs font-normal leading-5 text-cream/90 shadow-xl">
-        {help ?? FIELD_HELP[label]}
+        {help ?? copy.help(label)}
       </span>}
     </dt>
   );
@@ -76,6 +67,9 @@ export function OpenPositionModal({
   pair: OpenPositionPair;
   onClose: () => void;
 }) {
+  const locale = useLocale();
+  const all = OPEN_COPY[locale];
+  const copy = all.raydium;
   const c = useOpenPositionController(pair);
   const solUsdcRate = useSolUsdcPrice();
   const rangeApr = usePoolRangeApr(pair.poolAddress);
@@ -104,18 +98,18 @@ export function OpenPositionModal({
         tokenSymbol(quote.inputMint, undefined, quote.inputMint === pair.mintA ? pair.symbolA : quote.inputMint === pair.mintB ? pair.symbolB : undefined),
       )
     : "SOL";
-  const totalCostHelp = `Estimated round-trip cost: about ${totalCostPercent ?? "—"}% (assuming you open the position, immediately withdraw, and swap back to ${sentenceBalanceLabel(inputSymbol)}). This conservative estimate includes swap fees, price impact, and slippage tolerance. It does not block signing.`;
+  const totalCostHelp = copy.totalCostHelp(totalCostPercent ?? "—", sentenceBalanceLabel(inputSymbol));
   const detailWarnings = quote?.warnings.filter(isDetailWarning) ?? [];
   const upfrontCost = quote ? BigInt(quote.rent.refundableLamports) + BigInt(quote.rent.nonRefundableLamports)
     + BigInt(quote.rent.walletTokenAccountLamports ?? "0") + BigInt(quote.networkFeeLamportsEstimate) : 0n;
 
-  const status = openPositionStatusCopy({
+  const status = all.reason(openPositionStatusCopy({
     submitStage: c.submitStage,
     openStep: c.openStep,
     quoteLoading: c.quoteLoading,
     hasQuote: Boolean(quote),
     actionBlockedReason: c.actionBlockedReason,
-  });
+  }));
 
   const pairLabel = poolPairLabel({ pairLabel: `${pair.wrappedSymbol}/${pair.plainSymbol}` });
   const assets = c.inputAssets.map((asset) => {
@@ -127,7 +121,7 @@ export function OpenPositionModal({
     const symbol = balanceSymbol(asset.mint, asset.kind, fallback);
     return {
       id: `${asset.kind}:${asset.mint}`,
-      label: `${symbol} · ${formatAmount(asset.balance, asset.decimals)}${asset.eligible ? "" : ` (${asset.reason || "ineligible"})`}`,
+      label: `${symbol} · ${formatAmount(asset.balance, asset.decimals)}${asset.eligible ? "" : ` (${asset.reason ? all.reason(asset.reason) : copy.ineligible})`}`,
       disabled: isSolInputBlocked(asset.kind) || isNativeSolDisabledForPool(asset.kind, pair),
     };
   });
@@ -139,19 +133,19 @@ export function OpenPositionModal({
               <div className="flex justify-between gap-3"><FieldLabel label="Token A" /><dd>{formatAmount(quote.minOutA, quote.decimalsA)} {tokenSymbol(quote.mintA, undefined, quote.symbolA ?? pair.symbolA)}</dd></div>
               <div className="flex justify-between gap-3"><FieldLabel label="Token B" /><dd>{formatAmount(quote.minOutB, quote.decimalsB)} {tokenSymbol(quote.mintB, undefined, quote.symbolB ?? pair.symbolB)}</dd></div>
               <div className="flex justify-between gap-3"><FieldLabel label="Aligned range" /><dd>{formatPositionPriceRange(quote)}</dd></div>
-              <div className="flex justify-between gap-3"><FieldLabel label="Status" /><dd>{formatRangeStatus(quote.rangeSide) ?? "—"}</dd></div>
+              <div className="flex justify-between gap-3"><FieldLabel label="Status" /><dd>{all.modal.rangeStatus(quote.rangeSide) ?? "—"}</dd></div>
               <div className="flex justify-between gap-3"><FieldLabel label="Total cost" help={totalCostHelp} /><dd>{totalCostPercent === null ? "—" : `~${totalCostPercent}%`}</dd></div>
             </dl>
             <details className="group mt-3 border-t border-white/12 pt-3">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded text-smoke focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream/70 [&::-webkit-details-marker]:hidden">
-                <span>Fees &amp; details</span>
+                <span>{copy.feesDetails}</span>
                 <span className="inline-flex items-center gap-2 text-cream/80">
-                  <span>~{lamports(upfrontCost)} upfront</span>
+                  <span>{copy.upfront(lamports(upfrontCost))}</span>
                   <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
                 </span>
               </summary>
               <dl className="mt-3 space-y-2">
-                <div className="flex justify-between gap-3"><FieldLabel label="Quote validity" /><dd>{c.fresh ? `${Math.max(0, Math.ceil((quote.expiresAt - c.now) / 1000))} seconds remaining` : "Expired"}</dd></div>
+                <div className="flex justify-between gap-3"><FieldLabel label="Quote validity" /><dd>{c.fresh ? copy.secondsLeft(Math.max(0, Math.ceil((quote.expiresAt - c.now) / 1000))) : copy.expired}</dd></div>
                 <div className="flex justify-between gap-3"><FieldLabel label="Refundable rent (NFT)" /><dd>{lamports(quote.rent.refundableLamports)}</dd></div>
                 {BigInt(quote.rent.walletTokenAccountLamports ?? "0") > 0n && <div className="flex justify-between gap-3"><FieldLabel label="Wallet token account rent" /><dd>{lamports(quote.rent.walletTokenAccountLamports!)}</dd></div>}
                 <div className="flex justify-between gap-3"><FieldLabel label="Non-refundable rent" /><dd>{lamports(quote.rent.nonRefundableLamports)}</dd></div>
@@ -159,84 +153,84 @@ export function OpenPositionModal({
                 <div className="flex justify-between gap-3"><FieldLabel label="Wallet SOL" /><dd>{lamports(quote.solLamports)}</dd></div>
                 {quote.feeBps > 0 && <div className="flex justify-between gap-3"><FieldLabel label="Protocol fee" /><dd>{formatAmount(quote.feeAmount, quote.inputDecimals)} {inputSymbol}</dd></div>}
               </dl>
-              <p className="mt-3 text-xs leading-5 text-smoke">Upfront costs include refundable account deposits, one-time account setup and the estimated network fee. These are separate from your investment. Quotes refresh every 3 seconds. USDC values use the current Jupiter SOL/USDC reference price, refreshed every minute. Network fees and account rent are paid in SOL. The protocol fee is 10 bps of the token you deposit, taken inside the Jupiter swap on the swapped part only.</p>
-              {detailWarnings.map(warning => <p key={warning} className="mt-2 text-xs leading-5 text-smoke">{warning}</p>)}
+              <p className="mt-3 text-xs leading-5 text-smoke">{copy.upfrontNote}</p>
+              {detailWarnings.map(warning => <p key={warning} className="mt-2 text-xs leading-5 text-smoke">{all.reason(warning)}</p>)}
             </details>
           </div>
         )}
         {c.quoteLoading && (
           <div role="status" className="mt-2 flex items-center gap-2 text-xs leading-5 text-smoke">
             <RefreshCw size={24} strokeWidth={2} className="preview-icon h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-            <span>Fetching the best price on Jupiter</span>
+            <span>{copy.fetching}</span>
           </div>
         )}
 
         {c.solTwoStep && !c.pendingSwap && c.submitStage !== "confirmed" && (
-          <p className="mt-3 text-xs leading-5 text-smoke">SOL deposits take two wallet approvals: 1/2 swaps your SOL to a pool token, and 2/2 opens the position with exactly what the swap delivered. The 10 bps protocol fee is included in both the swap and the open.</p>
+          <p className="mt-3 text-xs leading-5 text-smoke">{copy.solTwoStep}</p>
         )}
         {c.pendingSwap && !c.busy && c.submitStage !== "confirmed" && (
           <div role="status" data-testid="pending-sol-swap" className="mt-3 space-y-2 rounded-2xl border border-white/12 p-3 text-xs leading-5 text-cream/90">
-            <p>Your wallet already has {solSwapReceiptLabel(c.pendingSwap)} from step 1/2 (the SOL swap you just made). Open the position with it?</p>
-            <p className="text-smoke">Step 2/2 deposits exactly this amount and includes the 10 bps protocol fee. Amount and input asset edits don&apos;t apply to it; you can still change the range. Available until {formatUtcTime(c.pendingSwap.landedAt + SOL_SWAP_RECEIPT_TTL_MS)}.</p>
+            <p>{copy.pendingSwap(solSwapReceiptLabel(c.pendingSwap))}</p>
+            <p className="text-smoke">{copy.pendingSwapNote(formatUtcTime(c.pendingSwap.landedAt + SOL_SWAP_RECEIPT_TTL_MS))}</p>
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" onClick={() => void c.signAndSend()} disabled={c.actionDisabled}
                 className="rounded-full bg-lemon px-3 py-1.5 font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-40">
-                Continue (2/2)
+                {copy.continue2}
               </button>
               <button type="button" onClick={c.dismissPendingSwap} className="text-cream/80 underline">
-                Dismiss
+                {copy.dismiss}
               </button>
-              <a className="underline" href={solscanTxUrl(c.pendingSwap.signature)} target="_blank" rel="noreferrer">View swap on Solscan</a>
+              <a className="underline" href={solscanTxUrl(c.pendingSwap.signature)} target="_blank" rel="noreferrer">{copy.viewSwap}</a>
             </div>
           </div>
         )}
 
         {(c.quoteError || c.error || c.reprepare) && (
           <div className="mt-3 space-y-2 text-xs leading-5 text-smoke">
-            {c.quoteError && <p role="alert" className="text-coral">{c.quoteError}</p>}
-            {c.error && <p role="alert" className="text-coral">{c.error}</p>}
+            {c.quoteError && <p role="alert" className="text-coral">{all.reason(c.quoteError)}</p>}
+            {c.error && <p role="alert" className="text-coral">{all.reason(c.error)}</p>}
             {c.reprepare && (
               <button type="button" onClick={() => void c.signAndSend()} disabled={c.actionDisabled} data-testid="open-reprepare"
                 className="rounded-full bg-lemon px-3 py-1.5 text-xs font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-40">
-                {c.actionDisabled && !c.busy ? "Getting a fresh quote…" : "Try again"}
+                {c.actionDisabled && !c.busy ? copy.freshQuote : copy.tryAgain}
               </button>
             )}
           </div>
         )}
-        {c.closeLocked && <p className="mt-3 text-[11px] leading-5 text-smoke" role="status">Keep this window open until the transaction is sent.</p>}
+        {c.closeLocked && <p className="mt-3 text-[11px] leading-5 text-smoke" role="status">{copy.keepOpen}</p>}
 
         {c.canRefreshQuote && (c.quoteError || (quote && !c.fresh)) && (
           <button type="button" onClick={c.refreshQuote} disabled={c.quoteLoading}
             className="mt-2 rounded-full border border-white/20 px-3 py-2 text-xs text-cream/80 disabled:opacity-40">
-            Refresh quote
+            {copy.refresh}
           </button>
         )}
 
         {c.signature && c.submitStage !== "confirmed" && <div className="mt-3 space-y-2 text-sm" role="status">
           <p>{status}</p>
-          <a className="block text-cream/90 underline" href={solscanTxUrl(c.signature)} target="_blank" rel="noreferrer">View original transaction on Solscan</a>
-          {c.retryConfirmation && <button type="button" onClick={c.retryConfirmation} className="text-cream/90 underline">Check transaction status</button>}
+          <a className="block text-cream/90 underline" href={solscanTxUrl(c.signature)} target="_blank" rel="noreferrer">{copy.viewOriginal}</a>
+          {c.retryConfirmation && <button type="button" onClick={c.retryConfirmation} className="text-cream/90 underline">{copy.checkStatus}</button>}
         </div>}
         {c.unconfirmedSwap && (
           <div className="mt-4 rounded-xl border border-amber-300/40 p-3 text-sm text-cream" role="status">
-            <p>Your SOL swap still needs confirmation. Check it before opening another position.</p>
-            <a className="block underline" href={solscanTxUrl(c.unconfirmedSwap.signature)} target="_blank" rel="noreferrer">View original swap on Solscan</a>
+            <p>{copy.unconfirmedSwap}</p>
+            <a className="block underline" href={solscanTxUrl(c.unconfirmedSwap.signature)} target="_blank" rel="noreferrer">{copy.viewOriginalSwap}</a>
             <button type="button" className="mt-2 underline disabled:opacity-40" disabled={c.busy || c.checkingSwap || !c.connected}
-              onClick={() => void c.recheckSwap()}>{c.checkingSwap ? "Checking original swap…" : "Recheck original SOL swap"}</button>
+              onClick={() => void c.recheckSwap()}>{c.checkingSwap ? copy.checkingSwap : copy.recheckSwap}</button>
           </div>
         )}
         {c.submitStage === "confirmed" ? (
           <div className="mt-3 space-y-2 text-sm">
-            <p role="status" className="text-mint">Position opened</p>
+            <p role="status" className="text-mint">{copy.opened}</p>
             <a className="block text-cream/90 underline" href={solscanTxUrl(c.signature)} target="_blank" rel="noreferrer">
-              View on Solscan
+              {copy.solscan}
             </a>
             {/* Plain link on purpose (unchanged since before the [locale] move); the lint rule now sees /[locale]/app. */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a className="block text-cream/90 underline" href="/app/portfolio">
-              Open in Positions{c.positionMint ? ` (${shortAddress(c.positionMint)})` : ""}
+              {copy.openInPositions(c.positionMint ? ` (${shortAddress(c.positionMint)})` : "")}
             </a>
-            <button type="button" onClick={c.createAnother} className="text-cream/90 underline">Create another position</button>
+            <button type="button" onClick={c.createAnother} className="text-cream/90 underline">{copy.createAnother}</button>
           </div>
         ) : null}
   </>;
@@ -246,7 +240,7 @@ export function OpenPositionModal({
       labelledBy="open-position-title"
       pairLabel={pairLabel}
       venueName="Raydium"
-      explainer="Choose a wallet asset and price range. We swap into the pool tokens as needed, then create a new LP position and add liquidity in one transaction."
+      explainer={copy.explainer}
       closeLocked={c.closeLocked}
       onClose={onClose}
       assets={assets}
@@ -255,11 +249,11 @@ export function OpenPositionModal({
         const [kind, mint] = value.split(":");
         if ((kind === "native" || kind === "token") && mint) c.chooseAsset(kind, mint);
       }}
-      assetPlaceholder="Select SOL, USDC, or a pool token"
+      assetPlaceholder={copy.assetPlaceholder}
       assetNote={c.inputAssets.some((asset) => isSolInputBlocked(asset.kind))
-        ? <p className="mt-1 text-xs text-smoke" data-testid="sol-input-disabled-note">{SOL_INPUT_DISABLED_MESSAGE}</p>
+        ? <p className="mt-1 text-xs text-smoke" data-testid="sol-input-disabled-note">{all.reason(SOL_INPUT_DISABLED_MESSAGE)}</p>
         : c.inputAssets.some((asset) => isNativeSolDisabledForPool(asset.kind, pair))
-          ? <p className="mt-1 text-xs text-smoke" data-testid="sol-pool-native-input-note">{SOL_POOL_NATIVE_INPUT_MESSAGE}</p>
+          ? <p className="mt-1 text-xs text-smoke" data-testid="sol-pool-native-input-note">{all.reason(SOL_POOL_NATIVE_INPUT_MESSAGE)}</p>
           : null}
       amount={c.amount}
       onAmountChange={c.changeAmount}
@@ -279,15 +273,15 @@ export function OpenPositionModal({
       }}
       parityCenter={{ checked: c.centerOnParity, onChange: c.changeCenterOnParity, disabled: c.busy || c.rangePreset === "custom", mintA: pair.mintA, mintB: pair.mintB }}
       rangeHint={rangeHint ? (
-        <p data-testid="small-amount-narrow-range-hint" className="mt-2 text-xs leading-5 text-smoke">{rangeHint}</p>
+        <p data-testid="small-amount-narrow-range-hint" className="mt-2 text-xs leading-5 text-smoke">{all.reason(rangeHint)}</p>
       ) : null}
       notes={notes}
       connected={c.connected}
       onConnect={c.connect}
-      submitLabel={c.pendingSwap ? "Continue open (2/2)" : c.solTwoStep ? "Create position (2 steps)" : "Create position"}
+      submitLabel={copy.submit(Boolean(c.pendingSwap), Boolean(c.solTwoStep))}
       onSubmit={() => { void c.signAndSend(); }}
       submitDisabled={c.actionDisabled}
-      submitTitle={c.actionBlockedReason || undefined}
+      submitTitle={c.actionBlockedReason ? all.reason(c.actionBlockedReason) : undefined}
       submitBusy={c.busy}
       submitBusyLabel={status}
       hideSubmit={c.submitStage === "confirmed"}
