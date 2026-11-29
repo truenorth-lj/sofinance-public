@@ -1,15 +1,32 @@
 import { estimateFeeAprPct } from "./rwa-pairing";
 import { isIncompleteUtcDay, utcDate, utcDayStart, type DailyAprPoint } from "./apr-series";
+import { lpNetFees } from "./lp-net-fees";
+import { lpFeeFraction } from "./range-apr/build-model";
 
 export const POOL_DAILY_APR_LABEL = "Pool fee APR (daily, estimated)";
 
-export const POOL_DAILY_APR_ASSUMPTIONS = [
-  "Each point is (that UTC day's USD volume × pool feeRate ÷ that day's TVL) × 365 × 100.",
-  "Volume: GeckoTerminal daily OHLCV (currency=usd). TVL: Raydium /pools/line/liquidity (≤30 daily points).",
-  "feeRate: Raydium /pools/info/ids. This is not Raydium-published daily feeApr (API v3 has no daily feeApr series).",
-  "Ignores concentrated range, IL, rewards, and LP vs protocol fee split. Days missing volume or TVL are gaps — not interpolated.",
-  "The current incomplete UTC day is omitted (partial volume would understate APR).",
-].join(" ");
+/** Bump when the daily APR formula changes so `unstable_cache` and CDN entries from the previous formula are not reused. */
+export const POOL_DAILY_APR_CACHE_VERSION = 2;
+
+export function poolDailyAprAssumptions(input: { feesNetted: boolean } = { feesNetted: true }): string {
+  const formula = input.feesNetted
+    ? "Each point is (that UTC day's USD volume × pool feeRate × LP share ÷ that day's TVL) × 365 × 100."
+    : "Each point is (that UTC day's USD volume × pool feeRate ÷ that day's TVL) × 365 × 100.";
+  const fees = input.feesNetted
+    ? "Fees are the LP share of the pool fee, net of protocol and fund fees from the Raydium pool config (when the config is not returned, a 16% protocol+fund cut is used, the same default as the range fee APR)."
+    : "Fees are the pool's gross trade fee; the LP vs protocol fee split is not known for this pool, so the series is not reduced to an LP share.";
+  return [
+    formula,
+    "Volume: GeckoTerminal daily OHLCV (currency=usd). TVL: Raydium /pools/line/liquidity (≤30 daily points).",
+    "feeRate: Raydium /pools/info/ids. This is not Raydium-published daily feeApr (API v3 has no daily feeApr series).",
+    fees,
+    "Ignores concentrated range, IL and rewards. Days missing volume or TVL are gaps — not interpolated.",
+    "The current incomplete UTC day is omitted (partial volume would understate APR).",
+  ].join(" ");
+}
+
+/** Raydium series assumptions with the LP share applied (the path `/api/pool-daily-apr` uses for Raydium pools). */
+export const POOL_DAILY_APR_ASSUMPTIONS = poolDailyAprAssumptions({ feesNetted: true });
 
 export type RaydiumLiquidityLinePoint = {
   time: number;
@@ -29,6 +46,9 @@ export type RaydiumPoolSnapshot = {
   dayFeeApr: number | null;
   weekFeeApr: number | null;
   monthFeeApr: number | null;
+  /** Parts per million of the trade fee; null when the config is not returned. */
+  protocolFeeRate?: number | null;
+  fundFeeRate?: number | null;
 };
 
 export function parseRaydiumLiquidityLine(body: unknown): RaydiumLiquidityLinePoint[] {
@@ -79,6 +99,8 @@ export function parseRaydiumPoolSnapshot(body: unknown): RaydiumPoolSnapshot {
     dayFeeApr: null,
     weekFeeApr: null,
     monthFeeApr: null,
+    protocolFeeRate: null,
+    fundFeeRate: null,
   };
   if (!body || typeof body !== "object" || Array.isArray(body)) return empty;
   const envelope = body as { success?: unknown; data?: unknown };
@@ -89,6 +111,7 @@ export function parseRaydiumPoolSnapshot(body: unknown): RaydiumPoolSnapshot {
   const rec = pool as {
     feeRate?: unknown;
     tvl?: unknown;
+    config?: { protocolFeeRate?: unknown; fundFeeRate?: unknown };
     day?: { volume?: unknown; volumeFee?: unknown; feeApr?: unknown };
     week?: { feeApr?: unknown };
     month?: { feeApr?: unknown };
@@ -101,12 +124,16 @@ export function parseRaydiumPoolSnapshot(body: unknown): RaydiumPoolSnapshot {
     dayFeeApr: asFiniteNumber(rec.day?.feeApr),
     weekFeeApr: asFiniteNumber(rec.week?.feeApr),
     monthFeeApr: asFiniteNumber(rec.month?.feeApr),
+    protocolFeeRate: asFiniteNumber(rec.config?.protocolFeeRate),
+    fundFeeRate: asFiniteNumber(rec.config?.fundFeeRate),
   };
 }
 
 /**
- * Daily estimated fee APR = (volumeUsd × feeRate / tvlUsd) × 365 × 100.
- * Same formula as `estimateFeeAprPct` used for 24h pair rows.
+ * Daily estimated fee APR = (volumeUsd × feeRate × LP share / tvlUsd) × 365 × 100.
+ * Same formula as `estimateFeeAprPct` used for 24h pair rows, with the LP share applied
+ * (`lpFeeFraction` from the pool config, or the Raydium 16% default when omitted).
+ * Pass `lpFeeFraction: null` to leave fees gross when a DEX's split is unknown.
  * A day is a gap unless both volume and TVL are present and TVL > 0.
  */
 export function buildPoolDailyAprPoints(input: {
@@ -114,8 +141,16 @@ export function buildPoolDailyAprPoints(input: {
   tvl: readonly RaydiumLiquidityLinePoint[];
   snapshot: RaydiumPoolSnapshot;
   nowSeconds: number;
+  /**
+   * Share of the pool fee LPs keep (0–1). Omitted: derived from the snapshot's protocol/fund
+   * rates (Raydium default 0.84 when those are missing). `null`: leave fees gross.
+   */
+  lpFeeFraction?: number | null;
 }): DailyAprPoint[] {
   const feeRate = input.snapshot.feeRate;
+  const fraction = input.lpFeeFraction === undefined
+    ? lpFeeFraction(input.snapshot.protocolFeeRate ?? null, input.snapshot.fundFeeRate ?? null)
+    : input.lpFeeFraction;
   const volumeByDay = new Map<number, number>();
   for (const row of input.volumes) volumeByDay.set(row.time, row.volumeUsd);
   const tvlByDay = new Map<number, number>();
@@ -127,10 +162,11 @@ export function buildPoolDailyAprPoints(input: {
     if (isIncompleteUtcDay(time, input.nowSeconds)) continue;
     const volumeUsd = volumeByDay.get(time) ?? null;
     const tvlUsd = tvlByDay.get(time) ?? null;
-    const feesUsd =
+    const grossFeesUsd =
       volumeUsd !== null && feeRate !== null && feeRate >= 0 && Number.isFinite(feeRate)
         ? volumeUsd * feeRate
         : null;
+    const feesUsd = grossFeesUsd === null ? null : lpNetFees({ feesUsd: grossFeesUsd, lpFeeFraction: fraction }).feesUsd;
     const aprPct =
       feesUsd !== null && tvlUsd !== null ? estimateFeeAprPct(feesUsd, tvlUsd) : null;
     points.push({
