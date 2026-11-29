@@ -1,5 +1,5 @@
 import { APP_ROUTES, DOCS_ROUTES, GUIDE_ROUTES } from "@/lib/public-urls";
-import { guideBySlug, type GuideBlock, type GuideKind, type GuidePage } from "@/lib/guides";
+import { guideBySlug, type GuideBlock, type GuideInlineLink, type GuideKind, type GuidePage } from "@/lib/guides";
 
 /**
  * Simplified Chinese guides: 1:1 translations of three `/learn/*` pages (B1, served at `/zh-hans/learn/*`) and the two
@@ -15,6 +15,7 @@ export type ZhHansGuide = GuidePage & { locale: "zh-hans"; sourceSlug: string; s
 const p = (text: string): GuideBlock => ({ kind: "p", text });
 const ul = (...items: string[]): GuideBlock => ({ kind: "ul", items });
 const ol = (...items: string[]): GuideBlock => ({ kind: "ol", items });
+const pLink = (text: string, link: GuideInlineLink): GuideBlock => ({ kind: "p", text, link });
 
 const RISKS_LINK = { href: DOCS_ROUTES.risks, label: "风险说明" } as const;
 
@@ -59,7 +60,7 @@ const WHAT_IS: ZhHansGuide = {
           "Solana：Backpack Securities 代币与 xStocks 代币配对，例如 SPCX/SPCXx、TSLA/TSLAx 或 MSTR/MSTRx，位于 Raydium CLMM 或 Meteora DLMM。",
           "Robinhood Chain：Robinhood 股票代币与 Ondo Global Markets 代币配对，例如 NVDA/NVDAon，位于使用经过审查的 StablePairHook 的 Uniswap v4 池。",
         ),
-        p("SoFinance 支持的流动性池实时列表见流动性池页面。"),
+        pLink("SoFinance 支持的流动性池实时列表见流动性池页面。", { label: "流动性池页面", href: APP_ROUTES.rwaPairs }),
       ],
     },
     {

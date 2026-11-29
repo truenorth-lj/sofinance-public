@@ -10,9 +10,12 @@ import { APP_ROUTES, DOCS_ROUTES, FAQ_ROUTE, GUIDE_ROUTES, blogArticlePath } fro
  * 7 days of fee data and never move automatically; one-click compound is on Raydium and Meteora, not Robinhood Chain.
  */
 export type GuideBlock =
-  | { kind: "p"; text: string }
+  | { kind: "p"; text: string; link?: GuideInlineLink }
   | { kind: "ul"; items: readonly string[] }
   | { kind: "ol"; items: readonly string[] };
+
+/** Links `label` (a substring of the paragraph text) to `href`, an English route the article localizes. */
+export type GuideInlineLink = { label: string; href: string };
 
 /** One question and its answer. The first sentence of the first block answers the question directly. */
 export type GuideQa = { id: string; question: string; blocks: readonly GuideBlock[] };

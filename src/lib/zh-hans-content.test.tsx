@@ -162,7 +162,14 @@ describe.each(ZH_HANS_GUIDES.map((page) => [page.slug, page] as const))("zh guid
     expect(article.url).toBe(`https://sofinancelab.xyz/zh-hans${page.path}`);
     expect(article.dateModified).toBe(source.updated);
     expect(faq.mainEntity.map((entry: { name: string }) => entry.name)).toEqual(page.qas.map((qa) => qa.question));
-    for (const qa of page.qas) for (const block of qa.blocks) for (const text of block.kind === "p" ? [block.text] : block.items) expect(html).toContain(text);
+    const visible = html.replace(/<!-- -->/g, "").replace(/<a [^>]*>([^<]*)<\/a>/g, "$1");
+    for (const qa of page.qas) for (const block of qa.blocks) for (const text of block.kind === "p" ? [block.text] : block.items) expect(visible).toContain(text);
+    for (const qa of page.qas) for (const block of qa.blocks) if (block.kind === "p" && block.link) {
+      expect(block.text, qa.id).toContain(block.link.label);
+      expect(isCovered("zh-hans", block.link.href), block.link.href).toBe(true);
+      expect(html).toContain(`href="/zh-hans${block.link.href}">${block.link.label}</a>`);
+    }
+    if (page.slug === "what-is-a-same-stock-lp-pool") expect(html).toContain('href="/zh-hans/pools">流动性池页面</a>'); // PM nit: was plain text
     expect(breadcrumbs.itemListElement.map((item: { name: string }) => item.name)).toEqual(["首页", "教程", page.title]);
     expect(breadcrumbs.itemListElement[1].item).toBe("https://sofinancelab.xyz/zh-hans/learn");
     expect(html).toContain(getT("zh-hans", "guides")("riskLine"));
