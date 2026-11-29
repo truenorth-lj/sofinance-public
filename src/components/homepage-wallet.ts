@@ -10,6 +10,7 @@
 import { useSyncExternalStore } from "react";
 import type { StockBuyOption } from "@/lib/stock-market/public";
 import { APPKIT_CONNECTIONS, APPKIT_SOLANA_CONNECTOR } from "@/lib/wallet-restore";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 export type HomepageWalletState = {
   /** The providers are (being) loaded. Set by the first Connect wallet or Buy, or on load for a remembered wallet. */
@@ -118,7 +119,7 @@ export const REMEMBERED_WALLET_KEY = "walletName";
 /** Storage is only a loading hint. The provider must confirm the connection before we display a wallet. */
 export function hasRememberedHomepageWallet(): boolean {
   try {
-    const storage = window.localStorage;
+    const storage = safeLocalStorage();
     const legacy = storage.getItem(REMEMBERED_WALLET_KEY);
     if ((legacy && legacy !== "null") || storage.getItem(APPKIT_SOLANA_CONNECTOR)) return true;
     // AppKit can also restore a connection when only its connection list remains.

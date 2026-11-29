@@ -120,7 +120,7 @@ describe("SOLANA_RPC_PROVIDERS parsing", () => {
     [JSON.stringify([{ url: "https://x.example" }]), "short name"],
     [JSON.stringify([{ name: "a", url: "https://x.example", rps: -1 }]), "rps must be a positive number"],
     [JSON.stringify([{ name: "a", url: "https://x.example" }, { name: "a", url: "https://y.example" }]), "duplicate"],
-    [JSON.stringify([{ name: "a", url: "ftp://x.example" }]), "http(s)"],
+    [JSON.stringify([{ name: "a", url: "ftp://x.example" }]), "no read provider"],
     [JSON.stringify([{ name: "a", url: "$NOPE" }]), "no read provider"],
   ])("rejects %s", (raw, message) => {
     expect(() => parseRpcProviders(raw, ENV)).toThrow(message);

@@ -1,6 +1,7 @@
 "use client";
 import "@/lib/engine-host";
 import { notEnoughBalanceMessage } from "@sofinance/engine/balance-message";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -124,7 +125,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
       if (!wallet || !connected || walletConnection.address !== wallet) return null;
       return createCompoundAllExecutors({
         wallet: { address: wallet, signTransaction: walletConnection.signTransaction, signAndSendTransaction: walletConnection.signAndSendTransaction },
-        storage: window.localStorage,
+        storage: safeLocalStorage(),
         descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
         cleanupBatch: cleanupThroughHost({
           reloadSaved: () => compoundRef.current.reloadSaved(),

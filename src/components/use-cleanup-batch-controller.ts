@@ -12,6 +12,7 @@ import { cleanupOutcome, REPORTABLE_CLEANUP_REASONS, type CleanupBatchOutcome, t
 import { createRebroadcaster, type CleanupRebroadcaster } from "@/lib/cleanup-rebroadcast";
 import type { WalletConnection } from "./wallet-connection";
 import { captureCleanupFailure, captureWalletReturnedTxFailure } from "@/lib/sentry/capture";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 type Options = { wallet?: string; identity: string; connection: WalletConnection; blocked: boolean;
   canStart: () => boolean; onReceipts: (receipts: CompoundReceipt[]) => void; onConfirmed: () => void };
@@ -47,10 +48,10 @@ export function useCleanupBatchController(options: Options) {
       setStageState(null); setError("");
       if (!wallet) { setAttempt(null); setInvalid(false); setLoaded(null); record.current = null; return; }
       try {
-        const saved = loadCleanupBatch(window.localStorage, wallet);
-        record.current = window.localStorage.getItem(cleanupBatchKey(wallet));
+        const saved = loadCleanupBatch(safeLocalStorage(), wallet);
+        record.current = safeLocalStorage().getItem(cleanupBatchKey(wallet));
         setAttempt(saved.attempt); setInvalid(saved.invalid); setLoaded(wallet);
-        if (saved.attempt) latest.current.onReceipts(pruneCleanedReceipts(window.localStorage, saved.attempt));
+        if (saved.attempt) latest.current.onReceipts(pruneCleanedReceipts(safeLocalStorage(), saved.attempt));
         if (saved.invalid) setError("Local cleanup signatures need verification before starting another operation.");
       } catch { setInvalid(true); setLoaded(wallet); setError("Unable to read saved cleanup signatures."); }
     }, 0);
@@ -65,7 +66,7 @@ export function useCleanupBatchController(options: Options) {
     if (!wallet) return;
     const changed = (event: StorageEvent) => {
       if (event.key !== null && event.key !== cleanupBatchKey(wallet)) return;
-      if (window.localStorage.getItem(cleanupBatchKey(wallet)) !== record.current) {
+      if (safeLocalStorage().getItem(cleanupBatchKey(wallet)) !== record.current) {
         setInvalid(true); setError(tabChanged);
       }
     };
@@ -77,9 +78,9 @@ export function useCleanupBatchController(options: Options) {
     if (!wallet || checking.current || running.current || !alive.current) return;
     checking.current = true;
     try {
-      const snapshot = window.localStorage.getItem(cleanupBatchKey(wallet));
+      const snapshot = safeLocalStorage().getItem(cleanupBatchKey(wallet));
       if (snapshot !== record.current) { setError(tabChanged); setInvalid(true); return; }
-      const saved = loadCleanupBatch(window.localStorage, wallet);
+      const saved = loadCleanupBatch(safeLocalStorage(), wallet);
       if (saved.invalid || !saved.attempt) return;
       const pending = saved.attempt.transactions.filter(tx => !tx.unsent && (tx.status === "pending" || includeReview && tx.status === "manual-review"));
       if (!pending.length) return;
@@ -97,11 +98,11 @@ export function useCleanupBatchController(options: Options) {
         } catch { return tx; } // A transport timeout is uncertainty. Keep the exact signature and poll again.
       }));
       if (!alive.current || latest.current.wallet !== wallet) return;
-      if (window.localStorage.getItem(cleanupBatchKey(wallet)) !== snapshot) { setError(tabChanged); setInvalid(true); return; }
+      if (safeLocalStorage().getItem(cleanupBatchKey(wallet)) !== snapshot) { setError(tabChanged); setInvalid(true); return; }
       const next = { ...saved.attempt, transactions: saved.attempt.transactions.map(tx => results.find(result => result.signature === tx.signature) || tx) };
       if (JSON.stringify(next) === snapshot) return;
-      record.current = persistCleanupBatch(window.localStorage, next); setAttempt(next);
-      latest.current.onReceipts(pruneCleanedReceipts(window.localStorage, next));
+      record.current = persistCleanupBatch(safeLocalStorage(), next); setAttempt(next);
+      latest.current.onReceipts(pruneCleanedReceipts(safeLocalStorage(), next));
       const newSuccess = next.transactions.some(tx => tx.status === "success" && saved.attempt!.transactions.find(old => old.signature === tx.signature)?.status !== "success");
       if (newSuccess) { setError(""); latest.current.onConfirmed(); }
       if (!batchUnresolved(next)) setError("");
@@ -126,7 +127,7 @@ export function useCleanupBatchController(options: Options) {
     let current = initial;
     for (;;) {
       if (!alive.current || latest.current.wallet !== wallet) return current;
-      const snapshot = window.localStorage.getItem(cleanupBatchKey(wallet));
+      const snapshot = safeLocalStorage().getItem(cleanupBatchKey(wallet));
       if (snapshot !== record.current) { setError(tabChanged); setInvalid(true); return current; }
       const pending = current.transactions.filter((tx) => !tx.unsent && (tx.status === "pending" || tx.status === "manual-review"));
       if (!pending.length) return current;
@@ -143,11 +144,11 @@ export function useCleanupBatchController(options: Options) {
         } catch { return tx; }
       }));
       if (!alive.current || latest.current.wallet !== wallet) return current;
-      if (window.localStorage.getItem(cleanupBatchKey(wallet)) !== snapshot) { setError(tabChanged); setInvalid(true); return current; }
+      if (safeLocalStorage().getItem(cleanupBatchKey(wallet)) !== snapshot) { setError(tabChanged); setInvalid(true); return current; }
       const next = { ...current, transactions: current.transactions.map((tx) => results.find((result) => result.signature === tx.signature) || tx) };
       if (JSON.stringify(next) !== snapshot) {
-        record.current = persistCleanupBatch(window.localStorage, next); setAttempt(next);
-        latest.current.onReceipts(pruneCleanedReceipts(window.localStorage, next));
+        record.current = persistCleanupBatch(safeLocalStorage(), next); setAttempt(next);
+        latest.current.onReceipts(pruneCleanedReceipts(safeLocalStorage(), next));
         const newSuccess = next.transactions.some((tx) => tx.status === "success" && current.transactions.find((old) => old.signature === tx.signature)?.status !== "success");
         if (newSuccess) { setError(""); latest.current.onConfirmed(); }
       }
@@ -184,15 +185,15 @@ export function useCleanupBatchController(options: Options) {
     /** The exact signed bytes stay in memory only; a reload keeps the signature and confirms it, but cannot send it again. */
     const resenders = new Map<string, () => Promise<unknown>>();
     const selectedGeneration = generation.current;
-    const compoundRecord = window.localStorage.getItem(compoundAttemptKey(wallet));
-    let batchRecord = window.localStorage.getItem(cleanupBatchKey(wallet));
+    const compoundRecord = safeLocalStorage().getItem(compoundAttemptKey(wallet));
+    let batchRecord = safeLocalStorage().getItem(cleanupBatchKey(wallet));
     const current = () => alive.current && generation.current === selectedGeneration && latest.current.wallet === wallet &&
       latest.current.identity === initial.identity && latest.current.connection.connected && latest.current.connection.address === wallet && !latest.current.blocked;
     const fence = () => {
       // Admission may be revoked by confirmation readback without a wallet/record change or React commit.
       if (!current() || !latest.current.canStart()) throw new Error("Wallet, position, or authorization changed; cleanup stopped");
-      if (window.localStorage.getItem(compoundAttemptKey(wallet)) !== compoundRecord ||
-        window.localStorage.getItem(cleanupBatchKey(wallet)) !== batchRecord) throw new Error(tabChanged);
+      if (safeLocalStorage().getItem(compoundAttemptKey(wallet)) !== compoundRecord ||
+        safeLocalStorage().getItem(cleanupBatchKey(wallet)) !== batchRecord) throw new Error(tabChanged);
     };
     running.current = true; setError(""); setStage("preparing");
     let durable: CleanupBatchAttempt | null = null;
@@ -248,8 +249,8 @@ export function useCleanupBatchController(options: Options) {
       fence();
       durable = { version: 1, wallet, createdAt: Date.now(), receipts, alreadyClosed: prepared.alreadyClosed,
         transactions: signedResults.map((result, index) => ({ signature: result.signature, summary: prepared.transactions[index]!.summary, status: "pending" })) };
-      batchRecord = persistCleanupBatch(window.localStorage, durable); record.current = batchRecord; setAttempt(durable);
-      latest.current.onReceipts(pruneCleanedReceipts(window.localStorage, durable));
+      batchRecord = persistCleanupBatch(safeLocalStorage(), durable); record.current = batchRecord; setAttempt(durable);
+      latest.current.onReceipts(pruneCleanedReceipts(safeLocalStorage(), durable));
       setStage("broadcasting");
       // Broadcast all signed chunks while their shared validity window remains fresh. Confirmation is independent and restartable.
       const sendSigned = (index: number) => {
@@ -282,7 +283,7 @@ export function useCleanupBatchController(options: Options) {
           return outcome.status === "rejected" && outcome.reason instanceof ApiRequestError && outcome.reason.sent === false
             ? { ...tx, unsent: true, status: "failed" } : tx;
         }) };
-        batchRecord = persistCleanupBatch(window.localStorage, durable); record.current = batchRecord; setAttempt(durable);
+        batchRecord = persistCleanupBatch(safeLocalStorage(), durable); record.current = batchRecord; setAttempt(durable);
       }
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Cleanup stopped; signed transactions will be checked";

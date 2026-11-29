@@ -4,6 +4,7 @@ import { apiError } from "./api-response";
 import { CROSS_LIQUIDITY_BAND_MESSAGE, CROSS_POSITION_RANGE_MESSAGE } from "@sofinance/engine/liquidity-band";
 import { SelectedNoRouteError } from "./selected-no-route";
 import { JupiterHttpError, JUPITER_UNAVAILABLE_CODE, JUPITER_UNAVAILABLE_MESSAGE } from "@sofinance/engine/jupiter/errors";
+import { PositionAccountInvalidError, POSITION_NOT_FOUND_CODE, POSITION_NOT_FOUND_MESSAGE } from "@sofinance/engine/lp-exit-errors";
 import {
   CompoundSendError, CROSS_TICK_USER_MESSAGE, isPreflightOrUnsentFailure, mapKnownChainError, notSentRetryMessage,
   publicErrorCode, resolveCompoundBroadcastFailure, sanitizePublicError,
@@ -226,5 +227,13 @@ it("names the compound swap observation check on the prepare 400", async () => {
   expect(body.error).toBe("Compound swap observation mismatch");
   expect(body.code).toBe("observation_mismatch");
   expect(JSON.stringify(body)).not.toMatch(/https?:\/\/|rpc\.|api[_-]?key/i);
+});
+
+
+it("maps a missing or closed position to a 404 code and a plain message", () => {
+  const error = new PositionAccountInvalidError("PersonalPositionState");
+  expect(publicErrorCode(error)).toBe(POSITION_NOT_FOUND_CODE);
+  expect(sanitizePublicError(error, "Solana RPC is temporarily unavailable. Please retry in a moment.")).toBe(POSITION_NOT_FOUND_MESSAGE);
+  expect(sanitizePublicError(error, "fallback")).not.toContain("PersonalPositionState");
 });
 

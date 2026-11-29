@@ -16,10 +16,11 @@ import { buildExitSwapLeg, type ExitSwapRoute } from "./swap/exit";
 import { atomicComputeUnitLimitInstruction, exceedsTxSizeLimit } from "./transaction-limits";
 import { withContextSlotRetry } from "./rpc/context-slot";
 import { directUsdcExitPreview, holdsUsdcDirectly } from "./exit-preview-support";
+import { PositionAccountInvalidError } from "./lp-exit-errors";
 const USDC="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",SOL="So11111111111111111111111111111111111111112";
 export const EXIT_PREVIEW_TTL_MS=8_000;
 export function exitPreviewCacheKey(positionId:string,nftAccount?:string,convertRent=true){return `exit-preview:${positionId}:${nftAccount??""}:${convertRent?"1":"0"}`;}
-function checked(info:AccountInfo<Buffer>|null,name:string){if(!info||!info.owner.equals(CLMM_PROGRAM_ID)||!info.data.subarray(0,8).equals(createHash("sha256").update(`account:${name}`).digest().subarray(0,8)))throw new Error(`${name} account invalid`);return info.data;}
+function checked(info:AccountInfo<Buffer>|null,name:string){if(!info||!info.owner.equals(CLMM_PROGRAM_ID)||!info.data.subarray(0,8).equals(createHash("sha256").update(`account:${name}`).digest().subarray(0,8)))throw new PositionAccountInvalidError(name);return info.data;}
 export async function coalesceExitPreview<T>(positionId:string,nftAccount:string|undefined,convertRent:boolean,run:()=>Promise<T>){
  const {value}=await withCacheAndInflight(exitPreviewCacheKey(positionId,nftAccount,convertRent),EXIT_PREVIEW_TTL_MS,run);
  return value;

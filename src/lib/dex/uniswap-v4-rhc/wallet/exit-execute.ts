@@ -4,6 +4,7 @@ import { checkExitPlan, ExitGuardError } from "@sofinance/engine/protocols/unisw
 import { encodeFunctionData, parseAbi } from "viem";
 import type { Eip1193Provider } from "@/lib/rhc-wallet/eip1193";
 import { checkTx, TxGuardError } from "./open-execute";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 /**
  * Client-side checks and helpers for closing a Robinhood Chain position (PR7). Last refusal before `eth_sendTransaction`:
@@ -50,7 +51,7 @@ export function untrackPositionId(address: string, id: string): string[] {
 }
 
 function safeStorage(): Storage | null {
-  try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; }
+  try { return typeof window === "undefined" ? null : safeLocalStorage(); } catch { return null; }
 }
 
 const ERC20_BALANCE_ABI = parseAbi(["function balanceOf(address owner) view returns (uint256)"]);

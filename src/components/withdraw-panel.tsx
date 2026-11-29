@@ -14,6 +14,7 @@ import { assertWithdrawHistory, readWithdrawHistory, writeWithdrawHistory, withd
 import { CANCEL_CHECK_PENDING_COPY, CHECKING_SOLANA_COPY, sendAndTrack, solscanTxUrl, TxRunError, useCancelCheckPending } from "@/lib/tx-pipeline";
 import { WITHDRAW_OUTPUTS, type WithdrawOutput } from "@/lib/unified-positions/model";
 import { shortAddress } from "@/lib/format/address";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 export const WITHDRAW_EXPIRED_MESSAGE = "This withdrawal expired before Solana included it, so nothing moved. Tap Try again to sign a fresh one.";
 
@@ -210,7 +211,7 @@ export function WithdrawPanel({wallet,positionMint,mintA,mintB,label,onClose,onB
   const isSwap=prepared.summary.stage==="swap";
   try{
    const {signature}=await sendAndTrack({flow:"withdraw",wallet:{address:wallet,signTransaction:currentConnection.current.signTransaction,signAndSendTransaction:currentConnection.current.signAndSendTransaction},
-    successTitle:isSwap?"Conversion confirmed":"Withdrawal confirmed",storage:window.localStorage,
+    successTitle:isSwap?"Conversion confirmed":"Withdrawal confirmed",storage:safeLocalStorage(),
     prepared:{transaction:unsigned,lastValidBlockHeight:prepared.summary.lastValidBlockHeight,positionMint:prepared.summary.positionMint,sendPermit,landedPermit},
     scope:prepared.summary.positionMint,
     // Inline text follows the pipeline: "checking Solana" after a wallet error, then submitting.

@@ -3,6 +3,7 @@
 import bs58 from "bs58";
 import type { PendingSolSwapReceipt } from "./sol-swap-receipt-store";
 import { solSwapReceiptKey } from "./sol-swap-receipt-store";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 export type SolSwapStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export type SolSwapAttempt = {
@@ -41,7 +42,7 @@ export function parseSolSwapAttempt(raw: string | null, wallet: string): SolSwap
 }
 
 export function requireSolSwapStorage(): SolSwapStorage {
-  try { return window.localStorage; } catch { throw new SolSwapStorageError(); }
+  try { return safeLocalStorage(); } catch { throw new SolSwapStorageError(); }
 }
 
 export function readSolSwapAttempt(storage: SolSwapStorage, wallet: string): SolSwapAttempt | null {

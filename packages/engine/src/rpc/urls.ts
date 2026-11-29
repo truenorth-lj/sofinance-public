@@ -18,3 +18,37 @@ export function isRetiredRpcEndpoint(endpoint: string): boolean {
     return false;
   }
 }
+
+/** HTTP(S) scheme required by @solana/web3.js `Connection`. Case-insensitive. */
+const HTTP_RPC_SCHEME = /^https?:\/\//i;
+
+let warnedInvalidRpcScheme = false;
+
+/** Key-free warning; never includes the URL or any secret. Once per process. */
+function warnInvalidRpcScheme(): void {
+  if (warnedInvalidRpcScheme) return;
+  warnedInvalidRpcScheme = true;
+  // eslint-disable-next-line no-console -- config errors never include URLs or keys
+  console.warn(JSON.stringify({ rpc: true, config: "invalid", message: "RPC URL must start with http: or https:" }));
+}
+
+/** Test-only: allow the scheme warning to fire again. */
+export function resetInvalidRpcSchemeWarning(): void {
+  warnedInvalidRpcScheme = false;
+}
+
+/**
+ * Trim and accept an RPC endpoint only when it is http(s) and not a retired vendor host.
+ * Blank, missing scheme (or `wss:`), and retired hosts are treated as unset so callers can
+ * fall back to the public RPC. Never throws. Never logs the URL value.
+ */
+export function usableRpcEndpoint(raw: string | undefined | null): string | null {
+  const endpoint = raw?.trim() || null;
+  if (!endpoint) return null;
+  if (!HTTP_RPC_SCHEME.test(endpoint)) {
+    warnInvalidRpcScheme();
+    return null;
+  }
+  if (isRetiredRpcEndpoint(endpoint)) return null;
+  return endpoint;
+}

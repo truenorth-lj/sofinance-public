@@ -1,7 +1,7 @@
 import { engineEnv } from "../host";
 import { jsonRpcMethodOf } from "./methods";
 import { resolveProviderPair } from "./providers";
-import { isRetiredRpcEndpoint } from "./urls";
+import { usableRpcEndpoint } from "./urls";
 import type { RpcEnv, RpcMetricId, RpcRoute } from "./types";
 
 /** Concurrency cap of the legacy primary (unchanged from engine 0.1.3). */
@@ -113,10 +113,9 @@ function positive(value: unknown, field: string, name: string): number | null {
 }
 
 function resolveUrl(url: string, env: RpcEnv): { endpoint: string | null; metricId: RpcMetricId } {
-  const endpoint = url.startsWith("$") ? env[url.slice(1)]?.trim() || null : url.trim();
-  // A retired vendor URL (literal or via `$VAR`) is skipped like an unset `$VAR`.
-  if (endpoint && isRetiredRpcEndpoint(endpoint)) return { endpoint: null, metricId: "default" };
-  return { endpoint, metricId: "default" };
+  const raw = url.startsWith("$") ? env[url.slice(1)] : url;
+  // Blank, non-http(s), or a retired vendor URL (literal or via `$VAR`) is skipped like an unset `$VAR`.
+  return { endpoint: usableRpcEndpoint(raw), metricId: "default" };
 }
 
 function toMember(entry: RpcProviderEntry, env: RpcEnv): RpcPoolMember | null {

@@ -6,13 +6,14 @@
  *   - a small localStorage record per flow + scope, read by the panel for that scope on its next mount.
  * The record is cleared when a later run of the same flow + scope sends its last step, or when the user dismisses it.
  */
+import { safeLocalStorage } from "@/lib/safe-storage";
 export type TxInterruption = { flow: string; scope: string; step: number; of?: number; signatures: string[]; at: number };
 
 const PREFIX = "sofinance:tx-interrupted:";
 const keyFor = (flow: string, scope: string) => `${PREFIX}${flow}:${scope}`;
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-const browserStorage = (): StorageLike | undefined => { try { return typeof window === "undefined" ? undefined : window.localStorage; } catch { return undefined; } };
+const browserStorage = (): StorageLike | undefined => { try { return typeof window === "undefined" ? undefined : safeLocalStorage(); } catch { return undefined; } };
 
 export function recordTxInterruption(entry: Omit<TxInterruption, "at">, storage: StorageLike | undefined = browserStorage()): TxInterruption {
   const record = { ...entry, at: Date.now() };

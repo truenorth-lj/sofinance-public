@@ -1,5 +1,6 @@
 "use client";
 import "@/lib/engine-host";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import { apiErrorCode } from "./transactions/compound/compound-client";
@@ -114,8 +115,8 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
         return;
       }
       try {
-        const saved = loadCompoundAttempt(window.localStorage, wallet);
-        const savedReceipts = loadCompoundReceipts(window.localStorage, wallet);
+        const saved = loadCompoundAttempt(safeLocalStorage(), wallet);
+        const savedReceipts = loadCompoundReceipts(safeLocalStorage(), wallet);
         if (cancelled || walletRef.current !== wallet) return;
         attemptSignatureRef.current = saved.attempt?.signature || null;
         dispatch({ type: "wallet/loaded", wallet, attempt: saved.attempt, receipts: savedReceipts.receipts,
@@ -177,8 +178,8 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
     const current = walletRef.current;
     if (!current || submitting.current || cleanupRunning.current) return;
     try {
-      const saved = loadCompoundAttempt(window.localStorage, current);
-      const savedReceipts = loadCompoundReceipts(window.localStorage, current);
+      const saved = loadCompoundAttempt(safeLocalStorage(), current);
+      const savedReceipts = loadCompoundReceipts(safeLocalStorage(), current);
       if (!saved.invalid && !savedReceipts.invalid && (saved.attempt?.signature || null) === attemptSignatureRef.current) {
         dispatch({ type: "receipts/set", receipts: savedReceipts.receipts });
         return;
@@ -210,15 +211,15 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
   async function submit(receipt?: CompoundReceipt, batch = false): Promise<RecoveryOutcome> {
     if (cleanupRunning.current && !batch) return "stopped";
     if (wallet) {
-      const savedBatch = loadCleanupBatch(window.localStorage, wallet);
+      const savedBatch = loadCleanupBatch(safeLocalStorage(), wallet);
       if (savedBatch.invalid || savedBatch.attempt?.transactions.some(tx => !tx.unsent && !["success", "failed", "expired"].includes(tx.status))) return "stopped";
     }
     if (!wallet || (!receipt && !positionMint) || !connection.connected || submitting.current || externalBlockedRef.current || (walletBlocked && !batch) ||
       (!receipt && !canCompound) || (receipt && receipt.wallet !== wallet)) return "stopped";
-    const cleanupBatchRecord = window.localStorage.getItem(cleanupBatchKey(wallet));
-    const recoveryAttemptRecord = receipt ? window.localStorage.getItem(compoundAttemptKey(wallet)) : null;
+    const cleanupBatchRecord = safeLocalStorage().getItem(cleanupBatchKey(wallet));
+    const recoveryAttemptRecord = receipt ? safeLocalStorage().getItem(compoundAttemptKey(wallet)) : null;
     if (receipt) {
-      const saved = loadCompoundAttempt(window.localStorage, wallet);
+      const saved = loadCompoundAttempt(safeLocalStorage(), wallet);
       if (saved.invalid || saved.attempt && (resolvedAttempt.current?.signature !== saved.attempt.signature ||
         !recoveryMayProceed(resolvedAttempt.current))) {
         dispatch({ type: "cleanup/patch", updater: (previous) => ({ completed: previous?.completed ?? 0, total: previous?.total ?? 1, running: false,
@@ -227,10 +228,10 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
       }
     }
     const verifyRecoveryAttempt = () => {
-      if (window.localStorage.getItem(cleanupBatchKey(wallet)) !== cleanupBatchRecord) throw new Error("Cleanup transaction changed in another tab. Reload and verify the saved transaction before continuing.");
+      if (safeLocalStorage().getItem(cleanupBatchKey(wallet)) !== cleanupBatchRecord) throw new Error("Cleanup transaction changed in another tab. Reload and verify the saved transaction before continuing.");
       if (!receipt) return;
-      const saved = loadCompoundAttempt(window.localStorage, wallet);
-      if (window.localStorage.getItem(compoundAttemptKey(wallet)) !== recoveryAttemptRecord || saved.invalid ||
+      const saved = loadCompoundAttempt(safeLocalStorage(), wallet);
+      if (safeLocalStorage().getItem(compoundAttemptKey(wallet)) !== recoveryAttemptRecord || saved.invalid ||
         saved.attempt && (resolvedAttempt.current?.signature !== saved.attempt.signature || !recoveryMayProceed(resolvedAttempt.current))) {
         throw new Error("Cleanup paused because another tab changed the transaction record. Reload and verify the other tab's transaction before continuing.");
       }
@@ -264,27 +265,27 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
           [...response.accounts].sort().join(":") !== receipt.compoundAccounts.map(account => account.address).sort().join(":")) {
           throw new Error("Closed account verification does not match the selected harvest accounts");
         }
-        const saved = loadCompoundReceipts(window.localStorage, submittedWallet);
+        const saved = loadCompoundReceipts(safeLocalStorage(), submittedWallet);
         if (saved.invalid) throw new Error("Local harvest account records need verification before cleanup can continue");
         const key = compoundReceiptsKey(submittedWallet);
         const serialized = JSON.stringify(saved.receipts.filter(item => item.sourceSignature !== receipt.sourceSignature ||
           item.compoundAccounts.map(account => account.address).sort().join(":") !== [...response.accounts].sort().join(":")));
-        window.localStorage.setItem(key, serialized);
-        if (window.localStorage.getItem(key) !== serialized) throw new Error("Unable to save the cleaned account record");
-        dispatch({ type: "receipts/set", receipts: loadCompoundReceipts(window.localStorage, submittedWallet).receipts });
+        safeLocalStorage().setItem(key, serialized);
+        if (safeLocalStorage().getItem(key) !== serialized) throw new Error("Unable to save the cleaned account record");
+        dispatch({ type: "receipts/set", receipts: loadCompoundReceipts(safeLocalStorage(), submittedWallet).receipts });
         return true;
       };
       const response = await requestRaydiumPrepare(target);
       if (acceptClosed(response)) return "success";
       const loaded = acceptPrepared(response as CompoundPrepared | RecoveryPrepared);
       if (!receipt) dispatch({ type: "preview/set", preview: loaded.summary as CompoundSummary });
-      if (window.localStorage.getItem(cleanupBatchKey(wallet)) !== cleanupBatchRecord) throw new Error("Cleanup transaction changed in another tab; verify original signatures before continuing.");
+      if (safeLocalStorage().getItem(cleanupBatchKey(wallet)) !== cleanupBatchRecord) throw new Error("Cleanup transaction changed in another tab; verify original signatures before continuing.");
       verifyRecoveryAttempt();
       dispatch({ type: "stage/set", stage: "wallet" });
       let resendRelayed: (() => Promise<string>) | undefined;
       const rebroadcaster = createRebroadcaster();
       const created = await sendRaydiumPrepared(target, loaded, {
-        storage: window.localStorage,
+        storage: safeLocalStorage(),
         signer: { signTransaction: connectionRef.current.signTransaction, signAndSendTransaction: connectionRef.current.signAndSendTransaction },
         ...(receipt ? { onRelayed: (resend) => { resendRelayed = resend; } } : {}),
         onStage: (pipelineStage) => { if (pipelineStage === "checking" && current()) dispatch({ type: "stage/set", stage: "checking" }); },
@@ -292,14 +293,14 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
           try { verifyRecoveryAttempt(); } catch (error) {
             throw new TxNotSentError(error instanceof Error ? error.message : "Transaction record changed, so nothing was sent.");
           }
-          if (window.localStorage.getItem(cleanupBatchKey(submittedWallet)) !== cleanupBatchRecord) {
+          if (safeLocalStorage().getItem(cleanupBatchKey(submittedWallet)) !== cleanupBatchRecord) {
             throw new TxNotSentError("Cleanup transaction changed in another tab, so nothing was sent. Verify the original signatures before continuing.");
           }
           return true;
         })(),
       });
       next = created;
-      persistCompoundAttempt(window.localStorage, created);
+      persistCompoundAttempt(safeLocalStorage(), created);
       resolvedAttempt.current = null;
       if (!receipt) autoCleanup.current = { wallet: submittedWallet, signature: created.signature, identity: submittedIdentity };
       persisted = true;
@@ -307,7 +308,7 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
       attemptSignatureRef.current = created.signature;
       dispatch({
         type: "submit/persisted", attempt: created,
-        receipts: loadCompoundReceipts(window.localStorage, submittedWallet).receipts,
+        receipts: loadCompoundReceipts(safeLocalStorage(), submittedWallet).receipts,
         ...(!receipt ? { feedback: { phase: "confirming" as const, signature: created.signature, message: "" } } : {}),
       });
       if (receipt) recoveryWait.current = { signature: created.signature, controller: new AbortController() };
@@ -358,8 +359,8 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
         if (outcome.abandon && next) {
           confirmationRequest.current++;
           attemptSignatureRef.current = null;
-          abandonUnsentCompoundAttempt(window.localStorage, next);
-          dispatch({ type: "submit/abandoned", receipts: loadCompoundReceipts(window.localStorage, submittedWallet).receipts });
+          abandonUnsentCompoundAttempt(safeLocalStorage(), next);
+          dispatch({ type: "submit/abandoned", receipts: loadCompoundReceipts(safeLocalStorage(), submittedWallet).receipts });
           keepSubmitErrorRef.current = true;
           setError(outcome.error, `${submittedWallet}:${submittedMint}`, next.signature, receipt?.sourceSignature ?? null);
           if (!receipt) updateFeedback(next.signature, { phase: "failed", message: outcome.error });

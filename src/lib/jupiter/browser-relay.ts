@@ -1,4 +1,5 @@
 import { captureQuoteSettleFailure } from "../sentry/capture";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 /**
  * Browser-side Jupiter quoting. Quotes and swap-instructions are fetched keyless
@@ -114,7 +115,7 @@ async function peekJson(response: Response): Promise<unknown> {
 
 export function jupiterRelayEnabled(): boolean {
   try {
-    return typeof window !== "undefined" && window.localStorage?.getItem("sofiJupiterRelay") !== "off";
+    return typeof window !== "undefined" && safeLocalStorage()?.getItem("sofiJupiterRelay") !== "off";
   } catch {
     return typeof window !== "undefined";
   }
