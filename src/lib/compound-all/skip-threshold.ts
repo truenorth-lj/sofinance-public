@@ -7,18 +7,27 @@ import { SIGNATURE_BASE_FEE_LAMPORTS, CLEANUP_PRIORITY_FLOOR_MICROLAMPORTS, CLEA
  * estimated network cost" would make the cutoff different on every row and would need a price
  * before the default made sense.
  *
- * Network cost is a static estimate (no per-row RPC): one signature base fee plus a typical
- * compute-budget priority at the harvest-close floor price and max units. Temporary harvest-account
- * rent is refunded by the end-of-run cleanup and is not included; the estimate does not invent
- * unrefunded ATA rent. Wallets may add a higher priority fee (capped at 0.01 SOL elsewhere).
+ * Network cost is a static estimate (no per-row RPC). Both the Raydium native-harvest compound
+ * (harvest + optional swap + add in one transaction) and the Meteora registry compound
+ * (claim + add, no swap, one transaction) are a single signed transaction, so the estimate is
+ * one signature base fee plus a typical compute-budget priority at the harvest-close floor
+ * price and max units. Temporary harvest-account rent is refunded by the end-of-run cleanup and
+ * is not included. Rent for a new wallet token account (Meteora, if one has to be created) and
+ * a first-time protocol-fee ATA is also not included. Wallets may add a higher priority fee
+ * (capped at 0.01 SOL elsewhere). Swap legs, when present, share that one transaction.
  */
 export const COMPOUND_ALL_DEFAULT_SKIP_UNDER_USD = 0.1;
 export const COMPOUND_ALL_SKIP_PREF_KEY = "sofinance:compound-all-skip-under:v1";
 export const COMPOUND_ALL_SKIP_AMOUNT_MAX_USD = 1_000_000;
 
-/** floor(CLEANUP_UNITS_MAX * CLEANUP_PRIORITY_FLOOR_MICROLAMPORTS / 1e6) + signature base. */
-export const COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS =
+/** Raydium and Meteora each compound in one signed transaction today. */
+export const COMPOUND_ALL_COMPOUND_TX_COUNT = 1;
+/** floor(CLEANUP_UNITS_MAX * CLEANUP_PRIORITY_FLOOR_MICROLAMPORTS / 1e6) + signature base, for one transaction. */
+export const COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX =
   SIGNATURE_BASE_FEE_LAMPORTS + Math.floor(CLEANUP_UNITS_MAX * CLEANUP_PRIORITY_FLOOR_MICROLAMPORTS / 1_000_000);
+/** Static per-row network estimate: tx count × per-transaction lamports. */
+export const COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS =
+  COMPOUND_ALL_COMPOUND_TX_COUNT * COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX;
 
 export type CompoundAllSkipPref = { enabled: boolean; amountUsd: number };
 

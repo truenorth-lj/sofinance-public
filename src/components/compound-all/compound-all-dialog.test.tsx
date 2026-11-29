@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCompoundAllRunner, type CompoundAllDeps, type RowOutcome } from "@/lib/compound-all/runner";
 import type { CompoundAllRowInput, CompoundAllState } from "@/lib/compound-all/state";
 import { CompoundAllDialog, compoundAllDismissible, type CompoundAllActions } from "./compound-all-dialog";
+import {
+  COMPOUND_ALL_REVIEW_APPROVALS, COMPOUND_ALL_REVIEW_CHECKED, COMPOUND_ALL_REVIEW_ROWS,
+  compoundAllReviewDexName, compoundAllReviewLabelOf,
+} from "./compound-all-review-fixture";
 import { cleanupThroughHost, CLEANUP_WAITING } from "./use-compound-all";
 import { COMPOUND_ALL_DEFAULT_SKIP_PREF, feesBelowSkipThreshold, initialCompoundAllSelected,
   type CompoundAllSkipPref, withSkipThreshold } from "@/lib/compound-all/skip-threshold";
@@ -74,6 +78,27 @@ describe("Compound all popup", () => {
     await settle();
     expect(runner.approvals()).toEqual({ rows: 3, cleanup: 1, total: 4 });
     expect(q("compound-all-approvals")!.textContent).toContain("4 wallet approvals");
+    expect(container.textContent).not.toMatch(/backtest|earn|yield|apy|guarantee|open source/i);
+  });
+
+  it("header approval count matches the checked rows and cleanup state on the review fixture", async () => {
+    const { runner } = harness(COMPOUND_ALL_REVIEW_ROWS);
+    await act(async () => root.render(createElement(CompoundAllDialog, {
+      open: true, state: runner.state,
+      labelOf: compoundAllReviewLabelOf, dexName: compoundAllReviewDexName,
+      actions: { select: runner.select, start: () => { void runner.start(); }, retry: runner.retry, skip: runner.skip,
+        continue: runner.continue, cancel: runner.cancel, runCleanup: runner.runCleanup, skipCleanup: runner.skipCleanup },
+      onClose: () => {}, skipPref: COMPOUND_ALL_DEFAULT_SKIP_PREF, onSkipPrefChange: () => {},
+    })));
+    const checks = qa("compound-all-row-check") as HTMLInputElement[];
+    expect(checks.map((c) => c.checked)).toEqual([...COMPOUND_ALL_REVIEW_CHECKED]);
+    expect(runner.approvals()).toEqual({ ...COMPOUND_ALL_REVIEW_APPROVALS });
+    expect(q("compound-all-approvals")!.textContent).toContain("Start asks for 4 wallet approvals");
+    expect(q("compound-all-approvals")!.textContent).toContain("3 compounds + 1 cleanup");
+    expect(q("compound-all-cleanup-row")).not.toBeNull();
+    expect(q("compound-all-cleanup-row")!.querySelector("input[type=checkbox]")).toBeNull();
+    expect(q("compound-all-network-note")!.textContent).toMatch(/one compound transaction/i);
+    expect(q("compound-all-network-note")!.textContent).toMatch(/does not include temporary harvest-account rent/i);
     expect(container.textContent).not.toMatch(/backtest|earn|yield|apy|guarantee|open source/i);
   });
 

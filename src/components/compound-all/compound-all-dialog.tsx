@@ -85,7 +85,10 @@ function CompoundAllBody({ open, state, labelOf, dexName, actions, onClose, skip
         onSelect={(selected) => actions.select(row.key, selected)} />)}
       {showCleanup ? <CleanupRow state={state} /> : null}
     </ol>
-    {setup ? <p className="mt-3 text-xs text-smoke">{COPY.unlisted}</p> : null}
+    {setup ? <>
+      <p className="mt-3 text-xs text-smoke">{COPY.unlisted}</p>
+      <p data-testid="compound-all-network-note" className="mt-2 text-xs text-smoke">{COPY.networkCostNote}</p>
+    </> : null}
     <Controls state={state} actions={actions} onClose={onClose} approvalsTotal={approvals.total} />
   </div>;
 }

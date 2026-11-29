@@ -23,7 +23,8 @@
     "test:app": "vitest run",
     "test:engine": "pnpm --filter @sofinance/engine test",
     "typecheck:app": "tsc --noEmit --incremental false",
-    "typecheck:engine": "pnpm --filter @sofinance/engine typecheck"
+    "typecheck:engine": "pnpm --filter @sofinance/engine typecheck",
+    "review:compound-all-shots": "node scripts/compound-all-review-shot/build.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

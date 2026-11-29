@@ -10,6 +10,8 @@ export const COMPOUND_ALL_COPY = {
   belowThreshold: (amount: string) => `Unclaimed fees are under ${amount}, so this starts unchecked.`,
   unclaimedFees: "Unclaimed fees",
   networkCost: "Est. network",
+  /** Both Raydium and Meteora compound in one transaction; harvest rent is returned by cleanup. */
+  networkCostNote: "Estimate is the network fee for one compound transaction, including a typical priority fee. It does not include temporary harvest-account rent (returned by the cleanup) or rent for a new token account, if one has to be created.",
   outOfRange: "Out of range: only one token's fees can go back into the position; the rest go to your wallet. Unchecked by default.",
   cleanupRow: "Clean up harvest accounts",
   cleanupDetail: "One approval at the end closes the Raydium harvest accounts this run created and returns their balances and rent.",

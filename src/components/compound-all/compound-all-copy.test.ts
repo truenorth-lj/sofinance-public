@@ -43,7 +43,7 @@ describe("cleanup and summary labels", () => {
 describe("skip-under copy", () => {
   it("does not use banned words", () => {
     const text = [COMPOUND_ALL_COPY.skipUnder, COMPOUND_ALL_COPY.skipUnderHint, COMPOUND_ALL_COPY.belowThreshold("$0.10"),
-      COMPOUND_ALL_COPY.unclaimedFees, COMPOUND_ALL_COPY.networkCost].join(" ");
+      COMPOUND_ALL_COPY.unclaimedFees, COMPOUND_ALL_COPY.networkCost, COMPOUND_ALL_COPY.networkCostNote].join(" ");
     expect(text).not.toMatch(/backtest|earn|yield|apy|guarantee|open source/i);
   });
 });

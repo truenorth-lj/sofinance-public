@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { SIGNATURE_BASE_FEE_LAMPORTS } from "@/lib/cleanup-priority-fee";
 import {
-  COMPOUND_ALL_DEFAULT_SKIP_PREF, COMPOUND_ALL_DEFAULT_SKIP_UNDER_USD, COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS,
+  COMPOUND_ALL_COMPOUND_TX_COUNT, COMPOUND_ALL_DEFAULT_SKIP_PREF, COMPOUND_ALL_DEFAULT_SKIP_UNDER_USD,
+  COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS, COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX,
   COMPOUND_ALL_SKIP_AMOUNT_MAX_USD, estimatedNetworkCostUsd, feesBelowSkipThreshold, formatNetworkCostUsd,
   initialCompoundAllSelected, loadCompoundAllSkipPref, normalizeCompoundAllSkipPref, parseCompoundAllSkipPref,
   persistCompoundAllSkipPref, withSkipThreshold,
@@ -51,8 +52,12 @@ describe("feesBelowSkipThreshold and initial selection", () => {
 });
 
 describe("static network-cost estimate (no RPC)", () => {
-  it("is the signature base fee plus a typical floor priority, not rent", () => {
-    expect(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS).toBe(SIGNATURE_BASE_FEE_LAMPORTS + 7_000);
+  it("is one compound transaction (Raydium and Meteora today) times the per-tx base + typical floor priority, not rent", () => {
+    expect(COMPOUND_ALL_COMPOUND_TX_COUNT).toBe(1);
+    expect(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX).toBe(SIGNATURE_BASE_FEE_LAMPORTS + 7_000);
+    expect(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS).toBe(
+      COMPOUND_ALL_COMPOUND_TX_COUNT * COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX,
+    );
     expect(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS).toBe(12_000);
   });
   it("converts lamports with a live SOL USD price, and formats sub-cent amounts", () => {
