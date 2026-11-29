@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { Check, ChevronDown, Globe } from "lucide-react";
-import { LOCALE_HTML_LANG, LOCALE_LABEL, type Locale } from "@/i18n/config";
+import { LOCALE_HTML_LANG, LOCALE_LABEL, LOCALE_SHORT_LABEL, type Locale } from "@/i18n/config";
 import { localesFor } from "@/i18n/coverage";
 import { useLocale } from "@/i18n/locale-context";
 import { usePathnameWithoutLocale } from "@/i18n/navigation";
@@ -82,11 +82,13 @@ function LanguageMenu({ className, children }: { className?: string; children: R
         onClick={() => setOpen((was) => !was)}
         onKeyDown={onTriggerKey}
         data-testid="language-switch-trigger"
-        className={cn(pill, "gap-1.5 px-2.5 sm:px-3", open ? active : idle)}
+        className={cn(pill, "gap-0.5 px-2 sm:gap-1.5 sm:px-3", open ? active : idle)}
       >
-        <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>{LOCALE_LABEL[locale]}</span>
-        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} aria-hidden="true" />
+        {/* Phones show the short name (EN / 中文): the row is logo, this, two wallet pills and Menu. */}
+        <Globe className="h-3.5 w-3.5 max-sm:hidden" aria-hidden="true" />
+        <span className="sm:hidden">{LOCALE_SHORT_LABEL[locale]}</span>
+        <span className="max-sm:hidden">{LOCALE_LABEL[locale]}</span>
+        <ChevronDown className={cn("h-3 w-3 transition-transform sm:h-3.5 sm:w-3.5", open && "rotate-180")} aria-hidden="true" />
       </button>
       <div
         id={menuId}

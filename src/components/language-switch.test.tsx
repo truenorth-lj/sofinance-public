@@ -30,7 +30,8 @@ describe("LanguageSwitch", () => {
   it("an English page: the trigger shows English; the menu lists English (checked) and 简体中文, each a link with lang/hrefLang", () => {
     const html = render("/en/learn");
     expect(html).toMatch(/aria-haspopup="menu" aria-expanded="false"[^>]*data-testid="language-switch-trigger"/);
-    expect(html).toMatch(/<span>English<\/span>/);
+    expect(html).toContain('<span class="max-sm:hidden">English</span>');
+    expect(html).toContain('<span class="sm:hidden">EN</span>'); // phones: short name of the current language
     expect(html).toContain('role="menu"');
     expect(html).toMatch(/<a href="\/learn" lang="en" hrefLang="en" role="menuitemradio" aria-checked="true"[^>]*>.*?English<\/a>/);
     expect(html).toMatch(/<a href="\/zh-hans\/learn" lang="zh-Hans" hrefLang="zh-Hans" role="menuitemradio" aria-checked="false"[^>]*>.*?简体中文<\/a>/);
@@ -38,7 +39,8 @@ describe("LanguageSwitch", () => {
 
   it("a zh page: the trigger shows 简体中文 and 简体中文 is checked; English links back to the English page", () => {
     const html = render("/zh-hans/learn");
-    expect(html).toMatch(/<span>简体中文<\/span>/);
+    expect(html).toContain('<span class="max-sm:hidden">简体中文</span>');
+    expect(html).toContain('<span class="sm:hidden">中文</span>');
     expect(html).toMatch(/<a href="\/learn" lang="en"[^>]*aria-checked="false"/);
     expect(html).toMatch(/<a href="\/zh-hans\/learn" lang="zh-Hans"[^>]*aria-checked="true"/);
   });
