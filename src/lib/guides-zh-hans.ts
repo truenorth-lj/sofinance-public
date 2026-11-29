@@ -304,11 +304,11 @@ const TSLA: ZhHansGuide = {
       id: "volume-tvl",
       question: "为什么交易量与 TVL 之比对 TSLA 池很重要？",
       blocks: [
-        p("交易量相对于 TVL 的比例，是决定每一美元流动性能收取多少交易手续费的主要因素：手续费来自交易量，并在当前价格上有效的流动性之间分配。交易量高而 TVL 低的池子，每一美元分到的手续费更多；交易量很少的池子，无论手续费档位如何，收取的都很少。"),
+        p("交易量相对于 TVL 的比例，是决定每一美元流动性能收取多少交易手续费的主要因素：手续费来自交易量，并在当前价格上有效的流动性之间分配。交易量高而 TVL 低的池子，每一美元分到的手续费更多；交易量很少的池子，无论费率档位如何，收取的都很少。"),
         p(`快照（${SNAPSHOT_LABEL}）：`),
         ul(
-          "Meteora DLMM TSLA/TSLAx，0.01% 手续费档位：约 $121.7k 的 24h 交易量，TVL 约 $47.2k。",
-          "Raydium CLMM TSLA/TSLAx，0.05% 手续费档位：约 $160 的 24h 交易量，TVL 约 $2.2k。",
+          "Meteora DLMM TSLA/TSLAx，0.01% 费率档位：约 $121.7k 的 24h 交易量，TVL 约 $47.2k。",
+          "Raydium CLMM TSLA/TSLAx，0.05% 费率档位：约 $160 的 24h 交易量，TVL 约 $2.2k。",
         ),
         p("这些数字每天都在变化，单日数据波动很大；流动性池页面显示每个池子当前的 7 天区间 APR。手续费不保证。"),
       ],
@@ -388,7 +388,7 @@ const SPCX: ZhHansGuide = {
       id: "what",
       question: "什么是 SPCX 同股票池？",
       blocks: [
-        p("SPCX 同股票池把追踪同一 SpaceX 股份的两种代币配对：Solana 上来自 Backpack Securities 的 SPCX 和来自 xStocks 的 SPCXx。SoFinance 列出了 Raydium CLMM（两个手续费档位）和 Meteora DLMM 上的 SPCX/SPCXx 池。在 Robinhood Chain 上，一个 Uniswap v4 池把 Robinhood SPCX 代币与其 Ondo Global Markets 版本配对。"),
+        p("SPCX 同股票池把追踪同一 SpaceX 股份的两种代币配对：Solana 上来自 Backpack Securities 的 SPCX 和来自 xStocks 的 SPCXx。SoFinance 列出了 Raydium CLMM（两个费率档位）和 Meteora DLMM 上的 SPCX/SPCXx 池。在 Robinhood Chain 上，一个 Uniswap v4 池把 Robinhood SPCX 代币与其 Ondo Global Markets 版本配对。"),
       ],
     },
     {
@@ -398,11 +398,11 @@ const SPCX: ZhHansGuide = {
         p("交易量相对于 TVL 的比例决定每一美元流动性能收取多少交易手续费，因此同一配对在不同池子里的表现可能差别很大。手续费来自兑换，并在当前价格上有效的流动性之间分配。"),
         p(`快照（${SNAPSHOT_LABEL}）：`),
         ul(
-          "Raydium CLMM SPCX/SPCXx，0.01% 手续费档位：约 $316.4k 的 24h 交易量，TVL 约 $246.6k。",
-          "Meteora DLMM SPCX/SPCXx，0.01% 手续费档位：约 $38.3k 的 24h 交易量，TVL 约 $29.3k。",
-          "Raydium CLMM SPCX/SPCXx，0.05% 手续费档位：约 $430 的 24h 交易量，TVL 约 $4.9k。",
+          "Raydium CLMM SPCX/SPCXx，0.01% 费率档位：约 $316.4k 的 24h 交易量，TVL 约 $246.6k。",
+          "Meteora DLMM SPCX/SPCXx，0.01% 费率档位：约 $38.3k 的 24h 交易量，TVL 约 $29.3k。",
+          "Raydium CLMM SPCX/SPCXx，0.05% 费率档位：约 $430 的 24h 交易量，TVL 约 $4.9k。",
         ),
-        p("如果兑换被路由到别处，更高的手续费档位并没有帮助。这些数字每天都在变化；流动性池页面显示每个池子当前的 7 天区间 APR。手续费不保证。"),
+        p("如果兑换被路由到别处，更高的费率档位并没有帮助。这些数字每天都在变化；流动性池页面显示每个池子当前的 7 天区间 APR。手续费不保证。"),
       ],
     },
     {
