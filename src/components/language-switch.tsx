@@ -2,7 +2,7 @@
 
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { LOCALE_HTML_LANG, LOCALE_LABEL, type Locale } from "@/i18n/config";
+import { LOCALE_HTML_LANG, LOCALE_LABEL, LOCALE_SHORT_LABEL, type Locale } from "@/i18n/config";
 import { localesFor } from "@/i18n/coverage";
 import { useLocale } from "@/i18n/locale-context";
 import { usePathnameWithoutLocale } from "@/i18n/navigation";
@@ -48,9 +48,11 @@ function LanguageLinks({ others, path, search }: { others: Locale[]; path: strin
       href={localizedPath(`${path}${search}`, other)}
       lang={LOCALE_HTML_LANG[other]}
       hrefLang={LOCALE_HTML_LANG[other]}
-      className="flex h-10 items-center justify-center rounded-full border border-white/25 px-3 text-[13px] font-medium text-cream/85 outline-none transition-colors hover:border-white/70 focus-visible:border-lemon"
+      aria-label={LOCALE_LABEL[other]}
+      className="flex h-10 items-center justify-center rounded-full border border-white/25 px-2.5 text-[13px] sm:px-3 font-medium text-cream/85 outline-none transition-colors hover:border-white/70 focus-visible:border-lemon"
     >
-      {LOCALE_LABEL[other]}
+      <span className="sm:hidden">{LOCALE_SHORT_LABEL[other]}</span>
+      <span className="hidden sm:inline">{LOCALE_LABEL[other]}</span>
     </a>
   ));
 }

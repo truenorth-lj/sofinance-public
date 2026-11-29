@@ -27,14 +27,17 @@ describe("LanguageSwitch", () => {
     expect(html).toContain('href="/zh-hans/learn"');
     expect(html).toContain('lang="zh-Hans"');
     expect(html).toContain('hrefLang="zh-Hans"');
-    expect(html).toContain(">简体中文</a>");
+    expect(html).toContain('aria-label="简体中文"');
+    expect(html).toContain(">中文</span>");
+    expect(html).toContain(">简体中文</span>");
   });
 
   it("links a zh page back to English, with the zh label", () => {
     const html = render("/zh-hans/learn");
     expect(html).toContain('href="/learn"');
     expect(html).toContain('lang="en"');
-    expect(html).toContain(">English</a>");
+    expect(html).toContain('aria-label="English"');
+    expect(html).toContain(">EN</span>");
   });
 
   it("follows the rendered tree, not the URL: an untranslated /zh-hans URL renders the English 404 and no switch", () => {
