@@ -1,0 +1,56 @@
+"use client";
+
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { useT } from "@/i18n/client";
+import { LOCALE_HTML_LANG, LOCALE_LABEL, type Locale } from "@/i18n/config";
+import { localesFor } from "@/i18n/coverage";
+import { useLocale, usePathnameWithoutLocale } from "@/i18n/navigation";
+import { localizedPath } from "@/i18n/routing";
+import { cn } from "@/lib/cn";
+
+/**
+ * Header language switch: one link per other language this page exists in, to the same page (and query) in that
+ * language. The URL is the only state: no cookie, no storage, no detection. Renders nothing at all while the page has
+ * no translation (`coverage.ts`), so English pages are unchanged until their zh pair ships.
+ *
+ * A plain `<a>`: switching locale changes the root layout, which is a full document load either way.
+ */
+export function LanguageSwitch({ className }: { className?: string }) {
+  const locale = useLocale();
+  const path = usePathnameWithoutLocale();
+  const others = localesFor(path).filter((other) => other !== locale);
+  return others.length ? <LanguageNav className={className} others={others} path={path} /> : null;
+}
+
+function LanguageNav({ className, others, path }: { className?: string; others: Locale[]; path: string }) {
+  const t = useT("common");
+  const links = (search: string) => <LanguageLinks others={others} path={path} search={search} />;
+  return (
+    <nav aria-label={t("languageSwitch.label")} data-testid="language-switch" className={cn("flex shrink-0 items-center gap-1.5", className)}>
+      {/* The query string is read client-side, so static pages stay static; the server HTML links without it. */}
+      <Suspense fallback={links("")}>
+        <WithQuery render={links} />
+      </Suspense>
+    </nav>
+  );
+}
+
+function WithQuery({ render }: { render: (search: string) => React.ReactNode }) {
+  const search = useSearchParams().toString();
+  return render(search ? `?${search}` : "");
+}
+
+function LanguageLinks({ others, path, search }: { others: Locale[]; path: string; search: string }) {
+  return others.map((other) => (
+    <a
+      key={other}
+      href={localizedPath(`${path}${search}`, other)}
+      lang={LOCALE_HTML_LANG[other]}
+      hrefLang={LOCALE_HTML_LANG[other]}
+      className="flex h-10 items-center justify-center rounded-full border border-white/25 px-3 text-[13px] font-medium text-cream/85 outline-none transition-colors hover:border-white/70 focus-visible:border-lemon"
+    >
+      {LOCALE_LABEL[other]}
+    </a>
+  ));
+}

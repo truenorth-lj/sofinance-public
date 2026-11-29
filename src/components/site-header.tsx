@@ -2,11 +2,12 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { usePublicPathname } from "@/i18n/navigation";
+import { usePathnameWithoutLocale } from "@/i18n/navigation";
 import { Menu, X as CloseIcon } from "lucide-react";
 import { HomepageWalletIsland } from "@/components/homepage-wallet-island";
 import { homepageWallet, useHomepageWallet } from "@/components/homepage-wallet";
 import { InkNav, type InkNavProps } from "@/components/ink/InkNav";
+import { LanguageSwitch } from "@/components/language-switch";
 import { SiteLogo } from "@/components/site-logo";
 import { cn } from "@/lib/cn";
 import { navGroup } from "@/lib/nav-group";
@@ -37,7 +38,7 @@ const MARKETING_NAV_ITEMS = [
  * through a lazy client island so SSR/SEO and anonymous browsing stay unchanged.
  */
 export function SiteHeader(props: InkNavProps = {}) {
-  const pathname = usePublicPathname();
+  const pathname = usePathnameWithoutLocale();
   const group = navGroup(pathname);
   const island = useHomepageWallet();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -94,6 +95,8 @@ export function SiteHeader(props: InkNavProps = {}) {
         <div className="flex w-full items-center gap-1.5 sm:contents sm:gap-2">
           <SiteLogo className="sm:order-1" />
           <div className="ml-auto flex items-center gap-1.5 sm:order-3 sm:ml-0 sm:gap-2">
+            {/* Top-right on every width; renders nothing on pages without a translation. */}
+            <LanguageSwitch />
             <InkNav
               wallet={solana.wallet}
               connected={solana.connected}

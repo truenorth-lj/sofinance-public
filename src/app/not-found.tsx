@@ -1,6 +1,6 @@
 import { NotFoundView } from "@/components/not-found-view";
 import { SiteRootDocument } from "@/components/site-root-document";
-import { DEFAULT_LOCALE, LOCALE_HTML_LANG } from "@/i18n/config";
+import { DEFAULT_LOCALE } from "@/i18n/config";
 
 /**
  * Unmatched URLs (no route, `dynamicParams = false` misses, the proxy's missing-route rewrites). The top-level layout
@@ -8,7 +8,7 @@ import { DEFAULT_LOCALE, LOCALE_HTML_LANG } from "@/i18n/config";
  */
 export default function NotFound() {
   return (
-    <SiteRootDocument lang={LOCALE_HTML_LANG[DEFAULT_LOCALE]}>
+    <SiteRootDocument locale={DEFAULT_LOCALE}>
       <NotFoundView />
     </SiteRootDocument>
   );

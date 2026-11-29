@@ -1,8 +1,20 @@
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FLAG_OFF_NOT_FOUND_PATH } from "@/lib/flagged-pages";
 import { REGION_NOTICE_COOKIE } from "@/lib/region-notice";
 import { config, proxy } from "./proxy";
+
+// Coverage is empty on main; `covered` lets one block stand in for a translation PR without touching the real list.
+const coverage = vi.hoisted(() => ({ zh: [] as string[] }));
+vi.mock("@/i18n/coverage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/i18n/coverage")>();
+  const live = () => ({ "zh-hans": coverage.zh });
+  return {
+    ...actual,
+    get COVERAGE() { return live(); },
+    isCovered: (locale: "en" | "zh-hans", path: string, given = live()) => actual.isCovered(locale, path, given),
+  };
+});
 
 function run(path: string, headers: Record<string, string> = {}) {
   return proxy(new NextRequest(`https://sofinancelab.xyz${path}`, { headers: { host: "sofinancelab.xyz", ...headers } }));
@@ -37,6 +49,28 @@ describe("proxy locale step", () => {
   it("sends every /zh-hans path to the missing route (real 404) while nothing is translated", () => {
     for (const path of ["/zh-hans", "/zh-hans/learn/what-is-a-same-stock-lp-pool", "/zh-hans/app/portfolio", "/zh-hans/pools/tslax-tsla"]) {
       expect(rewrittenTo(run(path)), path).toBe(`/en${FLAG_OFF_NOT_FOUND_PATH}`);
+    }
+  });
+
+  it("serves a covered /zh-hans page from the zh tree, with every other proxy rule on the locale-free path", () => {
+    coverage.zh = ["/learn", "/learn/*", "/pools", "/app", "/app/*"];
+    try {
+      expect(rewrittenTo(run("/zh-hans/learn"))).toBe("/zh-hans/learn");
+      expect(rewrittenTo(run("/zh-hans/learn/x?ref=a"))).toBe("/zh-hans/learn/x");
+      expect(rewrittenTo(run("/zh-hans/pools"))).toBe("/zh-hans/app/rwa-pairs");
+      expect(rewrittenTo(run("/zh-hans/blog")), "uncovered stays 404").toBe(`/en${FLAG_OFF_NOT_FOUND_PATH}`);
+      // The unified-app 307s read the locale-free path and keep the request's locale.
+      const zh = run("/zh-hans/app");
+      expect(zh.status).toBe(307);
+      expect(new URL(zh.headers.get("location")!).pathname).toBe("/zh-hans/app/portfolio");
+      const zhPerformance = run("/zh-hans/app/position-performance");
+      expect(zhPerformance.headers.get("location")).toBe("https://sofinancelab.xyz/zh-hans/app/portfolio?view=performance");
+      expect(new URL(run("/app").headers.get("location")!).pathname).toBe("/app/portfolio");
+      const response = run("/zh-hans/learn", { "accept-language": "en-US" });
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("vary") ?? "").not.toMatch(/accept-language/i);
+    } finally {
+      coverage.zh = [];
     }
   });
 

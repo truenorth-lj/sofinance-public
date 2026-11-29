@@ -2,7 +2,10 @@ import { readdirSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { config as proxyConfig } from "@/proxy";
-import { isNonPagePath, localeInternalPath, localeRoute, NON_PAGE_FILE_EXTENSIONS, stripLocale } from "./routing";
+import type { Coverage } from "./coverage";
+import { isNonPagePath, localeInternalPath, localeRoute, localizedPath, NON_PAGE_FILE_EXTENSIONS, stripDefaultLocale, stripLocale } from "./routing";
+
+const LEARN_COVERED: Coverage = { "zh-hans": ["/learn", "/learn/*", "/", "/pools"] };
 
 function publicFiles(dir = "public"): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -41,6 +44,17 @@ describe("localeRoute", () => {
     }
   });
 
+  it("serves a /zh-hans page only when coverage lists it, with the locale-free path for the rest of the proxy", () => {
+    expect(localeRoute("/zh-hans/learn", LEARN_COVERED)).toEqual({ kind: "page", locale: "zh-hans", path: "/learn" });
+    expect(localeRoute("/zh-hans/learn/x", LEARN_COVERED)).toEqual({ kind: "page", locale: "zh-hans", path: "/learn/x" });
+    expect(localeRoute("/zh-hans", LEARN_COVERED)).toEqual({ kind: "page", locale: "zh-hans", path: "/" });
+    for (const path of ["/zh-hans/blog", "/zh-hans/app/portfolio", "/zh-hans/learnx", "/zh-hans/en/learn"]) {
+      expect(localeRoute(path, LEARN_COVERED), path).toEqual({ kind: "missing" });
+    }
+    // The English page is unaffected by zh coverage.
+    expect(localeRoute("/learn", LEARN_COVERED)).toEqual({ kind: "page", locale: "en", path: "/learn" });
+  });
+
   it("never touches API, relay, Next assets, metadata routes or files", () => {
     for (const path of ["/api", "/api/health", "/api/internal/revalidate", "/lumen", "/lumen/i/v0/e", "/_next/static/chunks/a.js",
       "/_next/image", "/.well-known/mcp/server-card.json", "/.well-known/mcp", "/server.json", "/manifest.webmanifest",
@@ -67,6 +81,34 @@ describe("localeRoute", () => {
   });
 });
 
+describe("localizedPath", () => {
+  it("keeps English unprefixed and prefixes other locales, query included", () => {
+    expect(localizedPath("/learn", "en")).toBe("/learn");
+    expect(localizedPath("/learn?x=1", "en")).toBe("/learn?x=1");
+    expect(localizedPath("/learn", "zh-hans")).toBe("/zh-hans/learn");
+    expect(localizedPath("/", "zh-hans")).toBe("/zh-hans");
+    expect(localizedPath("/?ref=x", "zh-hans")).toBe("/zh-hans?ref=x");
+    expect(localizedPath("/pools?ref=a&b=c", "zh-hans")).toBe("/zh-hans/pools?ref=a&b=c");
+  });
+
+  it("round-trips through the proxy's locale step", () => {
+    for (const path of ["/", "/learn", "/learn/x"]) {
+      expect(localeRoute(localizedPath(path, "zh-hans"), LEARN_COVERED)).toEqual({ kind: "page", locale: "zh-hans", path });
+      expect(localeRoute(localizedPath(path, "en"), LEARN_COVERED)).toEqual({ kind: "page", locale: "en", path });
+    }
+  });
+});
+
+describe("stripDefaultLocale", () => {
+  it("drops only the internal /en segment and keeps a real locale prefix", () => {
+    expect(stripDefaultLocale("/en/learn")).toBe("/learn");
+    expect(stripDefaultLocale("/en")).toBe("/");
+    expect(stripDefaultLocale("/zh-hans/learn")).toBe("/zh-hans/learn");
+    expect(stripDefaultLocale("/zh-hans")).toBe("/zh-hans");
+    expect(stripDefaultLocale("/english")).toBe("/english");
+  });
+});
+
 describe("localeInternalPath", () => {
   it("maps public paths into the [locale] tree", () => {
     expect(localeInternalPath("en", "/")).toBe("/en");
@@ -77,6 +119,8 @@ describe("localeInternalPath", () => {
   it("serves exactly /pools from the pools list route (was the next.config beforeFiles rewrite)", () => {
     expect(localeInternalPath("en", "/pools")).toBe("/en/app/rwa-pairs");
     expect(localeInternalPath("en", "/pools/tslax-tsla")).toBe("/en/pools/tslax-tsla");
+    expect(localeInternalPath("zh-hans", "/pools")).toBe("/zh-hans/app/rwa-pairs");
+    expect(localeInternalPath("zh-hans", "/")).toBe("/zh-hans");
   });
 });
 
