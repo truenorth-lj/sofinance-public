@@ -1,21 +1,22 @@
-import { DEFAULT_LOCALE, PREFIXED_LOCALES, type LiveLocale } from "./config";
+import { DEFAULT_LOCALE, LOCALES, PREFIXED_LOCALES, type Locale } from "./config";
+import { COVERAGE, isCovered, type Coverage } from "./coverage";
 
-const LOCALE_SEGMENTS: readonly string[] = [DEFAULT_LOCALE, ...PREFIXED_LOCALES];
+const LOCALE_SEGMENTS: readonly string[] = LOCALES;
 
 /**
  * How the proxy treats one request path (locale step). Pure, so every rule is unit-tested in routing.test.ts.
  *
  * - `file`: not a page (API, PostHog relay, Next assets, metadata routes, `public/` files). Left exactly as today.
  * - `redirect`: `/en` and `/en/*` → the unprefixed URL (308), so English has one public URL.
- * - `missing`: a locale prefix with no translated pages yet → rewrite to a missing route for a real 404 status.
- *   (A page-level `notFound()` would stream as 200 under the root Suspense; see src/lib/flagged-pages.ts.)
+ * - `missing`: a prefixed path whose page is not translated (not in `coverage.ts`) → rewrite to a missing route for a
+ *   real 404 status. (A page-level `notFound()` would stream as 200 under the root Suspense; see src/lib/flagged-pages.ts.)
  * - `page`: a page in `locale`; `path` is the locale-free public path the rest of the proxy works on.
  */
 export type LocaleRoute =
   | { readonly kind: "file" }
   | { readonly kind: "redirect"; readonly to: string }
   | { readonly kind: "missing" }
-  | { readonly kind: "page"; readonly locale: LiveLocale; readonly path: string };
+  | { readonly kind: "page"; readonly locale: Locale; readonly path: string };
 
 /** Path prefixes that are never pages. The proxy matcher already skips most; this list is the explicit guarantee. */
 const NON_PAGE_PREFIXES = ["/api", "/lumen", "/_next", "/.well-known"] as const;
@@ -40,11 +41,24 @@ export function isNonPagePath(path: string): boolean {
   return NON_PAGE_PREFIXES.some((prefix) => underPrefix(path, prefix)) || NON_PAGE_FILES.has(path) || FILE_EXTENSION.test(path);
 }
 
-export function localeRoute(pathname: string): LocaleRoute {
+export function localeRoute(pathname: string, coverage: Coverage = COVERAGE): LocaleRoute {
   if (isNonPagePath(pathname)) return { kind: "file" };
   if (underPrefix(pathname, `/${DEFAULT_LOCALE}`)) return { kind: "redirect", to: pathname.slice(DEFAULT_LOCALE.length + 1) || "/" };
-  if (PREFIXED_LOCALES.some((segment) => underPrefix(pathname, `/${segment}`))) return { kind: "missing" };
-  return { kind: "page", locale: DEFAULT_LOCALE, path: pathname };
+  const locale = PREFIXED_LOCALES.find((segment) => underPrefix(pathname, `/${segment}`));
+  if (!locale) return { kind: "page", locale: DEFAULT_LOCALE, path: pathname };
+  const path = pathname.slice(locale.length + 1) || "/";
+  return isCovered(locale, path, coverage) ? { kind: "page", locale, path } : { kind: "missing" };
+}
+
+/**
+ * Locale-free public path (query allowed) → that page's public URL in `locale`: `/learn` stays `/learn` in English and
+ * is `/zh-hans/learn` in Chinese; `/` is `/zh-hans`.
+ */
+export function localizedPath(path: string, locale: Locale): string {
+  if (locale === DEFAULT_LOCALE) return path;
+  const [pathname, ...query] = path.split("?");
+  const search = query.length ? `?${query.join("?")}` : "";
+  return `/${locale}${pathname === "/" ? "" : pathname}${search}`;
 }
 
 /**
@@ -52,17 +66,25 @@ export function localeRoute(pathname: string): LocaleRoute {
  * `/app/rwa-pairs` (this was a `next.config.ts` beforeFiles rewrite, which runs after the proxy and would no longer
  * see `/pools` once the proxy has added the locale).
  */
-export function localeInternalPath(locale: LiveLocale, path: string): string {
+export function localeInternalPath(locale: Locale, path: string): string {
   const target = path === "/pools" ? "/app/rwa-pairs" : path;
   return target === "/" ? `/${locale}` : `/${locale}${target}`;
 }
 
 /**
- * Internal or prefixed path → the locale-free path components compare against (`/en/learn` → `/learn`, `/en` → `/`).
- * `usePathname()` can report the proxy-rewritten `/en/...` path (static prerender), so path checks go through this.
+ * Internal or prefixed path → the locale-free path components compare against (`/en/learn` → `/learn`,
+ * `/zh-hans/learn` → `/learn`, `/en` → `/`). For "which page is this" checks (active nav item, docs section).
  */
 export function stripLocale(pathname: string): string {
   const segment = pathname.split("/")[1] ?? "";
   if (!LOCALE_SEGMENTS.includes(segment)) return pathname;
   return pathname.slice(segment.length + 1) || "/";
+}
+
+/**
+ * Internal path → the public URL path: drops only the internal default-locale segment the proxy adds (`/en/learn` →
+ * `/learn`) and keeps a real prefix (`/zh-hans/learn` stays). This is what analytics reports as `$pathname`.
+ */
+export function stripDefaultLocale(pathname: string): string {
+  return underPrefix(pathname, `/${DEFAULT_LOCALE}`) ? pathname.slice(DEFAULT_LOCALE.length + 1) || "/" : pathname;
 }

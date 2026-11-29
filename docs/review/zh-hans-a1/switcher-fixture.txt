@@ -1,0 +1,18 @@
+REVIEW-ONLY fixture build: 7254894b with coverage.ts set locally to { "zh-hans": ["/learn"] } (never committed). /zh-hans/learn therefore renders the English learn page inside the zh tree; it shows the plumbing, not a translation.
+
+/learn 200 lang=en canonical=https://sofinancelab.xyz/learn hreflang=[en=https://sofinancelab.xyz/learn zh-Hans=https://sofinancelab.xyz/zh-hans/learn x-default=https://sofinancelab.xyz/learn ] 
+/zh-hans/learn 200 lang=zh-Hans canonical=https://sofinancelab.xyz/learn hreflang=[en=https://sofinancelab.xyz/learn zh-Hans=https://sofinancelab.xyz/zh-hans/learn x-default=https://sofinancelab.xyz/learn ] 
+/zh-hans/blog 404 lang=en canonical= hreflang=[] 
+/blog 200 lang=en canonical=https://sofinancelab.xyz/blog hreflang=[] 
+/learn?ref=x 200 lang=en canonical=https://sofinancelab.xyz/learn hreflang=[en=https://sofinancelab.xyz/learn zh-Hans=https://sofinancelab.xyz/zh-hans/learn x-default=https://sofinancelab.xyz/learn ] 
+
+Switcher markup (classes stripped) on /learn: <div data-testid="language-switch"><a href="/zh-hans/learn" lang="zh-Hans" hrefLang="zh-Hans" aria-label="简体中文"><span>中文</span><span>简体中文</span></a></div>
+(the short label shows below sm, the full one from sm up). On /zh-hans/learn: <a href="/learn" lang="en" hrefLang="en" aria-label="English">EN / English</a>. /blog (not covered) renders no switcher. /learn?ref=x links /zh-hans/learn?ref=x after hydration (the server HTML links without the query, so the page stays static).
+
+sitemap.xml (fixture): /learn and /zh-hans/learn each carry xhtml:link en=/learn, zh-Hans=/zh-hans/learn, x-default=/learn; no other zh URL.
+
+Expected in the fixture: /zh-hans/learn's canonical is still /learn because the learn page's static metadata does not pass a locale yet. Each translation PR (B1+) generates its page metadata with pageMetadata({ ..., locale }), which gives the self canonical /zh-hans/learn (covered by seo-hreflang.test.ts).
+
+375 fit (Playwright, Menu button right edge / page scrollWidth): /learn 363/375, /zh-hans/learn 363/375, /blog (no switch) 363/375. Before the two header fixes in this PR it was 394/394 (Menu clipped).
+
+Screenshots: switcher-en-learn-{1280,375}-fixture.png, switcher-zh-learn-{1280,375}-fixture.png.

@@ -6,7 +6,7 @@ import { unifiedAppRedirect } from "@/lib/unified-pools/deep-link";
 import { REGION_NOTICE_COOKIE, REGION_NOTICE_COOKIE_MAX_AGE, regionNoticeForCountry } from "@/lib/region-notice";
 import { requestCountry } from "@/lib/request-origin/country";
 import { DEFAULT_LOCALE } from "@/i18n/config";
-import { localeInternalPath, localeRoute } from "@/i18n/routing";
+import { localeInternalPath, localeRoute, localizedPath } from "@/i18n/routing";
 
 /**
  * Next.js 16 Proxy (formerly middleware). Host-based App rewrite, plus the region-notice flag cookie
@@ -36,17 +36,21 @@ export function proxy(request: NextRequest) {
   // Missing routes are rewritten inside the English tree so the 404 renders through the normal root layout.
   if (route.kind === "missing") return withRegionNotice(request, rewriteTo(request, localeInternalPath(DEFAULT_LOCALE, FLAG_OFF_NOT_FOUND_PATH)));
 
+  // Every later step reads the locale-free path, so no existing rule changes meaning under `/zh-hans`.
+  const path = route.kind === "page" ? route.path : request.nextUrl.pathname;
+  const locale = route.kind === "page" ? route.locale : DEFAULT_LOCALE;
   const host = request.headers.get("host");
-  const rewritePath = isAppSubdomainHost(host) ? appSubdomainRewritePath(request.nextUrl.pathname) : null;
-  if (isFlaggedOffPage(rewritePath ?? request.nextUrl.pathname)) {
+  const rewritePath = isAppSubdomainHost(host) ? appSubdomainRewritePath(path) : null;
+  if (isFlaggedOffPage(rewritePath ?? path)) {
     // Real 404 status for flag-off pages (a dynamic page's notFound() streams as 200 under the root Suspense).
     return withRegionNotice(request, rewriteTo(request, localeInternalPath(DEFAULT_LOCALE, FLAG_OFF_NOT_FOUND_PATH)));
   }
-  // `/app/rhc` and old `/app?openPool=` links → the pools page (flag-off pages above stay 404). A real 307.
-  const moved = unifiedAppRedirect(rewritePath ?? request.nextUrl.pathname, request.nextUrl.search);
-  if (moved) return withRegionNotice(request, NextResponse.redirect(new URL(moved, request.url), 307));
+  // `/app/rhc` and old `/app?openPool=` links → the pools page (flag-off pages above stay 404). A real 307, kept in
+  // the request's locale.
+  const moved = unifiedAppRedirect(rewritePath ?? path, request.nextUrl.search);
+  if (moved) return withRegionNotice(request, NextResponse.redirect(new URL(localizedPath(moved, locale), request.url), 307));
   if (route.kind === "page") {
-    return withRegionNotice(request, rewriteTo(request, localeInternalPath(route.locale, rewritePath ?? route.path)));
+    return withRegionNotice(request, rewriteTo(request, localeInternalPath(locale, rewritePath ?? path)));
   }
   if (!rewritePath) {
     return withRegionNotice(request, NextResponse.next());

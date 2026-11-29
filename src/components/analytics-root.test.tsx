@@ -54,4 +54,20 @@ describe("AnalyticsRoot pageviews", () => {
     await act(async () => { await Promise.resolve(); });
     expect(mocks.capture).toHaveBeenCalledWith(GROWTH_EVENTS.rwaPairsView, { ref: "x-thread" });
   });
+
+  it("reports the public path as $pathname: /en hidden, /zh-hans kept, and no locale property", async () => {
+    mocks.pathname = "/en/learn";
+    await act(async () => { root.render(createElement(AnalyticsRoot)); });
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.pageview).toHaveBeenLastCalledWith("/learn", expect.any(String));
+
+    mocks.pathname = "/zh-hans/learn";
+    await act(async () => { root.render(createElement(AnalyticsRoot)); });
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.pageview).toHaveBeenLastCalledWith("/zh-hans/learn", expect.any(String));
+    for (const call of [...mocks.pageview.mock.calls, ...mocks.capture.mock.calls] as unknown[][]) {
+      expect(JSON.stringify(call)).not.toMatch(/"locale"|"\$locale"|"lang"/);
+    }
+  });
 });
+

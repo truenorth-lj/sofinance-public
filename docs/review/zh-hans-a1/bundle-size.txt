@@ -1,0 +1,12 @@
+Initial JS per page (every <script src> in the server HTML, gzip -9), main (left) vs head (right)
+page                                      main gz    head gz   delta gz  delta raw html delta
+/                                        471.2 KB   472.8 KB     +1560B     +4353B      +197B
+/learn                                   357.5 KB   359.0 KB     +1559B     +4353B      +154B
+/learn/what-is-a-same-stock-lp-pool      357.5 KB   359.0 KB     +1559B     +4353B      +154B
+/pools                                   645.0 KB   646.6 KB     +1578B     +4376B      +154B
+/app/portfolio                           675.0 KB   676.5 KB     +1562B     +4349B      +154B
+/blog                                    357.4 KB   359.0 KB     +1557B     +4353B      +153B
+/docs                                    482.1 KB   483.6 KB     +1555B     +4350B      +153B
+/nope                                    356.5 KB   357.5 KB     +1078B     +3078B      +263B
+
+All client chunks (.next/static/chunks/**/*.js): main 209 files 5930.9 KB raw / 1846.9 KB gz; head 209 files 5935.1 KB raw / 1848.4 KB gz; delta +4348 B raw / +1546 B gz

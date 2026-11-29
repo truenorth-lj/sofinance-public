@@ -2,11 +2,12 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { usePublicPathname } from "@/i18n/navigation";
+import { usePathnameWithoutLocale } from "@/i18n/navigation";
 import { Menu, X as CloseIcon } from "lucide-react";
 import { HomepageWalletIsland } from "@/components/homepage-wallet-island";
 import { homepageWallet, useHomepageWallet } from "@/components/homepage-wallet";
 import { InkNav, type InkNavProps } from "@/components/ink/InkNav";
+import { LanguageSwitch, useOtherLocales } from "@/components/language-switch";
 import { SiteLogo } from "@/components/site-logo";
 import { cn } from "@/lib/cn";
 import { navGroup } from "@/lib/nav-group";
@@ -37,11 +38,13 @@ const MARKETING_NAV_ITEMS = [
  * through a lazy client island so SSR/SEO and anonymous browsing stay unchanged.
  */
 export function SiteHeader(props: InkNavProps = {}) {
-  const pathname = usePublicPathname();
+  const pathname = usePathnameWithoutLocale();
   const group = navGroup(pathname);
   const island = useHomepageWallet();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
+  // With the language switch in the mobile row, the Menu button drops its word (icon + aria-label) to stay on screen.
+  const compactMenu = useOtherLocales().length > 0;
   const items = group === "app" ? APP_NAV_ITEMS : MARKETING_NAV_ITEMS;
   // App pages already inside Providers pass Solana handlers; InkNav then reads EVM from context.
   // Marketing pages and /pools/[slug] omit handlers, so the lazy island feeds both chains via the store.
@@ -94,6 +97,8 @@ export function SiteHeader(props: InkNavProps = {}) {
         <div className="flex w-full items-center gap-1.5 sm:contents sm:gap-2">
           <SiteLogo className="sm:order-1" />
           <div className="ml-auto flex items-center gap-1.5 sm:order-3 sm:ml-0 sm:gap-2">
+            {/* Top-right on every width; renders nothing on pages without a translation. */}
+            <LanguageSwitch />
             <InkNav
               wallet={solana.wallet}
               connected={solana.connected}
@@ -118,7 +123,7 @@ export function SiteHeader(props: InkNavProps = {}) {
             >
               {menuOpen ? <CloseIcon className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
               {/* The word is 375+ only: at 360 the row is already flush, and CI fonts overflow the page. */}
-              <span className="max-[374px]:hidden">Menu</span>
+              <span className={compactMenu ? "max-sm:hidden" : "max-[374px]:hidden"}>Menu</span>
             </button>
           </div>
         </div>
