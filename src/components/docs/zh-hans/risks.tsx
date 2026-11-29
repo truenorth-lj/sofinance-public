@@ -41,7 +41,7 @@ export function ZhHansDocsRisks() {
           <strong className="font-medium text-cream">地区与合规限制</strong>：代币发行方、交易场所或当地法律可能限制谁可以持有或交易某些资产。这不在 SoFinance 的控制范围内。
         </li>
         <li>
-          <strong className="font-medium text-cream">网络状况</strong>：Solana 网络繁忙或兑换价格不佳，都可能使结果与预览不同。
+          <strong className="font-medium text-cream">网络状况</strong>：Solana 网络拥堵或兑换价格不佳，都可能使结果与预览不同。
         </li>
       </ul>
 
