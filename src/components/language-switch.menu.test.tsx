@@ -3,7 +3,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/zh-hans/learn", useSearchParams: () => new URLSearchParams() }));
+const query = vi.hoisted(() => ({ search: "ref=x" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/zh-hans/learn", useSearchParams: () => new URLSearchParams(query.search) }));
 
 const { LanguageSwitch } = await import("./language-switch");
 const { LocaleProvider } = await import("@/i18n/locale-context");
@@ -36,7 +37,7 @@ describe("LanguageSwitch menu (zh page)", () => {
     expect(menu().hidden).toBe(false);
     expect(document.activeElement).toBe(items()[1]);
     expect(items().map((item) => [item.textContent, item.getAttribute("href"), item.getAttribute("aria-checked")]))
-      .toEqual([["English", "/learn", "false"], ["简体中文", "/zh-hans/learn", "true"]]);
+      .toEqual([["English", "/learn?ref=x", "false"], ["简体中文", "/zh-hans/learn?ref=x", "true"]]);
     await key(document.activeElement!, "Escape");
     expect(menu().hidden).toBe(true);
     expect(trigger().getAttribute("aria-expanded")).toBe("false");
@@ -64,6 +65,10 @@ describe("LanguageSwitch menu (zh page)", () => {
     await act(async () => trigger().click());
     await key(document.activeElement!, "Tab");
     expect(menu().hidden).toBe(true);
+  });
+
+  it("adds the query string on the client without remounting the links (focus survives hydration)", () => {
+    expect(items().map((item) => item.getAttribute("href"))).toEqual(["/learn?ref=x", "/zh-hans/learn?ref=x"]);
   });
 
   it("navigates by the link alone: no click handler on the options, no cookie or storage", () => {

@@ -22,9 +22,7 @@ import { cn } from "@/lib/cn";
 export function LanguageSwitch({ className, list = false }: { className?: string; list?: boolean }) {
   const locales = usePageLocales();
   if (locales.length < 2) return null;
-  const options = (search: string) => <Options locales={locales} search={search} list={list} />;
-  // The query string is read client-side, so static pages stay static; the server HTML links without it.
-  const body = <Suspense fallback={options("")}><WithQuery render={options} /></Suspense>;
+  const body = <PageOptions locales={locales} list={list} />;
   return list ? <LanguageList className={className}>{body}</LanguageList> : <LanguageMenu className={className}>{body}</LanguageMenu>;
 }
 
@@ -113,9 +111,24 @@ function LanguageList({ className, children }: { className?: string; children: R
   );
 }
 
-function WithQuery({ render }: { render: (search: string) => React.ReactNode }) {
+/**
+ * The query string is read client-side, so static pages stay static; the server HTML links without it. The links stay
+ * mounted when it arrives (only their href changes), so a menu opened during hydration keeps its focus.
+ */
+function PageOptions({ locales, list }: { locales: Locale[]; list: boolean }) {
+  const [search, setSearch] = useState("");
+  return (
+    <>
+      <Suspense fallback={null}><QuerySync onSearch={setSearch} /></Suspense>
+      <Options locales={locales} search={search} list={list} />
+    </>
+  );
+}
+
+function QuerySync({ onSearch }: { onSearch: (search: string) => void }) {
   const search = useSearchParams().toString();
-  return render(search ? `?${search}` : "");
+  useEffect(() => onSearch(search ? `?${search}` : ""), [search, onSearch]);
+  return null;
 }
 
 function Options({ locales, search, list }: { locales: Locale[]; search: string; list: boolean }) {

@@ -173,6 +173,7 @@ for (const width of [360, 375, 1280]) {
       for (const [path, current, other, otherHref] of [["/learn", "English", "简体中文", "/zh-hans/learn"], ["/zh-hans/learn", "简体中文", "English", "/learn"]] as const) {
         await page.goto(path, { waitUntil: "domcontentloaded" });
         await page.locator("main, h1").first().waitFor();
+        await page.waitForLoadState("networkidle").catch(() => {}); // hydrated: the trigger is a client button
         const name = path === "/learn" ? "lang-en" : "lang-zh";
         const header = page.getByTestId("site-header");
         if (width >= 375) {

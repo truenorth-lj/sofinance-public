@@ -59,9 +59,8 @@ describe("LanguageSwitch", () => {
     expect(render("/zh-hans/blog/x", { locale: "en" })).toBe("");
   });
 
-  it("keeps the query string and uses only the URL (no cookie, no storage)", () => {
-    expect(render("/learn", { search: "ref=x" })).toContain('href="/zh-hans/learn?ref=x"');
-    expect(render("/learn", { search: "ref=x" })).toContain('href="/learn?ref=x"');
+  it("server HTML links without the query (it is added on the client, see language-switch.menu.test.tsx); URL only, no cookie or storage", () => {
+    expect(render("/learn", { search: "ref=x" })).toContain('href="/zh-hans/learn"');
     const source = (async () => (await import("node:fs")).readFileSync(new URL("./language-switch.tsx", import.meta.url), "utf8"))();
     return source.then((text) => expect(text).not.toMatch(/document\.cookie|localStorage|sessionStorage|navigator\.language/));
   });
