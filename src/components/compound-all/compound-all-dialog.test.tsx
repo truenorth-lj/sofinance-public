@@ -7,7 +7,7 @@ import type { CompoundAllRowInput, CompoundAllState } from "@/lib/compound-all/s
 import { CompoundAllDialog, compoundAllDismissible, type CompoundAllActions } from "./compound-all-dialog";
 import {
   COMPOUND_ALL_REVIEW_APPROVALS, COMPOUND_ALL_REVIEW_CHECKED, COMPOUND_ALL_REVIEW_ROWS,
-  compoundAllReviewDexName, compoundAllReviewLabelOf,
+  compoundAllReviewLabelOf,
 } from "./compound-all-review-fixture";
 import { cleanupThroughHost, CLEANUP_WAITING } from "./use-compound-all";
 import { COMPOUND_ALL_DEFAULT_SKIP_PREF, feesBelowSkipThreshold, initialCompoundAllSelected,
@@ -85,7 +85,8 @@ describe("Compound all popup", () => {
     const { runner } = harness(COMPOUND_ALL_REVIEW_ROWS);
     await act(async () => root.render(createElement(CompoundAllDialog, {
       open: true, state: runner.state,
-      labelOf: compoundAllReviewLabelOf, dexName: compoundAllReviewDexName,
+      labelOf: compoundAllReviewLabelOf,
+      dexName: (dex) => dex === "raydium-clmm" ? "Raydium CLMM" : dex === "meteora-dlmm" ? "Meteora" : dex,
       actions: { select: runner.select, start: () => { void runner.start(); }, retry: runner.retry, skip: runner.skip,
         continue: runner.continue, cancel: runner.cancel, runCleanup: runner.runCleanup, skipCleanup: runner.skipCleanup },
       onClose: () => {}, skipPref: COMPOUND_ALL_DEFAULT_SKIP_PREF, onSkipPrefChange: () => {},

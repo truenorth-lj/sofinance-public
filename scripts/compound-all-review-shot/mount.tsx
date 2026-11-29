@@ -5,7 +5,6 @@ import {
   COMPOUND_ALL_REVIEW_ROWS,
   COMPOUND_ALL_REVIEW_SKIP_PREF,
   COMPOUND_ALL_REVIEW_SOL_USD,
-  compoundAllReviewDexName,
   compoundAllReviewLabelOf,
 } from "@/components/compound-all/compound-all-review-fixture";
 import { createCompoundAllState } from "@/lib/compound-all/state";
@@ -46,11 +45,18 @@ function markReady() {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
+function reviewDexName(dex: string) {
+  // Production display names (same as dexDescriptors.descriptorFor(dex)?.displayName).
+  if (dex === "raydium-clmm") return "Raydium CLMM";
+  if (dex === "meteora-dlmm") return "Meteora";
+  return dex;
+}
+
 createRoot(root).render(createElement(CompoundAllDialog, {
   open: true,
   state,
   labelOf: compoundAllReviewLabelOf,
-  dexName: compoundAllReviewDexName,
+  dexName: reviewDexName,
   actions,
   onClose: noop,
   skipPref: COMPOUND_ALL_REVIEW_SKIP_PREF,
