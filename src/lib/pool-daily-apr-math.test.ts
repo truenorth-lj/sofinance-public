@@ -4,7 +4,9 @@ import {
   parseGeckoDailyVolumes,
   parseRaydiumLiquidityLine,
   parseRaydiumPoolSnapshot,
+  poolDailyAprAssumptions,
 } from "./pool-daily-apr-math";
+import { lpFeeFraction } from "./range-apr/build-model";
 
 const D1 = 1_791_331_200; // 2026-10-07
 const D2 = 1_791_417_600; // 2026-10-08
@@ -56,6 +58,18 @@ describe("pool-daily-apr-math", () => {
     expect(snap.dayFeeApr).toBeCloseTo(2.92);
     expect(snap.weekFeeApr).toBeCloseTo(2.1);
     expect(snap.monthFeeApr).toBeCloseTo(1.8);
+    expect(snap.protocolFeeRate).toBeNull();
+    expect(snap.fundFeeRate).toBeNull();
+  });
+
+  it("parses Raydium protocol and fund fee rates from the pool config", () => {
+    const snap = parseRaydiumPoolSnapshot({
+      success: true,
+      data: [{ feeRate: 0.0001, tvl: 1, config: { protocolFeeRate: 120_000, fundFeeRate: 40_000 } }],
+    });
+    expect(snap.protocolFeeRate).toBe(120_000);
+    expect(snap.fundFeeRate).toBe(40_000);
+    expect(lpFeeFraction(snap.protocolFeeRate ?? null, snap.fundFeeRate ?? null)).toBeCloseTo(0.84, 12);
   });
 
   it("estimates daily APR only when volume and TVL both exist", () => {
@@ -80,8 +94,8 @@ describe("pool-daily-apr-math", () => {
       nowSeconds: D3,
     });
     const byDate = Object.fromEntries(points.map((p) => [p.date, p]));
-    // 10000 * 0.001 / 100000 * 365 * 100 = 3.65
-    expect(byDate["2026-10-07"]?.aprPct).toBeCloseTo(3.65, 8);
+    // 10000 * 0.001 * 0.84 / 100000 * 365 * 100 = 3.066 (default 16% protocol+fund cut)
+    expect(byDate["2026-10-07"]?.aprPct).toBeCloseTo(3.066, 8);
     // TVL without volume → gap
     expect(byDate["2026-10-08"]?.aprPct).toBeNull();
     // Current UTC day is omitted even when volume/TVL exist
@@ -111,7 +125,7 @@ describe("pool-daily-apr-math", () => {
       nowSeconds: now,
     });
     expect(points.map((p) => p.date)).toEqual(["2026-10-08"]);
-    expect(points[0]?.aprPct).toBeCloseTo(3.65, 8);
+    expect(points[0]?.aprPct).toBeCloseTo(3.066, 8);
     expect(points.find((p) => p.date === "2026-10-09")).toBeUndefined();
   });
 
@@ -150,5 +164,35 @@ describe("pool-daily-apr-math", () => {
       nowSeconds: D2,
     });
     expect(points[0]?.aprPct).toBe(0);
+  });
+
+  it("applies an explicit LP share, and leaves fees gross when the split is unknown", () => {
+    const base = {
+      volumes: [{ time: D1, volumeUsd: 10_000 }],
+      tvl: [{ time: D1, tvlUsd: 100_000 }],
+      snapshot: {
+        feeRate: 0.001,
+        tvlUsd: 100_000,
+        dayVolumeUsd: null,
+        dayVolumeFeeUsd: null,
+        dayFeeApr: null,
+        weekFeeApr: null,
+        monthFeeApr: null,
+        protocolFeeRate: 120_000,
+        fundFeeRate: 40_000,
+      },
+      nowSeconds: D2,
+    };
+    // 10000 * 0.001 * 0.84 / 100000 * 365 * 100 = 3.066
+    const netted = buildPoolDailyAprPoints(base);
+    expect(netted[0]?.aprPct).toBeCloseTo(3.066, 8);
+    // Orca-style 13% protocol cut
+    const orca = buildPoolDailyAprPoints({ ...base, lpFeeFraction: 0.87 });
+    expect(orca[0]?.aprPct).toBeCloseTo(3.1755, 8);
+    const gross = buildPoolDailyAprPoints({ ...base, lpFeeFraction: null });
+    expect(gross[0]?.aprPct).toBeCloseTo(3.65, 8);
+    expect(poolDailyAprAssumptions({ feesNetted: true })).toMatch(/LP share of the pool fee, net of protocol and fund fees/);
+    expect(poolDailyAprAssumptions({ feesNetted: false })).toMatch(/split is not known for this pool/);
+    expect(poolDailyAprAssumptions({ feesNetted: true })).not.toMatch(/APY|backtest|earn|yield|guaranteed|open source/i);
   });
 });

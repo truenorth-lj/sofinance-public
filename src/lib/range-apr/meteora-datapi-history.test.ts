@@ -45,6 +45,8 @@ describe("Meteora datapi history", () => {
   it("parses volume history and OHLCV, dropping malformed rows", () => {
     expect(parseDatapiVolumeHistory({ data: [{ timestamp: 1, volume: 2, fees: 0.1, protocol_fees: 0.01 }, { timestamp: 2, volume: -1 }, { volume: 3 }] }))
       .toEqual([{ time: 1, volumeUsd: 2, feesUsd: 0.1, protocolFeesUsd: 0.01 }]);
+    expect(parseDatapiVolumeHistory({ data: [{ timestamp: 1, volume: 2, fees: 0.1 }] }))
+      .toEqual([{ time: 1, volumeUsd: 2, feesUsd: 0.1, protocolFeesUsd: null }]);
     expect(parseDatapiVolumeHistory({ nope: [] })).toBeNull();
     expect(parseDatapiOhlcv({ data: [candle(10, 2), { ...candle(11, 2), low: 0 }, { timestamp: 12 }] })).toEqual([
       { time: 10, open: 2, high: 2.002, low: 1.998, close: 2, volume: 100 }]);

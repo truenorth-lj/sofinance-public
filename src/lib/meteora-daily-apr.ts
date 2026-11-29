@@ -1,5 +1,6 @@
 import { METEORA_DLMM_DATAPI } from "@sofinance/engine/protocols/meteora/constants";
 import { SECONDS_PER_DAY, isIncompleteUtcDay, lastCompleteUtcDayStart, utcDate, utcDayStart, type DailyAprPoint } from "./apr-series";
+import { lpNetFees } from "./lp-net-fees";
 import { POOL_DAILY_APR_LABEL } from "./pool-daily-apr-math";
 import type { PoolDailyAprResult } from "./pool-daily-apr";
 import { parseDatapiVolumeHistory } from "./range-apr/meteora-datapi-history";
@@ -15,7 +16,8 @@ import { estimateFeeAprPct } from "./rwa-pairing";
  * a stored row is divided by that TVL, any other day by the pool's current TVL (`/pools/{address}`). `assumptions`
  * says which, and how many days had a stored TVL.
  */
-const ASSUMPTION_FEES = "Fees and volume: Meteora datapi daily volume history (total fees, protocol share included; dynamic fees included).";
+const ASSUMPTION_FEES_NET = "Fees and volume: Meteora datapi daily volume history. Fees are the LP share (that day's fees minus protocol_fees; when protocol_fees is missing, fees × (1 − protocol_fee_pct / 100)). Dynamic fees included.";
+const ASSUMPTION_FEES_GROSS = "Fees and volume: Meteora datapi daily volume history. Protocol fees were not published for these days and the pool's protocol_fee_pct was unavailable, so fees are gross (protocol share included). Dynamic fees included.";
 const ASSUMPTION_TAIL = [
   "feeRate: Meteora base fee. Ignores concentrated range, IL and rewards.",
   "The pool's creation day and the current incomplete UTC day are omitted (partial days would understate APR).",
@@ -24,13 +26,16 @@ const ASSUMPTION_TAIL = [
 /** How the series' TVL was chosen: stored daily rows for `storedDays` of its points, today's TVL for the rest. */
 export type MeteoraTvlBasis = { storedDays: number; days: number; storeProblem?: string };
 
-function meteoraDailyAprAssumptions(basis: MeteoraTvlBasis = { storedDays: 0, days: 0 }): string {
+function meteoraDailyAprAssumptions(basis: MeteoraTvlBasis = { storedDays: 0, days: 0 }, feesNetted = true): string {
   const tvl = basis.storedDays > 0
     ? `TVL: Meteora publishes no TVL history, so SoFinance stores the Meteora datapi pool TVL once per UTC day (at that day's first APR refresh); ${basis.storedDays} of ${basis.days} days use that day's stored TVL. Other days use today's TVL, so their APR is off by however much TVL has changed since.`
     : `TVL: Meteora publishes no TVL history, and no stored daily TVL covers these days${basis.storeProblem ? ` (${basis.storeProblem})` : ""}. Other days use today's TVL from the Meteora datapi pool endpoint, so a day's APR is off by however much TVL has changed since.`;
+  const formula = feesNetted
+    ? "Each point is (that UTC day's LP-share fees ÷ that day's stored TVL, or today's TVL when none is stored) × 365 × 100."
+    : "Each point is (that UTC day's fees ÷ that day's stored TVL, or today's TVL when none is stored) × 365 × 100.";
   return [
-    "Each point is (that UTC day's fees ÷ that day's stored TVL, or today's TVL when none is stored) × 365 × 100.",
-    ASSUMPTION_FEES, tvl, ...ASSUMPTION_TAIL,
+    formula,
+    feesNetted ? ASSUMPTION_FEES_NET : ASSUMPTION_FEES_GROSS, tvl, ...ASSUMPTION_TAIL,
   ].join(" ");
 }
 
@@ -63,6 +68,8 @@ export type MeteoraPoolSnapshot = {
   tvlUsd: number | null;
   /** Fraction (0.0001 = 0.01%). */
   baseFeeRate: number | null;
+  /** Protocol's share of fees as a fraction (protocol_fee_pct 10 → 0.10). */
+  protocolFeeShare: number | null;
   /** Rolling 24h fee APR, percent. */
   dayFeeAprPct: number | null;
   createdAtSeconds: number | null;
@@ -74,7 +81,9 @@ export type MeteoraPoolSnapshot = {
 export function parseMeteoraPoolSnapshot(body: unknown): MeteoraPoolSnapshot {
   const pool = record(body);
   const tvl = finite(pool?.tvl);
-  const baseFeePct = finite(record(pool?.pool_config)?.base_fee_pct);
+  const config = record(pool?.pool_config);
+  const baseFeePct = finite(config?.base_fee_pct);
+  const protocolFeePct = finite(config?.protocol_fee_pct);
   const ratio24h = finite(record(pool?.fee_tvl_ratio)?.["24h"]);
   const createdMs = finite(pool?.created_at);
   const nonNegative = (value: unknown) => { const parsed = finite(value); return parsed !== null && parsed >= 0 ? parsed : null; };
@@ -82,6 +91,7 @@ export function parseMeteoraPoolSnapshot(body: unknown): MeteoraPoolSnapshot {
   return {
     tvlUsd: tvl !== null && tvl >= 0 ? tvl : null,
     baseFeeRate: baseFeePct !== null && baseFeePct >= 0 ? baseFeePct / 100 : null,
+    protocolFeeShare: protocolFeePct !== null && protocolFeePct >= 0 && protocolFeePct <= 100 ? protocolFeePct / 100 : null,
     dayFeeAprPct: ratio24h !== null && ratio24h >= 0 ? ratio24h * 365 : null,
     createdAtSeconds: createdMs !== null && createdMs > 0 ? Math.floor(createdMs / 1000) : null,
     ...(amountX !== null && amountY !== null ? { tvlSides: { amountX, amountY,
@@ -94,27 +104,41 @@ export function parseMeteoraPoolSnapshot(body: unknown): MeteoraPoolSnapshot {
  * there is one, else the current TVL. Zero-volume days after creation are real zeros (datapi returns a row), not gaps.
  */
 export function buildMeteoraDailyAprPoints(input: {
-  days: readonly { time: number; volumeUsd: number; feesUsd: number }[];
+  days: readonly { time: number; volumeUsd: number; feesUsd: number; protocolFeesUsd?: number | null }[];
   tvlUsd: number | null;
   createdAtSeconds: number | null;
   nowSeconds: number;
   /** UTC day (`YYYY-MM-DD`) → stored TVL in USD. */
   storedTvl?: ReadonlyMap<string, number>;
+  /** Fallback when a day has no `protocolFeesUsd` (`protocol_fee_pct / 100`). */
+  protocolFeeShare?: number | null;
 }): DailyAprPoint[] {
   const firstFullDay = input.createdAtSeconds === null ? null : utcDayStart(input.createdAtSeconds) + SECONDS_PER_DAY;
-  const byDay = new Map<number, { volumeUsd: number; feesUsd: number }>();
-  for (const day of input.days) byDay.set(utcDayStart(day.time), { volumeUsd: day.volumeUsd, feesUsd: day.feesUsd });
+  const byDay = new Map<number, { volumeUsd: number; feesUsd: number; protocolFeesUsd?: number | null }>();
+  for (const day of input.days) byDay.set(utcDayStart(day.time), { volumeUsd: day.volumeUsd, feesUsd: day.feesUsd, protocolFeesUsd: day.protocolFeesUsd });
   const points: DailyAprPoint[] = [];
   for (const time of [...byDay.keys()].sort((a, b) => a - b)) {
     if (firstFullDay !== null && time < firstFullDay) continue;
     if (isIncompleteUtcDay(time, input.nowSeconds)) continue;
-    const { volumeUsd, feesUsd } = byDay.get(time)!;
+    const { volumeUsd, feesUsd, protocolFeesUsd } = byDay.get(time)!;
     const date = utcDate(time);
     const tvlUsd = input.storedTvl?.get(date) ?? input.tvlUsd;
-    const aprPct = tvlUsd !== null ? estimateFeeAprPct(feesUsd, tvlUsd) : null;
+    const net = lpNetFees({ feesUsd, protocolFeesUsd, protocolFeeShare: input.protocolFeeShare });
+    const aprPct = tvlUsd !== null ? estimateFeeAprPct(net.feesUsd, tvlUsd) : null;
     points.push({ time, date, aprPct, volumeUsd, tvlUsd });
   }
   return points;
+}
+
+/** True when every day can be reduced to an LP share (published protocol fees or a known protocol_fee_pct). */
+export function meteoraDailyFeesNetted(
+  days: readonly { feesUsd: number; protocolFeesUsd?: number | null }[],
+  protocolFeeShare?: number | null,
+): boolean {
+  if (days.length === 0) return lpNetFees({ feesUsd: 0, protocolFeeShare }).netted;
+  return days.every((day) => lpNetFees({
+    feesUsd: day.feesUsd, protocolFeesUsd: day.protocolFeesUsd, protocolFeeShare,
+  }).netted);
 }
 
 /** The stored daily TVL, or none with the reason it could not be read (the series then uses today's TVL throughout). */
@@ -167,14 +191,15 @@ async function load(poolId: string, options: FetchMeteoraPoolDailyAprOptions): P
   }
   const snapshot: MeteoraPoolSnapshot = pool.ok
     ? parseMeteoraPoolSnapshot(pool.body)
-    : { tvlUsd: null, baseFeeRate: null, dayFeeAprPct: null, createdAtSeconds: null };
+    : { tvlUsd: null, baseFeeRate: null, protocolFeeShare: null, dayFeeAprPct: null, createdAtSeconds: null };
   const sources: string[] = [];
   if (pool.ok) sources.push(`${base}/pools/{address} (current TVL, base fee, 24h fee/TVL)`);
   if (days) sources.push(`${base}/pools/{address}/volume/history (daily USD volume and fees)`);
   const todayTvlUsd = options.tvlInRegistryUnit ? options.tvlInRegistryUnit(snapshot) : snapshot.tvlUsd;
   const points = buildMeteoraDailyAprPoints({ days: days ?? [], tvlUsd: todayTvlUsd, createdAtSeconds: snapshot.createdAtSeconds, nowSeconds,
-    storedTvl: stored.tvl });
+    storedTvl: stored.tvl, protocolFeeShare: snapshot.protocolFeeShare });
   const storedDays = points.filter((point) => stored.tvl.has(point.date)).length;
+  const feesNetted = meteoraDailyFeesNetted(days ?? [], snapshot.protocolFeeShare);
   if (storedDays) sources.push(`SoFinance store: the Meteora datapi pool TVL saved once per UTC day (${storedDays} ${storedDays === 1 ? "day" : "days"})`);
   const degraded = [
     !pool.ok && `the Meteora datapi pool endpoint did not answer (${pool.reason})`,
@@ -184,7 +209,7 @@ async function load(poolId: string, options: FetchMeteoraPoolDailyAprOptions): P
   const result: PoolDailyAprResult = {
     poolId,
     label: POOL_DAILY_APR_LABEL,
-    assumptions: meteoraDailyAprAssumptions({ storedDays, days: points.length, storeProblem: stored.problem }),
+    assumptions: meteoraDailyAprAssumptions({ storedDays, days: points.length, storeProblem: stored.problem }, feesNetted),
     feeRate: snapshot.baseFeeRate,
     published: { dayFeeApr: snapshot.dayFeeAprPct, weekFeeApr: null, monthFeeApr: null },
     points,

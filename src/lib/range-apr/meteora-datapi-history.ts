@@ -46,7 +46,14 @@ export function parseDatapiVolumeHistory(body: unknown): DailyFeePoint[] | null 
     const item = record(row);
     const time = finite(item?.timestamp), volumeUsd = finite(item?.volume);
     if (time === null || volumeUsd === null || volumeUsd < 0) continue;
-    points.push({ time, volumeUsd, feesUsd: Math.max(0, finite(item?.fees) ?? 0), protocolFeesUsd: Math.max(0, finite(item?.protocol_fees) ?? 0) });
+    const protocolFees = finite(item?.protocol_fees);
+    points.push({
+      time,
+      volumeUsd,
+      feesUsd: Math.max(0, finite(item?.fees) ?? 0),
+      // null when the field is absent, so daily APR can fall back to protocol_fee_pct instead of treating it as 0.
+      protocolFeesUsd: protocolFees === null ? null : Math.max(0, protocolFees),
+    });
   }
   return points.sort((a, b) => a.time - b.time);
 }
