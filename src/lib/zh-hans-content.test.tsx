@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import matter from "gray-matter";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -35,15 +37,29 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 function numbers(text: string): string[] {
   const dates: string[] = [];
   const pad = (value: string | number) => String(value).padStart(2, "0");
+  const month = (name: string) => pad(MONTHS.findIndex((each) => each.startsWith(name.slice(0, 3))) + 1);
+  const MONTH = "(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?";
   const prose = text
     .replace(/\]\([^)]*\)/g, "]")
     .replace(/https?:\/\/\S+/g, "")
-    .replace(/(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})/g, (_, day, month, year) => {
-      dates.push(`${year}-${pad(MONTHS.indexOf(month) + 1)}-${pad(day)}`);
+    .replace(new RegExp(`(\\d{1,2}) ${MONTH} (\\d{4})`, "g"), (_, day, name, year) => {
+      dates.push(`${year}-${month(name)}-${pad(day)}`);
       return "";
     })
-    .replace(/(\d{4})年(\d{1,2})月(\d{1,2})日/g, (_, year, month, day) => {
-      dates.push(`${year}-${pad(month)}-${pad(day)}`);
+    .replace(new RegExp(`${MONTH} (\\d{1,2}), (\\d{4})`, "g"), (_, name, day, year) => {
+      dates.push(`${year}-${month(name)}-${pad(day)}`);
+      return "";
+    })
+    .replace(new RegExp(`${MONTH} (\\d{4})`, "g"), (_, name, year) => {
+      dates.push(`${year}-${month(name)}`);
+      return "";
+    })
+    .replace(/(\d{4})年(\d{1,2})月(\d{1,2})日/g, (_, year, m, day) => {
+      dates.push(`${year}-${pad(m)}-${pad(day)}`);
+      return "";
+    })
+    .replace(/(\d{4})年(\d{1,2})月/g, (_, year, m) => {
+      dates.push(`${year}-${pad(m)}`);
       return "";
     });
   return [...(prose.match(/±?\d+(?:\.\d+)?%?/g) ?? []), ...dates].sort();
@@ -173,31 +189,37 @@ describe("zh /learn index", () => {
   });
 });
 
-describe("zh blog: lp-position-out-of-range", () => {
-  const zh = getBlogArticle("lp-position-out-of-range", "zh-hans")!;
-  const en = getBlogArticle("lp-position-out-of-range")!;
+describe.each(zhBlog.map((article) => [article.slug] as const))("zh blog: %s", (slug) => {
+  const zh = getBlogArticle(slug, "zh-hans")!;
+  const en = getBlogArticle(slug)!;
   const sections = (body: string) => body.split(/^## /m);
-  const raw = readFileSync(join(BLOG_CONTENT_DIRS["zh-hans"], "lp-position-out-of-range.md"), "utf8");
+  const raw = readFileSync(join(BLOG_CONTENT_DIRS["zh-hans"], `${slug}.md`), "utf8");
+  const sourcesAt = zh.body.indexOf("## 资料来源");
+  const prose = sourcesAt >= 0 ? zh.body.slice(0, sourcesAt) : zh.body;
 
-  it("tracks its English source: dates, hero image, heading and FAQ counts", () => {
+  it("tracks its English source: dates, hero image, heading, list, table, image and FAQ counts", () => {
     expect(zh.source).toEqual({ slug: en.slug, dateModified: en.dateModified });
     expect([zh.datePublished, zh.dateModified]).toEqual([en.datePublished, en.dateModified]);
     expect(zh.hero.src).toBe(en.hero.src);
     expect(zh.hero.alt).not.toBe(en.hero.alt);
-    expect(count(zh.body, /^## /gm)).toBe(count(en.body, /^## /gm));
-    expect(count(zh.body, /^### /gm)).toBe(count(en.body, /^### /gm));
+    for (const pattern of [/^## /gm, /^### /gm, /^- /gm, /^\d+\. /gm, /^\|/gm, /^!\[/gm, /^> /gm]) {
+      expect(count(zh.body, pattern), String(pattern)).toBe(count(en.body, pattern));
+    }
+    expect([...zh.body.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)].map((match) => match[1])).toEqual([...en.body.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)].map((match) => match[1]));
     expect(zh.faq.length).toBe(en.faq.length);
-    expect(count(zh.body, /^- /gm)).toBe(count(en.body, /^- /gm));
   });
 
   it("has the same numbers and disclaimers in every section", () => {
     const zhSections = sections(zh.body);
+    expect(zhSections.length).toBe(sections(en.body).length);
     sections(en.body).forEach((section, index) => {
       const own = zhSections[index]!;
       expect(numbers(own), section.slice(0, 40)).toEqual(numbers(section));
-      expect(count(own, /手续费不保证/g)).toBe(count(section, /Fees not guaranteed/g));
-      expect(count(own, /非价格预测/g)).toBe(count(section, /Not a prediction/g));
+      expect(count(own, /手续费不保证/g), section.slice(0, 40)).toBe(count(section, /Fees not guaranteed/g));
+      expect(count(own, /非价格预测/g), section.slice(0, 40)).toBe(count(section, /Not a prediction/g));
     });
+    zh.faq.forEach((item, index) => expect(numbers(`${item.question} ${item.answer}`)).toEqual(numbers(`${en.faq[index]!.question} ${en.faq[index]!.answer}`)));
+    expect(numbers(zh.title)).toEqual(numbers(en.title));
   });
 
   it("repeats each FAQ answer verbatim in the body (FAQPage JSON-LD = visible text)", () => {
@@ -205,30 +227,36 @@ describe("zh blog: lp-position-out-of-range", () => {
     const jsonLd = blogArticleJsonLd(zh, "zh-hans") as { "@graph": { "@type": string; inLanguage?: string; mainEntity?: { name: string }[]; itemListElement?: { name: string }[] }[] };
     expect(jsonLd["@graph"][0]!.inLanguage).toBe("zh-Hans");
     expect(jsonLd["@graph"][1]!.itemListElement!.map((item) => item.name)).toEqual(["首页", "博客", zh.title]);
-    expect(jsonLd["@graph"][2]!.mainEntity!.map((entry) => entry.name)).toEqual(zh.faq.map((item) => item.question));
+    if (zh.faq.length) expect(jsonLd["@graph"][2]!.mainEntity!.map((entry) => entry.name)).toEqual(zh.faq.map((item) => item.question));
   });
 
-  it("follows the copy rules, and marks every link to an English page （英文）", () => {
+  it("follows the copy rules, renders every bold span, and marks every link to an English page （英文）", () => {
     const { data } = matter(raw);
     for (const text of [zh.title, zh.description, zh.hero.alt, zh.body, ...zh.faq.flatMap((item) => [item.question, item.answer]), String(data.title)]) {
       expect(chineseCopyViolations(text), text.slice(0, 60)).toEqual([]);
     }
     expect([...zh.description].length).toBeLessThanOrEqual(80);
-    expect(zh.body).not.toMatch(/\*\*[^*]*[。：，]\*\*[^\s]/); // CommonMark: closing ** after CJK punctuation does not bold
-    const sources = zh.body.slice(zh.body.indexOf("## 资料来源"));
-    for (const [, label, href] of zh.body.slice(0, zh.body.indexOf("## 资料来源")).matchAll(/\[([^\]]+)\]\((\/[^)]*)\)/g)) {
-      if (href!.startsWith("/zh-hans/")) expect(isCovered("zh-hans", href!.slice("/zh-hans".length)), href).toBe(true);
+    // CommonMark: ** next to CJK punctuation does not open or close bold; the rendered text must have no stray **.
+    const rendered = renderToStaticMarkup(<ReactMarkdown remarkPlugins={[remarkGfm]}>{zh.body}</ReactMarkdown>).replace(/<[^>]+>/g, "");
+    expect(rendered.match(/.{0,20}\*\*.{0,20}/g) ?? []).toEqual([]);
+    for (const [, label, href] of prose.matchAll(/(?<!!)\[([^\]]+)\]\((\/[^)]*)\)/g)) {
+      if (href!.startsWith("/zh-hans/")) expect(isCovered("zh-hans", href!.slice("/zh-hans".length).split("#")[0]!), href).toBe(true);
       else expect(label, href).toMatch(/（英文）$/);
     }
-    expect(sources).toContain("（均为英文）");
+    // Links to the English site by absolute URL are marked too (the zh page exists or the label says English).
+    for (const [, label, href] of prose.matchAll(/(?<!!)\[([^\]]+)\]\(https:\/\/sofinancelab\.xyz(\/[^)]*)?\)/g)) {
+      if (href && href !== "/") expect(label, href).toMatch(/（英文）$/);
+    }
+    if (sourcesAt >= 0) expect(zh.body.slice(sourcesAt)).toMatch(/均为英文/);
   });
 
   it("has zh metadata with hreflang to the English article, and the English article gets the same alternates", () => {
+    const path = `/blog/${slug}`;
     const zhMeta = blogArticleMetadata(zh, "zh-hans");
-    expect(zhMeta.alternates).toEqual({ canonical: `${getCanonicalSiteUrl()}/zh-hans/blog/lp-position-out-of-range`, languages: { en: "/blog/lp-position-out-of-range", "zh-Hans": "/zh-hans/blog/lp-position-out-of-range", "x-default": "/blog/lp-position-out-of-range" } });
+    expect(zhMeta.alternates).toEqual({ canonical: `${getCanonicalSiteUrl()}/zh-hans${path}`, languages: { en: path, "zh-Hans": `/zh-hans${path}`, "x-default": path } });
     expect(zhMeta.openGraph).toMatchObject({ locale: "zh_CN", alternateLocale: ["en_US"] });
     const enMeta = blogArticleMetadata(en);
-    expect(enMeta.alternates).toEqual({ ...zhMeta.alternates, canonical: `${getCanonicalSiteUrl()}/blog/lp-position-out-of-range` });
+    expect(enMeta.alternates).toEqual({ ...zhMeta.alternates, canonical: `${getCanonicalSiteUrl()}${path}` });
     expect(enMeta.openGraph).toMatchObject({ locale: "en_US", alternateLocale: ["zh_CN"] });
   });
 
