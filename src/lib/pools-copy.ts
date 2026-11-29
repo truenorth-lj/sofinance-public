@@ -7,7 +7,8 @@ import { englishFairNote, type FairNoteParts } from "@/lib/fair-price";
 import { unavailableReasonText } from "@/lib/range-apr/format";
 import { APR7D_MISSING, APR7D_MISSING_DEGRADED } from "@/lib/unified-pools/apr7d";
 import { CALCULATE_LABEL } from "@/lib/unified-pools/calculate-label";
-import { LOW_TVL_LABEL, LOW_TVL_USD, NOT_SUPPORTED_LABEL } from "@/lib/unified-pools/model";
+import { LOW_TVL_LABEL, LOW_TVL_USD, NOT_SUPPORTED_LABEL, UNSUPPORTED_TOKEN_REASONS } from "@/lib/unified-pools/model";
+import { NOT_AVAILABLE_MESSAGE } from "@/lib/unified-positions/model";
 
 /**
  * Copy of the `/pools` list (page, crawler table, filter bar, cards and table) and the `/pools/[slug]` pages, per
@@ -41,10 +42,12 @@ export type PoolsCopy = {
     lowConfidence: string; aboutCard: string; tooNew: string; tooNewTitle: string; tooNewNote: string; delayed: string;
     lowTvl: string; lowTvlTitle: string; highestRange: string; highestRangeHelp: string; aboutHighestRange: string;
   };
-  card: { tvl: string; volume: string; fee: string; calculate: string; calculateFor: (label: string) => string };
+  card: { tvl: string; volume: string; fee: string; calculate: string; calculateFor: (label: string) => string; externalPool: (address: string) => string };
   open: {
     open: string; openPosition: string; openPositionIn: (label: string) => string; whyDisabled: (label: string) => string;
     notSupported: string; whyUnsupported: (label: string) => string;
+    /** A disabled / unsupported Open reason (an English value from the descriptors or token checks), worded per locale. */
+    reason: (english: string) => string;
   };
   notes: {
     /** Fair-price note from `scaledUiFairNoteParts` (numbers already formatted). */
@@ -62,6 +65,14 @@ export type PoolsCopy = {
     metaTitle: (title: string, chain: string, feeTier: string | null) => string; metaDescription: (pair: string, dex: string, chain: string, curated: boolean) => string;
     facts: string; pair: string; chain: string; dex: string; feeTier: string; tvl: string; volume24h: string; apr: string; multiplier: string; allPools: string;
   };
+};
+
+/** zh for the English Open reasons; an unknown reason stays English rather than disappearing. */
+const ZH_OPEN_REASONS: Readonly<Record<string, string>> = {
+  [NOT_AVAILABLE_MESSAGE]: "此流动性池暂不支持",
+  [UNSUPPORTED_TOKEN_REASONS.scaledUi]: "该代币使用余额乘数，我们暂不支持。",
+  [UNSUPPORTED_TOKEN_REASONS.transferHook]: "该代币在每次转账时都会运行额外检查，我们暂不支持。",
+  [UNSUPPORTED_TOKEN_REASONS.other]: "该代币使用了我们暂不支持的设置。",
 };
 
 const EN: PoolsCopy = {
@@ -105,10 +116,10 @@ const EN: PoolsCopy = {
     highestRangeHelp: HIGHEST_RANGE_HELP,
     aboutHighestRange: "About Highest range",
   },
-  card: { tvl: "TVL", volume: "24h vol", fee: "Fee", calculate: CALCULATE_LABEL, calculateFor: (label) => `${CALCULATE_LABEL} for ${label}` },
+  card: { tvl: "TVL", volume: "24h vol", fee: "Fee", calculate: CALCULATE_LABEL, calculateFor: (label) => `${CALCULATE_LABEL} for ${label}`, externalPool: (address) => `Open pool ${address} on Raydium` },
   open: {
     open: "Open", openPosition: "Open position", openPositionIn: (label) => `Open position in ${label}`,
-    whyDisabled: (label) => `Why ${label} cannot be opened here`, notSupported: NOT_SUPPORTED_LABEL, whyUnsupported: (label) => `Why ${label} is not supported yet`,
+    whyDisabled: (label) => `Why ${label} cannot be opened here`, notSupported: NOT_SUPPORTED_LABEL, whyUnsupported: (label) => `Why ${label} is not supported yet`, reason: (english) => english,
   },
   notes: {
     fair: englishFairNote,
@@ -174,10 +185,11 @@ const ZH_HANS: PoolsCopy = {
     highestRangeHelp: "在这个池子的候选区间（Micro、Tight、Standard 或 Wide）中，根据本次估算所用天数的数据，估算手续费 APR 最高的区间；并列时取更宽的区间。APR 越高，通常意味着超出区间的风险越高。",
     aboutHighestRange: "关于最高区间",
   },
-  card: { tvl: "TVL", volume: "24h 交易量", fee: "费率", calculate: "计算", calculateFor: (label) => `计算 ${label}` },
+  card: { tvl: "TVL", volume: "24h 交易量", fee: "费率", calculate: "计算", calculateFor: (label) => `计算 ${label}`, externalPool: (address) => `在 Raydium 上打开流动性池 ${address}` },
   open: {
     open: "开仓", openPosition: "开仓", openPositionIn: (label) => `在 ${label} 开仓`,
     whyDisabled: (label) => `为什么无法在此为 ${label} 开仓`, notSupported: "暂不支持", whyUnsupported: (label) => `为什么暂不支持 ${label}`,
+    reason: (english) => ZH_OPEN_REASONS[english] ?? english,
   },
   notes: {
     fair: ({ shares, fair }) => [...shares.map((line) => `1 ${line.symbol} = ${line.multiplier} 股`), `合理价格：1 ${fair.first} ≈ ${fair.amount} ${fair.second}`].join("。"),

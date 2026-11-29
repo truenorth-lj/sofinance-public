@@ -77,6 +77,18 @@ describe("zh pool notes", () => {
     expect(zh.volume("2.4", "hot")).toBe("今日交易量是 7 天平均的 2.4×，因此今日手续费高于这个 7 天估算。");
   });
 
+  it("words every Open / Calculate reason the pools pages can show; an unknown reason stays English", async () => {
+    const { UNSUPPORTED_TOKEN_REASONS } = await import("@/lib/unified-pools/model");
+    const { NOT_AVAILABLE_MESSAGE } = await import("@/lib/unified-positions/model");
+    const zh = POOLS_COPY["zh-hans"].open.reason;
+    for (const english of [NOT_AVAILABLE_MESSAGE, ...Object.values(UNSUPPORTED_TOKEN_REASONS)]) {
+      expect(zh(english), english).toMatch(/[\u4e00-\u9fff]/);
+      expect(chineseCopyViolations(zh(english))).toEqual([]);
+      expect(POOLS_COPY.en.open.reason(english)).toBe(english);
+    }
+    expect(zh("Some new reason")).toBe("Some new reason");
+  });
+
   it("English notes are the existing strings", () => {
     const en = POOLS_COPY.en.notes;
     expect(en.fair(FAIR)).toBe("1 AAPLx = 1.0038 shares. 1 AAPL = 1.0005 shares. Fair price: 1 AAPLx ≈ 1.0033 AAPL");

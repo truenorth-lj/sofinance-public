@@ -130,12 +130,12 @@ export function PoolCard({ pool, apr, action, icons, onCalculate, calculateHref,
           className="border-beam inline-flex h-11 items-center rounded-full border border-ink/25 px-4 text-sm font-semibold outline-none transition-colors hover:border-ink/60 focus-visible:shadow-[0_0_0_3px_var(--color-lilac)]">
           {copy.card.calculate}
         </button>)}
-      {plan && !plan.supported && <span aria-disabled="true" title={plan.reason} data-testid="plan-unavailable"
+      {plan && !plan.supported && <span aria-disabled="true" title={copy.open.reason(plan.reason)} data-testid="plan-unavailable"
         className="inline-flex h-11 cursor-not-allowed items-center rounded-full border border-ink/15 px-4 text-sm font-semibold text-ink/40">
-        {copy.card.calculate}<span className="sr-only">: {plan.reason}</span>
+        {copy.card.calculate}<span className="sr-only">: {copy.open.reason(plan.reason)}</span>
       </span>}
       {externalUrl
-        ? <a href={externalUrl} target="_blank" rel="noreferrer" title={`Open pool ${pool.poolAddress} on Raydium`}
+        ? <a href={externalUrl} target="_blank" rel="noreferrer" title={copy.card.externalPool(pool.poolAddress)}
           className="ml-auto font-data text-[10px] tracking-[0.08em] text-ink/60 underline underline-offset-2 outline-none hover:text-ink focus-visible:text-ink">
           {shortAddress(pool.poolAddress)}</a>
         : <span className="ml-auto font-data text-[10px] tracking-[0.08em] text-ink/55" title={pool.poolAddress}>{shortAddress(pool.poolAddress)}</span>}
