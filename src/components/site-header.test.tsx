@@ -27,16 +27,19 @@ function header(pathname: string): string {
   return renderToStaticMarkup(createElement(SiteHeader));
 }
 
+/** The nav links without the Menu-panel language list (its own tests are in site-header.language.test.tsx). */
+const withoutLanguageList = (nav: string) => nav.replace(/<div data-testid="language-switch"[\s\S]*?<\/div>/, "");
+
 function appNav(html: string): string {
   const match = html.match(/<nav[^>]*aria-label="App"[\s\S]*?<\/nav>/);
   if (!match) throw new Error("missing App nav");
-  return match[0];
+  return withoutLanguageList(match[0]);
 }
 
 function marketingNav(html: string): string {
   const match = html.match(/<nav[^>]*aria-label="Sections"[\s\S]*?<\/nav>/);
   if (!match) throw new Error("missing Sections nav");
-  return match[0];
+  return withoutLanguageList(match[0]);
 }
 
 function walletSlot(html: string): string {

@@ -34,6 +34,9 @@ describe("SiteHeader language switch", () => {
     const row = html.slice(0, html.indexOf('data-testid="nav-menu"'));
     const panel = html.slice(html.indexOf("<nav"));
     expect(row).toMatch(/data-testid="language-switch" class="[^"]*max-\[374px\]:hidden/);
-    expect(panel).toMatch(/data-testid="language-switch" class="[^"]*col-span-2 min-\[375px\]:hidden/);
+    expect(panel).toMatch(/data-testid="language-switch" role="group"[^>]*class="[^"]*col-span-2 min-\[375px\]:hidden/);
+    // Row: the dropdown (trigger + menu); panel: the inline list, no second popup.
+    expect(row).toContain('role="menu"');
+    expect(panel).not.toContain('role="menu"');
   });
 });

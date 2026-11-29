@@ -23,3 +23,28 @@ Production build of b056a104, captured with the Menu closed, then at 360px with 
 | /learn | 375 | 0px | 1 (header) | n/a |
 
 Files: `header-zh-learn-360.png`, `header-zh-learn-360-menu-open.png`, `header-learn-360.png`, `header-learn-360-menu-open.png`, `header-zh-learn-375.png`, `header-learn-375.png`.
+
+## Language switcher dropdown (PR #566, LJ 01:55)
+
+Production build of the PR head, served with `next start` and captured in Chromium (`dropdown-{en,zh}-learn-{width}-{state}.png`):
+
+| Page | Width | Trigger | Open menu (✓ = checked) | Horizontal overflow |
+|---|---|---|---|---|
+| /learn | 1280 | English (globe + chevron) | English✓ → /learn, 简体中文 → /zh-hans/learn; focus on English | 0px |
+| /learn | 375 | EN (chevron) | same | 0px |
+| /learn | 360 | not in the header | Menu panel list: English✓, 简体中文 | 0px |
+| /zh-hans/learn | 1280 | 简体中文 (globe + chevron) | English → /learn, 简体中文✓ → /zh-hans/learn; focus on 简体中文 | 0px |
+| /zh-hans/learn | 375 | 中文 (chevron) | same | 0px |
+| /zh-hans/learn | 360 | not in the header | Menu panel list: English, 简体中文✓ | 0px |
+
+Below 640px the trigger shows the short name of the current language (EN / 中文). The full name ("English" 107px, "简体中文" 114px) pushed the Menu button 38–45px off a 375px screen; the row has about 57px to spare. The trigger is 48px (EN) or 58px (中文).
+
+Client JS, the gzip -9 sum of the chunks each prerendered page loads, compared with main 70aa78e8:
+
+| Page | main | PR | Delta |
+|---|---|---|---|
+| /learn, /zh-hans/learn | 373,757 B | 375,296 B | +1,539 B |
+| /blog | 373,753 B | 375,291 B | +1,538 B |
+| /faq | 372,524 B | 374,062 B | +1,538 B |
+
+The header ships in every marketing page's chunks, so the delta applies to every page. It covers the menu open/close/keyboard code and the Globe, ChevronDown and Check icons.

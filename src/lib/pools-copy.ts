@@ -166,7 +166,7 @@ const ZH_HANS: PoolsCopy = {
       ? `${dex}（${chain}）上的 ${pair} 流动性池：TVL、24h 交易量和估算的 7 天手续费 APR。非价格预测。手续费收入会变化。`
       : `${dex}（${chain}）上的 ${pair} 同股票池：TVL、24h 交易量和估算的 7 天手续费 APR。非价格预测。手续费不保证。`,
     facts: "流动性池信息", pair: "交易对", chain: "链", dex: "DEX", feeTier: "费率档位", tvl: "TVL", volume24h: "24h 交易量", apr: "7 天 APR",
-    multiplier: "份额乘数", allPools: "全部流动性池",
+    multiplier: "股份乘数", allPools: "全部流动性池",
   },
 };
 
