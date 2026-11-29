@@ -78,7 +78,8 @@ export function Apr7dValue({ state, size = "lg", lowTvl = false }: {
   const copy = usePoolsCopy();
   const text = state?.status === "ready" ? pct(state.aprPct) : state?.status === "new" ? copy.apr.tooNew
     : state?.status === "missing" ? "—" : "…";
-  const value = <Apr7dPill state={state} size={size} text={text} newTitle={copy.apr.tooNewTitle} />;
+  const value = <Apr7dPill state={state} size={size} text={text} newTitle={copy.apr.tooNewTitle}
+    missingTitle={state?.status === "missing" ? copy.notes.missing(Boolean(state.degraded)) : undefined} />;
   if (size !== "sm") return value;
   // Below 768px a note may wrap ("Data / delayed") so the APR column stays narrow enough for a 360 px screen.
   const line = "whitespace-nowrap font-data text-[10px] uppercase tracking-[0.08em] text-cream/60 max-md:whitespace-normal max-md:text-right max-md:text-[9px] max-md:leading-tight";
@@ -94,8 +95,8 @@ export function Apr7dValue({ state, size = "lg", lowTvl = false }: {
   return <span className="inline-flex flex-col items-end gap-0.5">{value}{notes}</span>;
 }
 
-function Apr7dPill({ state, size, text, newTitle }: { state: Apr7dState | undefined; size: "lg" | "sm"; text: string; newTitle: string }) {
-  return <span data-testid="apr7d" data-apr-status={state?.status ?? "loading"} title={state?.status === "missing" ? state.reason : state?.status === "new" ? newTitle : undefined}
+function Apr7dPill({ state, size, text, newTitle, missingTitle }: { state: Apr7dState | undefined; size: "lg" | "sm"; text: string; newTitle: string; missingTitle?: string }) {
+  return <span data-testid="apr7d" data-apr-status={state?.status ?? "loading"} title={state?.status === "missing" ? missingTitle : state?.status === "new" ? newTitle : undefined}
     className={cn("inline-flex items-center justify-center whitespace-nowrap rounded-full font-semibold tabular-nums",
       size === "lg" ? "h-10 px-4 text-xl max-sm:h-8 max-sm:px-3 max-sm:text-base" : "h-7 min-w-[3.5rem] px-2.5 text-sm max-md:min-w-0 max-md:px-2 max-md:text-[13px]",
       state?.status === "ready" ? "bg-lemon text-ink" : size === "lg" ? "bg-ink/10 text-ink/70" : "bg-white/[0.06] text-cream/70")}>{text}</span>;

@@ -141,11 +141,19 @@ function fairPriceFromPool(pool: {
   });
 }
 
+/** The pieces of the fair-price note, so each locale words it (numbers already formatted en-US). */
+export type FairNoteParts = {
+  /** "1 {symbol} = {multiplier} shares", one per token whose multiplier is not 1. */
+  shares: readonly { symbol: string; multiplier: string }[];
+  /** "1 {first} ≈ {amount} {second}", in the on-screen pair order. */
+  fair: { first: string; amount: string; second: string };
+};
+
 /**
- * User-facing note when the fair price itself differs from 1 (DISPLAY_ONE_EPS).
+ * Pieces of the user-facing note when the fair price itself differs from 1 (DISPLAY_ONE_EPS).
  * Null when fairPriceFor is null or fair is 1 (e.g. SNDK/SNDKx, both multipliers 8).
  */
-export function scaledUiFairNote(pool: {
+export function scaledUiFairNoteParts(pool: {
   symbolA: string;
   symbolB: string;
   protocol?: string;
@@ -154,11 +162,30 @@ export function scaledUiFairNote(pool: {
   multiplierB?: number;
   fairPriceBPerA?: number;
   priceBPerA?: number | null;
-}): string | null {
+}): FairNoteParts | null {
   const result = fairPriceFromPool(pool);
   if (!result || Math.abs(result.fair - 1) < DISPLAY_ONE_EPS) return null;
-  const pairLabel = pool.pairLabel;
-  const fairLine = formatFairPriceLine({ symbolA: pool.symbolA, symbolB: pool.symbolB, fair: result.fair, ...(pairLabel ? { pairLabel } : {}) });
-  if (result.shareLines.length === 0) return fairLine;
-  return `${result.shareLines.join(". ")}. ${fairLine}`;
+  const label = pool.pairLabel ?? poolPairLabelFromSymbols(pool.symbolA, pool.symbolB, "/");
+  const parts = label.split("/").map((part) => part.trim()).filter(Boolean);
+  const first = parts[0] ?? pool.symbolA;
+  const second = parts[1] ?? pool.symbolB;
+  const amount = first === pool.symbolB && first !== pool.symbolA ? 1 / result.fair : result.fair;
+  const shares = [
+    ...(isOne(result.multiplierA) ? [] : [{ symbol: pool.symbolA, multiplier: formatShareMultiplier(result.multiplierA) }]),
+    ...(isOne(result.multiplierB) ? [] : [{ symbol: pool.symbolB, multiplier: formatShareMultiplier(result.multiplierB) }]),
+  ];
+  return { shares, fair: { first, amount: formatShareMultiplier(amount), second } };
+}
+
+/** The English note: "1 NVDAx = 1.0017 shares. Fair price: 1 NVDAx ≈ 1.0017 NVDA". */
+export function englishFairNote(parts: FairNoteParts): string {
+  const fairLine = `Fair price: 1 ${parts.fair.first} ≈ ${parts.fair.amount} ${parts.fair.second}`;
+  if (parts.shares.length === 0) return fairLine;
+  return `${parts.shares.map((line) => `1 ${line.symbol} = ${line.multiplier} shares`).join(". ")}. ${fairLine}`;
+}
+
+/** English user-facing note (see scaledUiFairNoteParts). */
+export function scaledUiFairNote(pool: Parameters<typeof scaledUiFairNoteParts>[0]): string | null {
+  const parts = scaledUiFairNoteParts(pool);
+  return parts ? englishFairNote(parts) : null;
 }

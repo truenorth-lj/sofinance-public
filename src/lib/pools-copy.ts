@@ -2,6 +2,10 @@ import type { Locale } from "@/i18n/config";
 import { cardRangeAprHelp, HIGHEST_RANGE_APR_7D_HELP, HOMEPAGE_APR_DOCS_LINK_LABEL } from "@/lib/apr-labels/copy";
 import { basedOnDataDaysLabel, MIN_APR_DATA_DAYS } from "@/lib/min-data-days";
 import { HIGHEST_RANGE_COLUMN_LABEL, HIGHEST_RANGE_HELP } from "@/lib/range-apr/copy";
+import { volumeDivergenceSentence } from "@/lib/apr-labels/copy";
+import { englishFairNote, type FairNoteParts } from "@/lib/fair-price";
+import { unavailableReasonText } from "@/lib/range-apr/format";
+import { APR7D_MISSING, APR7D_MISSING_DEGRADED } from "@/lib/unified-pools/apr7d";
 import { CALCULATE_LABEL } from "@/lib/unified-pools/calculate-label";
 import { LOW_TVL_LABEL, LOW_TVL_USD, NOT_SUPPORTED_LABEL } from "@/lib/unified-pools/model";
 
@@ -10,9 +14,8 @@ import { LOW_TVL_LABEL, LOW_TVL_USD, NOT_SUPPORTED_LABEL } from "@/lib/unified-p
  * locale. The English entries are the existing constants, so English output is unchanged. Plain TS rather than a
  * catalog because most strings take a pair label or a number; numbers stay en-US (`formatPoolUsd`, `formatAprPct`).
  *
- * Not here (still English on zh pages until C1, the `/app` PR): the open-position, share-calculator and Robinhood
- * Chain dialogs, server-side reasons (`action.reason`, APR "missing" reasons) and the per-pool notes
- * (issuer names, share multiplier, volume note).
+ * `notes` words the per-pool notes the pool data carries as values: the fair-price/multiplier note, the range chip,
+ * the volume note and the APR "missing" reasons. Issuer names stay as the issuers write them.
  */
 export type PoolsCopy = {
   meta: { title: string; description: string };
@@ -42,6 +45,17 @@ export type PoolsCopy = {
   open: {
     open: string; openPosition: string; openPositionIn: (label: string) => string; whyDisabled: (label: string) => string;
     notSupported: string; whyUnsupported: (label: string) => string;
+  };
+  notes: {
+    /** Fair-price note from `scaledUiFairNoteParts` (numbers already formatted). */
+    fair: (parts: FairNoteParts) => string;
+    /** Range chip / "Best" label, from the English preset label (preset names stay English, glossary). */
+    range: (label: string) => string;
+    volume: (ratioText: string, direction: "hot" | "cold") => string;
+    missing: (degraded: boolean) => string;
+    degradedData: string;
+    /** Fee cell for a pool without a fixed fee tier (Uniswap v4 dynamic fee). */
+    dynamicFee: string;
   };
   detail: {
     home: string; title: (pair: string, dex: string) => string; subline: (chain: string, dex: string, feeTier: string) => string;
@@ -95,6 +109,14 @@ const EN: PoolsCopy = {
   open: {
     open: "Open", openPosition: "Open position", openPositionIn: (label) => `Open position in ${label}`,
     whyDisabled: (label) => `Why ${label} cannot be opened here`, notSupported: NOT_SUPPORTED_LABEL, whyUnsupported: (label) => `Why ${label} is not supported yet`,
+  },
+  notes: {
+    fair: englishFairNote,
+    range: (label) => label,
+    volume: volumeDivergenceSentence,
+    missing: (degraded) => (degraded ? APR7D_MISSING_DEGRADED : APR7D_MISSING),
+    degradedData: unavailableReasonText("degraded-data"),
+    dynamicFee: "Dynamic",
   },
   detail: {
     home: "Home",
@@ -156,6 +178,15 @@ const ZH_HANS: PoolsCopy = {
   open: {
     open: "开仓", openPosition: "开仓", openPositionIn: (label) => `在 ${label} 开仓`,
     whyDisabled: (label) => `为什么无法在此为 ${label} 开仓`, notSupported: "暂不支持", whyUnsupported: (label) => `为什么暂不支持 ${label}`,
+  },
+  notes: {
+    fair: ({ shares, fair }) => [...shares.map((line) => `1 ${line.symbol} = ${line.multiplier} 股`), `合理价格：1 ${fair.first} ≈ ${fair.amount} ${fair.second}`].join("。"),
+    // "Tight (±0.05%)" → "Tight（±0.05%）", "Min (±10 ticks)" → "Min（±10 个 tick）"; the preset names stay English (glossary).
+    range: (label) => label.replace(/±(\d+) ticks/, "±$1 个 tick").replace(/\s*\((.*)\)\s*$/, "（$1）"),
+    volume: (ratioText, direction) => `今日交易量是 7 天平均的 ${ratioText}×，因此今日手续费${direction === "hot" ? "高于" : "低于"}这个 7 天估算。`,
+    missing: (degraded) => (degraded ? "近期交易数据不足，无法给出 7 天估算。" : "目前没有 7 天估算。"),
+    degradedData: "近期价格历史暂时不可用，因此不显示估算。请稍后再试",
+    dynamicFee: "动态",
   },
   detail: {
     home: "首页",

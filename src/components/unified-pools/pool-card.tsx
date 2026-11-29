@@ -5,12 +5,11 @@ import Link from "next/link";
 import { cardRangeAprHelp } from "@/lib/apr-labels/copy";
 import { cn } from "@/lib/cn";
 import { uiFor } from "@/lib/dex/client";
-import { volumeDivergenceNote } from "@/lib/apr-labels/volume-divergence";
+import { volumeDivergence } from "@/lib/apr-labels/volume-divergence";
 import { HIGHEST_RANGE_COLUMN_LABEL, HIGHEST_RANGE_HELP } from "@/lib/range-apr/copy";
-import { unavailableReasonText } from "@/lib/range-apr/format";
 import { pairIssuerLabel } from "@/lib/rwa-pair-names";
 import type { TokenIconMap } from "@/lib/token-icons/map";
-import { scaledUiFairNote } from "@/lib/fair-price";
+import { scaledUiFairNoteParts } from "@/lib/fair-price";
 import { isLowTvl, PROTOCOL_LABELS, type UnifiedPool } from "@/lib/unified-pools/model";
 import { poolPlanCapability } from "@/lib/unified-pools/plan-support";
 import { InfoTip } from "../info-tip";
@@ -59,16 +58,19 @@ export function PoolCard({ pool, apr, action, icons, onCalculate, calculateHref,
   detailHref?: string;
 }) {
   const ready = apr?.status === "ready" ? apr : null;
-  const volumeNote = ready ? volumeDivergenceNote(pool.volume24hUsd, ready.avgDailyVolumeUsd) : null;
+  const divergence = ready ? volumeDivergence(pool.volume24hUsd, ready.avgDailyVolumeUsd) : null;
   const withVolumeNote = (text: string) => (volumeNote ? `${text} ${volumeNote}` : text);
   const freshness = apr && apr.status !== "loading" ? apr.freshness : undefined;
   const ui = uiFor(pool.protocol);
   const chain = chainMeta(pool.chain);
-  const scaledNote = scaledUiFairNote(pool);
+
   const externalUrl = ui.externalPoolUrl?.(pool.poolAddress);
   const plan = poolPlanCapability(pool);
   const copy = usePoolsCopy();
   const en = copy === POOLS_COPY.en;
+  const volumeNote = divergence ? copy.notes.volume(divergence.ratioText, divergence.direction) : null;
+  const fairParts = scaledUiFairNoteParts(pool);
+  const scaledNote = fairParts ? copy.notes.fair(fairParts) : null;
   return <li className="flex min-w-0 flex-col rounded-[28px] bg-cream p-6 text-ink" data-pool={pool.key} data-chain={pool.chain}>
     <div className="flex flex-wrap items-center gap-1.5"><ChainBadge chain={pool.chain} /><span className={cn(chip, "border border-ink/25")}>{PROTOCOL_LABELS[pool.protocol]}</span>
       {isLowTvl(pool) && apr?.status !== "new" && <LowTvlTag tone="light" />}</div>
@@ -90,11 +92,11 @@ export function PoolCard({ pool, apr, action, icons, onCalculate, calculateHref,
           {withVolumeNote(en ? cardRangeAprHelp(ready.days) : copy.apr.cardHelp(ready.days))}{ready.lowConfidence ? copy.apr.lowConfidence : ""}
         </AprTip>
           : apr?.status === "new" ? <AprTip label={en ? NEW_POOL_LABEL : copy.apr.tooNew}>{en ? newPoolTitle() : copy.apr.tooNewTitle}</AprTip>
-          : apr?.status === "missing" ? <AprTip label={en ? APR7D_SHORT : copy.apr.short}>{apr.degraded ? `${unavailableReasonText("degraded-data")}.` : apr.reason}</AprTip>
+          : apr?.status === "missing" ? <AprTip label={en ? APR7D_SHORT : copy.apr.short}>{apr.degraded ? `${copy.notes.degradedData}${en ? "." : "。"}` : copy.notes.missing(false)}</AprTip>
           : <AprTip label={en ? APR7D_SHORT : copy.apr.short} />}
       </div>
     </div>
-    {apr?.status === "missing" && <p className="mt-2 text-xs text-ink/60">{apr.reason}</p>}
+    {apr?.status === "missing" && <p className="mt-2 text-xs text-ink/60">{copy.notes.missing(Boolean(apr.degraded))}</p>}
     {apr?.status === "new" && <p className="mt-2 text-xs text-ink/60" data-testid="apr7d-new-note">
       {en ? <>Too new for an APR: it shows once the pool has {MIN_APR_DATA_DAYS} complete day of data.</> : copy.apr.tooNewNote}</p>}
     {ready && isShortAprWindow(ready.days) && <p className="mt-2 text-xs text-ink/60" data-testid="apr7d-short-note">
@@ -108,13 +110,13 @@ export function PoolCard({ pool, apr, action, icons, onCalculate, calculateHref,
         {ready && <InfoTip label={copy.apr.aboutHighestRange} placement="above" tone="light">{en ? HIGHEST_RANGE_HELP : copy.apr.highestRangeHelp}</InfoTip>}
       </p>
       <span data-testid="highest-range" className={cn("mt-1.5 inline-block max-w-full truncate rounded-full px-3 py-1 align-top text-sm font-medium", ready ? "bg-lilac" : "bg-ink/10")}>
-        {ready ? ready.rangeLabel : apr?.status === "missing" || apr?.status === "new" ? "—" : "…"}
+        {ready ? copy.notes.range(ready.rangeLabel) : apr?.status === "missing" || apr?.status === "new" ? "—" : "…"}
       </span>
     </div>}
     <dl className="mt-5 grid grid-cols-3 gap-x-4 gap-y-4 border-t border-ink/20 pt-4">
       <div><dt className={cardEyebrow}>{copy.card.tvl}</dt><dd className="mt-1 font-semibold tabular-nums">{money(pool.tvlUsd)}</dd></div>
       <div><dt className={cardEyebrow}>{copy.card.volume}</dt><dd className="mt-1 font-semibold tabular-nums">{money(pool.volume24hUsd)}</dd></div>
-      <div><dt className={cardEyebrow}>{copy.card.fee}</dt><dd className="mt-1 font-semibold tabular-nums">{pool.feeTierBps === null ? (chain?.nullFeeLabel ?? "—") : `${pool.feeTierBps} bps`}</dd></div>
+      <div><dt className={cardEyebrow}>{copy.card.fee}</dt><dd className="mt-1 font-semibold tabular-nums">{pool.feeTierBps === null ? (chain?.nullFeeLabel === "Dynamic" ? copy.notes.dynamicFee : chain?.nullFeeLabel ?? "—") : `${pool.feeTierBps} bps`}</dd></div>
     </dl>
     <div className="mt-auto flex flex-wrap items-center gap-3 pt-5">
       <OpenButton action={action} label={pool.pairLabel} />
