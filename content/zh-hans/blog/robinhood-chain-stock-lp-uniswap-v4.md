@@ -1,6 +1,6 @@
 ---
 title: "Robinhood Chain 股票 LP：Uniswap v4 上的同股票池详解"
-description: "Robinhood Chain 上的股票 LP：Robinhood 股票代币与 Ondo Stocks 在 Uniswap v4 池中配对（如 NVDA/NVDAon），所需条件、成本与风险。"
+description: "Robinhood Chain 股票 LP：Robinhood 股票代币与 Ondo Stocks 在 Uniswap v4 池中配对，所需条件、成本与风险。"
 datePublished: "2026-11-21"
 dateModified: "2026-11-21"
 sourceSlug: "robinhood-chain-stock-lp-uniswap-v4"
