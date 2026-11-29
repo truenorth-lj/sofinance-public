@@ -46,7 +46,8 @@ export function isStorageSecurityError(event: ErrorEvent): boolean {
     }
     const text = pieces.join(" ");
     if (!/SecurityError/i.test(text)) return false;
-    return /localStorage|sessionStorage|access is denied for this document|the operation is insecure/i.test(text);
+    // Only when the message names Web Storage. Generic Firefox/Safari "The operation is insecure" is not storage-specific.
+    return /localStorage|sessionStorage/i.test(text);
   } catch {
     return false;
   }

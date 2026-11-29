@@ -2,6 +2,7 @@ import { VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
 import { z } from "zod";
 import type { WithdrawPrepared, WithdrawRequest } from "@sofinance/engine/withdraw/types";
+import { safeLocalStorage } from "./safe-storage";
 
 // The existing unversioned on-disk contract. Never replace prepared/request with display projections.
 export type WithdrawCheckpoint = {
@@ -77,10 +78,11 @@ export function isWithdrawCheckpoint(value: unknown, wallet: string, positionMin
 }
 export function withdrawCheckpointKey(wallet: string, positionMint: string) { return `sofinance:withdraw:${wallet}:${positionMint}`; }
 
-// Resolve localStorage inside the try as even accessing the browser property can throw.
+// Blocked documents throw on the localStorage property itself; use the in-memory fallback so that
+// is not misreported as a history mismatch. The try still covers getItem failures.
 export function readWithdrawHistory(wallet: string, positionMint: string): WithdrawHistory {
  let raw: string | null;
- try { raw = localStorage.getItem(withdrawCheckpointKey(wallet, positionMint)); } catch { return { kind: "unavailable" }; }
+ try { raw = safeLocalStorage().getItem(withdrawCheckpointKey(wallet, positionMint)); } catch { return { kind: "unavailable" }; }
  if (raw === null) return { kind: "missing", raw };
  try {
   const value: unknown = JSON.parse(raw);
@@ -100,8 +102,9 @@ export function writeWithdrawHistory(wallet: string, positionMint: string, expec
  try {
   const key = withdrawCheckpointKey(wallet, positionMint);
   const raw = value === null ? null : JSON.stringify(value);
-  if (raw === null) localStorage.removeItem(key); else localStorage.setItem(key, raw);
-  if (localStorage.getItem(key) !== raw) throw new WithdrawHistoryError();
+  const storage = safeLocalStorage();
+  if (raw === null) storage.removeItem(key); else storage.setItem(key, raw);
+  if (storage.getItem(key) !== raw) throw new WithdrawHistoryError();
   return value === null ? { kind: "missing", raw: null } : { kind: "valid", raw: raw!, checkpoint: value };
  } catch { throw new WithdrawHistoryError(); }
 }

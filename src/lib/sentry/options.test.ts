@@ -501,6 +501,21 @@ describe("beforeSend drops Web Storage SecurityError", () => {
     expect(event).toBeNull();
   });
 
+  it("keeps a non-storage SecurityError such as Firefox's generic 'The operation is insecure'", () => {
+    const options = sentryInitOptions();
+    const event = keptEvent(options.beforeSend({
+      type: undefined,
+      exception: {
+        values: [{
+          type: "SecurityError",
+          value: "The operation is insecure.",
+        }],
+      },
+    } as unknown as ErrorEvent));
+    expect(event.exception?.values?.[0]?.type).toBe("SecurityError");
+    expect(event.exception?.values?.[0]?.value).toBe("The operation is insecure.");
+  });
+
   it("still reports an ordinary application error", () => {
     const options = sentryInitOptions();
     const event = keptEvent(options.beforeSend({
