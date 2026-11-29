@@ -40,7 +40,7 @@ describe("localeRoute", () => {
   it("answers every /zh-hans path as missing (real 404) while no zh area is translated", () => {
     for (const path of ["/zh-hans", "/zh-hans/learn", "/zh-hans/learn/what-is-a-same-stock-lp-pool", "/zh-hans/app/portfolio",
       "/zh-hans/pools/tslax-tsla", "/zh-hans/fees", "/zh-hans/nope"]) {
-      expect(localeRoute(path)).toEqual({ kind: "missing" });
+      expect(localeRoute(path, { "zh-hans": [] })).toEqual({ kind: "missing", locale: "zh-hans" });
     }
   });
 
@@ -49,7 +49,7 @@ describe("localeRoute", () => {
     expect(localeRoute("/zh-hans/learn/x", LEARN_COVERED)).toEqual({ kind: "page", locale: "zh-hans", path: "/learn/x" });
     expect(localeRoute("/zh-hans", LEARN_COVERED)).toEqual({ kind: "page", locale: "zh-hans", path: "/" });
     for (const path of ["/zh-hans/blog", "/zh-hans/app/portfolio", "/zh-hans/learnx", "/zh-hans/en/learn"]) {
-      expect(localeRoute(path, LEARN_COVERED), path).toEqual({ kind: "missing" });
+      expect(localeRoute(path, LEARN_COVERED), path).toEqual({ kind: "missing", locale: "zh-hans" });
     }
     // The English page is unaffected by zh coverage.
     expect(localeRoute("/learn", LEARN_COVERED)).toEqual({ kind: "page", locale: "en", path: "/learn" });

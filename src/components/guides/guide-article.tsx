@@ -4,7 +4,12 @@ import { InkShell } from "@/components/ink";
 import { PageHeader } from "@/components/page-header";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { GUIDE_RISK_LINE, guideJsonLd, type GuideBlock, type GuidePage } from "@/lib/guides";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
+import { localizedHref } from "@/i18n/links";
+import { getT } from "@/i18n/server";
+import { formatContentDate } from "@/lib/content-date";
+import { type GuideBlock, type GuidePage } from "@/lib/guides";
+import { guideJsonLd } from "@/lib/guides-json-ld";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { DOCS_ROUTES } from "@/lib/public-urls";
 
@@ -20,11 +25,16 @@ function Block({ block }: { block: GuideBlock }) {
   );
 }
 
-/** Server-rendered guide page: title + subline, one card per question (h2 + answer), related links, risk line, JSON-LD. */
-export function GuideArticle({ page, children }: { page: GuidePage; children?: ReactNode }) {
+/**
+ * Server-rendered guide page: title + subline, one card per question (h2 + answer), related links, risk line, JSON-LD.
+ * `page` is already in `locale` (the English guide, or its translation); the surrounding labels come from the `guides`
+ * catalog and related links resolve to the translated page when there is one.
+ */
+export function GuideArticle({ page, locale = DEFAULT_LOCALE, children }: { page: GuidePage; locale?: Locale; children?: ReactNode }) {
+  const t = getT(locale, "guides");
   return (
     <InkShell>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(guideJsonLd(page)) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(guideJsonLd(page, locale)) }} />
       <SiteHeader />
       <main id="main">
         <article>
@@ -33,7 +43,7 @@ export function GuideArticle({ page, children }: { page: GuidePage; children?: R
             subline={
               <>
                 <p>{page.intro}</p>
-                <p className="mt-1 font-data text-[11px] uppercase tracking-[0.12em] text-smoke">Updated {page.updated}</p>
+                <p className="mt-1 font-data text-[11px] uppercase tracking-[0.12em] text-smoke">{t("updated", { date: formatContentDate(page.updated, locale) })}</p>
               </>
             }
           />
@@ -51,12 +61,12 @@ export function GuideArticle({ page, children }: { page: GuidePage; children?: R
 
           {children}
 
-          <nav aria-label="Related pages" className={card}>
-            <p className="font-data text-[10px] uppercase tracking-[0.14em] text-smoke">Related</p>
+          <nav aria-label={t("relatedLabel")} className={card}>
+            <p className="font-data text-[10px] uppercase tracking-[0.14em] text-smoke">{t("relatedHeading")}</p>
             <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
               {page.related.map((link) => (
                 <li key={link.href}>
-                  <Link href={link.href} className="text-lemon underline underline-offset-2 hover:text-[#fff27f]">
+                  <Link href={localizedHref(link.href, locale)} className="text-lemon underline underline-offset-2 hover:text-[#fff27f]">
                     {link.label}
                   </Link>
                 </li>
@@ -65,12 +75,14 @@ export function GuideArticle({ page, children }: { page: GuidePage; children?: R
           </nav>
 
           <p className="mt-3 rounded-[28px] border border-white/12 bg-char px-6 py-5 text-sm leading-6 text-smoke sm:px-8">
-            {GUIDE_RISK_LINE} Read the{" "}
-            <Link href={DOCS_ROUTES.risks} className="text-cream underline underline-offset-2">risks</Link> before you open a position.
+            {t("riskLine")}{locale === DEFAULT_LOCALE ? " " : ""}
+            {t.rich("readRisks", {
+              risks: (chunks) => <Link href={DOCS_ROUTES.risks} className="text-cream underline underline-offset-2">{chunks}</Link>,
+            })}
           </p>
         </article>
       </main>
-      <SiteFooter variant="marketing" />
+      <SiteFooter variant="marketing" locale={locale} />
     </InkShell>
   );
 }

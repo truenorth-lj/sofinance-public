@@ -1,5 +1,5 @@
 import { DEFAULT_LOCALE, LOCALES, PREFIXED_LOCALES, type Locale } from "./config";
-import { COVERAGE, isCovered, type Coverage } from "./coverage";
+import { COVERAGE, isCovered, prerenderedLocales, type Coverage } from "./coverage";
 
 const LOCALE_SEGMENTS: readonly string[] = LOCALES;
 
@@ -9,13 +9,14 @@ const LOCALE_SEGMENTS: readonly string[] = LOCALES;
  * - `file`: not a page (API, PostHog relay, Next assets, metadata routes, `public/` files). Left exactly as today.
  * - `redirect`: `/en` and `/en/*` → the unprefixed URL (308), so English has one public URL.
  * - `missing`: a prefixed path whose page is not translated (not in `coverage.ts`) → rewrite to a missing route for a
- *   real 404 status. (A page-level `notFound()` would stream as 200 under the root Suspense; see src/lib/flagged-pages.ts.)
+ *   real 404 status, rendered in `locale` (see `notFoundLocale`). (A page-level `notFound()` would stream as 200 under the
+ *   root Suspense; see src/lib/flagged-pages.ts.)
  * - `page`: a page in `locale`; `path` is the locale-free public path the rest of the proxy works on.
  */
 export type LocaleRoute =
   | { readonly kind: "file" }
   | { readonly kind: "redirect"; readonly to: string }
-  | { readonly kind: "missing" }
+  | { readonly kind: "missing"; readonly locale: Locale }
   | { readonly kind: "page"; readonly locale: Locale; readonly path: string };
 
 /** Path prefixes that are never pages. The proxy matcher already skips most; this list is the explicit guarantee. */
@@ -47,7 +48,15 @@ export function localeRoute(pathname: string, coverage: Coverage = COVERAGE): Lo
   const locale = PREFIXED_LOCALES.find((segment) => underPrefix(pathname, `/${segment}`));
   if (!locale) return { kind: "page", locale: DEFAULT_LOCALE, path: pathname };
   const path = pathname.slice(locale.length + 1) || "/";
-  return isCovered(locale, path, coverage) ? { kind: "page", locale, path } : { kind: "missing" };
+  return isCovered(locale, path, coverage) ? { kind: "page", locale, path } : { kind: "missing", locale };
+}
+
+/**
+ * The language a 404 renders in: the request's, once that locale is prerendered (has any translated page), so a
+ * `/zh-hans/*` miss gets the Chinese 404 inside the Chinese document; else English.
+ */
+export function notFoundLocale(locale: Locale, coverage: Coverage = COVERAGE): Locale {
+  return prerenderedLocales(coverage).includes(locale) ? locale : DEFAULT_LOCALE;
 }
 
 /**

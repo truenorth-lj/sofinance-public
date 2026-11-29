@@ -1,0 +1,15 @@
+{
+  "updated": "更新于 {date}",
+  "relatedHeading": "相关阅读",
+  "relatedLabel": "相关页面",
+  "riskLine": "提供流动性可能亏损。手续费 APR 与交易量数据来自近期时间窗口，每日变化。手续费不保证。不构成投资建议。",
+  "readRisks": "开仓前请阅读<risks>风险说明（英文）</risks>。",
+  "breadcrumbHome": "首页",
+  "breadcrumbLearn": "教程",
+  "breadcrumbPricing": "定价",
+  "breadcrumbBlog": "博客",
+  "blogEyebrow": "博客",
+  "appCtaTitle": "打开应用",
+  "appCtaBody": "浏览 Solana 与 Robinhood Chain 上的同股票池，比较价格区间（在 Solana 上，基于过去 7 天的手续费数据挑选），并从你自己的钱包开仓。",
+  "appCtaButton": "前往应用"
+}

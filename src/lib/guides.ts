@@ -1,5 +1,4 @@
-import { ORGANIZATION_ID, type JsonLd } from "@/lib/json-ld";
-import { APP_ROUTES, CANONICAL_SITE_URL, DOCS_ROUTES, FAQ_ROUTE, GUIDE_ROUTES, blogArticlePath } from "@/lib/public-urls";
+import { APP_ROUTES, DOCS_ROUTES, FAQ_ROUTE, GUIDE_ROUTES, blogArticlePath } from "@/lib/public-urls";
 
 /**
  * Public guide pages (`/fees`, `/use-cases/*`, `/learn/*`): plain answers to the questions people ask search engines
@@ -584,54 +583,6 @@ export function guideAnswerText(qa: GuideQa): string {
   return qa.blocks.map((block) => (block.kind === "p" ? block.text : block.items.join(" "))).join(" ");
 }
 
-export function guideJsonLd(page: GuidePage): JsonLd {
-  const url = `${CANONICAL_SITE_URL}${page.path}`;
-  const parent = page.kind === "pricing"
-    ? { name: "Pricing", path: GUIDE_ROUTES.fees }
-    : { name: "Learn", path: GUIDE_ROUTES.learn };
-  const breadcrumbs = [
-    { "@type": "ListItem", position: 1, name: "Home", item: CANONICAL_SITE_URL },
-    { "@type": "ListItem", position: 2, name: parent.name, item: `${CANONICAL_SITE_URL}${parent.path}` },
-    ...((page.path === parent.path) ? [] : [
-      { "@type": "ListItem", position: 3, name: page.title, item: url },
-    ]),
-  ];
-  return {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Article",
-        "@id": `${url}#article`,
-        headline: page.title,
-        description: page.metaDescription,
-        url,
-        mainEntityOfPage: url,
-        datePublished: GUIDES_PUBLISHED,
-        dateModified: page.updated,
-        image: `${CANONICAL_SITE_URL}/og.png`,
-        inLanguage: "en",
-        author: { "@id": ORGANIZATION_ID },
-        publisher: { "@id": ORGANIZATION_ID },
-        isPartOf: { "@id": `${CANONICAL_SITE_URL}/#website` },
-      },
-      {
-        "@type": "FAQPage",
-        "@id": `${url}#faq`,
-        url,
-        mainEntity: page.qas.map((qa) => ({
-          "@type": "Question",
-          name: qa.question,
-          acceptedAnswer: { "@type": "Answer", text: guideAnswerText(qa) },
-        })),
-      },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: breadcrumbs,
-      },
-    ],
-  };
-}
-
 /** Index page (`/learn`) copy. */
 export const LEARN_INDEX = {
   path: GUIDE_ROUTES.learn,
@@ -639,42 +590,3 @@ export const LEARN_INDEX = {
   metaDescription:
     "Beginner guides to same-stock liquidity pools: what they are, how to open a position on Raydium, Meteora or Robinhood Chain, impermanent loss, pricing and TSLA/SPCX use cases.",
 } as const;
-
-/** CollectionPage + ItemList + BreadcrumbList for the /learn index (guides already have Article JSON-LD). */
-export function learnIndexJsonLd(): JsonLd {
-  const url = `${CANONICAL_SITE_URL}${LEARN_INDEX.path}`;
-  return {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "CollectionPage",
-        "@id": `${url}#page`,
-        name: LEARN_INDEX.metaTitle,
-        description: LEARN_INDEX.metaDescription,
-        url,
-        datePublished: GUIDES_PUBLISHED,
-        dateModified: GUIDES_UPDATED,
-        inLanguage: "en",
-        isPartOf: { "@id": `${CANONICAL_SITE_URL}/#website` },
-        publisher: { "@id": ORGANIZATION_ID },
-        mainEntity: {
-          "@type": "ItemList",
-          itemListElement: GUIDE_PAGES.map((page, index) => ({
-            "@type": "ListItem",
-            position: index + 1,
-            name: page.title,
-            item: `${CANONICAL_SITE_URL}${page.path}`,
-          })),
-        },
-      },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          { "@type": "ListItem", position: 1, name: "Home", item: CANONICAL_SITE_URL },
-          { "@type": "ListItem", position: 2, name: "Learn", item: url },
-        ],
-      },
-    ],
-  };
-}
-

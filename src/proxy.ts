@@ -6,7 +6,7 @@ import { unifiedAppRedirect } from "@/lib/unified-pools/deep-link";
 import { REGION_NOTICE_COOKIE, REGION_NOTICE_COOKIE_MAX_AGE, regionNoticeForCountry } from "@/lib/region-notice";
 import { requestCountry } from "@/lib/request-origin/country";
 import { DEFAULT_LOCALE } from "@/i18n/config";
-import { localeInternalPath, localeRoute, localizedPath } from "@/i18n/routing";
+import { localeInternalPath, localeRoute, localizedPath, notFoundLocale } from "@/i18n/routing";
 
 /**
  * Next.js 16 Proxy (formerly middleware). Host-based App rewrite, plus the region-notice flag cookie
@@ -33,8 +33,11 @@ export function proxy(request: NextRequest) {
   if (route.kind === "redirect") {
     return NextResponse.redirect(new URL(`${route.to}${request.nextUrl.search}`, request.url), 308);
   }
-  // Missing routes are rewritten inside the English tree so the 404 renders through the normal root layout.
-  if (route.kind === "missing") return withRegionNotice(request, rewriteTo(request, localeInternalPath(DEFAULT_LOCALE, FLAG_OFF_NOT_FOUND_PATH)));
+  // Missing routes are rewritten to a path no page matches, inside the request's locale tree once it is prerendered
+  // (else English), so the 404 renders through the normal root layout in that language.
+  if (route.kind === "missing") {
+    return withRegionNotice(request, rewriteTo(request, localeInternalPath(notFoundLocale(route.locale), FLAG_OFF_NOT_FOUND_PATH)));
+  }
 
   // Every later step reads the locale-free path, so no existing rule changes meaning under `/zh-hans`.
   const path = route.kind === "page" ? route.path : request.nextUrl.pathname;
@@ -43,7 +46,7 @@ export function proxy(request: NextRequest) {
   const rewritePath = isAppSubdomainHost(host) ? appSubdomainRewritePath(path) : null;
   if (isFlaggedOffPage(rewritePath ?? path)) {
     // Real 404 status for flag-off pages (a dynamic page's notFound() streams as 200 under the root Suspense).
-    return withRegionNotice(request, rewriteTo(request, localeInternalPath(DEFAULT_LOCALE, FLAG_OFF_NOT_FOUND_PATH)));
+    return withRegionNotice(request, rewriteTo(request, localeInternalPath(notFoundLocale(locale), FLAG_OFF_NOT_FOUND_PATH)));
   }
   // `/app/rhc` and old `/app?openPool=` links → the pools page (flag-off pages above stay 404). A real 307, kept in
   // the request's locale.
