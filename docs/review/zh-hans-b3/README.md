@@ -43,8 +43,8 @@ Client JS, the gzip -9 sum of the chunks each prerendered page loads, compared w
 
 | Page | main | PR | Delta |
 |---|---|---|---|
-| /learn, /zh-hans/learn | 373,757 B | 375,262 B | +1,505 B |
-| /blog | 373,753 B | 375,257 B | +1,504 B |
-| /faq | 372,524 B | 374,028 B | +1,504 B |
+| /learn, /zh-hans/learn | 373,757 B | 375,296 B | +1,539 B |
+| /blog | 373,753 B | 375,291 B | +1,538 B |
+| /faq | 372,524 B | 374,062 B | +1,538 B |
 
 The header ships in every marketing page's chunks, so the delta applies to every page. It covers the menu open/close/keyboard code and the Globe, ChevronDown and Check icons.
