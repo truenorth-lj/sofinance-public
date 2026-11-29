@@ -30,10 +30,14 @@ export function compoundAllReviewLabelOf(key: string) {
   return LABELS[key] ?? { title: key };
 }
 
+/** Production display names from the DEX registry (lookup only — no id comparisons). */
+const REVIEW_DEX_DISPLAY: Record<string, string> = {
+  "raydium-clmm": "Raydium CLMM",
+  "meteora-dlmm": "Meteora",
+};
+
 export function compoundAllReviewDexName(dex: string) {
-  if (dex === "raydium-clmm") return "Raydium";
-  if (dex === "meteora-dlmm") return "Meteora";
-  return dex;
+  return REVIEW_DEX_DISPLAY[dex] ?? dex;
 }
 
 /** What the setup header must say for this fixture after skip-threshold defaults are applied. */
