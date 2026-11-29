@@ -5,9 +5,10 @@ import { useEffect, useMemo } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { OpenRangePreset, OpenRangeUiPreset } from "@sofinance/engine/open-range-presets";
 import Link from "next/link";
-import { BEST_HELP, BEST_LABEL, APR_ESTIMATE_CAVEAT, APR_ESTIMATE_LABEL } from "@/lib/range-apr/copy";
 import { DOCS_ROUTES } from "@/lib/public-urls";
-import { formatEstimate, unavailableReasonText } from "@/lib/range-apr/format";
+import { formatEstimate } from "@/lib/range-apr/format";
+import { OPEN_COPY } from "@/lib/open-copy";
+import { useLocale } from "@/i18n/locale-context";
 import { MICRO_PRESET_ID, microBandLabel } from "@sofinance/engine/range-apr/micro-range";
 import { buildPresetList, type BestButton } from "@/lib/range-apr/preset-list";
 import { rangeAprPayload } from "@/lib/range-apr/display-policy";
@@ -37,30 +38,31 @@ function formatDepositUsd(value: number): string {
 function Headline({ apr, sized, preview, selection, best, others }: {
   apr: PoolRangeAprState; sized: PoolRangeAprPayload | null; preview: boolean; selection: SelectionEstimate | null; best: BestButton | null; others: readonly OtherRange[];
 }) {
+  const copy = OPEN_COPY[useLocale()].picker;
   let value = "—";
   let estimated = false;
   let detail: string | null = null;
   if (apr.status === "loading") {
-    value = "Estimating…";
+    value = copy.estimating;
   } else if (apr.status === "error") {
-    detail = "Estimate unavailable right now. Creating a position is not affected.";
+    detail = copy.estimateError;
   } else if (apr.status === "ready" && selection) {
-    if (selection.status === "incomplete") detail = "Enter a min and max price to see an estimate.";
-    else if (selection.status === "invalid") detail = unavailableReasonText("invalid-range");
-    else if (selection.estimate.status === "unavailable") detail = unavailableReasonText(selection.estimate.reason);
+    if (selection.status === "incomplete") detail = copy.enterMinMax;
+    else if (selection.status === "invalid") detail = copy.unavailable("invalid-range");
+    else if (selection.estimate.status === "unavailable") detail = copy.unavailable(selection.estimate.reason);
     else {
       value = formatEstimate(selection.estimate);
       estimated = true;
-      detail = `About ${selection.estimate.inRangeVolumePct.toFixed(0)}% of recent volume traded inside this range. ${preview ? "Preview assumes a" : "For a"} ~${formatDepositUsd(sized?.referenceCapitalUsd ?? apr.data.referenceCapitalUsd)} deposit; assumes price stays in range.`;
+      detail = copy.inRange(selection.estimate.inRangeVolumePct.toFixed(0), preview, formatDepositUsd(sized?.referenceCapitalUsd ?? apr.data.referenceCapitalUsd));
     }
   }
   return (
     <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-xs" aria-live="polite">
       <p className="flex flex-wrap items-center gap-1.5 text-smoke">
-        {APR_ESTIMATE_LABEL}
-        <InfoTip label={`About ${APR_ESTIMATE_LABEL}`}>{APR_ESTIMATE_CAVEAT}</InfoTip>
+        {copy.aprLabel}
+        <InfoTip label={copy.about(copy.aprLabel)}>{copy.caveat}</InfoTip>
         <Link href={DOCS_ROUTES.feeApr} className="text-[11px] text-lemon underline underline-offset-2 hover:text-[#fff27f]">
-          Fee APR
+          {copy.feeAprLink}
         </Link>
       </p>
       <p
@@ -74,16 +76,16 @@ function Headline({ apr, sized, preview, selection, best, others }: {
       </p>
       {detail && <p className="mt-2 text-[11px] leading-5 text-smoke">{detail}</p>}
       {apr.status === "ready" && apr.data.sample.confidence === "low" && (
-        <p className="mt-1 text-[11px] leading-5 text-smoke">Low confidence: thin or patchy recent trading, so treat this as a rough guide.</p>
+        <p className="mt-1 text-[11px] leading-5 text-smoke">{copy.lowConfidence}</p>
       )}
       {best && (
         <p className="mt-1 text-[11px] leading-5 text-smoke" data-testid="best-explainer">
-          {`${BEST_LABEL} for this pool is ${best.resolvedLabel}: the highest estimated fee APR of the candidate ranges over the last 7 days${sized ? ` for a ~${formatDepositUsd(sized.referenceCapitalUsd)} deposit` : ""}. Not a prediction.`}
+          {copy.bestExplainer(best.resolvedLabel, sized ? formatDepositUsd(sized.referenceCapitalUsd) : null)}
         </p>
       )}
       {others.length > 0 && (
         <p className="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-white/12 pt-3 text-smoke">
-          Other ranges
+          {copy.otherRanges}
           <span className="flex flex-wrap gap-x-4 gap-y-1">
             {others.map((other) => (
               <span key={other.id} className="inline-flex items-baseline gap-1.5">
@@ -119,6 +121,8 @@ export function RangePresetPicker({
   /** Venue caps (e.g. Meteora 70 bins) that hide a preset from Best and disable its button. */
   unavailable?: Partial<Record<OpenRangeUiPreset["id"], string>>;
 }) {
+  const locale = useLocale();
+  const copy = OPEN_COPY[locale].picker;
   const served = apr.status === "ready" ? apr.data : null;
   // Re-priced locally for the typed amount (fee share changes with deposit size); ranking is by APR only.
   const data = useMemo(() => {
@@ -146,7 +150,11 @@ export function RangePresetPicker({
   }, [hiddenSelection, bestId, onSelect]);
   const preset = (id: OpenRangeUiPreset["id"]) => presets.find((item) => item.id === id);
   // Micro is defined in tick-spacing steps; with the pool known it is shown as a percent like the others.
-  const band = (id: OpenRangeUiPreset["id"]) => (id === MICRO_PRESET_ID && data ? microBandLabel(data.pool.tickSpacing) : preset(id)?.band);
+  const band = (id: OpenRangeUiPreset["id"]) => {
+    if (id === MICRO_PRESET_ID && data) return microBandLabel(data.pool.tickSpacing);
+    const text = preset(id)?.band;
+    return text === undefined ? text : copy.band(text);
+  };
   // The estimates live in one place, the APR card: its headline is the selection, and the rest are listed under it.
   const candidates = [
     ...(best ? [{ id: best.id, name: best.resolvedLabel, estimate: best.estimate }] : []),
@@ -157,17 +165,17 @@ export function RangePresetPicker({
       .map((candidate) => ({ id: candidate.id, name: candidate.name, text: formatEstimate(candidate.estimate) }))
     : [];
   const tips = [
-    ...(best ? [{ key: "best", label: `About ${BEST_LABEL}`, text: BEST_HELP }] : []),
-    ...presets.filter((item) => item.help).map((item) => ({ key: item.id, label: `About ${item.shortLabel}`, text: item.help })),
+    ...(best ? [{ key: "best", label: copy.about(copy.best), text: copy.bestHelp }] : []),
+    ...presets.filter((item) => item.help).map((item) => ({ key: item.id, label: copy.about(item.shortLabel), text: copy.presetHelp(item.help!) })),
   ];
 
   return (
     <>
       <div className="mt-4 flex items-center gap-1.5 text-xs text-smoke">
-        <span>Price range (B per 1 A)</span>
+        <span>{copy.priceRange}</span>
         {tips.map((tip) => <InfoTip key={tip.key} label={tip.label}>{tip.text}</InfoTip>)}
       </div>
-      <div className="mt-2 space-y-2" role="group" aria-label="Price range presets">
+      <div className="mt-2 space-y-2" role="group" aria-label={copy.presetsAria}>
         {best ? (
           <div className="relative">
             <span
@@ -184,7 +192,7 @@ export function RangePresetPicker({
               data-testid="preset-best"
             >
               <BrandMark className="h-7 w-7 shrink-0 rounded-full bg-lemon p-1 text-ink shadow-[0_0_14px_rgb(243_231_107/0.55)]" />
-              <span className="text-sm font-semibold">{BEST_LABEL}</span>
+              <span className="text-sm font-semibold">{copy.best}</span>
               <span className="ml-auto flex min-w-0 items-baseline gap-2">
                 <span className="text-xs font-semibold" data-testid="best-resolved">{best.resolvedLabel}</span>
                 <span className={BAND}>{band(best.id)}</span>
@@ -195,7 +203,7 @@ export function RangePresetPicker({
           // Holds the Best row's place so the form does not jump when the estimate arrives.
           <div className="flex h-12 items-center gap-2.5 rounded-2xl border border-white/10 pl-2.5 pr-4 text-xs text-smoke">
             <BrandMark className="h-7 w-7 shrink-0 rounded-full bg-white/10 p-1 motion-safe:animate-spin motion-safe:[animation-duration:2.4s]" />
-            Finding the best range…
+            {copy.findingBest}
           </div>
         ) : null}
         <div className="grid auto-cols-fr grid-flow-col gap-1.5 sm:gap-2">
@@ -205,7 +213,7 @@ export function RangePresetPicker({
               type="button"
               aria-pressed={selected === button.id}
               disabled={Boolean(unavailable[button.id])}
-              title={unavailable[button.id] ?? undefined}
+              title={unavailable[button.id] ? OPEN_COPY[locale].reason(unavailable[button.id]!) : undefined}
               onClick={() => onSelect(button.id)}
               className={`${CELL} ${cellTone(selected === button.id)} disabled:cursor-not-allowed disabled:opacity-50`}
               data-testid={`preset-${button.id}`}
@@ -221,28 +229,28 @@ export function RangePresetPicker({
             className={`${CELL} ${cellTone(selected === "custom")}`}
             data-testid="preset-custom"
           >
-            <span className="max-w-full truncate text-xs font-semibold leading-4">Custom</span>
-            <span className={`leading-3 ${BAND}`}>Min–max</span>
+            <span className="max-w-full truncate text-xs font-semibold leading-4">{copy.custom}</span>
+            <span className={`leading-3 ${BAND}`}>{copy.minMax}</span>
           </button> : null}
         </div>
         {Object.entries(unavailable).map(([id, reason]) => reason
-          ? <p key={id} className="mt-2 text-xs leading-5 text-cream/80">{presets.find((item) => item.id === id)?.shortLabel ?? id}: {reason}</p> : null)}
+          ? <p key={id} className="mt-2 text-xs leading-5 text-cream/80">{presets.find((item) => item.id === id)?.shortLabel ?? id}: {OPEN_COPY[locale].reason(reason)}</p> : null)}
       </div>
       {showCustom && selected === "custom" && (
         <div className="mt-2 grid grid-cols-2 gap-2">
           <input
-            aria-label="Minimum price"
+            aria-label={copy.minPrice}
             className="rounded-2xl border border-white/20 bg-white/[0.06] px-3 py-2 text-base sm:text-sm text-cream"
             value={minPrice}
             onChange={(event) => onMinPrice(event.target.value)}
-            placeholder="Min"
+            placeholder={copy.min}
           />
           <input
-            aria-label="Maximum price"
+            aria-label={copy.maxPrice}
             className="rounded-2xl border border-white/20 bg-white/[0.06] px-3 py-2 text-base sm:text-sm text-cream"
             value={maxPrice}
             onChange={(event) => onMaxPrice(event.target.value)}
-            placeholder="Max"
+            placeholder={copy.max}
           />
         </div>
       )}

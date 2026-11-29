@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { NETWORK_FEE_COPY, NO_RANGE_FITS_COPY, SOL_REFUSED_COPY } from "@/components/unified-pools/registry-open-modal";
+import { feeLine } from "@/components/unified-positions/registry-tools";
+import { DEPOSIT_MINIMUM_UNAVAILABLE, OPEN_RANGES_UNAVAILABLE, SOL_NEED_UNKNOWN_COPY } from "@/lib/dex/client";
+import { OPEN_COPY } from "./open-copy";
+
+const en = OPEN_COPY.en;
+const zh = OPEN_COPY["zh-hans"];
+const ZH_BANNED = /赚|收益|被动收入|保本|年化收益|复利收益|零费用|免费|免手续费|海外|境外/;
+
+/** Every string a zh copy table holds (functions sampled with fixed arguments). */
+function strings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (typeof value === "function") return [];
+  if (value && typeof value === "object") return Object.values(value).flatMap(strings);
+  return [];
+}
+
+describe("open dialog copy", () => {
+  it("keeps English identical to the constants and helpers it replaced", () => {
+    expect(en.modal.networkFee).toBe(NETWORK_FEE_COPY);
+    expect(en.modal.solRefused).toBe(SOL_REFUSED_COPY);
+    expect(en.modal.noRangeFits).toBe(NO_RANGE_FITS_COPY);
+    for (const rule of [{ kind: "none" }, { kind: "swap-input-bps", bps: 10 }, { kind: "swap-output-bps", bps: 10 }, { kind: "harvest-bps", bps: 10 }] as const) {
+      expect(en.modal.feeLine(rule, "into the pool tokens")).toBe(feeLine(rule as never, "into the pool tokens"));
+    }
+    expect(en.reason("anything")).toBe("anything");
+    expect(en.modal.status("inside")).toBe("Status: In range");
+    expect(en.rhc.swap("1", "A", "2", "B", "1.9", 50, 0)).toBe("Swap 1 A → ≈2 B (min 1.9, slippage 50 bps)");
+  });
+
+  it("words the fee line from the same rule (swapped-part only), and maps server reasons at the UI edge", () => {
+    expect(zh.modal.feeLine({ kind: "swap-input-bps", bps: 10 }, "into the pool tokens")).toBe("仅对我们兑换成池内代币的部分收取 0.1% 平台费，其余部分不收费。");
+    expect(zh.modal.feeLine({ kind: "none" }, "")).toBe("不收平台费。");
+    for (const english of [OPEN_RANGES_UNAVAILABLE, DEPOSIT_MINIMUM_UNAVAILABLE, SOL_NEED_UNKNOWN_COPY,
+      "This range spans 200 bins, but one Meteora position holds at most 70, so it's not available to open yet. Pick a narrower range.",
+      "This pool's token AbCd…wxyz charges a transfer fee and has transfers paused by its issuer, so SoFinance can't move it safely. Nothing was built.",
+      "This amount is too small to add to every price step in this range. Try at least 0.12 TSLA.",
+      "This pool's price ranges could not be worked out, so it can't be opened right now: We couldn't load this pool right now. Try again in a few minutes."]) {
+      const worded = zh.reason(english);
+      expect(worded, english).not.toBe(english);
+      expect(worded, english).not.toMatch(/\b(the|this|and|can't|pool)\b/i);
+    }
+    expect(zh.reason("Some unknown upstream error")).toBe("Some unknown upstream error");
+  });
+
+  it("has no banned words in any zh string", () => {
+    const sampled = [
+      ...strings(zh),
+      zh.picker.inRange("80", true, "$1,000"), zh.picker.bestExplainer("Tight", "$1,000"), zh.modal.solShort("0.05", "0.04", "0.01"),
+      zh.rhc.fee("1", "B"), zh.rhc.noSwap("A"), zh.modal.feeLine({ kind: "swap-output-bps", bps: 10 }, ""),
+    ];
+    for (const text of sampled) expect(text).not.toMatch(ZH_BANNED);
+  });
+});
