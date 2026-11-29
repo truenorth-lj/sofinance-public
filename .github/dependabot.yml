@@ -19,7 +19,7 @@ updates:
       # integration test. Revisit before unpinning (see #303).
       - dependency-name: "postgres"
       # next-intl is pinned at exactly 4.4.0 (PM, 11/29): newer 4.x pulls in the
-      # extractor/SWC tree. #556 (4.4.0 -> 4.9.2) was closed for this reason.
+      # extractor/SWC tree. Keeps #556 (4.4.0 -> 4.9.2) from reopening once closed.
       - dependency-name: "next-intl"
         versions:
           - ">4.4.0"
