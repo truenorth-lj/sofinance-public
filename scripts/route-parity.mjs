@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * Route parity between two running builds (e.g. main vs a branch): for every URL in the base build's sitemap plus a
- * fixed list of special paths, compare status, Location, <html lang>, <title>, canonical and robots meta.
+ * fixed list of special paths, compare status, Location, <html lang>, <title>, canonical, robots meta, hreflang
+ * alternates, og:locale, Vary and the names of cookies set. For XML (the sitemap) it compares the <loc> set and the
+ * xhtml:link alternates instead of the page fields.
  *
  *   node scripts/route-parity.mjs http://127.0.0.1:3101 http://127.0.0.1:3102 [--expect path=status ...] [--json out.json]
  *
@@ -33,15 +35,23 @@ const SPECIAL = [
   "/zh-hans", "/zh-hans/learn", "/zh-hans/learn/what-is-a-same-stock-lp-pool", "/zh-hans/app/portfolio",
   "/zh-hans/pools/nope", "/zh-hans/fees", "/sitemap.xml", "/robots.txt", "/llms.txt", "/server.json",
   "/manifest.webmanifest", "/.well-known/mcp/server-card.json", "/favicon.ico", "/icon.svg", "/og.png",
+  "/zh-hans/pools", "/zh-hans/app/rwa-pairs", "/zh-hans/blog", "/zh-hans/docs", "/zh-hans/terms", "/zh-hans/?x=1",
   "/api/health", "/apix/learn", "/lumenx", "/en-us", "/app/rhc/x", "/app/sign/abc.def", "/sign/abc.def", "/app/sign/eyJhIjoxfQ.c2ln",
 ];
 
 async function probe(origin, path) {
   const response = await fetch(new URL(path, origin), { redirect: "manual", headers: { "user-agent": "route-parity" } });
   const type = response.headers.get("content-type") ?? "";
-  const body = type.includes("text/html") ? await response.text() : (await response.arrayBuffer(), "");
-  const pick = (re) => body.match(re)?.[1] ?? null;
+  const text = type.includes("text/html") || type.includes("xml");
+  const body = text ? await response.text() : (await response.arrayBuffer(), "");
+  const html = type.includes("text/html") ? body : "";
+  const pick = (re) => html.match(re)?.[1] ?? null;
   const location = response.headers.get("location");
+  const hreflang = [...html.matchAll(/<link rel="alternate" hrefLang="([^"]+)" href="([^"]+)"/g)].map((m) => `${m[1]}=${m[2]}`).sort().join(" ") || null;
+  const xml = type.includes("xml")
+    ? `${[...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname).sort().join(" ")} | xhtml:link=${(body.match(/<xhtml:link/g) ?? []).length}`
+    : null;
+  const cookies = response.headers.getSetCookie().map((cookie) => cookie.split("=")[0]).sort().join(" ") || null;
   return {
     status: response.status,
     location: location ? location.replace(origin, "") : null,
@@ -49,6 +59,10 @@ async function probe(origin, path) {
     title: pick(/<title>([^<]*)<\/title>/),
     canonical: pick(/<link rel="canonical" href="([^"]+)"/),
     robots: pick(/<meta name="robots" content="([^"]+)"/),
+    hreflang,
+    ogLocale: pick(/<meta property="og:locale" content="([^"]+)"/),
+    xml,
+    cookies,
     vary: response.headers.get("vary"),
   };
 }
@@ -68,7 +82,7 @@ let failures = 0;
 for (const path of paths) {
   const [base, head] = await Promise.all([probe(baseUrl, path), probe(headUrl, path)]);
   const expected = expectations.get(path);
-  const keys = ["status", "location", "lang", "title", "canonical", "robots", "vary"];
+  const keys = ["status", "location", "lang", "title", "canonical", "robots", "hreflang", "ogLocale", "xml", "cookies", "vary"];
   const diff = keys.filter((key) => base[key] !== head[key]);
   let ok;
   if (expected !== undefined) ok = head.status === expected;

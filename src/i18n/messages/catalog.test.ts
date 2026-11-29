@@ -54,7 +54,7 @@ describe("message catalogs", () => {
   it("falls back to English per key, so a gap never shows a key name", () => {
     const partial = { en: CATALOGS.en, "zh-hans": { common: {} } } as unknown as Record<(typeof LOCALES)[number], Messages>;
     expect(messagesFor("zh-hans", ["common"], partial)).toEqual({ common: CATALOGS.en.common });
-    expect(messagesFor("zh-hans", ["common"]).common.languageSwitch.label).toBe("语言");
+    expect(messagesFor("zh-hans", ["common"]).common.language).toBe("语言");
     expect(messagesFor("en", ["common"])).toEqual({ common: CATALOGS.en.common });
   });
 });

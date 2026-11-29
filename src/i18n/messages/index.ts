@@ -6,6 +6,8 @@ import zhHansCommon from "./zh-hans/common.json";
  * Message catalogs, one JSON file per product area (namespace) and locale: `messages/<locale>/<namespace>.json`.
  * English is the source of truth: `Messages` is typed from it, so a wrong key is a compile error, and a zh catalog
  * missing a key does not type-check. catalog.test.ts also checks key sets and ICU placeholders in CI.
+ *
+ * `common` holds one fixture string until B1 adds the header, footer and 404 copy; nothing renders from it yet.
  */
 const en = { common: enCommon };
 

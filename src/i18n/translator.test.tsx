@@ -8,13 +8,13 @@ afterEach(() => vi.restoreAllMocks());
 
 function Probe() {
   const t = useT("common");
-  return <span>{t("languageSwitch.label")}</span>;
+  return <span>{t("language")}</span>;
 }
 
 describe("translators", () => {
   it("server getT reads the catalog for the locale", () => {
-    expect(getT("en", "common")("languageSwitch.label")).toBe("Language");
-    expect(getT("zh-hans", "common")("languageSwitch.label")).toBe("语言");
+    expect(getT("en", "common")("language")).toBe("Language");
+    expect(getT("zh-hans", "common")("language")).toBe("语言");
   });
 
   it("client provider renders the locale's strings", () => {
@@ -26,7 +26,7 @@ describe("translators", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const html = renderToString(<I18nProvider locale="zh-hans" messages={{}}><Probe /></I18nProvider>);
-    expect(html).toContain("languageSwitch.label");
+    expect(html).toContain("language");
     expect(error).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });

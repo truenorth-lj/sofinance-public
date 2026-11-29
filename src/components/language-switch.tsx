@@ -2,7 +2,6 @@
 
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { useT } from "@/i18n/client";
 import { LOCALE_HTML_LANG, LOCALE_LABEL, type Locale } from "@/i18n/config";
 import { localesFor } from "@/i18n/coverage";
 import { useLocale, usePathnameWithoutLocale } from "@/i18n/navigation";
@@ -14,7 +13,8 @@ import { cn } from "@/lib/cn";
  * language. The URL is the only state: no cookie, no storage, no detection. Renders nothing at all while the page has
  * no translation (`coverage.ts`), so English pages are unchanged until their zh pair ships.
  *
- * A plain `<a>`: switching locale changes the root layout, which is a full document load either way.
+ * A plain `<a>`: switching locale changes the root layout, which is a full document load either way. No message
+ * catalog: each link is the target language's own name with `lang`/`hrefLang`, so this ships no i18n runtime.
  */
 export function LanguageSwitch({ className }: { className?: string }) {
   const locale = useLocale();
@@ -24,15 +24,14 @@ export function LanguageSwitch({ className }: { className?: string }) {
 }
 
 function LanguageNav({ className, others, path }: { className?: string; others: Locale[]; path: string }) {
-  const t = useT("common");
   const links = (search: string) => <LanguageLinks others={others} path={path} search={search} />;
   return (
-    <nav aria-label={t("languageSwitch.label")} data-testid="language-switch" className={cn("flex shrink-0 items-center gap-1.5", className)}>
+    <div data-testid="language-switch" className={cn("flex shrink-0 items-center gap-1.5", className)}>
       {/* The query string is read client-side, so static pages stay static; the server HTML links without it. */}
       <Suspense fallback={links("")}>
         <WithQuery render={links} />
       </Suspense>
-    </nav>
+    </div>
   );
 }
 
