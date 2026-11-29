@@ -340,7 +340,7 @@ describe("zh FAQ (B2)", () => {
       const id = `${section.id}[${i}]`;
       expect(numbers(`${item.question} ${item.answer}`), id).toEqual(numbers(`${en.question} ${en.answer}`));
       expect(count(item.answer, /手续费不保证/g), id).toBe(count(en.answer, /Fees not guaranteed/g));
-      expect(count(item.answer, /非价格预测/g), id).toBe(count(en.answer, /not a prediction/gi));
+      expect(count(item.answer, /非价格预测|不是预测/g), id).toBe(count(en.answer, /not a prediction/gi));
       for (const text of [section.title, item.question, item.answer]) expect(chineseCopyViolations(text), text.slice(0, 40)).toEqual([]);
     }));
     for (const text of Object.values(ZH_HANS_FAQ_PAGE)) expect(chineseCopyViolations(text), text).toEqual([]);
@@ -392,7 +392,7 @@ describe.each(DOCS_RENDERS)("zh docs %s (B2)", (slug, Page) => {
     const en = visibleText(renderToStaticMarkup(await Page(enParams)));
     expect(numbers(zh)).toEqual(numbers(en));
     expect(count(zh, /手续费不保证/g)).toBe(count(en, /Fees not guaranteed/g));
-    expect(count(zh, /非价格预测/g)).toBe(count(en, /not a prediction/gi));
+    expect(count(zh, /非价格预测|不是预测/g)).toBe(count(en, /not a prediction/gi));
     expect(chineseCopyViolations(zh)).toEqual([]);
     expect(zh).toContain(own.title);
     expect(zh).toContain(own.description);
@@ -452,6 +452,14 @@ describe("zh blog index (B2)", () => {
       expect(html).toContain(article.title);
     }
     expect(html).toContain(t("readArticle"));
+    // English-only posts are listed after the zh ones, linking the English page and marked （英文）.
+    const englishOnly = listBlogArticles().filter((article) => !zhBlog.some((each) => each.slug === article.slug));
+    expect(englishOnly.map((article) => article.slug)).toEqual(["dex-evolution"]);
+    expect(html).toContain(t("blogEnglishGroup"));
+    for (const article of englishOnly) {
+      expect(html).toMatch(new RegExp(`<a[^>]*href="/blog/${article.slug}"[^>]*>${article.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}（英文）</a>`));
+      expect(isCovered("zh-hans", `/blog/${article.slug}`)).toBe(false);
+    }
     expectZhLinks(html);
     const text = visibleText(html);
     expect(chineseCopyViolations(text)).toEqual([]);

@@ -28,11 +28,16 @@ export async function generateMetadata({ params }: { params: Params }) {
   return blogIndexMetadata(await pageLocale(params));
 }
 
-/** English: every article. Another locale: only its translated articles (content/<locale>/blog). */
+/**
+ * English: every article. Another locale: its translated articles (content/<locale>/blog), then the English-only
+ * articles as plain links marked （英文）, like the untranslated guides on the zh /learn index.
+ */
 export default async function BlogIndexPage({ params }: { params: Params }) {
   const locale = await pageLocale(params);
   const t = getT(locale, "guides");
   const articles = listBlogArticles(BLOG_CONTENT_DIRS[locale]);
+  const translated = new Set(articles.map((article) => article.slug));
+  const englishOnly = locale === DEFAULT_LOCALE ? [] : listBlogArticles().filter((article) => !translated.has(article.slug));
 
   return (
     <>
@@ -67,6 +72,21 @@ export default async function BlogIndexPage({ params }: { params: Params }) {
           );
         })}
       </ul>
+
+      {englishOnly.length > 0 ? (
+        <section aria-labelledby="english-articles-title" className="mt-3 rounded-[28px] border border-white/12 bg-char p-6 sm:p-8">
+          <h2 id="english-articles-title" className="text-lg font-semibold tracking-[-0.02em] text-cream">{t("blogEnglishGroup")}</h2>
+          <ul className="mt-4 grid gap-2 text-sm">
+            {englishOnly.map((article) => (
+              <li key={article.slug}>
+                <Link href={articleCanonicalPath(article.slug)} className="text-lemon underline underline-offset-2 hover:text-[#fff27f]">
+                  {article.title}（英文）
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <BlogAppCta locale={locale} />
     </>

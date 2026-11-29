@@ -22,10 +22,10 @@ export function ZhHansDocsFeeApr() {
       <p>应用会显示几个相关的估算。它们都不是对你回报的预测。</p>
       <ul>
         <li>
-          池子卡片上的<strong className="font-medium text-cream">区间 APR · 7d</strong>：根据近期交易量和手续费估算，假设在最佳候选区间（Micro / Tight / Standard / Wide）存入 $1,000。非价格预测。
+          池子卡片上的<strong className="font-medium text-cream">区间 APR · 7d</strong>：根据近期交易量和手续费估算，假设在最佳候选区间（Micro / Tight / Standard / Wide）存入 $1,000。不是预测。
         </li>
         <li>
-          Solana 开仓流程中的<strong className="font-medium text-cream">估算手续费 APR</strong>基于过去 7 天的手续费数据挑选：它使用最近 7 个完整日的交易量，以及当前每个价格附近的流动性。它假设近期的交易量和价格走势会持续，只计算价格处于区间内时的手续费，并且不考虑无常损失和你的交易成本。
+          Solana 开仓流程中的<strong className="font-medium text-cream">估算手续费 APR</strong> 基于过去 7 天的手续费数据挑选：它使用最近 7 个完整日的交易量，以及当前每个价格附近的流动性。它假设近期的交易量和价格走势会持续，只计算价格处于区间内时的手续费，并且不考虑无常损失和你的交易成本。
         </li>
       </ul>
       <p>

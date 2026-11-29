@@ -24,7 +24,7 @@ export function ZhHansDocsSecurity() {
 
       <h2>在 Solscan 上验证</h2>
       <p>
-        代币流动都在链上。把任意交易签名粘贴到
+        代币流动都在链上。把任意交易签名粘贴到{" "}
         <a href="https://solscan.io" {...EXTERNAL_LINK_PROPS}>
           Solscan
         </a>

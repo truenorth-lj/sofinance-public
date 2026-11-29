@@ -77,7 +77,7 @@ export const ZH_HANS_FAQ_SECTIONS: readonly FaqSection[] = [
       },
       {
         question: "SoFinance 支持哪些池子？",
-        answer: `SoFinance 在两条链上列出同股票池。Solana 上：配对 Backpack Securities 与 xStocks 代币的 Raydium CLMM 和 Meteora DLMM 池子；截至${POOLS_AS_OF}，包括 ${SOLANA_POOLS}，其中一些有不止一个手续费档位，另外还有一个 USDC/USDT 池子。Robinhood Chain 上：11 个 Uniswap v4 池子，使用经过审查的 StablePairHook，把 Robinhood 股票代币与其 Ondo Global Markets 版本配对，覆盖 ${ROBINHOOD_CHAIN_POOLS}。实时列表（含每个池子的手续费档位、TVL 和 24h 交易量）见 sofinancelab.xyz/pools。`,
+        answer: `SoFinance 在两条链上列出同股票池。Solana 上：配对 Backpack Securities 与 xStocks 代币的 Raydium CLMM 和 Meteora DLMM 池子；截至 ${POOLS_AS_OF}，包括 ${SOLANA_POOLS}，其中一些有不止一个手续费档位，另外还有一个 USDC/USDT 池子。Robinhood Chain 上：11 个 Uniswap v4 池子，使用经过审查的 StablePairHook，把 Robinhood 股票代币与其 Ondo Global Markets 版本配对，覆盖 ${ROBINHOOD_CHAIN_POOLS}。实时列表（含每个池子的手续费档位、TVL 和 24h 交易量）见 sofinancelab.xyz/pools。`,
       },
       {
         question: "我需要什么钱包？",
@@ -118,7 +118,7 @@ export const ZH_HANS_FAQ_SECTIONS: readonly FaqSection[] = [
       {
         question: "如果我不住在美国，可以购买代币化美国股票吗？",
         answer:
-          "通常可以，但这取决于你所在的地方以及每家发行方的规则。xStocks 等代币化股票一般不向美国人士提供，而且每家发行方都会限制其他一些国家。购买前请阅读发行方针对你所在国家的条款。SoFinance 不决定资格，也无法改变资格规则。",
+          "这取决于你所在的地区以及每家发行方的规则。xStocks 等代币化股票一般不向美国人士提供，而且每家发行方都会限制其他一些国家。购买前请阅读发行方针对你所在国家或地区的条款。SoFinance 不决定资格，也无法改变资格规则。",
       },
       {
         question: "SoFinance 是券商吗？它会给我股票吗？",

@@ -63,14 +63,7 @@ describe("blog content", () => {
   it("emits article metadata, canonical URL, OG image, and a large Twitter card", () => {
     expect(first).not.toBeNull();
     const metadata = blogArticleMetadata(first!);
-    expect(metadata.alternates).toEqual({
-      canonical: "https://sofinancelab.xyz/blog/dex-evolution",
-      languages: {
-        en: "/blog/dex-evolution",
-        "zh-Hans": "/zh-hans/blog/dex-evolution",
-        "x-default": "/blog/dex-evolution",
-      },
-    });
+    expect(metadata.alternates).toEqual({ canonical: "https://sofinancelab.xyz/blog/dex-evolution" });
     expect(metadata.openGraph).toMatchObject({
       type: "article",
       url: "https://sofinancelab.xyz/blog/dex-evolution",
