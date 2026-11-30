@@ -239,12 +239,17 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
   });
 }
 
-test("unknown compound history stays a warning across 30 seconds and NFT changes without automatic submission", async ({ page, wallet }) => {
+test("unknown compound history stays a warning on that position across 30 seconds and does not auto-submit when changing NFTs", async ({ page, wallet }) => {
   await page.clock.install();
   const flow = await setup(page, wallet, { status: "pending", chainStatus: "pending" });
   await expect(flow.add).toBeEnabled();
   await page.clock.fastForward(31000);
-  await showWarning(page, flow.first, /previous compound transaction is unresolved/i);
+  // The selected NFT is not the one with the pending attempt: it must not inherit that warning.
+  await closePopup(page);
+  const other = await openRowTool(page, flow.first, "activity");
+  await expect(other.getByText(/previous compound transaction is unresolved/i)).toHaveCount(0);
+  await closePopup(page);
+  await showWarning(page, `raydium-clmm:${flow.oldMint}`, /previous compound transaction is unresolved/i);
   flow.setReply({ status: "manual-review", chainStatus: "unknown" });
   await closePopup(page);
   await selectPosition(page, `raydium-clmm:${flow.oldMint}`);
