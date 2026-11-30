@@ -47,13 +47,15 @@ describe("buildMeteoraDailyAprPoints", () => {
     // neither published: gross 1%
     expect(apr({ feesUsd: 1 })).toBeCloseTo(1, 10);
   });
-  it("flags each row: net when protocol_fees or a share is known, gross (false) when neither is", () => {
+  it("flags a row net only on published protocol_fees; a reported or inferred share alone stays false (it can understate)", () => {
     const row = (protocolFeesUsd: number | null, protocolFeeShare: number | null) => buildMeteoraDailyAprPoints({
       days: [{ time: D0, volumeUsd: 10_000, feesUsd: 1, protocolFeesUsd }], tvlUsd: 36_500, createdAtSeconds: null,
       nowSeconds: D0 + 2 * DAY, protocolFeeShare,
     })[0]!;
     expect(row(0.1, null)).toMatchObject({ aprPct: expect.closeTo(0.9, 10), feesNetOfProtocol: true });
-    expect(row(null, 0.05)).toMatchObject({ aprPct: expect.closeTo(0.95, 10), feesNetOfProtocol: true });
+    // The APR is still netted by the share, but the flag stays false so Plan keeps Meteora's usual 10% cut.
+    expect(row(null, 0.05)).toMatchObject({ aprPct: expect.closeTo(0.95, 10), feesNetOfProtocol: false });
+    expect(row(0, 0.05)).toMatchObject({ aprPct: expect.closeTo(1, 10), feesNetOfProtocol: true }); // a published zero is real
     expect(row(null, null)).toMatchObject({ aprPct: expect.closeTo(1, 10), feesNetOfProtocol: false });
   });
 });
@@ -111,6 +113,19 @@ describe("displayedMeteoraHistoryDays / meteoraDailyFeesNetted", () => {
 describe("fetchMeteoraPoolDailyApr", () => {
   const pool = { tvl: 36_500, pool_config: { base_fee_pct: 0.01 }, fee_tvl_ratio: { "24h": 0.001 }, created_at: (D0 - DAY) * 1000 };
   const history = { data: [{ timestamp: D0, volume: 10_000, fees: 1, protocol_fees: 0.1 }] };
+  it("serves days netted only by protocol_fee_pct (no published protocol_fees) flagged not net; published days flagged net", async () => {
+    const withPct = { ...pool, created_at: (D0 - 3 * DAY) * 1000, pool_config: { base_fee_pct: 0.01, protocol_fee_pct: 5 } };
+    const mixed = { data: [
+      { timestamp: D0 - DAY, volume: 10_000, fees: 1, protocol_fees: 0.1 },
+      { timestamp: D0, volume: 10_000, fees: 1 },
+    ] };
+    const fetcher = vi.fn(async (url: string | URL | Request) => json(String(url).includes("/volume/history") ? mixed : withPct));
+    const result = await fetchMeteoraPoolDailyApr("P", { fetcher: fetcher as typeof fetch, nowSeconds: D0 + 2 * DAY, bypassCache: true });
+    const byDate = Object.fromEntries(result.points.map((point) => [point.date, point]));
+    expect(byDate["2026-10-27"]).toMatchObject({ aprPct: expect.closeTo(0.9, 10), feesNetOfProtocol: true });
+    // Netted by the reported 5% for the chart, but not trusted as net: Plan keeps Meteora's usual 10% cut on it.
+    expect(byDate["2026-10-28"]).toMatchObject({ aprPct: expect.closeTo(0.95, 10), feesNetOfProtocol: false });
+  });
   it("keeps the volume series when only the pool endpoint fails, and says which source is missing", async () => {
     const fetcher = vi.fn(async (url: string | URL | Request) => (String(url).includes("/volume/history") ? json(history) : json({}, 503)));
     const result = await fetchMeteoraPoolDailyApr("P", { fetcher: fetcher as typeof fetch, nowSeconds: D0 + 2 * DAY, bypassCache: true });
