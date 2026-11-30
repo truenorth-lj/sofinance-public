@@ -78,7 +78,7 @@ describe("one-approval batch cleanup", () => {
     const recovery: CompoundAttempt = { ...fixture.attempt, kind: "recovery", sourceSignature: source.sourceSignature,
       summary: { ...prepared(source.compoundAccounts).transactions[0]!.summary, operation: "recovery", simulated: true } };
     persistCompoundAttempt(localStorage, recovery);
-    const savedAttempt = localStorage.getItem(compoundAttemptKey(fixture.wallet));
+    const savedAttempt = localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint));
     const handler = fetchMock.getMockImplementation()!;
     const confirmed = () => Response.json({ signature: recovery.signature, status: "success", chainStatus: "success", state: null });
     fetchMock.mockImplementation((url, init) => url === "/api/compound-confirm" ? Promise.resolve(confirmed()) : handler(url, init));
@@ -125,7 +125,7 @@ describe("one-approval batch cleanup", () => {
     });
     expect(mocks.sign.mock.calls.length + mocks.signAll.mock.calls.length).toBe(revoke && phase === "prepare" ? 0 : 1);
     expect(broadcasts).toHaveLength(revoke ? 0 : chunks);
-    expect(localStorage.getItem(compoundAttemptKey(fixture.wallet))).toBe(savedAttempt);
+    expect(localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBe(savedAttempt);
     if (revoke) {
       expect(localStorage.getItem(cleanupBatchKey(fixture.wallet))).toBeNull();
       expect(controller.receipts).toEqual([receipt(1), receipt(2)]);
@@ -247,7 +247,7 @@ describe("one-approval batch cleanup", () => {
     mocks.sign.mockImplementation((tx: VersionedTransaction) => { signed = tx; return new Promise(done => { resolve = done; }); });
     await render(); let work!: Promise<void>; await act(async () => { work = controller.cleanupAll(); });
     if (change === "wallet") { wallet = testKeypair(90).publicKey.toBase58(); await render(); }
-    else window.localStorage.setItem(compoundAttemptKey(fixture.wallet), "other-tab-record");
+    else window.localStorage.setItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint), "other-tab-record");
     await act(async () => { signed.sign([testKeypair(1)]); resolve(signed); await work; });
     expect(broadcasts).toHaveLength(0); expect(window.localStorage.getItem(cleanupBatchKey(fixture.wallet))).toBeNull();
   });

@@ -6,10 +6,17 @@ import { dexTxAdapter, type DexDescriptor } from "@/lib/dex/client";
 import { createJupiterRelayStore } from "@/lib/jupiter/browser-relay";
 import { loadCleanupBatch } from "@/lib/compound-cleanup-batch-attempt";
 import { ApiRequestError, resolveCompoundBroadcastFailure } from "@/lib/public-error";
-import { pollSignature, runTx, TX_PREFLIGHT_POLICY, TxCancelCheckPendingError, TxLandedUnknownError, TxNotLandedError, TxRunError, TxVoidUnconfirmedError, TxWalletCancelledError, type RunTxOptions, type TxChainStatus, type TxStage, type TxWallet, type WaitVoided } from "@/lib/tx-pipeline";
+import { pollSignature, runTx, TX_PREFLIGHT_POLICY, TxCancelCheckPendingError, TxLandedUnknownError, TxNotLandedError, TxRunError, TxVoidUnconfirmedError, TxNotSentError, TxWalletCancelledError, type RunTxOptions, type TxChainStatus, type TxStage, type TxWallet, type WaitVoided } from "@/lib/tx-pipeline";
 import { compoundAllFlowFor, type CompoundAllRow, type RowStage } from "@/lib/compound-all/state";
 import type { CleanupOutcome, CompoundAllDeps, RowContext, RowOutcome } from "@/lib/compound-all/runner";
 import { beginDetachedWalletCheck } from "@/lib/compound-all/detached-wallet-check";
+import {
+  assertSolBudget, SOL_BALANCE_UNKNOWN, solBudgetFromCompoundSummary, solBudgetFromNetworkFee,
+  type SolBudgetSlice,
+} from "@/lib/compound-all/sol-budget";
+import { rpcConnection } from "@sofinance/engine/rpc";
+import { PublicKey } from "@solana/web3.js";
+import { COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX } from "@/lib/compound-all/skip-threshold";
 import type { PositionKey } from "@/lib/unified-positions/model";
 import { abandonUnsentCompoundAttempt, loadCompoundAttempt, loadCompoundReceipts, persistCompoundAttempt, persistCompoundReceipt,
   removeConsumedCompoundReceipts, removeUnconfirmedCompoundReceipt, type CompoundAttempt, type CompoundPrepared, type CompoundReceipt } from "@sofinance/engine/compound-attempt";
@@ -32,12 +39,29 @@ const stageOf = (stage: TxStage): RowStage =>
   stage === "preparing" ? "preparing" : stage === "wallet" ? "awaiting-wallet" : stage === "checking" ? "checking" : "confirming";
 const text = (error: unknown) => error instanceof Error && error.message ? error.message : "The transaction did not complete.";
 
+/**
+ * Fresh fee-payer SOL for the gate: this prepare's `walletLamports` (simulation `solBefore`) or a
+ * getBalance fetch. Never skip the check — an unknown balance refuses the prompt. There is no
+ * min-cache: a later observation that already reflects a landed debit is used as-is, and a settled
+ * reserve is only dropped (not subtracted again).
+ */
+async function resolveFeePayerLamports(
+  observed: bigint | undefined,
+  fetch?: () => Promise<bigint>,
+): Promise<bigint> {
+  if (observed !== undefined) return observed;
+  if (fetch) {
+    try { return await fetch(); } catch { /* refuse below */ }
+  }
+  throw new Error(SOL_BALANCE_UNKNOWN);
+}
+
 /** Persist this compound's harvest receipt; do not overwrite another position's in-flight saved attempt. */
 export function persistRaydiumAttemptIfCurrent(storage: Storage, attempt: Extract<CompoundAttempt, { kind: "compound" }>) {
   const receipt: CompoundReceipt = { wallet: attempt.wallet, positionMint: attempt.positionMint,
     sourceSignature: attempt.signature, compoundAccounts: attempt.summary.compoundAccounts };
   persistCompoundReceipt(storage, receipt, true);
-  const saved = loadCompoundAttempt(storage, attempt.wallet);
+  const saved = loadCompoundAttempt(storage, attempt.wallet, attempt.positionMint);
   if (saved.attempt && saved.attempt.signature !== attempt.signature) return "archived";
   persistCompoundAttempt(storage, attempt);
   return "current";
@@ -122,7 +146,7 @@ async function confirmRaydium(storage: Storage, attempt: CompoundAttempt, timing
   }
 }
 
-type RowRefusal = Exclude<RowOutcome, { status: "done" } | { status: "check-pending" }>;
+type RowRefusal = Exclude<RowOutcome, { status: "done" } | { status: "check-pending" } | { status: "confirm-pending" }>;
 export const ROW_EARLIER_COMPOUND = "An earlier compound is still being checked on Solana. Retry once it settles, or skip this position.";
 export const ROW_RECORDS_INVALID = "Local compound records need verification first. Check them on the position's Compound screen.";
 
@@ -131,8 +155,8 @@ export const ROW_RECORDS_INVALID = "Local compound records need verification fir
  * Raydium transaction while the saved compound attempt is unreadable, or not yet settled on Solana. A saved attempt
  * this run has not seen settle is checked once with `/api/compound-confirm` (read-only; nothing is pruned here).
  */
-async function savedAttemptAdmission(storage: Storage, wallet: string, resolved: Map<string, AttemptResolution>): Promise<RowRefusal | null> {
-  const saved = loadCompoundAttempt(storage, wallet);
+async function savedAttemptAdmission(storage: Storage, wallet: string, positionMint: string, resolved: Map<string, AttemptResolution>): Promise<RowRefusal | null> {
+  const saved = loadCompoundAttempt(storage, wallet, positionMint);
   if (saved.invalid) return { status: "failed", error: ROW_RECORDS_INVALID, retryable: false, notSigned: true };
   const attempt = saved.attempt;
   if (!attempt || recoveryMayProceed(resolved.get(attempt.signature) ?? null)) return null;
@@ -153,6 +177,12 @@ export type RaydiumRowInput = {
   /** Compound all: do not hold the runner for the 20 s wallet-error check. */
   detachChecking?: boolean;
   check?: { windowMs?: number; sleep?: (ms: number) => Promise<void> };
+  /** Compound all Phase B: return after send and confirm in the background. */
+  overlapConfirm?: boolean;
+  /** In-flight SOL claims for other rows of this run (shared fee payer / ATAs). */
+  reserves?: Map<string, SolBudgetSlice>;
+  /** Current fee-payer SOL (getBalance). Required when the prepare summary has no walletLamports. */
+  getFeePayerLamports?: () => Promise<bigint>;
 };
 
 /** One Raydium position's compound, bound to nothing but its arguments (no selected position). */
@@ -171,6 +201,14 @@ export async function compoundRaydiumPosition(input: RaydiumRowInput): Promise<R
     const response = await requestRaydiumPrepare(target);
     if (!context.isCurrent()) return { status: "failed", error: "Cancelled before signing, so nothing was sent.", retryable: false, notSigned: true };
     loaded = acceptRaydiumPrepared(target, response as CompoundPrepared);
+    if (loaded.summary && loaded.summary.operation === "compound" && input.reserves) {
+      const summary = loaded.summary;
+      const slice = solBudgetFromCompoundSummary(summary);
+      const observed = summary.walletLamports ? BigInt(summary.walletLamports) : undefined;
+      const balance = await resolveFeePayerLamports(observed, input.getFeePayerLamports);
+      assertSolBudget(balance, [...input.reserves.values(), slice]);
+      input.reserves.set(positionMint, slice);
+    }
     created = await sendRaydiumPrepared(target, loaded, {
       signer: wallet, storage, isCurrent: context.isCurrent,
       onStage: (stage, detail) => context.onStage(stageOf(stage), detail?.signature),
@@ -179,8 +217,17 @@ export async function compoundRaydiumPosition(input: RaydiumRowInput): Promise<R
     });
     persistCompoundAttempt(storage, created);
     persisted = true;
+    const confirm = () => {
+      context.onStage("confirming", created!.signature);
+      return confirmRaydium(storage, created!, input.confirm ?? {}, input.onResolved);
+    };
+    if (input.overlapConfirm) {
+      return { status: "confirm-pending", signature: created.signature, release: confirm() };
+    }
+    return await confirm();
   } catch (error) {
     const cancelled = walletCancelled(error);
+    if (!(input.detachChecking && cancelled && loaded)) input.reserves?.delete(positionMint);
     if (input.detachChecking && cancelled && loaded) {
       context.onStage("checking");
       const prepared = loaded;
@@ -210,8 +257,8 @@ export async function compoundRaydiumPosition(input: RaydiumRowInput): Promise<R
     // Before a signature exists nothing was sent: a retry prepares a fresh transaction.
     return { status: "failed", error: outcome.error || text(error), retryable: true, notSigned: true };
   }
-  context.onStage("confirming", created.signature);
-  return confirmRaydium(storage, created, input.confirm ?? {}, input.onResolved);
+  // Unreachable: success returns inside the try; TypeScript cannot see that `created` is set.
+  return { status: "failed", error: "The transaction did not complete.", retryable: false };
 }
 
 export type RegistryRowInput = {
@@ -222,24 +269,47 @@ export type RegistryRowInput = {
   track?: (positionKey: PositionKey, signature: string) => void;
   detachChecking?: boolean;
   check?: { windowMs?: number; sleep?: (ms: number) => Promise<void> };
+  overlapConfirm?: boolean;
+  reserves?: Map<string, SolBudgetSlice>;
+  getFeePayerLamports?: () => Promise<bigint>;
 };
 
 /** One registry-DEX position's compound (Meteora today): the row's own `dexTxAdapter("compound")` through `runTx`. */
 export async function compoundRegistryPosition(input: RegistryRowInput): Promise<RowOutcome> {
   const { wallet, descriptor, positionKey, storage, context } = input;
   let preparedHeight: number | undefined;
+  let feePayerLamports: bigint | undefined;
+  if (input.reserves) {
+    try {
+      feePayerLamports = await resolveFeePayerLamports(undefined, input.getFeePayerLamports);
+      const slice = solBudgetFromNetworkFee(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX, 1, positionKey);
+      assertSolBudget(feePayerLamports, [...input.reserves.values(), slice]);
+    } catch (error) {
+      return { status: "failed", error: text(error), retryable: true, notSigned: true };
+    }
+  }
   // runTx threw: whether anything was sent is what the pipeline says.
   const sent = await runTx(dexTxAdapter("compound"),
     { descriptor, positionKey, context: { step: 1, priorSignatures: [] }, relayStore: createJupiterRelayStore() },
     { wallet, storage, scope: positionKey, isCurrent: context.isCurrent, inlineFailure: true,
       onStage: (stage, detail) => context.onStage(stageOf(stage), detail?.signature),
-      onPrepared: (prepared) => { preparedHeight = prepared.lastValidBlockHeight; },
+      onPrepared: (prepared) => {
+        preparedHeight = prepared.lastValidBlockHeight;
+        if (input.reserves) {
+          const slice = solBudgetFromNetworkFee(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX, 1, positionKey);
+          if (feePayerLamports === undefined) throw new TxNotSentError(SOL_BALANCE_UNKNOWN);
+          try { assertSolBudget(feePayerLamports, [...input.reserves.values(), slice]); }
+          catch (error) { throw error instanceof TxNotSentError ? error : new TxNotSentError(text(error)); }
+          input.reserves.set(positionKey, slice);
+        }
+      },
       ...(input.detachChecking ? { detachChecking: true } : {}),
       ...(input.simulate ? { simulate: input.simulate } : {}), ...(input.waitVoided ? { waitVoided: input.waitVoided } : {}),
       ...(input.signal ? { signal: input.signal } : {}) })
     .catch((error: unknown) => {
       const cancelled = walletCancelled(error);
       if (input.detachChecking && cancelled && preparedHeight !== undefined) return { checking: cancelled, lastValidBlockHeight: preparedHeight };
+      input.reserves?.delete(positionKey);
       return { unsent: rowFailureOf(error, true) };
     });
   if ("checking" in sent && sent.checking && sent.lastValidBlockHeight !== undefined) {
@@ -267,10 +337,15 @@ export async function compoundRegistryPosition(input: RegistryRowInput): Promise
     // resend). `rowFailureOf(error, false)` = failed, not retryable (PM review of #535).
     (input.track ?? trackPositionSignature)(positionKey, sent.signature);
     if (!sent.prepared.result.done) return { status: "failed", error: "This compound has more steps than expected, so nothing more was sent.", retryable: false };
-    context.onStage("confirming", sent.signature);
-    const status = await (input.poll ?? pollSignature)({ signature: sent.signature, lastValidBlockHeight: sent.prepared.lastValidBlockHeight });
-    return chainOutcome(status, sent.signature);
+    const poll = async (): Promise<RowOutcome> => {
+      context.onStage("confirming", sent.signature);
+      const status = await (input.poll ?? pollSignature)({ signature: sent.signature, lastValidBlockHeight: sent.prepared.lastValidBlockHeight });
+      return chainOutcome(status, sent.signature);
+    };
+    if (input.overlapConfirm) return { status: "confirm-pending", signature: sent.signature, release: poll() };
+    return await poll();
   } catch (error) {
+    input.reserves?.delete(positionKey);
     // = rowFailureOf(error, false) for anything but a pipeline error, which cannot be thrown here.
     return { status: "failed", error: text(error), retryable: false };
   }
@@ -284,26 +359,38 @@ export type CompoundAllExecutorOptions = {
   /** After every Raydium row (whatever its outcome): the selected-position screen re-reads the saved attempt and receipts. */
   onRaydiumSettled?: () => void;
   confirm?: ConfirmTiming;
+  /** Current fee-payer SOL. Defaults to `rpcConnection().getBalance`. */
+  getFeePayerLamports?: () => Promise<bigint>;
 };
 
 /** The runner's dependencies: every row takes the position's op lock for its whole send, like the row's buttons. */
 export function createCompoundAllExecutors(options: CompoundAllExecutorOptions): CompoundAllDeps {
   // Saved Raydium attempts seen settled on Solana in this run (the row's own confirmations and the admission checks).
   const resolved = new Map<string, AttemptResolution>();
+  const reserves = new Map<string, SolBudgetSlice>();
+  const getFeePayerLamports = options.getFeePayerLamports ?? (async () =>
+    BigInt(await rpcConnection().getBalance(new PublicKey(options.wallet.address), "confirmed")));
   const onResolved = (resolution: AttemptResolution) => { resolved.set(resolution.signature, resolution); };
+  const dropReserve = (key: string) => { reserves.delete(key); };
+  const settleReserve = (key: string, release: Promise<RowOutcome>) => release.finally(() => { dropReserve(key); options.onRaydiumSettled?.(); });
   async function raydiumRow(row: CompoundAllRow, context: RowContext): Promise<RowOutcome> {
     try {
-      const blocked = await savedAttemptAdmission(options.storage, options.wallet.address, resolved);
+      const blocked = await savedAttemptAdmission(options.storage, options.wallet.address, row.positionId, resolved);
       if (blocked) return blocked;
       if (!context.isCurrent()) return { status: "failed", error: "Cancelled before signing, so nothing was sent.", retryable: false, notSigned: true };
       const outcome = await compoundRaydiumPosition({ wallet: options.wallet, positionMint: row.positionId, storage: options.storage, context, onResolved,
-        detachChecking: true, ...(options.confirm ? { confirm: options.confirm } : {}) });
-      if (outcome.status === "check-pending") {
-        return { status: "check-pending" as const, release: outcome.release.finally(() => options.onRaydiumSettled?.()) };
+        detachChecking: true, overlapConfirm: true, reserves, getFeePayerLamports, ...(options.confirm ? { confirm: options.confirm } : {}) });
+      if (outcome.status === "check-pending" || outcome.status === "confirm-pending") {
+        options.onRaydiumSettled?.();
+        const release = settleReserve(row.positionId, outcome.release);
+        return outcome.status === "check-pending"
+          ? { status: "check-pending" as const, release }
+          : { status: "confirm-pending" as const, signature: outcome.signature, release };
       }
+      dropReserve(row.positionId);
       return outcome;
     } finally {
-      options.onRaydiumSettled?.();
+      if (![...reserves.keys()].includes(row.positionId)) options.onRaydiumSettled?.();
     }
   }
   return {
@@ -317,10 +404,17 @@ export function createCompoundAllExecutors(options: CompoundAllExecutorOptions):
         if (!descriptor || compoundAllFlowFor(descriptor) !== row.flow) return { status: "failed", error: "Compound is not available for this position.", retryable: false, notSigned: true };
         const outcome = row.flow === "native-harvest"
           ? await raydiumRow(row, context)
-          : await compoundRegistryPosition({ wallet: options.wallet, descriptor, positionKey: row.key, storage: options.storage, context, detachChecking: true });
-        if (outcome.status === "check-pending") {
+          : await compoundRegistryPosition({ wallet: options.wallet, descriptor, positionKey: row.key, storage: options.storage, context,
+            detachChecking: true, overlapConfirm: true, reserves, getFeePayerLamports });
+        if (outcome.status === "check-pending" || outcome.status === "confirm-pending") {
           detached = true;
-          return { status: "check-pending", release: outcome.release.finally(unlock) };
+          const release = outcome.release.finally(() => {
+            dropReserve(row.flow === "native-harvest" ? row.positionId : row.key);
+            unlock();
+          });
+          return outcome.status === "check-pending"
+            ? { status: "check-pending", release }
+            : { status: "confirm-pending", signature: outcome.signature, release };
         }
         return outcome;
       } finally {
@@ -328,13 +422,16 @@ export function createCompoundAllExecutors(options: CompoundAllExecutorOptions):
       }
     },
     async runCleanup(sources, context) {
-      const blocked = await savedAttemptAdmission(options.storage, options.wallet.address, resolved);
-      if (blocked) return { status: "failed", error: blocked.error };
       const saved = loadCompoundReceipts(options.storage, options.wallet.address);
       if (saved.invalid) return { status: "failed", error: "Local harvest account records need verification before cleanup can continue." };
       const receipts = saved.receipts.filter((receipt) => sources.includes(receipt.sourceSignature));
       // Nothing saved for this run's compounds: their accounts were already merged and closed.
       if (!receipts.length) return { status: "done" };
+      const mints = [...new Set(receipts.map((receipt) => receipt.positionMint))];
+      for (const mint of mints) {
+        const blocked = await savedAttemptAdmission(options.storage, options.wallet.address, mint, resolved);
+        if (blocked) return { status: "failed", error: blocked.error };
+      }
       return options.cleanupBatch(receipts, context.onStage);
     },
   };

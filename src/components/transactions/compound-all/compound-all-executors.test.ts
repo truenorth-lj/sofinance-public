@@ -8,10 +8,14 @@ import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixt
 import { BLOCKHASH, testKeypair } from "@/lib/test-support/send-fixtures";
 import { resetCancelChecks, TX_PREFLIGHT_POLICY, type TxWallet } from "@/lib/tx-pipeline";
 import { compoundAttemptKey, loadCompoundAttempt } from "@sofinance/engine/compound-attempt";
-import type { RowContext } from "@/lib/compound-all/runner";
+import type { CompoundAllDeps, RowContext } from "@/lib/compound-all/runner";
 import { compoundRaydiumPosition, compoundRegistryPosition, createCompoundAllExecutors, ROW_EARLIER_COMPOUND, ROW_LOCKED, ROW_RECORDS_INVALID,
   ROW_MAY_BE_ON_CHAIN, ROW_STILL_CONFIRMING } from "./compound-all-executors";
-import { beginPositionOp } from "../../unified-positions/position-op-lock";
+import { beginPositionOp, resetPositionOpLocks } from "../../unified-positions/position-op-lock";
+import { INSUFFICIENT_SOL_FOR_BATCH, SOL_BALANCE_UNKNOWN, solBudgetDebitLamports, solBudgetFromCompoundSummary, solBudgetFromNetworkFee, solBudgetNeededLamports } from "@/lib/compound-all/sol-budget";
+import { COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX } from "@/lib/compound-all/skip-threshold";
+import type { CompoundAllRow } from "@/lib/compound-all/state";
+import type { TxChainStatus } from "@/lib/tx-pipeline";
 
 const positionMint = testKeypair(80).publicKey.toBase58();
 let walletAddress: string;
@@ -26,6 +30,10 @@ const signingWallet = (): TxWallet & { sign: ReturnType<typeof vi.fn> } => {
   return { address: walletAddress, signTransaction: sign, sign };
 };
 const noWait = { intervalMs: 1, maxWaitMs: 50, sleep: async () => {} };
+async function settle(outcome: Awaited<ReturnType<CompoundAllDeps["runRow"]>>) {
+  return outcome.status === "confirm-pending" || outcome.status === "check-pending" ? outcome.release : outcome;
+}
+
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -38,13 +46,13 @@ beforeEach(() => {
     const body = JSON.parse(String(init?.body || "{}"));
     if (url === "/api/compound-prepare") {
       prepares++;
-      const prepared = raydiumCompoundPrepared(positionMint);
+      const prepared = raydiumCompoundPrepared(typeof body.positionMint === "string" ? body.positionMint : positionMint);
       // Every prepare is fresh: a new blockhash, so a retry can never resend the old transaction.
       const tx = VersionedTransaction.deserialize(Buffer.from(prepared.unsignedTransaction, "base64"));
       const blockhash = bs58.encode(new Uint8Array(32).fill(7 + prepares));
       const fresh = new VersionedTransaction(new TransactionMessage({ payerKey: testKeypair(1).publicKey, recentBlockhash: blockhash,
         instructions: TransactionMessage.decompile(tx.message).instructions }).compileToV0Message());
-      const next = { ...prepared, summary: { ...prepared.summary, blockhash }, unsignedTransaction: Buffer.from(fresh.serialize()).toString("base64") };
+      const next = { ...prepared, summary: { ...prepared.summary, blockhash, walletLamports: "1000000000" }, unsignedTransaction: Buffer.from(fresh.serialize()).toString("base64") };
       preparedSeries.push(next);
       return Response.json(next);
     }
@@ -57,7 +65,7 @@ beforeEach(() => {
     return Response.json({ error: `unexpected ${url}` }, { status: 500 });
   }));
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); resetCancelChecks(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); resetCancelChecks(); resetPositionOpLocks(); });
 
 describe("Raydium row (extracted per-position compound)", () => {
   it("hands the wallet exactly the prepared bytes, saves the attempt and confirms", async () => {
@@ -67,7 +75,7 @@ describe("Raydium row (extracted per-position compound)", () => {
     const asked = wallet.sign.mock.calls[0]![0] as VersionedTransaction;
     expect(Buffer.from(asked.message.serialize()))
       .toEqual(Buffer.from(VersionedTransaction.deserialize(Buffer.from(preparedSeries[0]!.unsignedTransaction, "base64")).message.serialize()));
-    const saved = loadCompoundAttempt(window.localStorage, walletAddress).attempt!;
+    const saved = loadCompoundAttempt(window.localStorage, walletAddress, positionMint).attempt!;
     expect(outcome).toEqual({ status: "done", signature: saved.signature });
     expect(saved).toMatchObject({ kind: "compound", positionMint });
     expect(requests).toEqual(["/api/compound-prepare", "/api/tx-send", "/api/compound-confirm"]);
@@ -93,7 +101,7 @@ describe("Raydium row (extracted per-position compound)", () => {
     const outcome = await first;
     expect(outcome).toMatchObject({ status: "expired", retryable: true });
     expect(waitVoided).toHaveBeenCalledTimes(1);
-    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress))).toBeNull();
+    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress, positionMint))).toBeNull();
     vi.useRealTimers();
     // Retry: a new prepare with a new blockhash, and that is what the wallet signs.
     const wallet = signingWallet();
@@ -115,7 +123,7 @@ describe("Raydium row (extracted per-position compound)", () => {
     const outcome = await run;
     expect(waitVoided).toHaveBeenCalledTimes(1);
     expect(outcome).toEqual({ status: "done", signature: landed });
-    expect(loadCompoundAttempt(window.localStorage, walletAddress).attempt).toMatchObject({ kind: "compound", positionMint, signature: landed });
+    expect(loadCompoundAttempt(window.localStorage, walletAddress, positionMint).attempt).toMatchObject({ kind: "compound", positionMint, signature: landed });
     expect(prepares).toBe(1);
     expect(requests.filter((url) => url === "/api/compound-confirm").length).toBeGreaterThan(0);
   });
@@ -129,7 +137,7 @@ describe("Raydium row (extracted per-position compound)", () => {
     const outcome = await run;
     expect(outcome).toMatchObject({ status: "failed", retryable: false });
     expect(outcome).not.toHaveProperty("notSigned");
-    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress))).toBeNull();
+    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress, positionMint))).toBeNull();
     expect(prepares).toBe(1);
   });
 
@@ -138,7 +146,7 @@ describe("Raydium row (extracted per-position compound)", () => {
     const outcome = await compoundRaydiumPosition({ wallet, positionMint, storage: window.localStorage, context: context(), confirm: noWait,
       waitVoided: async () => ({ status: "expired" }) });
     expect(outcome).toMatchObject({ status: "rejected", retryable: true });
-    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress))).toBeNull();
+    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress, positionMint))).toBeNull();
   });
 
   it("a chain failure is a retryable failed row; a compound still pending is not retryable", async () => {
@@ -236,7 +244,7 @@ describe("executors", () => {
   it("a Raydium row waits for an earlier saved compound to settle (the row button's canStart): nothing is prepared", async () => {
     const fixture = compoundHistoryFixture();
     const { persistCompoundAttempt } = await import("@sofinance/engine/compound-attempt");
-    persistCompoundAttempt(window.localStorage, fixture.attempt);
+    persistCompoundAttempt(window.localStorage, { ...fixture.attempt, positionMint, summary: { ...fixture.attempt.summary, positionMint } });
     confirmReply = (signature) => ({ signature, status: "pending", chainStatus: "pending", state: null });
     const deps = createCompoundAllExecutors({ wallet: signingWallet(), storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
       cleanupBatch: async () => ({ status: "done" }), confirm: noWait });
@@ -246,17 +254,20 @@ describe("executors", () => {
     expect(prepares).toBe(0);
     // Once Solana settles it, Retry goes ahead.
     confirmReply = (signature) => ({ signature, status: "success", chainStatus: "success", state: null });
-    expect((await deps.runRow(row, context())).status).toBe("done");
+    expect((await settle(await deps.runRow(row, context()))).status).toBe("done");
     expect(prepares).toBe(1);
   });
   it("unreadable saved compound records refuse the Raydium row and the cleanup, without a Retry", async () => {
-    window.localStorage.setItem(compoundAttemptKey(walletAddress), "{not json");
+    const { compoundReceiptsKey } = await import("@sofinance/engine/compound-attempt");
+    window.localStorage.setItem(compoundAttemptKey(walletAddress, positionMint), "{not json");
+    window.localStorage.setItem(compoundReceiptsKey(walletAddress), "{not json");
     const cleanupBatch = vi.fn(async () => ({ status: "done" as const }));
     const deps = createCompoundAllExecutors({ wallet: signingWallet(), storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex), cleanupBatch });
     const row = { key: `raydium-clmm:${positionMint}` as const, dex: "raydium-clmm" as const, flow: "native-harvest" as const, positionId: positionMint,
       partToWallet: false, selected: true, status: "preparing" as const, attempts: 1 };
     expect(await deps.runRow(row, context())).toEqual({ status: "failed", error: ROW_RECORDS_INVALID, retryable: false, notSigned: true });
-    expect(await deps.runCleanup(["x"], { onStage: () => {} })).toEqual({ status: "failed", error: ROW_RECORDS_INVALID });
+    expect(await deps.runCleanup(["x"], { onStage: () => {} })).toEqual({
+      status: "failed", error: "Local harvest account records need verification before cleanup can continue." });
     expect(cleanupBatch).not.toHaveBeenCalled();
     expect(prepares).toBe(0);
   });
@@ -266,14 +277,46 @@ describe("executors", () => {
       cleanupBatch: async () => ({ status: "done" }), onRaydiumSettled, confirm: noWait });
     const row = { key: `raydium-clmm:${positionMint}` as const, dex: "raydium-clmm" as const, flow: "native-harvest" as const, positionId: positionMint,
       partToWallet: false, selected: true, status: "preparing" as const, attempts: 1 };
-    expect((await deps.runRow(row, context())).status).toBe("done");
-    expect(onRaydiumSettled).toHaveBeenCalledTimes(1);
+    const outcome = await deps.runRow(row, context());
+    expect(outcome.status).toBe("confirm-pending");
+    expect(onRaydiumSettled).toHaveBeenCalled();
+    if (outcome.status !== "confirm-pending") throw new Error("expected confirm-pending");
+    expect((await outcome.release).status).toBe("done");
+    expect(onRaydiumSettled).toHaveBeenCalled();
     // The row's own confirmation admits the next one without another check.
     const confirms = requests.filter((url) => url === "/api/compound-confirm").length;
-    expect((await deps.runRow(row, context())).status).toBe("done");
+    expect((await settle(await deps.runRow(row, context()))).status).toBe("done");
     expect(requests.filter((url) => url === "/api/compound-confirm").length).toBe(confirms + 1);
   });
+  it("a saved attempt on a different position does not block this Raydium row", async () => {
+    const fixture = compoundHistoryFixture();
+    const { persistCompoundAttempt } = await import("@sofinance/engine/compound-attempt");
+    persistCompoundAttempt(window.localStorage, fixture.attempt);
+    const deps = createCompoundAllExecutors({ wallet: signingWallet(), storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
+      cleanupBatch: async () => ({ status: "done" }), confirm: noWait });
+    const row = { key: `raydium-clmm:${positionMint}` as const, dex: "raydium-clmm" as const, flow: "native-harvest" as const, positionId: positionMint,
+      partToWallet: false, selected: true, status: "preparing" as const, attempts: 1 };
+    const outcome = await deps.runRow(row, context());
+    expect(outcome.status).toBe("confirm-pending");
+    if (outcome.status !== "confirm-pending") throw new Error("expected confirm-pending");
+    expect((await outcome.release).status).toBe("done");
+    expect(prepares).toBe(1);
+  });
+
+  it("returns confirm-pending after the send so the next row can prepare while this one confirms", async () => {
+    const deps = createCompoundAllExecutors({ wallet: signingWallet(), storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
+      cleanupBatch: async () => ({ status: "done" }), confirm: noWait });
+    const row = { key: `raydium-clmm:${positionMint}` as const, dex: "raydium-clmm" as const, flow: "native-harvest" as const, positionId: positionMint,
+      partToWallet: false, selected: true, status: "preparing" as const, attempts: 1 };
+    const outcome = await deps.runRow(row, context());
+    expect(outcome.status).toBe("confirm-pending");
+    if (outcome.status !== "confirm-pending") throw new Error("expected confirm-pending");
+    expect("signature" in outcome && outcome.signature).toBeTruthy();
+    expect((await outcome.release).status).toBe("done");
+  });
+
   it("the cleanup row hands the existing cleanup batch only this run's saved receipts", async () => {
+
     const fixture = compoundHistoryFixture();
     const other = { ...fixture.attempt, signature: bs58.encode(new Uint8Array(64).fill(3)),
       summary: { ...fixture.attempt.summary, compoundAccounts: fixture.attempt.summary.compoundAccounts.map((account, i) => ({ ...account, address: testKeypair(40 + i).publicKey.toBase58() })) as typeof fixture.attempt.summary.compoundAccounts } };
@@ -362,7 +405,7 @@ describe("detachChecking (Compound all Phase A)", () => {
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(outcome.status).toBe("check-pending");
     expect(stages).toContain("checking");
-    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress))).toBeNull();
+    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress, positionMint))).toBeNull();
   });
 
   it("after the 20 s window the release is Couldn't send / unconfirmed, Skip only, and does not save an attempt", async () => {
@@ -380,7 +423,7 @@ describe("detachChecking (Compound all Phase A)", () => {
     await expect(outcome.release).resolves.toMatchObject({
       status: "failed", retryable: false, outcomeUnconfirmed: true, couldntSend: true,
     });
-    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress))).toBeNull();
+    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress, positionMint))).toBeNull();
   });
 
   it("a landing inside the window confirms that signature (no second prepare) and saves the attempt", async () => {
@@ -397,9 +440,186 @@ describe("detachChecking (Compound all Phase A)", () => {
     if (outcome.status !== "check-pending") throw new Error("expected check-pending");
     const landedSig = bs58.encode(new Uint8Array(64).fill(3));
     await expect(outcome.release).resolves.toEqual({ status: "done", signature: landedSig });
-    expect(loadCompoundAttempt(window.localStorage, walletAddress).attempt).toMatchObject({ signature: landedSig, positionMint });
+    expect(loadCompoundAttempt(window.localStorage, walletAddress, positionMint).attempt).toMatchObject({ signature: landedSig, positionMint });
     expect(requests.filter((url) => url === "/api/compound-prepare")).toHaveLength(1);
     expect(requests).toContain("/api/compound-confirm");
   });
 });
 
+
+describe("fee-payer SOL budget gate", () => {
+  const descriptor = dexDescriptors.descriptorFor("meteora-dlmm")!;
+  const plenty = 1_000_000_000n;
+  const registryRow = (id: string): CompoundAllRow => ({
+    key: `meteora-dlmm:${id}` as const, dex: "meteora-dlmm", flow: "registry", positionId: id,
+    partToWallet: false, selected: true, status: "preparing", attempts: 1,
+  });
+  const raydiumRow = (mint = positionMint): CompoundAllRow => ({
+    key: `raydium-clmm:${mint}` as const, dex: "raydium-clmm", flow: "native-harvest", positionId: mint,
+    partToWallet: false, selected: true, status: "preparing", attempts: 1,
+  });
+  const executors = (wallet: TxWallet, getFeePayerLamports: () => Promise<bigint>) =>
+    createCompoundAllExecutors({ wallet, storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
+      cleanupBatch: async () => ({ status: "done" }), confirm: noWait, getFeePayerLamports });
+  function stepResponse() {
+    const tx = new VersionedTransaction(new TransactionMessage({ payerKey: testKeypair(1).publicKey, recentBlockhash: BLOCKHASH, instructions: [] }).compileToV0Message());
+    return { step: 1, of: 1, done: true, label: "Claim the position's fees and add them back into it.",
+      prepared: { kind: "solana-tx", transaction: Buffer.from(tx.serialize()).toString("base64"), lastValidBlockHeight: 150, positionMint: "met1",
+        sendPermit: "s", landedPermit: "l" } };
+  }
+  beforeEach(() => {
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (url === "/api/dex/meteora-dlmm/compound") { requests.push(String(url)); return Response.json(stepResponse()); }
+      return base(url, init);
+    });
+  });
+
+  it("refuses to prompt when the fee-payer balance is unknown", async () => {
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const res = await base(url, init);
+      if (url === "/api/compound-prepare") {
+        const body = await res.clone().json();
+        const summary = { ...body.summary };
+        delete summary.walletLamports;
+        return Response.json({ ...body, summary });
+      }
+      return res;
+    });
+    const wallet = signingWallet();
+    const deps = executors(wallet, async () => { throw new Error("rpc down"); });
+    const outcome = await settle(await deps.runRow(raydiumRow(), context()));
+    expect(outcome).toMatchObject({ status: "failed", error: SOL_BALANCE_UNKNOWN, retryable: true, notSigned: true });
+    expect(wallet.sign).not.toHaveBeenCalled();
+    expect(requests).not.toContain("/api/tx-send");
+  });
+
+  it("runs the fee-payer gate on a Meteora-first row using a fetched balance, with no prior Raydium prepare", async () => {
+    const getFeePayerLamports = vi.fn(async () => 1_000n);
+    const wallet = signingWallet();
+    const deps = executors(wallet, getFeePayerLamports);
+    const outcome = await settle(await deps.runRow(registryRow("first"), context()));
+    expect(getFeePayerLamports).toHaveBeenCalled();
+    expect(outcome).toMatchObject({ status: "failed", error: INSUFFICIENT_SOL_FOR_BATCH, retryable: true, notSigned: true });
+    expect(wallet.sign).not.toHaveBeenCalled();
+    expect(requests).not.toContain("/api/tx-send");
+  });
+
+  it("a Meteora-first row with a fetched sufficient balance is allowed to prompt", async () => {
+    const getFeePayerLamports = vi.fn(async () => plenty);
+    const wallet = signingWallet();
+    const outcome = await compoundRegistryPosition({ wallet, descriptor, positionKey: "meteora-dlmm:ok", storage: window.localStorage,
+      context: context(), simulate: async () => ({ ok: true }), poll: async () => "confirmed",
+      reserves: new Map(), getFeePayerLamports });
+    expect(getFeePayerLamports).toHaveBeenCalled();
+    expect(outcome.status).toBe("done");
+    expect(wallet.sign).toHaveBeenCalled();
+  });
+
+  it("a later sim that already reflects A's landing does not refuse C after A confirms", async () => {
+    const prepared = raydiumCompoundPrepared(positionMint);
+    const slice = solBudgetFromCompoundSummary(prepared.summary);
+    const neededOne = solBudgetNeededLamports([slice]);
+    const afterA = neededOne; // C's fresh balance once A's debit is on-chain
+    const start = afterA + BigInt(solBudgetDebitLamports(slice));
+    const mintB = testKeypair(81).publicKey.toBase58();
+    const mintC = testKeypair(82).publicKey.toBase58();
+    const lamportsFor = (mint: string) => mint === positionMint ? start : afterA;
+    let holdA = true;
+    let releaseA!: () => void;
+    const aHeld = new Promise<void>((resolve) => { releaseA = resolve; });
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (url === "/api/compound-confirm" && holdA) await aHeld;
+      const res = await base(url, init);
+      if (url === "/api/compound-prepare") {
+        const request = JSON.parse(String(init?.body || "{}")) as { positionMint?: string };
+        const body = await res.clone().json();
+        const mint = request.positionMint ?? body.summary?.positionMint ?? positionMint;
+        return Response.json({ ...body, summary: { ...body.summary, walletLamports: lamportsFor(mint).toString() } });
+      }
+      return res;
+    });
+    const wallet = signingWallet();
+    const deps = executors(wallet, async () => start);
+    const first = await deps.runRow(raydiumRow(positionMint), context());
+    expect(first.status).toBe("confirm-pending");
+    if (first.status !== "confirm-pending") throw new Error("expected confirm-pending");
+    expect(wallet.sign).toHaveBeenCalledTimes(1);
+    // B's sim already shows the lower post-A balance while A's reserve is still held. A brief double
+    // count may refuse B; that is acceptable. After A confirms, the reserve is only dropped.
+    const mid = await settle(await deps.runRow(raydiumRow(mintB), context()));
+    expect(mid).toMatchObject({ status: "failed", error: INSUFFICIENT_SOL_FOR_BATCH, retryable: true, notSigned: true });
+    expect(wallet.sign).toHaveBeenCalledTimes(1);
+    holdA = false;
+    releaseA();
+    expect((await first.release).status).toBe("done");
+    const third = await deps.runRow(raydiumRow(mintC), context());
+    expect(third.status).toBe("confirm-pending");
+    if (third.status !== "confirm-pending") throw new Error("expected C to be allowed");
+    expect(wallet.sign).toHaveBeenCalledTimes(2);
+    expect((await third.release).status).toBe("done");
+  });
+
+  it("releasing a not-landed or failed reserve does not reduce the budget for the next row", async () => {
+    const prepared = raydiumCompoundPrepared(positionMint);
+    const neededOne = solBudgetNeededLamports([solBudgetFromCompoundSummary(prepared.summary)]);
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const res = await base(url, init);
+      if (url === "/api/compound-prepare") {
+        const body = await res.clone().json();
+        return Response.json({ ...body, summary: { ...body.summary, walletLamports: neededOne.toString() } });
+      }
+      return res;
+    });
+    confirmReply = (signature) => ({ signature, status: "failed", chainStatus: "failed", state: null });
+    const wallet = signingWallet();
+    const deps = executors(wallet, async () => neededOne);
+    const first = await deps.runRow(raydiumRow(positionMint), context());
+    expect(first.status).toBe("confirm-pending");
+    if (first.status !== "confirm-pending") throw new Error("expected confirm-pending");
+    expect((await first.release).status).toBe("failed");
+    confirmReply = (signature) => ({ signature, status: "success", chainStatus: "success", state: null });
+    const mint2 = testKeypair(81).publicKey.toBase58();
+    const second = await deps.runRow(raydiumRow(mint2), context());
+    expect(second.status).toBe("confirm-pending");
+    if (second.status !== "confirm-pending") throw new Error("expected the next row to be allowed");
+    expect(wallet.sign).toHaveBeenCalledTimes(2);
+    expect((await second.release).status).toBe("done");
+  });
+
+  it("reserves ATA rent for each of two overlapping registry rows instead of collapsing a shared placeholder", async () => {
+    const fee = COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX;
+    const firstSlice = solBudgetFromNetworkFee(fee, 1, "meteora-dlmm:a");
+    const secondSlice = solBudgetFromNetworkFee(fee, 1, "meteora-dlmm:b");
+    const neededBoth = solBudgetNeededLamports([firstSlice, secondSlice]);
+    const collapsed = solBudgetNeededLamports([firstSlice, solBudgetFromNetworkFee(fee, 1, firstSlice.ataRents[0]!.address)]);
+    expect(neededBoth).toBeGreaterThan(collapsed);
+    const balance = neededBoth - 1n;
+    expect(balance).toBeGreaterThanOrEqual(collapsed);
+    expect(balance).toBeGreaterThanOrEqual(solBudgetNeededLamports([firstSlice]));
+
+    const reserves = new Map<string, ReturnType<typeof solBudgetFromNetworkFee>>();
+    let releaseFirst!: () => void;
+    const hang: Promise<TxChainStatus> = new Promise((resolve) => { releaseFirst = () => resolve("confirmed"); });
+    const wallet = signingWallet();
+    const first = await compoundRegistryPosition({ wallet, descriptor, positionKey: "meteora-dlmm:a", storage: window.localStorage,
+      context: context(), simulate: async () => ({ ok: true }), poll: () => hang, overlapConfirm: true,
+      reserves, getFeePayerLamports: async () => balance });
+    expect(first.status).toBe("confirm-pending");
+    expect(reserves.size).toBe(1);
+    expect(wallet.sign).toHaveBeenCalledTimes(1);
+
+    const secondWallet = signingWallet();
+    const second = await compoundRegistryPosition({ wallet: secondWallet, descriptor, positionKey: "meteora-dlmm:b", storage: window.localStorage,
+      context: context(), simulate: async () => ({ ok: true }), poll: async () => "confirmed", overlapConfirm: true,
+      reserves, getFeePayerLamports: async () => balance });
+    expect(second).toMatchObject({ status: "failed", error: INSUFFICIENT_SOL_FOR_BATCH, retryable: true, notSigned: true });
+    expect(secondWallet.sign).not.toHaveBeenCalled();
+    expect(reserves.size).toBe(1);
+    releaseFirst();
+    if (first.status === "confirm-pending") expect((await first.release).status).toBe("done");
+  });
+});
