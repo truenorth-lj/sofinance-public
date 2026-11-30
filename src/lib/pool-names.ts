@@ -25,10 +25,14 @@ export function poolPairLabelFromSymbols(symbolA: string, symbolB: string, sep =
   return joinPairParts(parts, sep);
 }
 
-/** Fee tier in the App card style, e.g. "5 bps". */
-export function poolFeeTierLabel(bps: number): string;
-export function poolFeeTierLabel(bps: number | null | undefined): string | null;
-export function poolFeeTierLabel(bps: number | null | undefined): string | null {
+/** An adaptive-fee pool's tier is its base fee; the DEX moves the charged fee with volatility. */
+export const adaptiveFeeTierLabel = (tier: string) => `${tier} base (adaptive)`;
+
+/** Fee tier in the App card style, e.g. "5 bps"; an adaptive-fee pool reads "4 bps base (adaptive)". */
+export function poolFeeTierLabel(bps: number, adaptive?: boolean): string;
+export function poolFeeTierLabel(bps: number | null | undefined, adaptive?: boolean): string | null;
+export function poolFeeTierLabel(bps: number | null | undefined, adaptive = false): string | null {
   if (bps === null || bps === undefined || !Number.isFinite(bps) || bps < 0) return null;
-  return `${Math.round(bps)} bps`;
+  const tier = `${Math.round(bps)} bps`;
+  return adaptive ? adaptiveFeeTierLabel(tier) : tier;
 }

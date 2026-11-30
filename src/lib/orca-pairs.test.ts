@@ -67,8 +67,10 @@ describe("Orca RWA feed scan (curated allowlist)", () => {
     expect(byPair["SOL/JupSOL"]).toMatchObject({ protocol: "orca-whirlpool", wrapKind: "lst", baseSymbol: "SOL", relatedness: "allowlisted" });
     expect(byPair["USDC/USDT"]).toMatchObject({ wrapKind: "stable", baseSymbol: "USD" });
     expect(byPair["NVDA/NVDAx"]).toMatchObject({ wrapKind: "suffix-x", baseSymbol: "NVDA", wrappedSymbol: "NVDAx", plainSymbol: "NVDA",
-      feeTierBps: 4, token2022A: true, token2022B: true });
+      feeTierBps: 4, token2022A: true, token2022B: true, adaptiveFee: true });
     expect(byPair["cbBTC/WBTC"]).toMatchObject({ wrapKind: "same-asset" });
+    // Only the adaptive-fee pool carries the flag (its tier is the base fee).
+    for (const pair of ["SOL/JupSOL", "USDC/USDT", "cbBTC/WBTC"]) expect(byPair[pair], pair).not.toHaveProperty("adaptiveFee");
     // The store's publish checks: page counts sum to the scanned pools, every row has a page and an observed time.
     expect(result.scannedPools).toBe(4);
     expect(result.discovery!.pageCounts.reduce((a, b) => a + b, 0)).toBe(result.scannedPools);

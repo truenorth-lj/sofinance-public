@@ -41,6 +41,8 @@ export function orcaPairRow(pool: OrcaPoolSummary, onchain: ReadonlyMap<string, 
     jupiterTagsB: [],
     feeRate: pool.feeRate,
     feeTierBps: pool.feeTierBps,
+    // NVDA/NVDAx: the tier is the base fee; the charged fee rises with volatility.
+    ...(pool.adaptiveFeeEnabled ? { adaptiveFee: true as const } : {}),
     tvlUsd: pool.tvlUsd,
     volume24hUsd: pool.volume24hUsd,
     // LP share (Orca keeps protocolFeeRate of every swap fee).

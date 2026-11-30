@@ -7,6 +7,7 @@ import {
   PUBLIC_POOL_APR_LABEL,
   assignPublicPoolSlugs,
   findPublicPoolPageModel,
+  localizedPoolPageModel,
   listPublicPoolPageModels,
   poolSitemapEntries,
   publicDexSlug,
@@ -348,7 +349,7 @@ describe("curated Orca Whirlpool pools (LJ 2026-11-30)", () => {
     pool({ key: "solana:ray-stable", protocol: "raydium-clmm", poolAddress: "BZtgQEyS", symbolA: "USDC", symbolB: "USDT", mintA: USDC_MINT, mintB: USDT_MINT, feeTierBps: 1 }),
   ];
   const orca = [
-    pool({ key: "solana:orca-nvda", protocol: "orca-whirlpool", poolAddress: "45wDxVxF", symbolA: "NVDA", symbolB: "NVDAx", mintA: NVDA_BACKPACK, mintB: NVDAX, feeTierBps: 4 }),
+    pool({ key: "solana:orca-nvda", protocol: "orca-whirlpool", poolAddress: "45wDxVxF", symbolA: "NVDA", symbolB: "NVDAx", mintA: NVDA_BACKPACK, mintB: NVDAX, feeTierBps: 4, adaptiveFee: true }),
     pool({ key: "solana:orca-btc", protocol: "orca-whirlpool", poolAddress: "4v8ufj8H", symbolA: "cbBTC", symbolB: "WBTC", mintA: CBBTC_MINT, mintB: WBTC_PORTAL_MINT, feeTierBps: 1 }),
     pool({ key: "solana:orca-jupsol", protocol: "orca-whirlpool", poolAddress: "DtYKbQEL", symbolA: "SOL", symbolB: "JupSOL", mintA: NATIVE_SOL_MINT, mintB: JUPSOL_MINT, feeTierBps: 1 }),
     pool({ key: "solana:orca-stable", protocol: "orca-whirlpool", poolAddress: "4fuUiYxT", symbolA: "USDC", symbolB: "USDT", mintA: USDC_MINT, mintB: USDT_MINT, feeTierBps: 1 }),
@@ -383,6 +384,18 @@ describe("curated Orca Whirlpool pools (LJ 2026-11-30)", () => {
       // "Fees not guaranteed." is the one allowed use of that word.
       expect(`${page.metaTitle} ${page.metaDescription}`.replace("Fees not guaranteed.", "")).not.toMatch(/backtest|\bearn\b|\byield\b|\bAPY\b|guaranteed|open source/i);
     }
+  });
+
+  it("shows NVDA/NVDAx's adaptive fee tier as its base fee; the title and the other pools keep the plain tier", () => {
+    const snap: HomepagePoolsSnapshot = { pools: [...existing, ...orca], apr7d: {}, updated: [] };
+    const nvda = findPublicPoolPageModel(snap, "nvda-nvdax-orca")!;
+    expect(nvda.feeTier).toBe("4 bps base (adaptive)");
+    expect(nvda.metaTitle).toMatch(/ pool on Orca, 4 bps \(Solana\)$/);
+    expect(findPublicPoolPageModel(snap, "sol-jupsol")!.feeTier).toBe("1 bps");
+    const zh = localizedPoolPageModel(nvda, "zh-hans");
+    expect(zh.feeTier).toBe("4 bps 基础费率（动态）");
+    expect(zh.metaTitle).toContain("4 bps（Solana）");
+    expect(publicPoolRows(snap).find((row) => row.pairLabel === nvda.pairLabel && row.dex === "Orca")!.feeTier).toBe("4 bps base (adaptive)");
   });
 });
 

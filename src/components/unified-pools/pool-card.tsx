@@ -114,7 +114,8 @@ export function PoolCard({ pool, apr, action, icons, onCalculate, calculateHref,
     <dl className="mt-5 grid grid-cols-3 gap-x-4 gap-y-4 border-t border-ink/20 pt-4">
       <div><dt className={cardEyebrow}>{copy.card.tvl}</dt><dd className="mt-1 font-semibold tabular-nums">{money(pool.tvlUsd)}</dd></div>
       <div><dt className={cardEyebrow}>{copy.card.volume}</dt><dd className="mt-1 font-semibold tabular-nums">{money(pool.volume24hUsd)}</dd></div>
-      <div><dt className={cardEyebrow}>{copy.card.fee}</dt><dd className="mt-1 font-semibold tabular-nums">{pool.feeTierBps === null ? (chain?.nullFeeLabel ?? "—") : `${pool.feeTierBps} bps`}</dd></div>
+      <div><dt className={cardEyebrow}>{copy.card.fee}</dt><dd className="mt-1 font-semibold tabular-nums">{pool.feeTierBps === null ? (chain?.nullFeeLabel ?? "—")
+        : pool.adaptiveFee ? copy.card.adaptiveFeeTier(`${pool.feeTierBps} bps`) : `${pool.feeTierBps} bps`}</dd></div>
     </dl>
     <div className="mt-auto flex flex-wrap items-center gap-3 pt-5">
       <OpenButton action={action} label={pool.pairLabel} />
