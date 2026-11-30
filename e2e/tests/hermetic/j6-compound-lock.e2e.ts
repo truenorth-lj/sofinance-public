@@ -33,7 +33,7 @@ async function setup(page: Page, wallet: FakeWallet, reply: Reply, otherWalletRe
       liquidity: "100", startingLiquidity: "100", amountMaxA: "10", amountMaxB: "20", simulatedEndingLiquidity: "200",
       simulatedDustA: "0", simulatedDustB: "0", simulatedSolDebitLamports: "5000", maxSolDebitLamports: "5000000",
       simulatedHarvest: { a: "10", b: "20" }, simulatedRewards: [], feeLamports: 5000, rentLamports: 4078560, swaps: [], priorSources: [] } };
-  const attemptKey = `sofinance:compound:v1:${recordWallet}`, receiptsKey = `sofinance:compound-receipts:v1:${recordWallet}`;
+  const attemptKey = `sofinance:compound:position:v1:${recordWallet}:${oldMint}`, receiptsKey = `sofinance:compound-receipts:v1:${recordWallet}`;
   await page.addInitScript(({ attemptKey, receiptsKey, attempt }) => {
     if (localStorage.getItem(attemptKey) === null) {
       localStorage.setItem(attemptKey, JSON.stringify(attempt));

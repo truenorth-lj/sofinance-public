@@ -133,6 +133,8 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
       }
     }, 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
+    // positionMint is read once when the wallet loads so a later NFT change does not reset confirmation polling.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mint changes must not restart this effect
   }, [wallet]);
 
   const isSnapshotCurrent = useCallback((requestedIdentity: string) =>
