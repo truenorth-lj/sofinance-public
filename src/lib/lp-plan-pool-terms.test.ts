@@ -52,9 +52,9 @@ describe("planPoolTerms", () => {
 });
 
 describe("LP share and closing cost", () => {
-  it("Raydium pools keep 84% of the pool fee after the usual 16% cut; closing to USDC is assumed at about 1%", () => {
+  it("Raydium pools: the copy names the usual 16% cut (already out of the series); closing to USDC is assumed at about 1%", () => {
     expect(LEGACY_PLAN_TERMS.lpFeeShare).toBeCloseTo(0.84, 12);
-    expect(LEGACY_PLAN_TERMS.lpShareLabel).toBe("after Raydium's 16% cut");
+    expect(LEGACY_PLAN_TERMS.lpShareLabel).toBe("net of Raydium's 16% cut");
     expect(LEGACY_PLAN_TERMS.exitCost.usdc).toEqual({ bps: 100, label: "about 1% to swap back to USDC" });
     expect(LEGACY_PLAN_TERMS.exitCost.tokens).toEqual({ bps: 0, label: "no swap when you take the pool tokens" });
   });
@@ -62,7 +62,7 @@ describe("LP share and closing cost", () => {
   it("a registered DEX takes its LP share and closing fees from its descriptor", () => {
     const terms = planPoolTerms({ descriptor: meteoraDlmmDescriptor, listOpenReason: null });
     expect(terms.lpFeeShare).toBe(0.9);
-    expect(terms.lpShareLabel).toBe("after Meteora's 10% cut");
+    expect(terms.lpShareLabel).toBe("net of Meteora's 10% cut");
     // Close to USDC: the shared 1% swap-cost estimate (same as Raydium's) plus Meteora's 0.1% platform fee.
     expect(terms.exitCost.usdc).toEqual({ bps: 110, label: "about 1% to swap back to USDC plus the 0.1% platform fee" });
     expect(terms.exitCost.tokens).toEqual({ bps: 0, label: "no platform fee to take the pool tokens" });
@@ -72,31 +72,31 @@ describe("LP share and closing cost", () => {
     const terms = planPoolTerms({ descriptor: meteoraDlmmDescriptor, listOpenReason: null });
     const window = { aprPct: "10", sampleDays: 90, windowDays: 90 };
     const plan = projectPoolPlan({ capital: "1000", days: 365, window, terms, exit: "usdc" });
-    // 10% x 0.9 LP share = 9% APR -> 9.4162% APY; open 1.1% = $11.00; value before close $1,083.16.
-    expect(Number(plan.aprPct)).toBeCloseTo(9, 9);
+    // 10% LP-share APR (already net of Meteora's cut, #551) -> 10.5156% APY; open 1.1% = $11.00; value before close $1,094.16.
+    expect(Number(plan.aprPct)).toBeCloseTo(10, 9);
     expect(Number(plan.entryCost)).toBeCloseTo(11, 9); // was $1.00 with the platform fee alone
     expect(plan.exitCostBps).toBe(110);
-    expect(Number(plan.exitCost)).toBeCloseTo(11.91, 2); // 1.1% of $1,083.16 (was $12.02)
-    expect(Number(plan.vsHold)).toBeCloseTo(71.25, 2); // was +$81.14
-    expect(plan.breakEvenDay).toBe(89); // was day 49
+    expect(Number(plan.exitCost)).toBeCloseTo(12.04, 2); // 1.1% of $1,094.16
+    expect(Number(plan.vsHold)).toBeCloseTo(82.12, 2);
+    expect(plan.breakEvenDay).toBe(80);
     const tokens = projectPoolPlan({ capital: "1000", days: 365, window, terms, exit: "tokens" });
-    expect(Number(tokens.vsHold)).toBeCloseTo(83.16, 2); // was +$93.16
-    expect(tokens.breakEvenDay).toBe(45);
+    expect(Number(tokens.vsHold)).toBeCloseTo(94.16, 2);
+    expect(tokens.breakEvenDay).toBe(40);
   });
 
-  it("projects with the LP share of the APR and the chosen exit's closing cost", () => {
+  it("projects with the series APR as is (already the LP share) and the chosen exit's closing cost", () => {
     const window = { aprPct: "36.5", sampleDays: 30, windowDays: 30 };
     const usdc = projectPoolPlan({ capital: "1000", days: 365, window, terms: LEGACY_PLAN_TERMS, exit: "usdc" });
     const tokens = projectPoolPlan({ capital: "1000", days: 365, window, terms: LEGACY_PLAN_TERMS, exit: "tokens" });
-    expect(Number(usdc.aprPct)).toBeCloseTo(30.66, 9);
+    expect(Number(usdc.aprPct)).toBeCloseTo(36.5, 9);
     expect(usdc.exitCostBps).toBe(100);
     expect(tokens.exitCostBps).toBe(0);
     // Same fees either way; the USDC exit pays 1% of the closing value on top.
     expect(usdc.feesEarned).toBe(tokens.feesEarned);
     expect(Number(tokens.endSofinance) - Number(usdc.endSofinance)).toBeCloseTo(Number(usdc.exitCost), 9);
-    expect(Number(usdc.exitValue)).toBeCloseTo(1335.14, 2);
-    expect(usdc.breakEvenDay).toBe(24);
-    expect(tokens.breakEvenDay).toBeLessThan(24);
+    expect(Number(usdc.exitValue)).toBeCloseTo(1415.95, 2);
+    expect(usdc.breakEvenDay).toBe(20);
+    expect(tokens.breakEvenDay).toBeLessThan(20);
   });
 });
 

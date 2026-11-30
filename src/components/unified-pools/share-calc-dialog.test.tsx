@@ -73,13 +73,13 @@ describe("ShareCalcDialog (counted in the pool's asset, SP-2)", () => {
     expect(cards.querySelector("h2")!.textContent).toBe("HODL vs. HODL + more shares");
     expect(cards.textContent).toContain("Collect more SPCX while you hold SPCX · 10 SPCX for 365 days");
     expect(cards.querySelector('[aria-label="HODL"]')!.textContent).toContain("10 SPCX");
-    // 36.5% pool APR × 84% to LPs, capped at the pool's real fees ($10 a day × 84%, so 0.084 SPCX at $100) split with the
-    // $10,000 (100 SPCX) already in the pool: 0.084 × 10 ÷ 110 = 0.0076364 SPCX the same every day (not compounded),
-    // × 365 = 2.7873, minus 1% (0.1 SPCX) to open; keeping the tokens costs nothing to close.
-    expect(cards.querySelector('[aria-label="Difference"]')!.textContent).toContain("+2.6873 SPCX");
-    expect(cards.querySelector('[aria-label="HODL + more shares"]')!.textContent).toContain("≈ $1,268.73");
+    // The series' 36.5% is already the LP share (net of Raydium's cut since #551), capped at the pool's real LP fees
+    // ($10 a day, so 0.1 SPCX at $100) split with the $10,000 (100 SPCX) already in the pool: 0.1 × 10 ÷ 110 = 0.0090909
+    // SPCX the same every day (not compounded), × 365 = 3.3182, minus 1% (0.1 SPCX) to open; keeping the tokens costs nothing.
+    expect(cards.querySelector('[aria-label="Difference"]')!.textContent).toContain("+3.2182 SPCX");
+    expect(cards.querySelector('[aria-label="HODL + more shares"]')!.textContent).toContain("≈ $1,321.82");
     expect(node.querySelector("[data-testid=share-calc-footnote]")!.textContent)
-      .toContain("counted in SPCX: fees after Raydium's 16% cut, about 1% to open, no swap when you take the pool tokens.");
+      .toContain("counted in SPCX: fees net of Raydium's 16% cut, about 1% to open, no swap when you take the pool tokens.");
     expect(text()).not.toMatch(/read-only|per 100 held vs hold|Est\. best APY|Est\. best fee APR|Counted per 100/);
     expect(text()).not.toMatch(/US\$|swap back to USDC/);
   });
@@ -87,7 +87,7 @@ describe("ShareCalcDialog (counted in the pool's asset, SP-2)", () => {
   it("re-projects over the chosen horizon", async () => {
     await render(SPCX, { kind: "open", onOpen: vi.fn() });
     await act(async () => button("90D").click());
-    expect(node.querySelector('[aria-label="Difference"]')!.textContent).toContain("+0.587273 SPCX"); // 0.0076364 × 90 − 0.1
+    expect(node.querySelector('[aria-label="Difference"]')!.textContent).toContain("+0.718182 SPCX"); // 0.0090909 × 90 − 0.1
     expect(text()).toContain("10 SPCX for 90 days");
     expect([...node.querySelectorAll("a")].some((link) => link.textContent?.includes("Full plan"))).toBe(false);
   });
@@ -96,22 +96,21 @@ describe("ShareCalcDialog (counted in the pool's asset, SP-2)", () => {
     await render(SPCX, { kind: "open", onOpen: vi.fn() });
     const rows = node.querySelector("[data-testid=share-calc-assumptions]")!.textContent!;
     expect(rows).toContain("Est. fee APR ·");
-    // After the 16% cut and the fee cap, not compounded: 0.0076364 SPCX a day × 365 ÷ 10 SPCX = 27.87% (compounded daily it
-    // showed 31.6%: the old +3.0635 SPCX gross of the 0.1 opening cost, ÷ 10).
-    expect(rows).toContain("Est. fee APR · 7-day avg27.9%");
+    // Already the LP share, with the fee cap, not compounded: 0.0090909 SPCX a day × 365 ÷ 10 SPCX = 33.18%.
+    expect(rows).toContain("Est. fee APR · 7-day avg33.2%");
     expect(rows).not.toContain("Est. LP APY");
-    expect(rows).toContain("Protocol cut of fees16%");
+    expect(rows).toContain("Protocol cut (already out of the fees)16%");
     expect(rows).toContain("Opening cost (SPCX deposit)−0.1 SPCX");
     expect(rows).toContain("Closing cost (keep tokens)0 SPCX");
     expect(rows).toMatch(/Fees collected\d\.\d{1,4} SPCX/);
     const horizons = node.querySelector('[aria-label="Difference vs HODL by horizon"]')!;
     expect([...horizons.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual(["30D", "90D", "180D", "1Y"]);
-    expect(node.querySelector('svg[role="img"]')!.getAttribute("aria-label")).toBe("Projected value over 365 days, from 10 SPCX to 12.6873 SPCX");
+    expect(node.querySelector('svg[role="img"]')!.getAttribute("aria-label")).toBe("Projected value over 365 days, from 10 SPCX to 13.2182 SPCX");
     // Quick amounts are share counts. 100 SPCX ($10K) into a $10K pool takes half the pool's fees.
     expect(["1", "10", "100"].every((label) => button(label))).toBe(true);
     await act(async () => button("100").click());
     expect(node.querySelector<HTMLInputElement>('input[aria-label="Amount in SPCX"]')!.value).toBe("100");
-    expect(node.querySelector('[aria-label="Difference"]')!.textContent).toContain("+14.33 SPCX"); // 0.084 × 100 ÷ 200 = 0.042 a day × 365 − 1
+    expect(node.querySelector('[aria-label="Difference"]')!.textContent).toContain("+17.25 SPCX"); // 0.1 × 100 ÷ 200 = 0.05 a day × 365 − 1
   });
 
   it("shows a free closing step as 0, not −0 (Meteora, keeping the pool tokens)", async () => {
@@ -127,8 +126,8 @@ describe("ShareCalcDialog (counted in the pool's asset, SP-2)", () => {
     expect(node.querySelector("[data-testid=share-calc-input-usd]")).toBeNull();
     expect(node.querySelector("[data-testid=approx-usd]")).toBeNull();
     expect(text()).not.toMatch(/≈ \$/);
-    // The APR alone (no split with the pool): 36.5% × 84% = 0.0084 SPCX a day, not compounded, minus 1% to open.
-    expect(node.querySelector('[aria-label="Difference"]')!.textContent).toContain("+2.966 SPCX");
+    // The APR alone (no split with the pool): 36.5% of 10 SPCX = 0.01 SPCX a day, not compounded, minus 1% to open.
+    expect(node.querySelector('[aria-label="Difference"]')!.textContent).toContain("+3.55 SPCX");
     expect(node.querySelector("[data-testid=share-calc-footnote]")!.textContent)
       .toContain("This pool's SPCX price is unknown right now, so fees are not capped at what the pool paid and no dollar value is shown.");
   });
@@ -194,7 +193,7 @@ describe("ShareCalcDialog (counted in the pool's asset, SP-2)", () => {
     expect(node.querySelector("[data-testid=share-calc-warning]")!.textContent).toBe(
       "Small pool: about $1,238 in it. These numbers are capped at the fees this pool actually paid, shared with your deposit. With so little in the pool, a few trades can swing them a lot.");
     expect(node.querySelector("[data-testid=share-calc-footnote]")!.textContent).toContain("Fees are capped at what the pool actually paid, shared with your deposit.");
-    expect(node.querySelector('[aria-label="Difference"]')!.textContent).toContain("+1.5962 SPCX");
+    expect(node.querySelector('[aria-label="Difference"]')!.textContent).toContain("+1.9193 SPCX"); // 0.0123825 SPCX a day × 1,000 ÷ 2,238.25 × 365 − 0.1
   });
 
   it("keeps the stock-price footnote for a same-stock pool and for USDC/USDT", async () => {

@@ -173,7 +173,7 @@ export function ShareCalcDialog({ pool, open, onClose }: { pool: ShareCalcPool; 
           {plan && projection && best ? <dl className={cn(panel, "px-4 py-2.5")} data-testid="share-calc-assumptions">
             <InfoRow label={planAprLabel(best)}>{formatPct(plan.cappedAprPct)}</InfoRow>
             <InfoRow label="Fees collected">{formatInUnit(plan.feesEarned, unit)}</InfoRow>
-            <InfoRow label="Protocol cut of fees">{`${Math.round((1 - terms.lpFeeShare) * 100)}%`}</InfoRow>
+            <InfoRow label="Protocol cut (already out of the fees)">{`${Math.round((1 - terms.lpFeeShare) * 100)}%`}</InfoRow>
             <InfoRow label={`Opening cost (${assetSymbol} deposit)`}>{formatCostInUnit(plan.entryCost, unit)}</InfoRow>
             <InfoRow label={exit === "usdc" ? "Closing cost (to USDC)" : "Closing cost (keep tokens)"}>{formatCostInUnit(plan.exitCost, unit)}</InfoRow>
             {projection.low && projection.lowWindow ? (

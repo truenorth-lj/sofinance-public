@@ -37,9 +37,13 @@ export type PlanExitCost = {
 
 export type PlanPoolTerms = {
   openCost: PlanOpenCost;
-  /** Share of the pool's gross swap fees an LP keeps after the DEX's cut; the projection scales the pool fee APR by it. */
+  /**
+   * Share of the pool's gross swap fees an LP keeps after the DEX's cut, for the copy only. The daily fee APR series is
+   * already that LP share (`/api/pool-daily-apr`, net of protocol fees since #551), so the projection never multiplies
+   * by it again.
+   */
   lpFeeShare: number;
-  /** "after Raydium's usual 16% cut" — what `lpFeeShare` takes out, for the copy. */
+  /** "net of Raydium's 16% cut": the cut `lpFeeShare` describes, already out of the series. */
   lpShareLabel: string;
   /** Closing cost per exit choice. */
   exitCost: Readonly<Record<ExitAsset, PlanExitCost>>;
@@ -109,7 +113,7 @@ const LEGACY_EXIT_COST: Readonly<Record<ExitAsset, PlanExitCost>> = {
 };
 
 const cutLabel = (share: number, who: string) =>
-  share >= 1 ? "with no protocol cut" : `after ${who}'s ${planOpenCostPctLabel(Math.round((1 - share) * 10_000))}% cut`;
+  share >= 1 ? "with no protocol cut" : `net of ${who}'s ${planOpenCostPctLabel(Math.round((1 - share) * 10_000))}% cut`;
 
 /**
  * Registered DEX: the platform fee of each withdraw rule. Closing to USDC also swaps both tokens back, so it adds the
@@ -169,8 +173,8 @@ export function planPoolTerms(input: {
 }
 
 /**
- * The plan for one pool and one exit: the window's pool fee APR scaled to the LP's share, the DEX's opening cost on day
- * 0 and its closing cost for that exit. The Plan page and the pools-page calculator both project through here.
+ * The plan for one pool and one exit: the window's fee APR (already the LP share, net of the DEX's cut since #551), the
+ * DEX's opening cost on day 0 and its closing cost for that exit. The Plan page and the pools-page calculator both project through here.
  *
  * When the window knows the pool's real fees (`poolFeesPerDayUsd`), each day's fees are capped at what the pool's LPs
  * actually took per day, split by your share of the pool once your deposit is in (`poolTvlUsd` is the TVL before it).
@@ -192,13 +196,13 @@ export function projectPoolPlan(input: {
   return buildPlanComparison({
     capital,
     days,
-    aprPct: new Decimal(window.aprPct).mul(terms.lpFeeShare).toFixed(),
+    aprPct: window.aprPct,
     sampleDays: window.sampleDays,
     aprWindowDays: window.windowDays,
     entryCost: planEntryCost(capital, terms.openCost.bps),
     exitCostBps: terms.exitCost[exit].bps,
     feeCap: window.poolFeesPerDayUsd === undefined ? undefined : {
-      poolLpFeesPerDayUsd: new Decimal(window.poolFeesPerDayUsd).mul(terms.lpFeeShare).toFixed(),
+      poolLpFeesPerDayUsd: window.poolFeesPerDayUsd,
       poolTvlUsd: new Decimal(tvl).toFixed(),
     },
     ...(growth ? { growth } : {}),

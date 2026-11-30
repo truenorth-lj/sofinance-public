@@ -21,26 +21,26 @@ describe("AMZNx/AMZN launch spike (prod bug, 2026-11-04)", () => {
     expect(Number(best.poolFeesPerDayUsd)).toBeCloseTo(6.2989, 4);
   });
 
-  it("without the cap reproduces the dialog: 78,551.2% APY, $785,512 of fees, −$7,865 to close, Break-even day 2", () => {
+  it("without the cap the spike runs away (the 801% series is already the LP share since #551): 276,162% APY, Break-even day 1", () => {
     const uncappedWindow = { aprPct: best.aprPct, sampleDays: best.sampleDays, windowDays: best.windowDays };
     const plan = projectPoolPlan({ capital: "1000", days: 365, window: uncappedWindow, terms: LEGACY_PLAN_TERMS, exit: "usdc" });
-    expect(new Decimal(plan.apyPct).toFixed(1)).toBe("78551.2");
-    expect(money(plan.feesEarned)).toBe("785512.33");
+    expect(new Decimal(plan.apyPct).toFixed(1)).toBe("276162.0");
+    expect(money(plan.feesEarned)).toBe("2761619.91");
     // The closing cost is 1% of the inflated end value, so it inflates with it.
-    expect(money(plan.exitCost)).toBe("7865.02");
-    expect(plan.breakEvenDay).toBe(2);
+    expect(money(plan.exitCost)).toBe("27626.10");
+    expect(plan.breakEvenDay).toBe(1);
     expect(plan.feeCapped).toBe(false);
   });
 
   it("with the cap never collects more than the pool's LPs took per day, split with the $1,238 already in the pool", () => {
     const plan = projectPoolPlan({ capital: "1000", days: 365, window: best, terms: LEGACY_PLAN_TERMS, exit: "usdc", poolTvlUsd: AMZN_TVL_USD });
     expect(plan.feeCapped).toBe(true);
-    expect(money(plan.feesEarned)).toBe("1044.71");
-    expect(new Decimal(plan.apyPct).toFixed(2)).toBe("104.47");
-    expect(money(plan.exitCost)).toBe("20.35");
-    expect(plan.breakEvenDay).toBe(9);
-    // Hard bound: a whole year of the pool's own LP fees ($6.30 × 84% a day) is more than the projection collects.
-    const poolLpFeesPerYear = new Decimal(best.poolFeesPerDayUsd!).mul(LEGACY_PLAN_TERMS.lpFeeShare).mul(365);
+    expect(money(plan.feesEarned)).toBe("1278.32");
+    expect(new Decimal(plan.apyPct).toFixed(2)).toBe("127.83");
+    expect(money(plan.exitCost)).toBe("22.68");
+    expect(plan.breakEvenDay).toBe(8);
+    // Hard bound: a whole year of the pool's own LP fees ($6.30 a day, already the LP share) is more than the projection collects.
+    const poolLpFeesPerYear = new Decimal(best.poolFeesPerDayUsd!).mul(365);
     expect(new Decimal(plan.feesEarned).lt(poolLpFeesPerYear)).toBe(true);
   });
 
