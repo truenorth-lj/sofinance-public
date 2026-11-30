@@ -8,6 +8,7 @@ import { testKeypair } from "@/lib/test-support/send-fixtures";
 import { compoundAttemptKey, compoundReceiptsKey, persistCompoundAttempt, type CompoundAttempt } from "@sofinance/engine/compound-attempt";
 import { POSITION_HISTORY_REFRESH_EVENT, POSITION_HISTORY_REFRESH_STORAGE_KEY } from "@/lib/position-history-refresh";
 import { useCompoundController, type CompoundConfirmation } from "./use-compound-controller";
+import { resetPositionOpLocks } from "./unified-positions/position-op-lock";
 
 vi.mock("./wallet-connection", () => ({ useWalletConnection: () => ({ address: wallet, connected: !!wallet, signTransaction: sign }) }));
 let wallet: string | undefined, mint: string | undefined;
@@ -83,17 +84,19 @@ afterEach(async context => {
   // eslint-disable-next-line no-console -- Complete ordered base/overlay/final preservation evidence.
   console.log("COMPOUND_ATTEMPT_LEDGER " + JSON.stringify({ test: context.task.name, ledger, requests, storage: storage(), callbacks: callback.mock.calls.length }));
   window.removeEventListener(POSITION_HISTORY_REFRESH_EVENT, eventListener);
-  container.remove(); vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+  container.remove(); vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); resetPositionOpLocks();
 });
 
 describe("real compound facade attempt protocol", () => {
-  it.each(["valid", "invalid-attempt", "invalid-receipts", "read-throw"])("loads %s history without changing raw evidence or locking fresh compound", async kind => {
+  it.each(["valid", "invalid-attempt", "invalid-receipts", "read-throw"])("loads %s history without changing raw evidence", async kind => {
     seed(); const key = kind === "invalid-receipts" ? compoundReceiptsKey(wallet!) : compoundAttemptKey(wallet!, mint!);
     if (kind.startsWith("invalid")) localStorage.setItem(key, "{invalid retained bytes");
     const before = storage();
     if (kind === "read-throw") vi.mocked(localStorage.getItem).mockImplementation(k => { if (k === key) throw new Error("synthetic storage read failure"); return get(k); });
     await start();
-    expect(controller.canCompound).toBe(true); expect(controller.busy).toBe(false); expect(storage()).toEqual(before);
+    // A still-unresolved attempt on this position blocks a second Compound; unreadable records do not.
+    const unresolved = kind === "valid" || kind === "invalid-receipts";
+    expect(controller.canCompound).toBe(!unresolved); expect(controller.busy).toBe(false); expect(storage()).toEqual(before);
     expect(controller.historyWarning).toContain(kind === "valid" ? "unresolved" : "cannot be verified");
     if (kind === "read-throw") expect(controller.error).toContain("Unable to read");
   });
@@ -106,7 +109,9 @@ describe("real compound facade attempt protocol", () => {
     seed(); confirm = () => reply(status, chain); await start();
     expect(controller.attemptStatus).toBe(status); expect(controller.confirmation?.chainStatus).toBe(chain);
     expect(controller.receiptReviewRequired).toBe(chain === "success" && status !== "success");
-    expect(controller.canCompound).toBe(true); expect(controller.busy).toBe(false);
+    const chainSettled = chain === "success" || chain === "failed" || chain === "expired";
+    const unresolved = (status === "pending" || !chainSettled) && status !== "failed" && status !== "expired" && status !== "success";
+    expect(controller.canCompound).toBe(!unresolved); expect(controller.busy).toBe(false);
     expect(controller.receipts).toHaveLength(status === "failed" || status === "expired" ? 0 : 1);
     const before = count(); await advance(4_000); expect(count()).toBe(before + Number(poll));
     expect(callback).toHaveBeenCalledTimes(chain === "success" || ["success", "failed", "expired"].includes(status) ? 1 : 0);
@@ -172,14 +177,16 @@ describe("real compound facade attempt protocol", () => {
     expect(types.filter(e => e.type === "set" && e.k === compoundReceiptsKey(wallet!))).toHaveLength(2);
   });
 
-  it("fresh prepare invalidates old confirmation, keeps its own error, then resumes the original S0", async () => {
-    seed(); const old = deferred(), preparing = deferred(); confirm = () => old.promise; prepare = () => preparing.promise;
-    await start(); await act(async () => controller.compound()); expect(controller.stage).toBe("preparing");
-    await old.resolve(reply("success", "success")); expect(callback).not.toHaveBeenCalled();
-    await preparing.resolve(Response.json({ error: "new operation error" }, { status: 503 }));
-    expect(controller.error).toBe("new operation error"); expect(controller.busy).toBe(false);
-    confirm = () => reply("expired", "expired"); await advance(4_000);
-    expect(controller.attemptStatus).toBe("expired"); expect(controller.error).toBe("new operation error");
+  it("refuses a second Compound while this position's attempt is still unresolved, and the in-flight confirm can still finish", async () => {
+    seed(); const old = deferred(); confirm = () => old.promise;
+    await start();
+    expect(controller.canCompound).toBe(false);
+    await act(async () => { controller.compound(); });
+    expect(controller.stage).not.toBe("preparing");
+    expect(sign).not.toHaveBeenCalled();
+    await old.resolve(reply("success", "success"));
+    expect(callback).toHaveBeenCalledOnce();
+    expect(controller.attemptStatus).toBe("success");
     expect(controller.attempt?.signature).toBe(fixture.attempt.signature);
   });
 

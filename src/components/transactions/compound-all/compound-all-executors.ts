@@ -6,14 +6,16 @@ import { dexTxAdapter, type DexDescriptor } from "@/lib/dex/client";
 import { createJupiterRelayStore } from "@/lib/jupiter/browser-relay";
 import { loadCleanupBatch } from "@/lib/compound-cleanup-batch-attempt";
 import { ApiRequestError, resolveCompoundBroadcastFailure } from "@/lib/public-error";
-import { pollSignature, runTx, TX_PREFLIGHT_POLICY, TxCancelCheckPendingError, TxLandedUnknownError, TxNotLandedError, TxRunError, TxVoidUnconfirmedError, TxWalletCancelledError, type RunTxOptions, type TxChainStatus, type TxStage, type TxWallet, type WaitVoided } from "@/lib/tx-pipeline";
+import { pollSignature, runTx, TX_PREFLIGHT_POLICY, TxCancelCheckPendingError, TxLandedUnknownError, TxNotLandedError, TxRunError, TxVoidUnconfirmedError, TxNotSentError, TxWalletCancelledError, type RunTxOptions, type TxChainStatus, type TxStage, type TxWallet, type WaitVoided } from "@/lib/tx-pipeline";
 import { compoundAllFlowFor, type CompoundAllRow, type RowStage } from "@/lib/compound-all/state";
 import type { CleanupOutcome, CompoundAllDeps, RowContext, RowOutcome } from "@/lib/compound-all/runner";
 import { beginDetachedWalletCheck } from "@/lib/compound-all/detached-wallet-check";
 import {
-  assertSolBudget, solBudgetFromCompoundSummary, solBudgetFromNetworkFee,
+  assertSolBudget, SOL_BALANCE_UNKNOWN, solBudgetDebitLamports, solBudgetFromCompoundSummary, solBudgetFromNetworkFee,
   type SolBudgetSlice,
 } from "@/lib/compound-all/sol-budget";
+import { rpcConnection } from "@sofinance/engine/rpc";
+import { PublicKey } from "@solana/web3.js";
 import { COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX } from "@/lib/compound-all/skip-threshold";
 import type { PositionKey } from "@/lib/unified-positions/model";
 import { abandonUnsentCompoundAttempt, loadCompoundAttempt, loadCompoundReceipts, persistCompoundAttempt, persistCompoundReceipt,
@@ -36,6 +38,48 @@ type Storage = NonNullable<RunTxOptions["storage"]>;
 const stageOf = (stage: TxStage): RowStage =>
   stage === "preparing" ? "preparing" : stage === "wallet" ? "awaiting-wallet" : stage === "checking" ? "checking" : "confirming";
 const text = (error: unknown) => error instanceof Error && error.message ? error.message : "The transaction did not complete.";
+
+type LamportsCache = { get(): bigint | undefined; set(value: bigint): void };
+
+/** Keep the more conservative (lower) observed fee-payer balance. */
+function rememberLamports(cache: LamportsCache | undefined, observed: bigint) {
+  const cached = cache?.get();
+  const next = cached === undefined || observed < cached ? observed : cached;
+  cache?.set(next);
+  return next;
+}
+
+/**
+ * Balance used for the aggregate SOL gate: a simulation `solBefore`, a getBalance fetch, or the
+ * conservative cache. Never skip the check — an unknown balance refuses the prompt.
+ */
+async function resolveFeePayerLamports(
+  cache: LamportsCache | undefined,
+  observed: bigint | undefined,
+  fetch?: () => Promise<bigint>,
+): Promise<bigint> {
+  if (observed !== undefined) return rememberLamports(cache, observed);
+  let fetched: bigint | undefined;
+  if (fetch) {
+    try { fetched = await fetch(); } catch { /* fall through to cache or refuse */ }
+  }
+  if (fetched !== undefined) return rememberLamports(cache, fetched);
+  const cached = cache?.get();
+  if (cached !== undefined) return cached;
+  throw new Error(SOL_BALANCE_UNKNOWN);
+}
+
+function releaseReserve(reserves: Map<string, SolBudgetSlice>, key: string, cache?: LamportsCache) {
+  const slice = reserves.get(key);
+  if (slice && cache) {
+    const current = cache.get();
+    if (current !== undefined) {
+      const debit = BigInt(solBudgetDebitLamports(slice));
+      cache.set(current > debit ? current - debit : 0n);
+    }
+  }
+  reserves.delete(key);
+}
 
 /** Persist this compound's harvest receipt; do not overwrite another position's in-flight saved attempt. */
 export function persistRaydiumAttemptIfCurrent(storage: Storage, attempt: Extract<CompoundAttempt, { kind: "compound" }>) {
@@ -162,7 +206,9 @@ export type RaydiumRowInput = {
   overlapConfirm?: boolean;
   /** In-flight SOL claims for other rows of this run (shared fee payer / ATAs). */
   reserves?: Map<string, SolBudgetSlice>;
-  walletLamports?: { get(): bigint | undefined; set(value: bigint): void };
+  walletLamports?: LamportsCache;
+  /** Current fee-payer SOL (getBalance). Required when the prepare summary has no walletLamports. */
+  getFeePayerLamports?: () => Promise<bigint>;
 };
 
 /** One Raydium position's compound, bound to nothing but its arguments (no selected position). */
@@ -184,11 +230,9 @@ export async function compoundRaydiumPosition(input: RaydiumRowInput): Promise<R
     if (loaded.summary && loaded.summary.operation === "compound" && input.reserves) {
       const summary = loaded.summary;
       const slice = solBudgetFromCompoundSummary(summary);
-      const walletLamports = summary.walletLamports ? BigInt(summary.walletLamports) : input.walletLamports?.get();
-      if (summary.walletLamports) input.walletLamports?.set(BigInt(summary.walletLamports));
-      if (walletLamports !== undefined) {
-        assertSolBudget(walletLamports, [...input.reserves.values(), slice]);
-      }
+      const observed = summary.walletLamports ? BigInt(summary.walletLamports) : undefined;
+      const balance = await resolveFeePayerLamports(input.walletLamports, observed, input.getFeePayerLamports);
+      assertSolBudget(balance, [...input.reserves.values(), slice]);
       input.reserves.set(positionMint, slice);
     }
     created = await sendRaydiumPrepared(target, loaded, {
@@ -253,13 +297,23 @@ export type RegistryRowInput = {
   check?: { windowMs?: number; sleep?: (ms: number) => Promise<void> };
   overlapConfirm?: boolean;
   reserves?: Map<string, SolBudgetSlice>;
-  walletLamports?: { get(): bigint | undefined; set(value: bigint): void };
+  walletLamports?: LamportsCache;
+  getFeePayerLamports?: () => Promise<bigint>;
 };
 
 /** One registry-DEX position's compound (Meteora today): the row's own `dexTxAdapter("compound")` through `runTx`. */
 export async function compoundRegistryPosition(input: RegistryRowInput): Promise<RowOutcome> {
   const { wallet, descriptor, positionKey, storage, context } = input;
   let preparedHeight: number | undefined;
+  if (input.reserves) {
+    try {
+      const balance = await resolveFeePayerLamports(input.walletLamports, undefined, input.getFeePayerLamports);
+      const slice = solBudgetFromNetworkFee(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX, 1, positionKey);
+      assertSolBudget(balance, [...input.reserves.values(), slice]);
+    } catch (error) {
+      return { status: "failed", error: text(error), retryable: true, notSigned: true };
+    }
+  }
   // runTx threw: whether anything was sent is what the pipeline says.
   const sent = await runTx(dexTxAdapter("compound"),
     { descriptor, positionKey, context: { step: 1, priorSignatures: [] }, relayStore: createJupiterRelayStore() },
@@ -268,12 +322,11 @@ export async function compoundRegistryPosition(input: RegistryRowInput): Promise
       onPrepared: (prepared) => {
         preparedHeight = prepared.lastValidBlockHeight;
         if (input.reserves) {
-          const slice = solBudgetFromNetworkFee(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX);
+          const slice = solBudgetFromNetworkFee(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX, 1, positionKey);
           const balance = input.walletLamports?.get();
-          if (balance !== undefined) {
-            try { assertSolBudget(balance, [...input.reserves.values(), slice]); }
-            catch (error) { throw error; }
-          }
+          if (balance === undefined) throw new TxNotSentError(SOL_BALANCE_UNKNOWN);
+          try { assertSolBudget(balance, [...input.reserves.values(), slice]); }
+          catch (error) { throw error instanceof TxNotSentError ? error : new TxNotSentError(text(error)); }
           input.reserves.set(positionKey, slice);
         }
       },
@@ -333,6 +386,8 @@ export type CompoundAllExecutorOptions = {
   /** After every Raydium row (whatever its outcome): the selected-position screen re-reads the saved attempt and receipts. */
   onRaydiumSettled?: () => void;
   confirm?: ConfirmTiming;
+  /** Current fee-payer SOL. Defaults to `rpcConnection().getBalance`. */
+  getFeePayerLamports?: () => Promise<bigint>;
 };
 
 /** The runner's dependencies: every row takes the position's op lock for its whole send, like the row's buttons. */
@@ -342,15 +397,18 @@ export function createCompoundAllExecutors(options: CompoundAllExecutorOptions):
   const reserves = new Map<string, SolBudgetSlice>();
   let lastWalletLamports: bigint | undefined;
   const walletLamports = { get: () => lastWalletLamports, set: (value: bigint) => { lastWalletLamports = value; } };
+  const getFeePayerLamports = options.getFeePayerLamports ?? (async () =>
+    BigInt(await rpcConnection().getBalance(new PublicKey(options.wallet.address), "confirmed")));
   const onResolved = (resolution: AttemptResolution) => { resolved.set(resolution.signature, resolution); };
-  const settleReserve = (key: string, release: Promise<RowOutcome>) => release.finally(() => { reserves.delete(key); options.onRaydiumSettled?.(); });
+  const dropReserve = (key: string) => releaseReserve(reserves, key, walletLamports);
+  const settleReserve = (key: string, release: Promise<RowOutcome>) => release.finally(() => { dropReserve(key); options.onRaydiumSettled?.(); });
   async function raydiumRow(row: CompoundAllRow, context: RowContext): Promise<RowOutcome> {
     try {
       const blocked = await savedAttemptAdmission(options.storage, options.wallet.address, row.positionId, resolved);
       if (blocked) return blocked;
       if (!context.isCurrent()) return { status: "failed", error: "Cancelled before signing, so nothing was sent.", retryable: false, notSigned: true };
       const outcome = await compoundRaydiumPosition({ wallet: options.wallet, positionMint: row.positionId, storage: options.storage, context, onResolved,
-        detachChecking: true, overlapConfirm: true, reserves, walletLamports, ...(options.confirm ? { confirm: options.confirm } : {}) });
+        detachChecking: true, overlapConfirm: true, reserves, walletLamports, getFeePayerLamports, ...(options.confirm ? { confirm: options.confirm } : {}) });
       if (outcome.status === "check-pending" || outcome.status === "confirm-pending") {
         options.onRaydiumSettled?.();
         const release = settleReserve(row.positionId, outcome.release);
@@ -358,7 +416,7 @@ export function createCompoundAllExecutors(options: CompoundAllExecutorOptions):
           ? { status: "check-pending" as const, release }
           : { status: "confirm-pending" as const, signature: outcome.signature, release };
       }
-      reserves.delete(row.positionId);
+      dropReserve(row.positionId);
       return outcome;
     } finally {
       if (![...reserves.keys()].includes(row.positionId)) options.onRaydiumSettled?.();
@@ -376,10 +434,13 @@ export function createCompoundAllExecutors(options: CompoundAllExecutorOptions):
         const outcome = row.flow === "native-harvest"
           ? await raydiumRow(row, context)
           : await compoundRegistryPosition({ wallet: options.wallet, descriptor, positionKey: row.key, storage: options.storage, context,
-            detachChecking: true, overlapConfirm: true, reserves, walletLamports });
+            detachChecking: true, overlapConfirm: true, reserves, walletLamports, getFeePayerLamports });
         if (outcome.status === "check-pending" || outcome.status === "confirm-pending") {
           detached = true;
-          const release = outcome.release.finally(() => { reserves.delete(row.flow === "native-harvest" ? row.positionId : row.key); unlock(); });
+          const release = outcome.release.finally(() => {
+            dropReserve(row.flow === "native-harvest" ? row.positionId : row.key);
+            unlock();
+          });
           return outcome.status === "check-pending"
             ? { status: "check-pending", release }
             : { status: "confirm-pending", signature: outcome.signature, release };

@@ -13,6 +13,7 @@ import { persistCleanupBatch } from "@/lib/compound-cleanup-batch-attempt";
 import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixture";
 import { testKeypair } from "@/lib/test-support/send-fixtures";
 import { findTxNotice, noticeIdFor, resetTxNotices, settleTxNotice } from "@/lib/tx-pipeline/notices";
+import { resetPositionOpLocks } from "./unified-positions/position-op-lock";
 import { readPositionHistoryRefresh } from "@/lib/position-history-refresh";
 
 const mocks = vi.hoisted(() => ({ sign: vi.fn(), confirmed: vi.fn() }));
@@ -78,7 +79,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); resetPositionOpLocks(); resetTxNotices(); });
 
 describe("wallet-wide leftover fees cleanup", () => {
   it.each(["write throws", "silent drop", "readback throws", "readback differs"])("keeps recovery cleanup pending after %s and rechecks without signing", async (fault) => {

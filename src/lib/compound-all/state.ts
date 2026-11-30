@@ -4,10 +4,10 @@ import type { CleanupFailureReason } from "@/lib/cleanup-outcome";
 import { feesUnpricedUsd, initialCompoundAllSelected } from "./skip-threshold";
 
 /**
- * Compound all (LJ 11/26, PM-approved plan): one checklist of every position's compound, signed strictly one after the
- * other. This file is the pure state machine (no React, no network): rows, the run phase, the final Raydium cleanup
- * row and the end-of-run summary. `runner.ts` drives it; the transactions themselves are the existing per-position
- * compound flows, unchanged.
+ * Compound all (LJ 11/26, Phase B): one checklist of every position's compound. Sends are serial (one wallet popup at
+ * a time via signAndSendTransaction); confirms overlap in the background. This file is the pure state machine (no
+ * React, no network): rows, the run phase, the final Raydium cleanup row and the end-of-run summary. `runner.ts`
+ * drives it; the transactions themselves are the existing per-position compound flows, unchanged.
  */
 
 /**

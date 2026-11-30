@@ -341,15 +341,15 @@ export function removeConsumedCompoundReceipts(storage: StorageWrite, attempt: C
   if (attempt.kind !== "compound") return;
   const sources = attempt.summary.priorSources || [];
   if (sources.length === 0) return;
-  const saved = loadCompoundReceipts(storage, attempt.wallet);
-  if (saved.invalid) throw new Error("Compound confirmed, but prior harvest account records need verification");
-  const serialized = JSON.stringify(saved.receipts.filter((receipt) =>
-    receipt.sourceSignature === attempt.signature || !receipt.compoundAccounts.every((account) =>
-      sources.some((source) => source.sourceSignature === receipt.sourceSignature && source.address === account.address))));
-  storage.setItem(compoundReceiptsKey(attempt.wallet), serialized);
-  if (storage.getItem(compoundReceiptsKey(attempt.wallet)) !== serialized) {
-    throw new Error("Compound confirmed, but unable to update prior harvest account records");
-  }
+  updateCompoundReceipts(storage, attempt.wallet, (receipts) => {
+    return receipts.filter((receipt) =>
+      receipt.sourceSignature === attempt.signature || !receipt.compoundAccounts.every((account) =>
+        sources.some((source) => source.sourceSignature === receipt.sourceSignature && source.address === account.address)));
+  }, {
+    invalidError: "Compound confirmed, but prior harvest account records need verification",
+    writeError: "Compound confirmed, but unable to update prior harvest account records",
+    emptyError: "",
+  });
 }
 
 // Wallet-returned tx is the source of truth. Extra Lighthouse / compute-budget

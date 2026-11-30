@@ -12,6 +12,10 @@ import type { CompoundAllDeps, RowContext } from "@/lib/compound-all/runner";
 import { compoundRaydiumPosition, compoundRegistryPosition, createCompoundAllExecutors, ROW_EARLIER_COMPOUND, ROW_LOCKED, ROW_RECORDS_INVALID,
   ROW_MAY_BE_ON_CHAIN, ROW_STILL_CONFIRMING } from "./compound-all-executors";
 import { beginPositionOp, resetPositionOpLocks } from "../../unified-positions/position-op-lock";
+import { INSUFFICIENT_SOL_FOR_BATCH, SOL_BALANCE_UNKNOWN, solBudgetFromCompoundSummary, solBudgetFromNetworkFee, solBudgetNeededLamports } from "@/lib/compound-all/sol-budget";
+import { COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX } from "@/lib/compound-all/skip-threshold";
+import type { CompoundAllRow } from "@/lib/compound-all/state";
+import type { TxChainStatus } from "@/lib/tx-pipeline";
 
 const positionMint = testKeypair(80).publicKey.toBase58();
 let walletAddress: string;
@@ -42,13 +46,13 @@ beforeEach(() => {
     const body = JSON.parse(String(init?.body || "{}"));
     if (url === "/api/compound-prepare") {
       prepares++;
-      const prepared = raydiumCompoundPrepared(positionMint);
+      const prepared = raydiumCompoundPrepared(typeof body.positionMint === "string" ? body.positionMint : positionMint);
       // Every prepare is fresh: a new blockhash, so a retry can never resend the old transaction.
       const tx = VersionedTransaction.deserialize(Buffer.from(prepared.unsignedTransaction, "base64"));
       const blockhash = bs58.encode(new Uint8Array(32).fill(7 + prepares));
       const fresh = new VersionedTransaction(new TransactionMessage({ payerKey: testKeypair(1).publicKey, recentBlockhash: blockhash,
         instructions: TransactionMessage.decompile(tx.message).instructions }).compileToV0Message());
-      const next = { ...prepared, summary: { ...prepared.summary, blockhash }, unsignedTransaction: Buffer.from(fresh.serialize()).toString("base64") };
+      const next = { ...prepared, summary: { ...prepared.summary, blockhash, walletLamports: "1000000000" }, unsignedTransaction: Buffer.from(fresh.serialize()).toString("base64") };
       preparedSeries.push(next);
       return Response.json(next);
     }
@@ -442,3 +446,135 @@ describe("detachChecking (Compound all Phase A)", () => {
   });
 });
 
+
+describe("fee-payer SOL budget gate", () => {
+  const descriptor = dexDescriptors.descriptorFor("meteora-dlmm")!;
+  const plenty = 1_000_000_000n;
+  const registryRow = (id: string): CompoundAllRow => ({
+    key: `meteora-dlmm:${id}` as const, dex: "meteora-dlmm", flow: "registry", positionId: id,
+    partToWallet: false, selected: true, status: "preparing", attempts: 1,
+  });
+  const raydiumRow = (mint = positionMint): CompoundAllRow => ({
+    key: `raydium-clmm:${mint}` as const, dex: "raydium-clmm", flow: "native-harvest", positionId: mint,
+    partToWallet: false, selected: true, status: "preparing", attempts: 1,
+  });
+  const executors = (wallet: TxWallet, getFeePayerLamports: () => Promise<bigint>) =>
+    createCompoundAllExecutors({ wallet, storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
+      cleanupBatch: async () => ({ status: "done" }), confirm: noWait, getFeePayerLamports });
+  function stepResponse() {
+    const tx = new VersionedTransaction(new TransactionMessage({ payerKey: testKeypair(1).publicKey, recentBlockhash: BLOCKHASH, instructions: [] }).compileToV0Message());
+    return { step: 1, of: 1, done: true, label: "Claim the position's fees and add them back into it.",
+      prepared: { kind: "solana-tx", transaction: Buffer.from(tx.serialize()).toString("base64"), lastValidBlockHeight: 150, positionMint: "met1",
+        sendPermit: "s", landedPermit: "l" } };
+  }
+  beforeEach(() => {
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (url === "/api/dex/meteora-dlmm/compound") { requests.push(String(url)); return Response.json(stepResponse()); }
+      return base(url, init);
+    });
+  });
+
+  it("refuses to prompt when the fee-payer balance is unknown", async () => {
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const res = await base(url, init);
+      if (url === "/api/compound-prepare") {
+        const body = await res.clone().json();
+        const summary = { ...body.summary };
+        delete summary.walletLamports;
+        return Response.json({ ...body, summary });
+      }
+      return res;
+    });
+    const wallet = signingWallet();
+    const deps = executors(wallet, async () => { throw new Error("rpc down"); });
+    const outcome = await settle(await deps.runRow(raydiumRow(), context()));
+    expect(outcome).toMatchObject({ status: "failed", error: SOL_BALANCE_UNKNOWN, retryable: true, notSigned: true });
+    expect(wallet.sign).not.toHaveBeenCalled();
+    expect(requests).not.toContain("/api/tx-send");
+  });
+
+  it("runs the fee-payer gate on a Meteora-first row using a fetched balance, with no prior Raydium prepare", async () => {
+    const getFeePayerLamports = vi.fn(async () => 1_000n);
+    const wallet = signingWallet();
+    const deps = executors(wallet, getFeePayerLamports);
+    const outcome = await settle(await deps.runRow(registryRow("first"), context()));
+    expect(getFeePayerLamports).toHaveBeenCalled();
+    expect(outcome).toMatchObject({ status: "failed", error: INSUFFICIENT_SOL_FOR_BATCH, retryable: true, notSigned: true });
+    expect(wallet.sign).not.toHaveBeenCalled();
+    expect(requests).not.toContain("/api/tx-send");
+  });
+
+  it("a Meteora-first row with a fetched sufficient balance is allowed to prompt", async () => {
+    const getFeePayerLamports = vi.fn(async () => plenty);
+    const wallet = signingWallet();
+    const walletLamports = (() => { let value: bigint | undefined; return { get: () => value, set: (next: bigint) => { value = next; } }; })();
+    const outcome = await compoundRegistryPosition({ wallet, descriptor, positionKey: "meteora-dlmm:ok", storage: window.localStorage,
+      context: context(), simulate: async () => ({ ok: true }), poll: async () => "confirmed",
+      reserves: new Map(), walletLamports, getFeePayerLamports });
+    expect(getFeePayerLamports).toHaveBeenCalled();
+    expect(outcome.status).toBe("done");
+    expect(wallet.sign).toHaveBeenCalled();
+  });
+
+  it("after a reserve is released, the next row uses the reduced fee-payer cache, not a stale higher balance", async () => {
+    const prepared = raydiumCompoundPrepared(positionMint);
+    const neededOne = solBudgetNeededLamports([solBudgetFromCompoundSummary(prepared.summary)]);
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const res = await base(url, init);
+      if (url === "/api/compound-prepare") {
+        const body = await res.clone().json();
+        return Response.json({ ...body, summary: { ...body.summary, walletLamports: neededOne.toString() } });
+      }
+      return res;
+    });
+    const getFeePayerLamports = vi.fn(async () => neededOne);
+    const wallet = signingWallet();
+    const deps = executors(wallet, getFeePayerLamports);
+    const first = await deps.runRow(raydiumRow(positionMint), context());
+    expect(first.status).toBe("confirm-pending");
+    if (first.status !== "confirm-pending") throw new Error("expected confirm-pending");
+    expect(wallet.sign).toHaveBeenCalledTimes(1);
+    expect((await first.release).status).toBe("done");
+    const mint2 = testKeypair(81).publicKey.toBase58();
+    const second = await settle(await deps.runRow(raydiumRow(mint2), context()));
+    expect(second).toMatchObject({ status: "failed", error: INSUFFICIENT_SOL_FOR_BATCH, retryable: true, notSigned: true });
+    expect(wallet.sign).toHaveBeenCalledTimes(1);
+  });
+
+  it("reserves ATA rent for each of two overlapping registry rows instead of collapsing a shared placeholder", async () => {
+    const fee = COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX;
+    const firstSlice = solBudgetFromNetworkFee(fee, 1, "meteora-dlmm:a");
+    const secondSlice = solBudgetFromNetworkFee(fee, 1, "meteora-dlmm:b");
+    const neededBoth = solBudgetNeededLamports([firstSlice, secondSlice]);
+    const collapsed = solBudgetNeededLamports([firstSlice, solBudgetFromNetworkFee(fee, 1, firstSlice.ataRents[0]!.address)]);
+    expect(neededBoth).toBeGreaterThan(collapsed);
+    const balance = neededBoth - 1n;
+    expect(balance).toBeGreaterThanOrEqual(collapsed);
+    expect(balance).toBeGreaterThanOrEqual(solBudgetNeededLamports([firstSlice]));
+
+    const walletLamports = (() => { let value: bigint | undefined; return { get: () => value, set: (next: bigint) => { value = next; } }; })();
+    const reserves = new Map<string, ReturnType<typeof solBudgetFromNetworkFee>>();
+    let releaseFirst!: () => void;
+    const hang: Promise<TxChainStatus> = new Promise((resolve) => { releaseFirst = () => resolve("confirmed"); });
+    const wallet = signingWallet();
+    const first = await compoundRegistryPosition({ wallet, descriptor, positionKey: "meteora-dlmm:a", storage: window.localStorage,
+      context: context(), simulate: async () => ({ ok: true }), poll: () => hang, overlapConfirm: true,
+      reserves, walletLamports, getFeePayerLamports: async () => balance });
+    expect(first.status).toBe("confirm-pending");
+    expect(reserves.size).toBe(1);
+    expect(wallet.sign).toHaveBeenCalledTimes(1);
+
+    const secondWallet = signingWallet();
+    const second = await compoundRegistryPosition({ wallet: secondWallet, descriptor, positionKey: "meteora-dlmm:b", storage: window.localStorage,
+      context: context(), simulate: async () => ({ ok: true }), poll: async () => "confirmed", overlapConfirm: true,
+      reserves, walletLamports, getFeePayerLamports: async () => balance });
+    expect(second).toMatchObject({ status: "failed", error: INSUFFICIENT_SOL_FOR_BATCH, retryable: true, notSigned: true });
+    expect(secondWallet.sign).not.toHaveBeenCalled();
+    expect(reserves.size).toBe(1);
+    releaseFirst();
+    if (first.status === "confirm-pending") expect((await first.release).status).toBe("done");
+  });
+});

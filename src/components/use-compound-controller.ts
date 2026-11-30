@@ -12,6 +12,7 @@ import { abandonUnsentCompoundAttempt, compoundAttemptKey, compoundReceiptsKey, 
   type CompoundAttempt, type CompoundPrepared, type CompoundReceipt, type RecoveryPrepared } from "@sofinance/engine/compound-attempt";
 import type { CompoundChainStatus, CompoundSummary } from "@sofinance/engine/compound-types";
 import { useWalletConnection } from "./wallet-connection";
+import { beginPositionOp, usePositionOpLock } from "./unified-positions/position-op-lock";
 import { CLEANUP_NOT_READY, useCleanupBatchController, type CleanupBatchOutcome, type CleanupBatchStage } from "./use-cleanup-batch-controller";
 import { loadCleanupBatch, cleanupBatchKey } from "@/lib/compound-cleanup-batch-attempt";
 import { createRebroadcaster, isAlreadyProcessedSendError } from "@/lib/cleanup-rebroadcast";
@@ -171,7 +172,10 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
 
   const visibleState = state && state.wallet === wallet && state.positionMint === positionMint ? state : null;
   const visiblePreview = preview && preview.state.wallet === wallet && preview.positionMint === positionMint ? preview : null;
-  const visibleAttempt = attempt && attempt.wallet === wallet ? attempt : null;
+  const walletAttempt = attempt && attempt.wallet === wallet ? attempt : null;
+  const visibleAttempt = walletAttempt && (!positionMint || walletAttempt.positionMint === positionMint) ? walletAttempt : null;
+  const historyAttempt = walletAttempt && walletAttempt !== visibleAttempt ? walletAttempt : null;
+
   const batchCleanup = useCleanupBatchController({ wallet, identity, connection, blocked: externalBlocked || stage !== null || !!cleanup?.running,
     canStart: () => !storageInvalid && !submitting.current && (!attempt || resolvedAttempt.current?.signature === attempt.signature && recoveryMayProceed(resolvedAttempt.current)),
     onReceipts: onBatchReceipts, onConfirmed: () => { void refreshState(); onConfirmedRef.current?.(); } });
@@ -217,8 +221,12 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
     visibleState.rewards.some((reward) => BigInt(reward.estimatedAmount) > 0n) : false) || sourceSignatures.length > 0;
   // A cancelled compound of this position is still being checked on-chain: no second one yet.
   const cancelPending = useCancelCheckPending("compound", positionMint ?? undefined);
+  const positionOpKey = positionMint ? `raydium-clmm:${positionMint}` : "";
+  const positionOp = usePositionOpLock(positionOpKey);
+  const thisPositionUnresolved = !!visibleAttempt && transactionUnresolved;
   const canCompound = !!wallet && !!positionMint && connection.connected && !cancelPending &&
-    !!visibleState?.eligible && hasFees && !externalBlocked && !walletBlocked && !batchCleanup.unresolved && !batchCleanup.invalid;
+    !!visibleState?.eligible && hasFees && !externalBlocked && !walletBlocked && !batchCleanup.unresolved && !batchCleanup.invalid &&
+    !positionOp.busy && !positionOp.cancelPending && !thisPositionUnresolved;
 
   async function submit(receipt?: CompoundReceipt, batch = false): Promise<RecoveryOutcome> {
     if (cleanupRunning.current && !batch) return "stopped";
@@ -248,11 +256,13 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
         throw new Error("Cleanup paused because another tab changed the transaction record. Reload and verify the other tab's transaction before continuing.");
       }
     };
+    const submittedMint = receipt?.positionMint || positionMint!;
+    const unlockPosition = beginPositionOp(`raydium-clmm:${submittedMint}`);
+    if (!unlockPosition) return "stopped";
     submitting.current = true; operationLifecycle.current = lifecycle.current; operationRequest.current++;
     confirmationRequest.current++; attemptSignatureRef.current = null;
     const submittedLifecycle = lifecycle.current;
     const submittedWallet = wallet;
-    const submittedMint = receipt?.positionMint || positionMint!;
     const submittedIdentity = identity;
     const current = () => mounted.current && lifecycle.current === submittedLifecycle && identityRef.current === submittedIdentity && walletRef.current === submittedWallet &&
       connectionRef.current.address === submittedWallet && connectionRef.current.connected;
@@ -388,6 +398,7 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
         }
       }
     } finally {
+      unlockPosition();
       if (recoveryWait.current?.signature === next?.signature) recoveryWait.current = null;
       submitting.current = false;
       if (!persisted && walletRef.current === submittedWallet && attemptSignatureRef.current === null) {
@@ -422,11 +433,14 @@ export function useCompoundController({ wallet, positionMint, externalBlocked, o
       ? { sourceSignature: errorState.receiptSignature, message: errorState.message } : null,
     attemptError: visibleAttempt && errorState.identity === `${visibleAttempt.wallet}:${visibleAttempt.positionMint}` &&
       errorState.signature === visibleAttempt.signature ? errorState.message : "",
+    historyAttempt,
+    historyAttemptError: historyAttempt && errorState.identity === `${historyAttempt.wallet}:${historyAttempt.positionMint}` &&
+      errorState.signature === historyAttempt.signature ? errorState.message : "",
     loading, busy, stage: stage || batchCleanup.stage, walletBlocked, externalBlocked,
     historyWarning: storageInvalid ? "Local compound history cannot be verified. Check previous signatures and balance accounts before repeating an earlier operation."
-      : transactionUnresolved ? "A previous compound transaction is unresolved. Verify its signature before repeating that operation; new transactions are available."
+      : thisPositionUnresolved ? "A previous compound transaction is unresolved. Verify its signature before repeating that operation; new transactions are available."
       : receiptReviewRequired ? "A previous compound transaction finalized, but its harvest details need verification. New transactions are available." : "",
-    receiptReviewRequired, confirmationSlow: confirmationSlow && transactionUnresolved,
+    receiptReviewRequired, confirmationSlow: confirmationSlow && thisPositionUnresolved,
     canCompound, cancelPending, hasFees, priorReceipts, importing, canImport, importReceipt,
     scan: loadedWallet === wallet ? scan : emptyCompoundScan, scanWallet, cleanup: (loadedWallet === wallet ? cleanup : null) || batchCleanup.progress,
     cleanupBatch: batchCleanup.attempt,

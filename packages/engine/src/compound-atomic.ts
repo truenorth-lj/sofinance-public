@@ -104,6 +104,7 @@ export async function buildAndSimulateCompound(walletAddress: string, positionMi
   const accounts = compoundAccounts as [CompoundAccount, CompoundAccount];
   let rentLamports = accounts.reduce((sum, account) => sum + account.rentLamports, 0);
   const retainedRewards = [...new Map(state.rewards.filter((reward) => !reward.compounded).map((reward) => [reward.account, reward])).values()];
+  const createdAtaAddresses: string[] = [];
   for (const reward of retainedRewards) {
     const existing = await connection.getAccountInfo(new PublicKey(reward.account), "confirmed");
     if (!existing) {
@@ -113,8 +114,9 @@ export async function buildAndSimulateCompound(walletAddress: string, positionMi
       // account extension overhead without turning this into an economic gate.
       const space = getAccountLenForMint(unpackMint(new PublicKey(reward.mint), mintInfo, mintInfo.owner)) + 16;
       rentLamports += await connection.getMinimumBalanceForRentExemption(space, "confirmed");
+      createdAtaAddresses.push(reward.account);
+      setup.push(createAssociatedTokenAccountIdempotentInstruction(payer, new PublicKey(reward.account), wallet, new PublicKey(reward.mint), new PublicKey(reward.program)));
     }
-    if (!existing) setup.push(createAssociatedTokenAccountIdempotentInstruction(payer, new PublicKey(reward.account), wallet, new PublicKey(reward.mint), new PublicKey(reward.program)));
   }
   const prior = await readCompoundPriorSources(connection, state, accounts, sourceSignatures);
   setup.push(...prior.instructions);
@@ -219,6 +221,7 @@ export async function buildAndSimulateCompound(walletAddress: string, positionMi
     feeBps: feeConfig.bps, feeAmount: protocolFee.toString(), feeWallet: feeConfig.wallet?.toBase58() ?? null,
     feeLamports: fee, rentLamports, sizeBytes, unitsConsumed: verified.unitsConsumed,
     nonRefundableRentLamports: feeAtaRent.toString(),
+    createdAtaAddresses,
     ...stampPreparedBlockhash(latest) };
   return { summary, transaction };
 }

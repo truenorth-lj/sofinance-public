@@ -6,6 +6,7 @@ import type { CompoundSummary } from "@sofinance/engine/compound-types";
  * Harvest-account rents are unique per transaction (new isolated accounts) and always add.
  * User / fee ATAs are keyed by address so two overlapping txs that would create the same
  * account only reserve its rent once (the first landing pays it; later creates are idempotent).
+ * Placeholder registry ATA keys must be unique per row so two Meteora rows do not collapse.
  */
 export type SolBudgetSlice = {
   harvestRentLamports: number;
@@ -47,20 +48,30 @@ export function aggregateSolBudget(slices: readonly SolBudgetSlice[]): SolBudget
 /** Typical Token / Token-2022 ATA rent, used when a registry row has no per-account breakdown. */
 export const TYPICAL_ATA_RENT_LAMPORTS = 2_039_280;
 
+/** Expected fee-payer debit of a reserved slice, not including the reservation buffer. */
+export function solBudgetDebitLamports(slice: SolBudgetSlice) {
+  const totals = aggregateSolBudget([slice]);
+  return totals.totalLamports - totals.bufferLamports;
+}
+
 export function solBudgetFromCompoundSummary(summary: Pick<CompoundSummary,
-  "feeLamports" | "rentLamports" | "maxSolDebitLamports" | "compoundAccounts" | "state" | "feeWallet" | "nonRefundableRentLamports" | "swaps"
+  "feeLamports" | "rentLamports" | "maxSolDebitLamports" | "compoundAccounts" | "state" | "feeWallet"
+  | "nonRefundableRentLamports" | "swaps" | "createdAtaAddresses" | "positionMint"
 >): SolBudgetSlice {
   const harvestRentLamports = summary.compoundAccounts.reduce((sum, account) => sum + account.rentLamports, 0);
   const leftover = Math.max(0, summary.rentLamports - harvestRentLamports);
-  const rewardAccounts = [...new Set(summary.state.rewards.filter((reward) => !reward.compounded).map((reward) => reward.account))];
-  const rewardShare = rewardAccounts.length ? Math.floor(leftover / rewardAccounts.length) : 0;
-  const ataRents: { address: string; lamports: number }[] = leftover === 0 ? []
-    : rewardAccounts.length
-      ? rewardAccounts.map((address, index) => ({
-        address,
-        lamports: rewardShare + (index === 0 ? leftover - rewardShare * rewardAccounts.length : 0),
-      }))
-      : [{ address: "reward-ata-budget", lamports: leftover }];
+  // Only reserve rent for ATAs this transaction would create. Already-existing reward ATAs are omitted.
+  const created = summary.createdAtaAddresses
+    ?? (leftover > 0 && summary.positionMint ? [`new-reward-ata:${summary.positionMint}`] : []);
+  const ataRents: { address: string; lamports: number }[] = [];
+  if (leftover > 0 && created.length) {
+    const share = Math.floor(leftover / created.length);
+    created.forEach((address, index) => {
+      ataRents.push({ address, lamports: share + (index === 0 ? leftover - share * created.length : 0) });
+    });
+  } else if (leftover > 0) {
+    ataRents.push({ address: `new-reward-ata:${summary.positionMint ?? "unknown"}`, lamports: leftover });
+  }
   const feeAta = Number(summary.nonRefundableRentLamports ?? 0);
   if (feeAta > 0) {
     const mint = summary.swaps?.[0]?.inputMint ?? "fee-ata";
@@ -71,14 +82,19 @@ export function solBudgetFromCompoundSummary(summary: Pick<CompoundSummary,
   return { harvestRentLamports, feeLamports: summary.feeLamports, bufferLamports, ataRents };
 }
 
-/** Conservative slice when a registry (non-Raydium) row has no harvest-account breakdown. */
-export function solBudgetFromNetworkFee(feeLamports: number, possibleNewAtas = 1): SolBudgetSlice {
+/**
+ * Conservative slice when a registry (non-Raydium) row has no harvest-account breakdown.
+ * `ataKey` must be unique per row (the position key, or the real ATA address) so two rows
+ * do not share the placeholder and collapse to one rent reservation.
+ */
+export function solBudgetFromNetworkFee(feeLamports: number, possibleNewAtas = 1, ataKey?: string): SolBudgetSlice {
+  const key = ataKey ?? `registry-ata-budget:${feeLamports}:${possibleNewAtas}`;
   return {
     harvestRentLamports: 0,
     feeLamports,
     bufferLamports: 100_000,
     ataRents: possibleNewAtas > 0
-      ? [{ address: "registry-ata-budget", lamports: TYPICAL_ATA_RENT_LAMPORTS * possibleNewAtas }]
+      ? [{ address: key, lamports: TYPICAL_ATA_RENT_LAMPORTS * possibleNewAtas }]
       : [],
   };
 }
@@ -89,6 +105,9 @@ export function solBudgetNeededLamports(slices: readonly SolBudgetSlice[], reser
 
 export const INSUFFICIENT_SOL_FOR_BATCH =
   "There is not enough SOL in the wallet to cover the network fees, harvest-account rent, and possible token-account rent of the positions still in flight plus this one, while leaving a small SOL reserve.";
+
+export const SOL_BALANCE_UNKNOWN =
+  "Unable to read the wallet's SOL balance, so this compound was not sent.";
 
 export function assertSolBudget(balanceLamports: bigint, slices: readonly SolBudgetSlice[], reserveLamports = MIN_SOL_LAMPORTS) {
   const needed = solBudgetNeededLamports(slices, reserveLamports);

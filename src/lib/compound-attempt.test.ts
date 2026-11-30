@@ -209,6 +209,43 @@ describe("compound signature and recovery persistence", () => {
     expect(loadCompoundReceipts(storage, current.wallet).receipts[0]?.sourceSignature).toBe(current.signature);
   });
 
+  it("re-reads receipts before writing so a concurrent confirm is not dropped", () => {
+    const storage = memoryStorage();
+    const consumed = attempt();
+    const concurrent = attempt(consumed.wallet);
+    persistCompoundAttempt(storage, consumed);
+    persistCompoundAttempt(storage, concurrent);
+    const newest = attempt(consumed.wallet);
+    newest.positionMint = consumed.positionMint;
+    newest.summary.positionMint = consumed.positionMint;
+    newest.summary.priorSources = consumed.summary.compoundAccounts.map((account) => ({
+      sourceSignature: consumed.signature, address: account.address, mint: account.mint, program: account.program,
+      amount: "10", destination: newest.summary.compoundAccounts[0].address, refundLamports: account.rentLamports,
+    }));
+    const later = attempt(consumed.wallet);
+    const receiptsKey = compoundReceiptsKey(consumed.wallet);
+    let reads = 0;
+    const wrapping = {
+      getItem: (name: string) => {
+        if (name === receiptsKey) {
+          reads += 1;
+          if (reads === 2) persistCompoundReceipt(storage, {
+            wallet: later.wallet, positionMint: later.positionMint,
+            sourceSignature: later.signature, compoundAccounts: later.summary.compoundAccounts,
+          });
+        }
+        return storage.getItem(name);
+      },
+      setItem: storage.setItem,
+    };
+    removeConsumedCompoundReceipts(wrapping, newest);
+    expect(reads).toBeGreaterThanOrEqual(2);
+    const signatures = loadCompoundReceipts(storage, consumed.wallet).receipts.map((receipt) => receipt.sourceSignature);
+    expect(signatures).toContain(concurrent.signature);
+    expect(signatures).toContain(later.signature);
+    expect(signatures).not.toContain(consumed.signature);
+  });
+
   it("imports deduplicated recovery accounts without replacing the submitted signature", () => {
     const storage = memoryStorage();
     const current = attempt();
