@@ -146,6 +146,8 @@ describe("GET /api/pool-daily-apr (listed Meteora pools, recorded datapi)", () =
     expect(day.volumeUsd).toBe(row.volume);
     expect(day.tvlUsd).toBe(DATAPI_POOL_TSLA_TSLAX.tvl);
     expect(day.aprPct).toBeCloseTo(((row.fees - row.protocol_fees) / DATAPI_POOL_TSLA_TSLAX.tvl) * 365 * 100, 10);
+    // Published protocol_fees: the row is served flagged net, so Plan/Calculate do not take the cut again.
+    expect(day.feesNetOfProtocol).toBe(true);
   });
 
   it("a day with a stored daily TVL divides by it; the other days use today's TVL, and the details say so", async () => {

@@ -23,7 +23,7 @@ describe("buildMeteoraDailyAprPoints", () => {
   it("drops the creation day and the incomplete current day; zero-fee days are 0 %, not gaps", () => {
     const points = buildMeteoraDailyAprPoints({ days, tvlUsd: 36_500, createdAtSeconds: D0 + 3 * 3600, nowSeconds: D0 + 3 * DAY + 600 });
     expect(points.map((point) => point.date)).toEqual(["2026-10-29", "2026-10-30"]);
-    expect(points[0]).toEqual({ time: D0 + DAY, date: "2026-10-29", aprPct: 1, volumeUsd: 2000, tvlUsd: 36_500 });
+    expect(points[0]).toEqual({ time: D0 + DAY, date: "2026-10-29", aprPct: 1, volumeUsd: 2000, tvlUsd: 36_500, feesNetOfProtocol: false });
     expect(points[1]!.aprPct).toBe(0);
   });
   it("without TVL every point has a null APR (volume kept)", () => {
@@ -46,6 +46,15 @@ describe("buildMeteoraDailyAprPoints", () => {
     expect(apr({ feesUsd: 1, protocolFeesUsd: null, protocolFeeShare: 0.05 })).toBeCloseTo(0.95, 10);
     // neither published: gross 1%
     expect(apr({ feesUsd: 1 })).toBeCloseTo(1, 10);
+  });
+  it("flags each row: net when protocol_fees or a share is known, gross (false) when neither is", () => {
+    const row = (protocolFeesUsd: number | null, protocolFeeShare: number | null) => buildMeteoraDailyAprPoints({
+      days: [{ time: D0, volumeUsd: 10_000, feesUsd: 1, protocolFeesUsd }], tvlUsd: 36_500, createdAtSeconds: null,
+      nowSeconds: D0 + 2 * DAY, protocolFeeShare,
+    })[0]!;
+    expect(row(0.1, null)).toMatchObject({ aprPct: expect.closeTo(0.9, 10), feesNetOfProtocol: true });
+    expect(row(null, 0.05)).toMatchObject({ aprPct: expect.closeTo(0.95, 10), feesNetOfProtocol: true });
+    expect(row(null, null)).toMatchObject({ aprPct: expect.closeTo(1, 10), feesNetOfProtocol: false });
   });
 });
 
@@ -105,7 +114,7 @@ describe("fetchMeteoraPoolDailyApr", () => {
   it("keeps the volume series when only the pool endpoint fails, and says which source is missing", async () => {
     const fetcher = vi.fn(async (url: string | URL | Request) => (String(url).includes("/volume/history") ? json(history) : json({}, 503)));
     const result = await fetchMeteoraPoolDailyApr("P", { fetcher: fetcher as typeof fetch, nowSeconds: D0 + 2 * DAY, bypassCache: true });
-    expect(result.points).toEqual([{ time: D0, date: "2026-10-28", aprPct: null, volumeUsd: 10_000, tvlUsd: null }]);
+    expect(result.points).toEqual([{ time: D0, date: "2026-10-28", aprPct: null, volumeUsd: 10_000, tvlUsd: null, feesNetOfProtocol: true }]);
     expect(result.sources).toEqual(["https://dlmm.datapi.meteora.ag/pools/{address}/volume/history (daily USD volume and fees)"]);    expect(result.degraded).toBe("the Meteora datapi pool endpoint did not answer (Upstream request failed (503))");
   });
   it("throws a plain error when both endpoints fail", async () => {
@@ -118,7 +127,7 @@ describe("fetchMeteoraPoolDailyApr", () => {
     const reader = vi.fn(async () => new Map([["2026-10-28", 10_000]]));
     const stored = await fetchMeteoraPoolDailyApr("P", { fetcher: fetcher as typeof fetch, nowSeconds: D0 + 2 * DAY, bypassCache: true, storedTvl: reader });
     expect(reader).toHaveBeenCalledWith("P", "2026-08-01", "2026-10-29");
-    expect(stored.points).toEqual([{ time: D0, date: "2026-10-28", aprPct: expect.closeTo(3.285, 10), volumeUsd: 10_000, tvlUsd: 10_000 }]);
+    expect(stored.points).toEqual([{ time: D0, date: "2026-10-28", aprPct: expect.closeTo(3.285, 10), volumeUsd: 10_000, tvlUsd: 10_000, feesNetOfProtocol: true }]);
     expect(stored.assumptions).toMatch(/1 of 1 days use that day's stored TVL\. Other days use today's TVL/);
     expect(stored.assumptions).toMatch(/Fees are the LP share/);
     const failing = await fetchMeteoraPoolDailyApr("P", { fetcher: fetcher as typeof fetch, nowSeconds: D0 + 2 * DAY, bypassCache: true,

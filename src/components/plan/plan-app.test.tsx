@@ -193,22 +193,34 @@ describe("PlanApp", () => {
   it("projects the final value, net gain, % and break-even from the best fee APR (compounded daily)", async () => {
     await render(`pool=${POOL}&days=30`);
     await waitForText("Est. best fee APR used (compounded daily) · not a prediction");
-    // The series' 36.5% is already the LP share (net of Raydium's cut since #551): 1,000 × (1 + 0.365/365)^30 = 1,030.44;
-    // minus the 10.00 opening cost = 1,020.44; minus 1% to swap back to USDC = 1,010.23.
-    expect(text()).toMatch(/Projected final value\s*1,010\.23 USDC/);
-    expect(text()).toMatch(/Net gain\s*\+10\.23 USDC · \+1\.02%/);
+    // 36.5% pool APR × 84% (after Raydium's 16% cut) = 30.66% to LPs; 1,000 × (1 + 0.3066/365)^30 = 1,025.51;
+    // minus the 10.00 opening cost = 1,015.51; minus 1% to swap back to USDC = 1,005.35.
+    expect(text()).toMatch(/Projected final value\s*1,005\.35 USDC/);
+    expect(text()).toMatch(/Net gain\s*\+5\.35 USDC · \+0\.5\d%/);
     expect(text()).toMatch(/Opening cost, day 0\s*−10\.00 USDC \(about 1%\)/);
-    expect(text()).toMatch(/Closing cost, at exit\s*−10\.20 USDC \(about 1% to swap back to USDC\)/);
-    expect(text()).toMatch(/Est\. best fee APR used \(compounded daily\) · not a prediction\s*44% est\./);
-    expect(text()).toContain("36.5% to LPs net of Raydium's 16% cut");
-    expect(text()).toMatch(/Break-even\s*Day 20/);
+    expect(text()).toMatch(/Closing cost, at exit\s*−10\.16 USDC \(about 1% to swap back to USDC\)/);
+    expect(text()).toMatch(/Est\. best fee APR used \(compounded daily\) · not a prediction\s*35\.9% est\./);
+    expect(text()).toContain("30.7% to LPs after Raydium's 16% cut");
+    expect(text()).toMatch(/Break-even\s*Day 24/);
     expect(text()).toContain("SoFinance vs hold");
-    expect(text()).toContain("break-even day 20");
+    expect(text()).toContain("break-even day 24");
     expect(text()).toContain("plus the closing cost of the exit you chose");
     expect(text()).toContain("Best case, not a probability or a promise");
     expect(text()).toContain("Network fees are ignored");
     expect(text()).not.toMatch(/bps|swap fee/i);
     expect(aprFetches()).toBe(1);
+  });
+
+  it("projects a series flagged net of the protocol fee as is, and says the cut is already out (#551)", async () => {
+    const payload = aprPayload();
+    mockApr({ ...payload, points: payload.points.map((point) => ({ ...point, feesNetOfProtocol: true })) });
+    await render(`pool=${POOL}&days=30`);
+    await waitForText("Est. best fee APR used (compounded daily) · not a prediction");
+    // 36.5% is already the LP share: 1,000 × (1 + 0.365/365)^30 = 1,030.44; minus 10.00 to open; minus 1% to close = 1,010.23.
+    expect(text()).toMatch(/Projected final value\s*1,010\.23 USDC/);
+    expect(text()).toContain("36.5% to LPs net of Raydium's 16% cut");
+    expect(text()).not.toContain("after Raydium's 16% cut");
+    expect(text()).toMatch(/Break-even\s*Day 20/);
   });
 
   it("uses the highest of the 7, 30 and 90-day averages and says which one", async () => {
@@ -218,8 +230,8 @@ describe("PlanApp", () => {
     expect(text()).toContain("7-day average fee APR of 50%");
     expect(text()).toContain("over 7 complete UTC days");
     expect(text()).toMatch(/Windows checked\s*7d 50% · 30d 19\.3% · 90d 17%/);
-    // The best window's 50% is already the LP share (net of Raydium's cut), compounded daily.
-    expect(text()).toContain("Est. best fee APR (compounded daily) 64.8% (not a prediction)");
+    // The best window's 50% pool APR is 42% to LPs after Raydium's 16% cut, compounded daily.
+    expect(text()).toContain("Est. best fee APR (compounded daily) 52.2% (not a prediction)");
   });
 
   it("shows the estimate from the days of data when the sample is under 7 days", async () => {
@@ -250,12 +262,12 @@ describe("PlanApp", () => {
   it("opens the chart in SPCX shares and switches to USDC", async () => {
     await render(`pool=${POOL}`);
     await waitForText("Est. best fee APR used (compounded daily) · not a prediction");
-    // 36.5% LP APR over 365 days, minus 1% to open and 1% to swap back to USDC: +41.59 per 100 held.
-    expect(text()).toContain("+41.59 SPCX per 100 held vs hold");
+    // 30.66% LP APR over 365 days, minus 1% to open and 1% to swap back to USDC: +33.51 per 100 held.
+    expect(text()).toContain("+33.51 SPCX per 100 held vs hold");
     const usdc = [...node.querySelectorAll<HTMLButtonElement>('[aria-label="Chart unit"] button')].find((b) => b.textContent === "USDC")!;
     await act(async () => usdc.click());
     expect(usdc.getAttribute("aria-pressed")).toBe("true");
-    expect(text()).toContain("+415.95 USDC vs hold");
+    expect(text()).toContain("+335.14 USDC vs hold");
     expect(text()).not.toContain("per 100 held vs hold");
   });
 
@@ -269,7 +281,7 @@ describe("PlanApp", () => {
       slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     });
     expect(text()).toContain("I'll put in 750 USDC for 30 days.");
-    expect(text()).toMatch(/Projected final value\s*757\.68 USDC/);
+    expect(text()).toMatch(/Projected final value\s*754\.02 USDC/);
     expect(aprFetches()).toBe(before);
   });
 
@@ -292,8 +304,8 @@ describe("PlanApp", () => {
     await setDays("45");
     expect(text()).toContain("for 45 days.");
     expect(text()).toContain("Projected value after 45 days");
-    // 36.5% LP APR over 45 days, after 1% to open and 1% to close: +25.64.
-    expect(text()).toMatch(/Net gain\s*\+25\.64 USDC/);
+    // 30.66% LP APR over 45 days, after 1% to open and 1% to close: +18.22.
+    expect(text()).toMatch(/Net gain\s*\+18\.22 USDC/);
     expect(node.querySelector('svg[role="img"]')?.getAttribute("aria-label")).toContain("after 45 days");
     await setDays("1");
     expect(text()).toContain("for 1 day.");

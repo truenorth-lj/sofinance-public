@@ -23,7 +23,7 @@ const FIRST_DAY = 1_791_417_600;
 /** 8 complete UTC days at a flat 36.5% fee APR (0.1% a day). */
 const aprPayload = {
   poolId: POOL,
-  points: Array.from({ length: 8 }, (_, i) => ({ time: FIRST_DAY + i * DAY, aprPct: 36.5, volumeUsd: 1_000, tvlUsd: 10_000 })),
+  points: Array.from({ length: 8 }, (_, i) => ({ time: FIRST_DAY + i * DAY, aprPct: 36.5, volumeUsd: 1_000, tvlUsd: 10_000, feesNetOfProtocol: true })),
   fetchedAt: "2026-12-31T00:00:00.000Z",
 };
 
@@ -220,5 +220,56 @@ describe("ShareCalcDialog (counted in the pool's asset, SP-2)", () => {
     expect(node.querySelector("[data-testid=share-calc-assumptions]")!.textContent).toContain("Opening cost (WBTC deposit)");
     await render(pools[1]!, { kind: "open", onOpen: vi.fn() });
     expect(node.querySelector("[data-testid=share-calc-assumptions]")!.textContent).toContain("Opening cost (hSOL deposit)");
+  });
+});
+
+/**
+ * Never overstate: the DEX's cut comes off again only when the daily rows are not known to be net of it
+ * (`feesNetOfProtocol`, #551). Same flat 36.5% series, $10,000 pool, 10 shares at $100, 1Y, not compounded.
+ */
+describe("ShareCalcDialog: the protocol cut follows the series' net flag", () => {
+  const serve = (points: { time: number; aprPct: number; feesNetOfProtocol?: boolean }[]) =>
+    fetcher.mockImplementation(async () => ({ ok: true, json: async () => ({ ...aprPayload, points }) }));
+  const gross = aprPayload.points.map((point) => ({ time: point.time, aprPct: point.aprPct, volumeUsd: point.volumeUsd, tvlUsd: point.tvlUsd }));
+  const TSLA: ShareCalcPool = { poolAddress: POOL, pairLabel: "TSLAx/TSLA", protocol: "meteora-dlmm", usdPerShare: 100 };
+  const footnote = () => node.querySelector("[data-testid=share-calc-footnote]")!.textContent!;
+  const rows = () => node.querySelector("[data-testid=share-calc-assumptions]")!.textContent!;
+  const difference = () => node.querySelector('[aria-label="Difference"]')!.textContent!;
+
+  it("Raydium, net rows: the series as is, 'net of' copy", async () => {
+    await render(SPCX, { kind: "open", onOpen: vi.fn() });
+    // 0.1 SPCX of LP fees a day × 10 ÷ 110 × 365 − 0.1 to open.
+    expect(difference()).toContain("+3.2182 SPCX");
+    expect(footnote()).toContain("fees net of Raydium's 16% cut");
+    expect(rows()).toContain("Protocol cut (already out of the fees)16%");
+  });
+  it("Raydium, gross rows (no flag): 84% of the series, 'after' copy", async () => {
+    serve(gross);
+    await render(SPCX, { kind: "open", onOpen: vi.fn() });
+    // 0.084 SPCX a day × 10 ÷ 110 × 365 − 0.1.
+    expect(difference()).toContain("+2.6873 SPCX");
+    expect(footnote()).toContain("fees after Raydium's 16% cut");
+    expect(rows()).toContain("Protocol cut of fees16%");
+  });
+  it("Raydium, one gross row in the window: the whole window takes the cut (understated, never overstated)", async () => {
+    serve(aprPayload.points.map((point, i) => (i === 3 ? { ...point, feesNetOfProtocol: false } : point)));
+    await render(SPCX, { kind: "open", onOpen: vi.fn() });
+    expect(difference()).toContain("+2.6873 SPCX");
+    expect(footnote()).toContain("fees after Raydium's 16% cut");
+  });
+  it("Meteora, net rows: the series as is, 'net of' copy", async () => {
+    await render(TSLA, { kind: "open", onOpen: vi.fn() });
+    // 0.1 TSLA a day × 10 ÷ 110 × 365 − 0.11 to open (1% swap + 0.1% platform fee).
+    expect(difference()).toContain("+3.2082 TSLA");
+    expect(footnote()).toContain("fees net of Meteora's 10% cut");
+    expect(rows()).toContain("Protocol cut (already out of the fees)10%");
+  });
+  it("Meteora, gross fallback rows (protocol fees unknown): 90% of the series, 'after' copy", async () => {
+    serve(aprPayload.points.map((point) => ({ ...point, feesNetOfProtocol: false })));
+    await render(TSLA, { kind: "open", onOpen: vi.fn() });
+    // 0.09 TSLA a day × 10 ÷ 110 × 365 − 0.11.
+    expect(difference()).toContain("+2.8764 TSLA");
+    expect(footnote()).toContain("fees after Meteora's 10% cut");
+    expect(rows()).toContain("Protocol cut of fees10%");
   });
 });

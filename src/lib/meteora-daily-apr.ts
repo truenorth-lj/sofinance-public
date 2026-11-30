@@ -125,7 +125,7 @@ export function buildMeteoraDailyAprPoints(input: {
     const tvlUsd = input.storedTvl?.get(date) ?? input.tvlUsd;
     const net = lpNetFees({ feesUsd, protocolFeesUsd, protocolFeeShare: input.protocolFeeShare });
     const aprPct = tvlUsd !== null ? estimateFeeAprPct(net.feesUsd, tvlUsd) : null;
-    points.push({ time, date, aprPct, volumeUsd, tvlUsd });
+    points.push({ time, date, aprPct, volumeUsd, tvlUsd, feesNetOfProtocol: net.netted });
   }
   return points;
 }

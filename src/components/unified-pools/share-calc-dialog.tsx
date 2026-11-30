@@ -8,6 +8,7 @@ import { DEFAULT_PLAN_DAYS } from "@/lib/lp-plan-intent";
 import { aprWindowAvgLabel } from "@/lib/lp-plan-best-apr";
 import { lowPlanApr, parsePlanAssetAmount, planAssetAmounts, planAssetPresetLabel } from "@/lib/lp-plan-shares";
 import { PLAN_HIDDEN_RISK_LINE } from "@/lib/lp-plan-notice";
+import { planCutCopy } from "@/lib/lp-plan-pool-terms";
 import { shareCalcPriceMoveNote } from "@/lib/pool-kind-copy";
 import { cn } from "@/lib/cn";
 import { CALCULATE_LABEL } from "@/lib/unified-pools/calculate-label";
@@ -173,7 +174,7 @@ export function ShareCalcDialog({ pool, open, onClose }: { pool: ShareCalcPool; 
           {plan && projection && best ? <dl className={cn(panel, "px-4 py-2.5")} data-testid="share-calc-assumptions">
             <InfoRow label={planAprLabel(best)}>{formatPct(plan.cappedAprPct)}</InfoRow>
             <InfoRow label="Fees collected">{formatInUnit(plan.feesEarned, unit)}</InfoRow>
-            <InfoRow label="Protocol cut (already out of the fees)">{`${Math.round((1 - terms.lpFeeShare) * 100)}%`}</InfoRow>
+            <InfoRow label={planCutCopy(terms, best).cutRowLabel}>{`${Math.round((1 - terms.lpFeeShare) * 100)}%`}</InfoRow>
             <InfoRow label={`Opening cost (${assetSymbol} deposit)`}>{formatCostInUnit(plan.entryCost, unit)}</InfoRow>
             <InfoRow label={exit === "usdc" ? "Closing cost (to USDC)" : "Closing cost (keep tokens)"}>{formatCostInUnit(plan.exitCost, unit)}</InfoRow>
             {projection.low && projection.lowWindow ? (
@@ -183,7 +184,7 @@ export function ShareCalcDialog({ pool, open, onClose }: { pool: ShareCalcPool; 
           {notice?.kind === "hide" ? <p className="px-1 text-[11px] leading-relaxed text-smoke" data-testid="share-calc-risk">
             {PLAN_HIDDEN_RISK_LINE}
           </p> : <p className="px-1 text-[11px] leading-relaxed text-smoke" data-testid="share-calc-footnote">
-            {`Best case from the pool's past fees, the same fees every day (not compounded), counted in ${assetSymbol}: fees ${terms.lpShareLabel}, ${terms.openCost.rowLabel} to open, ${terms.exitCost[exit].label}.${projection?.capped ? " Fees are capped at what the pool actually paid, shared with your deposit." : best?.poolFeesPerDayUsd !== undefined ? ` This pool's ${assetSymbol} price is unknown right now, so fees are not capped at what the pool paid and no dollar value is shown.` : ""} ${shareCalcPriceMoveNote(pool)} Network fees are ignored. Not a forecast.`}
+            {`Best case from the pool's past fees, the same fees every day (not compounded), counted in ${assetSymbol}: fees ${planCutCopy(terms, best).lpShareLabel}, ${terms.openCost.rowLabel} to open, ${terms.exitCost[exit].label}.${projection?.capped ? " Fees are capped at what the pool actually paid, shared with your deposit." : best?.poolFeesPerDayUsd !== undefined ? ` This pool's ${assetSymbol} price is unknown right now, so fees are not capped at what the pool paid and no dollar value is shown.` : ""} ${shareCalcPriceMoveNote(pool)} Network fees are ignored. Not a forecast.`}
           </p>}
         </aside>
 

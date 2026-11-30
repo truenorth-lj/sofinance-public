@@ -18,6 +18,12 @@ export type DailyAprPoint = {
   aprPct: number | null;
   volumeUsd: number | null;
   tvlUsd: number | null;
+  /**
+   * True when the source took the DEX's protocol cut out of this day's fees, so `aprPct` is already what LPs keep
+   * (Raydium: config protocol + fund rate; Meteora: published `protocol_fees` or a known/inferred share). Absent or false:
+   * the day is gross (or unknown), and Plan/Calculate still apply the DEX's usual cut so it never overstates.
+   */
+  feesNetOfProtocol?: boolean;
 };
 
 export type ChartValuePoint = {
