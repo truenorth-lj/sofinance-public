@@ -50,7 +50,7 @@ export function toPublicPoolRow(pool: UnifiedPool, apr7dPct: number | null, href
     pairLabel: poolPairLabel(pool, " / "),
     chain: CHAIN_LABELS[pool.chain],
     dex: publicDexLabel(pool.protocol),
-    feeTier: poolFeeTierLabel(pool.feeTierBps) ?? dash,
+    feeTier: poolFeeTierLabel(pool.feeTierBps, pool.adaptiveFee === true) ?? dash,
     tvl: formatPoolUsd(pool.tvlUsd),
     volume24h: formatPoolUsd(pool.volume24hUsd),
     apr7d: formatAprPct(apr7dPct),

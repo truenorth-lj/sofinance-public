@@ -383,6 +383,8 @@ describe("discoverRwaPairs", () => {
     expect(result.source).toMatch(/Jupiter/);
     expect(result.source).toMatch(/allowlist/);
     expect(result.pairingRuleSummary).toMatch(/USDC\/USDT/);
+    expect(result.pairingRuleSummary).toMatch(/Orca Whirlpool allowlist/);
+    expect(result.pairingRuleSummary).toMatch(/SOL\/JupSOL/);
   });
 
   it("merges the curated USDC/USDT pool from the scan and from the ids fallback", async () => {
