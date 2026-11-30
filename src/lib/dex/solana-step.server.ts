@@ -143,7 +143,7 @@ export type DepositSide<S extends string> = { side: S; mint: string; spend: bigi
 
 /**
  * Jupiter legs for a deposit: each swapped side is one `feeSwapLeg` (fee = `platformFeeBps` in the input mint, into
- * the fee wallet's pre-existing ATA); a kept side deposits its spend as is. Returns the guaranteed amount per side.
+ * the fee wallet's pre-existing ATA); a kept side deposits its spend as is. Returns the minimum amount out per side.
  */
 export async function depositSwapLegs<S extends string>(input: {
   sides: readonly DepositSide<S>[]; inputMint: string; owner: string; legBps: number; constraints: JupiterRouteConstraints;

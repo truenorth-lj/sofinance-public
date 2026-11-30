@@ -40,7 +40,7 @@ import { orcaWhirlpoolDescriptor } from "./descriptor";
  *                `close_position_with_token_extensions`. No swap, no fee.
  *   2/2 deposit  Jupiter legs for the part of the input that is not already a pool token (fee = Jupiter
  *                `platformFeeBps` in the input mint, into the fee wallet's pre-existing ATA), then
- *                `increase_liquidity_v2` sized from the legs' guaranteed outputs (less the slippage tolerance).
+ *                `increase_liquidity_v2` sized from the legs' minimum outputs (less the slippage tolerance).
  *   recovery     `close_position_with_token_extensions` on an empty position: rent back to the owner.
  * Before anything is built: the pool must be on the curated allowlist and match chain (config, mints), both mints pass
  * `assertPoolMintUsable` (no active transfer hook / pause / transfer fee), the range sits on the pool's tick spacing

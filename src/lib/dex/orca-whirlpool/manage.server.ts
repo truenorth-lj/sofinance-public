@@ -16,7 +16,7 @@ import { JUPITER_ROUTE_ATTEMPTS, isTxOversizeError } from "@sofinance/engine/jup
 import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader } from "@sofinance/engine/open-transaction";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import type { DexDepositInput, WithdrawRequest } from "../adapter";
-import { DexError } from "../errors";
+import { DexError, DexUnsupportedError } from "../errors";
 import { assertFeeWalletConfigured } from "../fee-wallet.server";
 import {
   SIGNATURE_LAMPORTS, accountData, assertSwapOnlyFeeRule, compileV0, cuLimit, depositIntermediateRentAllowance, encode, simulate, sol, sumRent, tokenAccount,
@@ -75,10 +75,8 @@ function createMissingAtas(ctx: Ctx): TransactionInstruction[] {
   ];
 }
 
-function collectAccounts(accounts: OrcaModifyLiquidityAccounts) {
-  const { tickArrayLower: _lower, tickArrayUpper: _upper, ...rest } = accounts;
-  return rest;
-}
+/** collect_fees_v2 takes the modify-liquidity accounts minus the tick arrays (the builder ignores those fields). */
+const collectAccounts = (accounts: OrcaModifyLiquidityAccounts) => accounts;
 
 const updateFees = (ctx: Ctx) => orcaUpdateFeesAndRewardsInstruction({ whirlpool: ctx.accounts.whirlpool, position: ctx.accounts.position, ...ctx.arrays });
 
@@ -113,7 +111,7 @@ async function finishSimple(deps: OrcaOpenDeps, ctx: Ctx, body: TransactionInstr
 export type OrcaWithdrawBuilt = BuiltStep & { full: boolean; bps: number; rentRefundLamports: bigint; createdTokenAccounts: NewTokenAccount[] };
 
 export async function buildOrcaWithdraw(deps: OrcaOpenDeps, positionMint: string, owner: string, request: WithdrawRequest): Promise<OrcaWithdrawBuilt> {
-  if (request.output !== "pool-tokens") throw new DexError("UNSUPPORTED", "Orca withdrawals pay out the pool's two tokens only.");
+  if (request.output !== "pool-tokens") throw new DexUnsupportedError("Orca withdrawals pay out the pool's two tokens only.");
   if (!(request.fraction > 0 && request.fraction <= 1)) throw new DexError("INVALID_REQUEST", "The withdraw share must be above 0 and at most 100%.");
   const ctx = await ownedContext(deps, positionMint, owner, false);
   const { position } = ctx.owned;

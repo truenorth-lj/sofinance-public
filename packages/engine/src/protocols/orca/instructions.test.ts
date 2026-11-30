@@ -91,8 +91,7 @@ describe("Orca Whirlpool instruction builders", () => {
     const update = orcaUpdateFeesAndRewardsInstruction({ whirlpool, position: accounts.position, tickArrayLower: key(10), tickArrayUpper: key(11) });
     expect(flags(update)).toEqual([at(whirlpool, false, true), at(accounts.position, false, true), at(key(10), false, false), at(key(11), false, false)]);
     expect(update.data).toEqual(Buffer.from(ORCA_IX_DISCRIMINATOR.updateFeesAndRewards));
-    const { tickArrayLower: _l, tickArrayUpper: _u, ...collectAccounts } = accounts;
-    const collect = orcaCollectFeesV2Instruction(collectAccounts);
+    const collect = orcaCollectFeesV2Instruction(accounts);
     expect(flags(collect)).toEqual([
       at(whirlpool, false, false), at(owner, true, false), at(accounts.position, false, true), at(accounts.positionTokenAccount, false, false),
       at(key(4), false, false), at(key(5), false, false), at(key(6), false, true), at(key(8), false, true), at(key(7), false, true),
