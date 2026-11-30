@@ -15,7 +15,7 @@ import type { FeePolicy } from "../types";
 import { DexError, DexUnsupportedError } from "../errors";
 import { bpsFeeStrategy } from "../fees";
 import { meteoraDlmmDescriptor } from "./descriptor";
-import type { PositionPerformanceReport } from "@/lib/position-performance-report";
+import { positionPerformanceOf } from "../performance-report";
 import {
   buildMeteoraCloseRefund, buildMeteoraDeposit, buildMeteoraSetup, meteoraBinIdAtPrice, meteoraBinUiPrice, meteoraOpenRent, meteoraRequestRange, ownerPoolTokenAccountsExist,
   depositIntermediateRentAllowance, meteoraOpenPresets, meteoraOpenSolParts, planMeteoraOpen, readMeteoraPool, assertEmptyOwnedPosition, type MeteoraOpenDeps, type MeteoraPoolState,
@@ -38,23 +38,6 @@ function meteoraQuotedRange(pool: MeteoraPoolState, lowerBinId: number, upperBin
     // TODO: if a listed pool uses binStep !== 1, confirm range-APR consumers still treat tick/binStep as a bin id.
     tickLower: lowerBinId * binStep,
     tickUpper: (upperBinId + 1) * binStep,
-  };
-}
-
-/**
- * The report fields the Performance tab draws (`PositionPerformanceReport`), and nothing else: the raw event history,
- * fetch metrics and timings of the legacy route stay on the server (PM review of #290).
- */
-function uiReport(report: NonNullable<Awaited<ReturnType<typeof getMeteoraPositionPerformance>>>): PositionPerformanceReport {
-  return {
-    positionMint: report.positionMint, poolId: report.poolId, mintA: report.mintA, mintB: report.mintB,
-    decimalsA: report.decimalsA, decimalsB: report.decimalsB, tickLower: report.tickLower, tickUpper: report.tickUpper,
-    tickCurrent: report.tickCurrent, rangeSide: report.rangeSide, liquidity: report.liquidity,
-    openedAtIso: report.openedAtIso, evaluatedAtIso: report.evaluatedAtIso, truncated: report.truncated,
-    signatureCount: report.signatureCount, ownsNft: report.ownsNft,
-    cashflows: { openCount: report.cashflows.openCount, increaseCount: report.cashflows.increaseCount, decreaseCount: report.cashflows.decreaseCount },
-    metrics: report.metrics, tokenNative: report.tokenNative, stock: report.stock ?? null, pricing: report.pricing,
-    assumptions: report.assumptions, method: report.method, realizedFeeAprSeries: report.realizedFeeAprSeries,
   };
 }
 
@@ -308,14 +291,7 @@ export function createMeteoraDlmmAdapter(options: MeteoraDlmmAdapterOptions = {}
         ...(readOptions?.signal ? { signal: readOptions.signal } : {}),
       });
       if (!report) throw new DexError("POSITION_NOT_FOUND", "No Meteora position exists at that address.");
-      const { metrics } = report;
-      return {
-        key, depositedUsd: metrics.depositedUsd, withdrawnUsd: metrics.withdrawnPrincipalUsd, feesClaimedUsd: metrics.feesCollectedUsd,
-        feesUnclaimedUsd: metrics.uncollectedFeesUsd, currentValueUsd: metrics.currentEquityUsd, pnlUsd: metrics.pnlUsd,
-        // No open found in the read history: deposits may be missing, so the numbers are partial too.
-        partial: report.truncated || report.openedAtIso === null,
-        report: uiReport(report),
-      };
+      return positionPerformanceOf(key, report);
     }),
     quoteOpen: (request: OpenRequest) => guarded(() => quote(request)),
     // On-chain only (pool + both mints): works when the volume / APR feed is down, so opening never depends on it.

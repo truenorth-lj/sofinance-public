@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HIGHEST_RANGE_APR_7D_HELP } from "@/lib/apr-labels/copy";
 import type { HomepagePool, HomepagePoolsSnapshot } from "@/lib/homepage-pools";
-import { CBBTC_MINT, HSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
+import { CBBTC_MINT, HSOL_MINT, JUPSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
 import { PUBLIC_POOLS_H1, publicPoolRows } from "@/lib/public-pools-table";
 import {
   PUBLIC_POOL_APR_LABEL,
@@ -334,6 +334,55 @@ describe("SOL / hSOL public SEO pages", () => {
     expect(crumbs[1]?.name).toBe("Liquidity pools");
     expect(JSON.stringify(json)).not.toMatch(/same-stock/i);
     expect(page.metaDescription).not.toMatch(/backtest|\bearn\b|\byield\b|\bAPY\b|guaranteed|open source/i);
+  });
+});
+
+describe("curated Orca Whirlpool pools (LJ 2026-11-30)", () => {
+  const NVDA_BACKPACK = "NVDAVuiB7hwd3m5Wa1JuHNovPaPG6BH1QNztbKFxNjv", NVDAX = "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh";
+  const existing = [
+    pool({ key: "solana:ray-nvda", protocol: "raydium-clmm", poolAddress: "FjUosHray", symbolA: "NVDA", symbolB: "NVDAx", mintA: NVDA_BACKPACK, mintB: NVDAX }),
+    pool({ key: "solana:met-nvda", protocol: "meteora-dlmm", poolAddress: "NvdaMet", symbolA: "NVDAx", symbolB: "NVDA", mintA: NVDAX, mintB: NVDA_BACKPACK }),
+    pool({ key: "solana:ray-btc", protocol: "raydium-clmm", poolAddress: "8GuXrPq6", symbolA: "cbBTC", symbolB: "WBTC", mintA: CBBTC_MINT, mintB: WBTC_PORTAL_MINT, feeTierBps: 1 }),
+    pool({ key: "solana:met-btc", protocol: "meteora-dlmm", poolAddress: "BtcMet", symbolA: "cbBTC", symbolB: "WBTC", mintA: CBBTC_MINT, mintB: WBTC_PORTAL_MINT, feeTierBps: 1 }),
+    pool({ key: "solana:ray-hsol", protocol: "raydium-clmm", poolAddress: "51V5bAPG", symbolA: "SOL", symbolB: "hSOL", mintA: NATIVE_SOL_MINT, mintB: HSOL_MINT, feeTierBps: 1 }),
+    pool({ key: "solana:ray-stable", protocol: "raydium-clmm", poolAddress: "BZtgQEyS", symbolA: "USDC", symbolB: "USDT", mintA: USDC_MINT, mintB: USDT_MINT, feeTierBps: 1 }),
+  ];
+  const orca = [
+    pool({ key: "solana:orca-nvda", protocol: "orca-whirlpool", poolAddress: "45wDxVxF", symbolA: "NVDA", symbolB: "NVDAx", mintA: NVDA_BACKPACK, mintB: NVDAX, feeTierBps: 4 }),
+    pool({ key: "solana:orca-btc", protocol: "orca-whirlpool", poolAddress: "4v8ufj8H", symbolA: "cbBTC", symbolB: "WBTC", mintA: CBBTC_MINT, mintB: WBTC_PORTAL_MINT, feeTierBps: 1 }),
+    pool({ key: "solana:orca-jupsol", protocol: "orca-whirlpool", poolAddress: "DtYKbQEL", symbolA: "SOL", symbolB: "JupSOL", mintA: NATIVE_SOL_MINT, mintB: JUPSOL_MINT, feeTierBps: 1 }),
+    pool({ key: "solana:orca-stable", protocol: "orca-whirlpool", poolAddress: "4fuUiYxT", symbolA: "USDC", symbolB: "USDT", mintA: USDC_MINT, mintB: USDT_MINT, feeTierBps: 1 }),
+  ];
+
+  it("never changes an existing slug, and gives the Orca pools registry-suffixed slugs (sol-jupsol unsuffixed)", () => {
+    const before = assignPublicPoolSlugs(existing);
+    const after = assignPublicPoolSlugs([...existing, ...orca]);
+    for (const row of existing) expect(after.get(row.key), row.key).toBe(before.get(row.key));
+    expect(Object.fromEntries(orca.map((row) => [row.key, after.get(row.key)]))).toEqual({
+      "solana:orca-nvda": "nvda-nvdax-orca",
+      "solana:orca-btc": "cbbtc-wbtc-orca",
+      "solana:orca-jupsol": "sol-jupsol",
+      "solana:orca-stable": "usdc-usdt-orca",
+    });
+    expect(publicPoolPairBase({ symbolA: "JupSOL", symbolB: "WSOL" })).toBe("sol-jupsol");
+  });
+
+  it("publishes pages for NVDA/NVDAx, cbBTC/WBTC and SOL/JupSOL on Orca; USDC/USDT stays off the public pages", () => {
+    const snap: HomepagePoolsSnapshot = { pools: [...existing, ...orca], apr7d: {}, updated: [] };
+    const paths = poolSitemapEntries(snap, "2026-11-30T00:00:00.000Z").map((entry) => entry.path);
+    expect(paths).toEqual(expect.arrayContaining(["/pools/nvda-nvdax-orca", "/pools/cbbtc-wbtc-orca", "/pools/sol-jupsol"]));
+    expect(paths).not.toContain("/pools/usdc-usdt-orca");
+    expect(findPublicPoolPageModel(snap, "usdc-usdt-orca")).toBeNull();
+    const jupsol = findPublicPoolPageModel(snap, "sol-jupsol")!;
+    expect(jupsol.pairLabel).toBe("SOL / JupSOL");
+    expect(jupsol.metaDescription).not.toMatch(/same-stock/i);
+    for (const slug of ["nvda-nvdax-orca", "cbbtc-wbtc-orca", "sol-jupsol"]) {
+      const page = findPublicPoolPageModel(snap, slug)!;
+      expect(page.dex, slug).toBe("Orca");
+      expect(page.metaDescription.length).toBeLessThanOrEqual(155);
+      // "Fees not guaranteed." is the one allowed use of that word.
+      expect(`${page.metaTitle} ${page.metaDescription}`.replace("Fees not guaranteed.", "")).not.toMatch(/backtest|\bearn\b|\byield\b|\bAPY\b|guaranteed|open source/i);
+    }
   });
 });
 

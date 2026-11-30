@@ -26,7 +26,10 @@ const SLUG_TOKEN = /[^a-z0-9]+/g;
 const dash = "—";
 
 /** Alphabetical symbol order would be hsol-sol; the public URL is /pools/sol-hsol. */
-const PUBLIC_PAIR_BASE_OVERRIDES: Readonly<Record<string, string>> = { "hsol-sol": "sol-hsol", "hsol-wsol": "sol-hsol" };
+const PUBLIC_PAIR_BASE_OVERRIDES: Readonly<Record<string, string>> = {
+  "hsol-sol": "sol-hsol", "hsol-wsol": "sol-hsol",
+  "jupsol-sol": "sol-jupsol", "jupsol-wsol": "sol-jupsol",
+};
 
 /** The only time the phrase "7d APR" may appear on a per-pool page (the facts label). */
 export const PUBLIC_POOL_APR_LABEL = "7d APR";

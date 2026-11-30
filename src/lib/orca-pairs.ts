@@ -2,11 +2,15 @@ import "server-only";
 
 import type { Connection } from "@solana/web3.js";
 import { rpcConnection } from "@sofinance/engine/rpc";
+import { ORCA_ALLOWLISTED_POOLS, ORCA_API_V2 } from "@sofinance/engine/protocols/orca/constants";
 import { fetchOrcaPools, type FetchOrcaPoolsOptions, type OrcaPoolSummary } from "@sofinance/engine/protocols/orca/discovery";
-import { estimateFeeAprPct, FEE_APR_ESTIMATE_LABEL, hasFreezeTag, isToken2022Program } from "./rwa-pairing";
+import { estimateFeeAprPct, FEE_APR_ESTIMATE_LABEL, hasFreezeTag, isToken2022Program, PAIRING_RULE_SUMMARY } from "./rwa-pairing";
 import { readMintSafety, type MintSafety } from "./onchain-mint-freeze";
 import { unsupportedOf } from "./pool-mint-unsupported";
-import type { RwaPairRow } from "./rwa-pairs";
+import { applyOnchainFreezeRisk, sortPairs, type DiscoverRwaPairsResult, type RwaPairRow, type RwaPairSortBy } from "./rwa-pairs";
+
+/** Where the Orca rows come from (both the preview `/api/protocol-pools` read and the published feed). */
+const ORCA_SOURCE = `${ORCA_API_V2}/pools/{address} (curated allowlist: ${ORCA_ALLOWLISTED_POOLS.map((pool) => `${pool.wrappedSymbol}/${pool.plainSymbol}`).join(", ")}); Solana RPC: mint freeze authority`;
 
 /** Read-only Orca rows in the `/api/rwa-pairs` row shape (protocol "orca-whirlpool"). */
 export function orcaPairRow(pool: OrcaPoolSummary, onchain: ReadonlyMap<string, MintSafety> = new Map()): RwaPairRow {
@@ -28,7 +32,7 @@ export function orcaPairRow(pool: OrcaPoolSummary, onchain: ReadonlyMap<string, 
     baseSymbol: spec.baseSymbol,
     wrappedSymbol: spec.wrappedSymbol,
     plainSymbol: spec.plainSymbol,
-    wrapKind: "same-asset",
+    wrapKind: spec.wrapKind,
     relatedness: "allowlisted",
     qualificationA: "allowlist",
     qualificationB: "allowlist",
@@ -82,9 +86,50 @@ export async function discoverOrcaPairs(
     readOnly: true,
     pairs: pools.map((pool) => orcaPairRow(pool, freeze)),
     fetchedAt: new Date().toISOString(),
-    source: "https://api.orca.so/v2/solana/pools/{address} (allowlist: cbBTC/WBTC); Solana RPC: mint freeze authority",
+    source: ORCA_SOURCE,
     freezeAuthoritySource: onchain ? "onchain" : "api-tags",
   };
   if (!options.bypassCache) cache = { at: Date.now(), result };
   return result;
+}
+
+export type DiscoverOrcaRwaOptions = Omit<FetchOrcaPoolsOptions, "strict"> & {
+  sortBy?: RwaPairSortBy;
+  /** Solana RPC for the mint read; `null` skips it (tests: freeze risk then comes from Orca's tags). */
+  connection?: Connection | null;
+};
+
+/**
+ * The Orca side of the RWA scan, published as the `orca-whirlpool-rwa-v1` generation. Only the curated allowlist
+ * is read (one Orca API v2 request per pool, no search): a pool is listed when it answers and passes the engine gate
+ * (pool id, mint pair and WhirlpoolsConfig match, no Orca warning). Fails closed: any pool request failing throws,
+ * so a partial list is never published (the feed keeps its last generation). Freeze risk, the Token-2022 block and
+ * ScaledUi multipliers come from the shared mint read (`applyOnchainFreezeRisk`), like the other Solana feeds.
+ */
+export async function discoverOrcaRwaPairs(options: DiscoverOrcaRwaOptions = {}): Promise<DiscoverRwaPairsResult & { scanStats: Record<string, number> }> {
+  const { sortBy, connection, ...fetchOptions } = options;
+  const pools = await fetchOrcaPools({ ...fetchOptions, strict: true });
+  options.signal?.throwIfAborted();
+  const observedAt = new Date().toISOString();
+  const freeze = await applyOnchainFreezeRisk(pools.map((pool) => orcaPairRow(pool)), connection === null ? null : connection ?? rpcConnection());
+  const pairs = sortPairs(freeze.pairs, sortBy ?? "estimatedFeeApr");
+  const allowlisted = fetchOptions.poolAddresses?.length ?? ORCA_ALLOWLISTED_POOLS.length;
+  return {
+    pairs,
+    scannedPools: allowlisted,
+    pagesFetched: 1,
+    fetchedAt: observedAt,
+    pairingRuleSummary: PAIRING_RULE_SUMMARY,
+    estimatedFeeAprLabel: FEE_APR_ESTIMATE_LABEL,
+    source: ORCA_SOURCE,
+    freezeRiskSource: freeze.source,
+    scanStats: { allowlisted, listed: pairs.length, gated: allowlisted - pairs.length, blocked: pairs.filter((pair) => pair.blocked).length },
+    discovery: {
+      sourcePages: Object.fromEntries(pairs.map((pair) => [pair.poolAddress, 1])),
+      poolObservedAt: Object.fromEntries(pairs.map((pair) => [pair.poolAddress, observedAt])),
+      pageCounts: [allowlisted],
+      // Allowlist only: no Jupiter tag or xStocks list qualification is read.
+      qualificationObservedAt: {},
+    },
+  };
 }

@@ -66,18 +66,16 @@ describe("uiFor (E-move registry UI)", () => {
     }).openCost.bps).toBe(110);
   });
 
-  it("Orca stays none / legacy plan terms, with listPositions opted out, and uses NO_FEE_POLICY", () => {
+  it("Orca stays none / legacy plan terms, lists positions, reads listed rows' saved range APR, and uses NO_FEE_POLICY", () => {
     expect(uiFor("orca-whirlpool")).toEqual({
-      rangeApr: { route: "protocol", cacheScope: "protocol" },
+      rangeApr: { route: "protocol", cacheScope: "protocol", rwaListRoute: "pool" },
       openUi: "none",
       useDescriptorPlanTerms: false,
-      listPositions: false,
     });
     expect(orcaWhirlpoolDescriptor.ui).toEqual({
-      rangeApr: { route: "protocol", cacheScope: "protocol" },
+      rangeApr: { route: "protocol", cacheScope: "protocol", rwaListRoute: "pool" },
       openUi: "none",
       useDescriptorPlanTerms: false,
-      listPositions: false,
     });
     expect(orcaWhirlpoolDescriptor.meta.feePolicy).toEqual({
       open: { kind: "none" }, add: { kind: "none" }, compound: { kind: "none" },

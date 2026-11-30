@@ -40,7 +40,8 @@ beforeEach(() => {
       return Response.json({ wallet: WALLET, slot: 1, fetchedAt: 1, positions: [raydiumRow(FIRST, -20, 20), raydiumRow(LINKED, -10, 10)], assets: [] });
     }
     if (url.pathname.startsWith("/api/dex/")) {
-      state.dexCalls += 1;
+      // One positions read per registry DEX (Meteora and the read-only Orca list); counted per DEX below.
+      if (url.pathname === "/api/dex/meteora-dlmm/positions") state.dexCalls += 1;
       if (state.dex === "empty") return Response.json({ positions: [] });
       if (state.dex === "hang") return new Promise<Response>(() => {});
       if (state.dex === "500") return Response.json({ error: "Meteora is down" }, { status: 500 });

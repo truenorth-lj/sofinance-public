@@ -379,10 +379,8 @@ describe("POST /api/dex/[dex]/[op]", () => {
     expect(performance).toHaveBeenCalledWith("meteora-dlmm:P");
   });
 
-  it("404s every Orca op without loading the adapter, in production, preview and development", async () => {
+  it("404s every Orca money op without loading the adapter, in production, preview and development", async () => {
     const ops: { op: string; body: unknown }[] = [
-      { op: "positions", body: { owner: owner.toBase58() } },
-      { op: "performance", body: { positionKey: "orca-whirlpool:P" } },
       { op: "quote-open", body: { request: openRequest } },
       { op: "open-ranges", body: { poolId: openRequest.poolId } },
       { op: "open", body: { request: openRequest, step: 1, priorSignatures: [] } },
@@ -405,12 +403,26 @@ describe("POST /api/dex/[dex]/[op]", () => {
         expect(response.status, `${env} ${op}`).toBe(404);
         expect(await response.json()).toEqual({ error: "Not found" });
         expect(fake.adapterFor, `${env} ${op} must not load the adapter`).not.toHaveBeenCalled();
-        expect(fake.adapter.listPositions).not.toHaveBeenCalled();
-        expect(fake.adapter.performance).not.toHaveBeenCalled();
         expect(fake.adapter.quoteOpen).not.toHaveBeenCalled();
         expect(fake.adapter.prepareOpen).not.toHaveBeenCalled();
       }
     }
+  });
+
+  it.each(["production", "preview", "development", ""])("serves Orca's read-only positions and performance (%s)", async env => {
+    vi.stubEnv("NEXT_PUBLIC_SOFI_DEPLOY_ENV", env); vi.stubEnv("VERCEL_ENV", env);
+    const listPositions = vi.fn(async () => []);
+    const performance = vi.fn(async (key: string) => ({ key, depositedUsd: null, withdrawnUsd: null, feesClaimedUsd: null, feesUnclaimedUsd: null,
+      currentValueUsd: null, pnlUsd: null, partial: true }));
+    fake.ids = ["orca-whirlpool"];
+    fake.adapter = { descriptor: dexDescriptors.descriptorFor("orca-whirlpool"), listPositions, performance, quoteOpen: vi.fn(), prepareOpen: vi.fn() };
+    const positions = await call("positions", { owner: owner.toBase58() }, "orca-whirlpool");
+    expect(positions.status).toBe(200);
+    expect(await positions.json()).toEqual({ positions: [] });
+    expect(listPositions).toHaveBeenCalledWith(owner.toBase58());
+    const report = await call("performance", { positionKey: "orca-whirlpool:P" }, "orca-whirlpool");
+    expect(report.status).toBe(200);
+    expect(performance).toHaveBeenCalledWith("orca-whirlpool:P");
   });
 
   it.each(["production", "preview", "development", ""])("keeps the implemented Raydium add behind its disabled module (%s)", async env => {

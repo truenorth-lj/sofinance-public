@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CBBTC_MINT, HSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
+import { CBBTC_MINT, HSOL_MINT, JUPSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
 import {
   CENTER_ON_CURRENT_PRICE_LABEL,
   CENTER_ON_FAIR_LABEL,
@@ -29,6 +29,16 @@ describe("pool-kind display copy", () => {
       expect(shareCalcPriceMoveNote(pool)).toBe(SAME_ASSET_PRICE_MOVE_NOTE);
     }
     expect(CENTER_ON_STAKE_RATE_LABEL).toBe("Center range on the official stake rate");
+  });
+
+  it("uses neutral, current-pool-price wording for SOL/JupSOL (no official stake-rate reader for JupSOL)", () => {
+    for (const pool of [{ mintA: NATIVE_SOL_MINT, mintB: JUPSOL_MINT }, { mintA: JUPSOL_MINT, mintB: NATIVE_SOL_MINT }]) {
+      expect(isNeutralAssetCopyPool(pool)).toBe(true);
+      expect(centerRangeLabel(pool)).toBe(CENTER_ON_CURRENT_PRICE_LABEL);
+      expect(shareCalcPriceMoveNote(pool)).toBe(SAME_ASSET_PRICE_MOVE_NOTE);
+    }
+    // Two LSTs together are not a curated SOL pair.
+    expect(isNeutralAssetCopyPool({ mintA: HSOL_MINT, mintB: JUPSOL_MINT })).toBe(false);
   });
 
   it("uses current-pool-price wording for cbBTC/WBTC in either mint order", () => {

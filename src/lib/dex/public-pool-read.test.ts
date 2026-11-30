@@ -72,6 +72,8 @@ it("returns null for off/unknown/prototype ids and refuses cross-protocol pools 
     expect(await readProtocolPools(id)).toBeNull(); expect(await readProtocolRangeApr(id, ORCA)).toBeNull();
   }
   expect(backend.orca).not.toHaveBeenCalled(); expect(backend.meteora).not.toHaveBeenCalled(); expect(backend.rhc).not.toHaveBeenCalled();
-  expect(dexRegistry.isDisabled("orca-whirlpool", "positions")).toBe(true);
+  // Orca serves only its read-only position ops; every other generic op stays off.
+  expect(dexRegistry.isDisabled("orca-whirlpool", "positions")).toBe(false);
+  expect(dexRegistry.isDisabled("orca-whirlpool", "open")).toBe(true);
   expect(dexRegistry.isDisabled("uniswap-v4-rhc", "open")).toBe(true);
 });
