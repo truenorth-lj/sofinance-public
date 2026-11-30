@@ -27,7 +27,7 @@ import type { TokenRef } from "@/lib/unified-positions/model";
 import type { PoolRangeAprState } from "../range-apr/use-pool-range-apr";
 import { OpenPositionForm } from "../open-position/open-position-form";
 import { useTxPipeline } from "../transactions/use-tx-pipeline";
-import { feeLine, openRentLines, TxStatus, tokenAccountRentLine } from "../unified-positions/registry-tools";
+import { feeCopyFor, openRentLines, TxStatus, tokenAccountRentLine } from "../unified-positions/registry-tools";
 import { useWalletConnection } from "../wallet-connection";
 import { useTxWallet } from "../use-tx-wallet";
 import { formatRangeStatus } from "@/lib/position-label";
@@ -325,7 +325,7 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
           {quoted ? <p>Range: {price(quoted.range.lowerPrice)} – {price(quoted.range.upperPrice)} ({quoted.range.units} {descriptor.meta.rangeUnit}s)</p> : null}
           {quoted?.rangeSide ? <p data-testid="registry-open-range-status" title="In range means the current pool price is within your selected range and the position can collect trading fees. It stops collecting trading fees while the price is outside the range.">Status: {formatRangeStatus(quoted.rangeSide)}</p> : null}
           {rent.lines.length ? rent.lines.map((line) => <p key={line}>{line}</p>) : descriptor.meta.rent ? <p>{descriptor.meta.rent.disclosure}</p> : null}
-          <p>{feeLine(descriptor.meta.feePolicy.open, "into the pool tokens")}{quoted && token && /^\d+$/.test(quoted.platformFeeRaw) && quoted.platformFeeRaw !== "0" ? ` About ${formatAmount(quoted.platformFeeRaw, token.decimals)} ${token.symbol} on this open.` : ""}</p>
+          <p>{feeCopyFor(descriptor, "open", "into the pool tokens")}{quoted && token && /^\d+$/.test(quoted.platformFeeRaw) && quoted.platformFeeRaw !== "0" ? ` About ${formatAmount(quoted.platformFeeRaw, token.decimals)} ${token.symbol} on this open.` : ""}</p>
           <p>{NETWORK_FEE_COPY} {SOL_RESERVE_COPY}</p>
           {steps > 1 ? <p>Your wallet asks you to approve {steps} transactions, one after the other.</p> : null}
           {solUnknown ? <p role="alert" data-testid="registry-open-sol-unknown">{solUnknown}</p> : null}
