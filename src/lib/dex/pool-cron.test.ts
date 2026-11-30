@@ -24,7 +24,14 @@ it("reads policy and rejects unbound DEX ids without loading a cron implementati
   expect(policy).toEqual({ poolsPerRun: 8, poolTimeoutMs: 10_000 });
   (policy as { poolsPerRun: number }).poolsPerRun = 99;
   expect(poolCronPolicyFor("meteora-dlmm").poolsPerRun).toBe(8);
-  for (const id of ["unknown", "raydium-clmm", "orca-whirlpool", "uniswap-v4-rhc", "rhc-uniswap-v4"]) {
+  // Orca has a feed but no own lane: no policy, no lane refresh (its pools use the shared GeckoTerminal queue).
+  expect(() => poolCronPolicyFor("orca-whirlpool")).toThrow(DexUnsupportedError);
+  await expect(refreshPoolCron("orca-whirlpool", {} as PoolCronLaneInput)).rejects.toBeInstanceOf(DexUnsupportedError);
+  expect(dexRegistry.poolCronFeeds()).toEqual([
+    { id: "meteora-dlmm", displayName: "Meteora", feedKey: "meteora-dlmm-rwa-v1", ownLane: true },
+    { id: "orca-whirlpool", displayName: "Orca", feedKey: "orca-whirlpool-rwa-v1", ownLane: false },
+  ]);
+  for (const id of ["unknown", "raydium-clmm", "uniswap-v4-rhc", "rhc-uniswap-v4"]) {
     expect(() => poolCronPolicyFor(id)).toThrow(DexUnsupportedError);
     await expect(publishPoolCron(id, {} as PoolCronDiscoveryInput)).rejects.toBeInstanceOf(DexUnsupportedError);
     await expect(refreshPoolCron(id, {} as PoolCronLaneInput)).rejects.toBeInstanceOf(DexUnsupportedError);

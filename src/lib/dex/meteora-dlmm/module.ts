@@ -1,6 +1,7 @@
 import { METEORA_CRON_POLICY } from "./cron-policy";
 import type { PublicPoolReads } from "../public-pool-read";
 import { isMeteoraDlmmDiscoveryEnabled } from "@/lib/protocol-flags";
+import type { SolanaFeedKey } from "@/lib/rwa-store-types";
 import type { DexModule } from "../registry";
 import { meteoraDlmmDescriptor } from "./descriptor";
 
@@ -11,6 +12,8 @@ import { meteoraDlmmDescriptor } from "./descriptor";
 export const meteoraDlmmModule: DexModule = Object.freeze({
   descriptor: meteoraDlmmDescriptor,
   poolCron: Object.freeze({
+    // `FEED_KEY_METEORA` (a literal here so the registration stays free of the store schema; type-checked).
+    feedKey: "meteora-dlmm-rwa-v1" satisfies SolanaFeedKey,
     policy: METEORA_CRON_POLICY,
     publish: async input => (await import("./cron.server")).publishMeteoraFeed(input.store, input.lease, input.seedPairs, input.fetcher, input.signal),
     refresh: async input => (await import("./cron.server")).refreshMeteoraLane({ ...input, poolTimeoutMs: input.poolTimeoutMs ?? METEORA_CRON_POLICY.poolTimeoutMs }),

@@ -40,14 +40,17 @@ describe("DEX registry", () => {
     expect(DEX_DESCRIPTORS.map((descriptor) => descriptor.id)).toEqual(DEX_MODULES.map((entry) => entry.descriptor.id));
   });
 
-  it("Meteora stays served; Orca stays fully disabled; Uniswap v4 RHC serves only generic positions; Raydium generic ops stay off", () => {
+  it("Meteora stays served; Orca serves only read-only positions/performance; Uniswap v4 RHC serves only generic positions; Raydium generic ops stay off", () => {
     const meteora = DEX_MODULES.find((entry) => entry.descriptor.id === "meteora-dlmm");
     const orca = DEX_MODULES.find((entry) => entry.descriptor.id === "orca-whirlpool");
     const rhc = DEX_MODULES.find((entry) => entry.descriptor.id === "uniswap-v4-rhc");
     const raydium = DEX_MODULES.find((entry) => entry.descriptor.id === "raydium-clmm");
     expect(meteora?.enabled).toBeUndefined();
-    expect(orca?.enabled?.("positions")).toBe(false);
-    expect(orca?.enabled?.("performance")).toBe(false);
+    expect(orca?.enabled?.("positions")).toBe(true);
+    expect(orca?.enabled?.("performance")).toBe(true);
+    for (const op of ["quote-open", "open-ranges", "open", "quote-add", "add", "withdraw", "claim", "compound", "recovery", "__proto__"]) {
+      expect(orca?.enabled?.(op), op).toBe(false);
+    }
     expect(rhc?.enabled?.("open")).toBe(false);
     expect(rhc?.enabled?.("withdraw")).toBe(false);
     expect(rhc?.enabled?.("positions")).toBe(true);
@@ -61,9 +64,10 @@ describe("DEX registry", () => {
     const registry = createDexRegistry(DEX_MODULES);
     expect(registry.isDisabled("meteora-dlmm", "positions")).toBe(false);
     expect(registry.isDisabled("meteora-dlmm", "performance")).toBe(false);
-    expect(registry.isDisabled("orca-whirlpool", "positions")).toBe(true);
-    expect(registry.isDisabled("orca-whirlpool", "performance")).toBe(true);
+    expect(registry.isDisabled("orca-whirlpool", "positions")).toBe(false);
+    expect(registry.isDisabled("orca-whirlpool", "performance")).toBe(false);
     expect(registry.isDisabled("orca-whirlpool", "quote-open")).toBe(true);
+    expect(registry.isDisabled("orca-whirlpool", "withdraw")).toBe(true);
     expect(registry.isDisabled("uniswap-v4-rhc", "open")).toBe(true);
     expect(registry.isDisabled("uniswap-v4-rhc", "withdraw")).toBe(true);
     expect(registry.isDisabled("uniswap-v4-rhc", "positions")).toBe(false);

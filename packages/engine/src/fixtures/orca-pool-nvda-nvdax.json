@@ -1,0 +1,154 @@
+{
+  "data": {
+    "address": "45wDxVxFoN9zCtnQKpBN2eRbKSHb6oggRs84hMa4eTdW",
+    "whirlpoolsConfig": "2LecshUwdy9xi7meFgHtFJQNSKk4KdTrcpvaB56dP2NQ",
+    "whirlpoolBump": [
+      255
+    ],
+    "tickSpacing": 4,
+    "tickSpacingSeed": [
+      4,
+      4
+    ],
+    "feeRate": 400,
+    "protocolFeeRate": 1300,
+    "liquidity": "2628968620448",
+    "sqrtPrice": "184293323368413513913",
+    "tickCurrentIndex": 46035,
+    "protocolFeeOwedA": "693",
+    "protocolFeeOwedB": "213181",
+    "tokenMintA": "NVDAVuiB7hwd3m5Wa1JuHNovPaPG6BH1QNztbKFxNjv",
+    "tokenVaultA": "3CjbKoKk4em6VdkhTfXV2ryU7V7WgMY8aSwFaJJc9iXx",
+    "feeGrowthGlobalA": "1433835886153080",
+    "tokenMintB": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+    "tokenVaultB": "Gh1UPpzrjyUDeqxst9YWtvbbeeHDMyKhqZNyifPmrpXu",
+    "feeGrowthGlobalB": "188658547402011829",
+    "rewardLastUpdatedTimestamp": "2026-11-30T01:46:28Z",
+    "updatedAt": "2026-11-30T01:46:29.272354Z",
+    "updatedSlot": 475581993,
+    "writeVersion": 1189534142,
+    "hasWarning": false,
+    "poolType": "whirlpool",
+    "tokenA": {
+      "address": "NVDAVuiB7hwd3m5Wa1JuHNovPaPG6BH1QNztbKFxNjv",
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "imageUrl": "https://backpack.exchange/api/stock-logo/NVDA",
+      "name": "Nvidia - Backpack Securities",
+      "symbol": "NVDA",
+      "decimals": 6,
+      "tags": [
+        "confidentialTransferMint",
+        "defaultAccountState",
+        "metadataPointer",
+        "pausableConfig",
+        "permanentDelegate",
+        "scaledUiAmountConfig",
+        "tokenMetadata",
+        "transferHook"
+      ]
+    },
+    "tokenB": {
+      "address": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "imageUrl": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/684961bfb45e3c4d777b9997_Ticker%3DNVDA%2C%20Company%20Name%3DNVIDIA%20Corp%2C%20size%3D256x256.svg",
+      "name": "NVIDIA xStock",
+      "symbol": "NVDAx",
+      "decimals": 8,
+      "tags": [
+        "confidentialTransferMint",
+        "defaultAccountState",
+        "metadataPointer",
+        "pausableConfig",
+        "permanentDelegate",
+        "scaledUiAmountConfig",
+        "tokenMetadata",
+        "transferHook"
+      ]
+    },
+    "price": "0.99811310663846023700",
+    "tvlUsdc": "85903.5944761204589500",
+    "yieldOverTvl": "0.00000489131093230280",
+    "tokenBalanceA": "286413604",
+    "tokenBalanceB": "28941905480",
+    "stats": {
+      "24h": {
+        "volume": "1050.452976962890",
+        "fees": "0.42016247049921515000",
+        "rewards": null,
+        "yieldOverTvl": "0.00000488962502382732",
+        "volumeDelta": "0.2239292886511450",
+        "feesDelta": "0.22411187535932827746",
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": "0.213299816350400218190001",
+        "tvlDelta": "0.00860847458349011651",
+        "priceDelta": "0.000051494647702686676392871406471500"
+      },
+      "7d": {
+        "volume": "1963827.06681610",
+        "fees": "995.64535293999353007341",
+        "rewards": null,
+        "yieldOverTvl": "0.00914117830970044000",
+        "volumeDelta": "-0.2774179007867960",
+        "feesDelta": "-0.11635866914468343832",
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": "-0.30307688847808684381",
+        "tvlDelta": null,
+        "priceDelta": null
+      },
+      "30d": {
+        "volume": "12517857.56975550",
+        "fees": "5835.13151532759895610250",
+        "rewards": null,
+        "yieldOverTvl": "0.0582678434543057",
+        "volumeDelta": null,
+        "feesDelta": null,
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": null,
+        "tvlDelta": null,
+        "priceDelta": null
+      }
+    },
+    "rewards": [],
+    "lockedLiquidityPercent": [],
+    "addressLookupTable": "8pfMdxTjsL71Nre4q3eSCJ9uxKK6zCBpBUUrXReE63kB",
+    "feeTierIndex": 1028,
+    "adaptiveFeeEnabled": true,
+    "adaptiveFee": {
+      "currentRate": 0,
+      "maxRate": 74343,
+      "constants": {
+        "filterPeriod": 30,
+        "decayPeriod": 600,
+        "reductionFactor": 5000,
+        "adaptiveFeeControlFactor": 60000,
+        "maxVolatilityAccumulator": 880000,
+        "tickGroupSize": 4,
+        "majorSwapThresholdTicks": 4
+      },
+      "variables": {
+        "lastReferenceUpdateTimestamp": "2026-11-30T01:46:28Z",
+        "lastMajorSwapTimestamp": "2026-11-27T01:24:17Z",
+        "volatilityReference": 0,
+        "tickGroupIndexReference": 11508,
+        "volatilityAccumulator": 0
+      }
+    },
+    "tradeEnableTimestamp": "1970-01-01T00:00:00Z",
+    "priceHistory7d": [
+      "0.99833431721057603900",
+      "0.99833638898644531400",
+      "0.99905175941826108300",
+      "0.99890326514615342100",
+      "0.99933998888182175800",
+      "0.99821052017171655300",
+      "0.99787267134276407900",
+      "0.99780720492865103300",
+      "0.99826907786861713200",
+      "0.99802509518732177300",
+      "0.99806171180222544100",
+      "0.99806171180222544100",
+      "0.99806422261617171000",
+      "0.99811310663846023700"
+    ]
+  }
+}

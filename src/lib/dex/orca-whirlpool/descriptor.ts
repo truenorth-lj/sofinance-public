@@ -1,14 +1,14 @@
-import { NOT_AVAILABLE_MESSAGE, unsupported } from "@/lib/unified-positions/model";
+import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
 import { NO_FEE_POLICY } from "../fees";
 import type { DexDescriptor } from "../types";
 
 /**
  * Orca Whirlpool, client-safe (E1). Pure data: no SDK, no engine I/O, no server code.
  *
- * Read-only and hidden in this series: `openUi` is "none", plan terms stay on `LEGACY_*`, and
- * `listPositions` is false so the unified positions UI does not fetch Orca (preview included).
- * SoFinance collects no platform fee (LJ has not approved Orca fee rules), so `feePolicy` is the
- * shared `NO_FEE_POLICY` — every op is `{ kind: "none" }`, not an invented rate.
+ * Read-only (LJ 2026-11-30: list the curated pools; opening is a separate PR): `openUi` is "none", plan terms stay
+ * on `LEGACY_*`. My positions lists the wallet's Orca positions in the curated pools with the Performance tab; every
+ * money op stays unsupported. SoFinance collects no platform fee on Orca (no Orca fee rules approved yet), so
+ * `feePolicy` is the shared `NO_FEE_POLICY` — every op is `{ kind: "none" }`, not an invented rate.
  */
 const NOT_YET = NOT_AVAILABLE_MESSAGE;
 
@@ -40,17 +40,17 @@ export const orcaWhirlpoolDescriptor: DexDescriptor = Object.freeze({
     claim: unsupported(NOT_YET),
     compound: unsupported(NOT_YET),
     plan: unsupported(NOT_YET),
-    performance: unsupported(NOT_YET),
+    /** The Performance tab: the position's own on-chain history and current prices (`getOrcaPositionPerformance`). */
+    performance: SUPPORTED,
     exitPreview: unsupported(NOT_YET),
     rangeDisplay: "price" as const,
     manualAdd: false,
     signer: "solana-wallet" as const,
   }),
   ui: Object.freeze({
-    rangeApr: Object.freeze({ route: "protocol" as const, cacheScope: "protocol" as const }),
+    /** Listed rows (`rwaList`) read the cron's saved snapshot (`/api/pool-range-apr`), like Meteora's feed. */
+    rangeApr: Object.freeze({ route: "protocol" as const, cacheScope: "protocol" as const, rwaListRoute: "pool" as const }),
     openUi: "none" as const,
     useDescriptorPlanTerms: false,
-    /** E1 must not list Orca in the unified positions UI, including preview. */
-    listPositions: false,
   }),
 } satisfies DexDescriptor);

@@ -1,20 +1,28 @@
 import type { PublicPoolReads } from "../public-pool-read";
 import { isOrcaPositionsEnabled, isOrcaDiscoveryEnabled } from "@/lib/protocol-flags";
 import type { DexModule } from "../registry";
+import type { SolanaFeedKey } from "@/lib/rwa-store-types";
 import { orcaWhirlpoolDescriptor } from "./descriptor";
 
+/** Generic `/api/dex/[dex]/[op]` ops Orca serves: the read-only positions list and the Performance tab. */
+const ORCA_READ_OPS: ReadonlySet<string> = new Set(["positions", "performance"]);
+
 /**
- * Server registration of Orca Whirlpool (E1). Read-only adapter, lazy so other routes do not
- * bundle it. No `poolSource` / `poolDailyApr` / `recordDailyTvl`: discovery stays on the existing
- * flag-gated `/api/protocol-pools` path.
- *
- * `enabled` is always false in this series: the generic `/api/dex/[dex]/[op]` route 404s for every
- * Orca op, in every deploy target, without loading the adapter. Production discovery/positions
- * flags stay off separately. This is stricter than "positions follow the preview flag", so the
- * unified positions UI cannot gain Orca rows in preview either (PM, 2026-11-12).
+ * Server registration of Orca Whirlpool, read-only (LJ 2026-11-30: list the curated pools).
+ * - Listing: the curated allowlist is published by the RWA cron as its own feed (`poolCron`, no own lane: its pools
+ *   join the shared GeckoTerminal APR queue) and read through `poolSource`, like Meteora's feed. The live
+ *   `/api/protocol-pools` path stays behind the production-off discovery flag.
+ * - Positions: the generic route serves only `ORCA_READ_OPS`; every money op (open, add, withdraw, claim,
+ *   compound) 404s without loading the adapter, in every deploy target. Opening is a separate PR.
  */
 export const orcaWhirlpoolModule: DexModule = Object.freeze({
   descriptor: orcaWhirlpoolDescriptor,
+  poolCron: Object.freeze({
+    // `FEED_KEY_ORCA` (a literal here so the registration stays free of the store schema; type-checked).
+    feedKey: "orca-whirlpool-rwa-v1" satisfies SolanaFeedKey,
+    publish: async input => (await import("./cron.server")).publishOrcaFeed(input.store, input.lease, input.fetcher, input.signal),
+  } satisfies NonNullable<DexModule["poolCron"]>),
+  poolSource: Object.freeze({ order: 2, load: async () => (await import("@/lib/pool-sources/orca")).orcaPoolSource }),
   publicPoolReads: Object.freeze({
     snapshotBacked: false, rangeAprUnavailableMessage: "Orca range APR unavailable",
     discovery: Object.freeze({ enabled: () => isOrcaDiscoveryEnabled(), read: async () => (await import("@/lib/orca-pairs")).discoverOrcaPairs() }),
@@ -38,5 +46,7 @@ export const orcaWhirlpoolModule: DexModule = Object.freeze({
     range: async (positionMint: string) => (await import("./position-reads.server")).readOrcaRange(positionMint),
   }),
   adapter: async () => (await import("./adapter.server")).createOrcaWhirlpoolAdapter(),
-  enabled: () => false,
+  // Orca position NFT mint → its position PDA (derived, no RPC): the first account each Portfolio read fetches.
+  portfolioAccountKeys: async (ids) => (await import("./position-reads.server")).orcaPortfolioAccountKeys(ids),
+  enabled: (op: string) => ORCA_READ_OPS.has(op),
 });
