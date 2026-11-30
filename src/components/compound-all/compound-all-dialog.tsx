@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, CircleAlert, LoaderCircle, Pause } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { COMPOUND_ALL_RECOVERY_PATH, compoundAllApprovals, summarizeCompoundAll, type CompoundAllRow, type CompoundAllState } from "@/lib/compound-all/state";
+import { COMPOUND_ALL_RECOVERY_PATH, compoundAllApprovals, hasBackgroundChecks, isRowInFlight, summarizeCompoundAll, type CompoundAllRow, type CompoundAllState } from "@/lib/compound-all/state";
 import { ActionDialog } from "../portfolio/action-dialog";
 import { approvalsLine, cleanupStatusLabel, COMPOUND_ALL_COPY as COPY, rowResultUnconfirmed, rowStatusLabel, summaryHeading, summaryItems } from "./compound-all-copy";
 import { COMPOUND_ALL_DEFAULT_SKIP_PREF, COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS, estimatedNetworkCostUsd, feesBelowSkipThreshold,
@@ -18,7 +18,7 @@ export type CompoundAllActions = {
   runCleanup: () => void; skipCleanup: () => void;
 };
 
-const IN_FLIGHT = new Set(["preparing", "awaiting-wallet", "confirming"]);
+const IN_FLIGHT = new Set(["preparing", "awaiting-wallet", "checking", "confirming"]);
 const FAILED = new Set(["rejected", "expired", "failed"]);
 const primary = "inline-flex items-center justify-center gap-2 rounded-full bg-lemon px-5 py-3 text-sm font-semibold text-ink transition-colors enabled:hover:bg-[#fff27f] disabled:cursor-not-allowed disabled:opacity-40";
 const secondary = "inline-flex items-center justify-center gap-2 rounded-full border border-white/25 px-5 py-3 text-sm font-semibold text-cream transition-colors enabled:hover:border-white/50 disabled:cursor-not-allowed disabled:opacity-40";
@@ -28,8 +28,9 @@ export const compoundAllDismissible = (state: CompoundAllState | null) => !state
 
 /**
  * Compound all's popup (LJ 11/26): the checklist before Start with the approval count, then each row's progress, the
- * pauses (every 10 rows, and on any failure with Retry / Skip), the one final Raydium cleanup row, and the summary.
- * It only renders the runner's state and forwards the user's answers; the runner signs nothing ahead of its turn.
+ * pauses (every 10 rows, and on a definite failure with Retry / Skip), the one final Raydium cleanup row, and the summary.
+ * A wallet-error check stays on that row only; the next positions continue without a Skip. It only renders the runner's
+ * state and forwards the user's answers; the runner signs nothing ahead of its turn.
  */
 export function CompoundAllDialog({ open, state, labelOf, dexName, actions, onClose, skipPref, onSkipPrefChange }: {
   open: boolean; state: CompoundAllState | null; labelOf: (key: CompoundAllRow["key"]) => CompoundAllRowLabel;
@@ -136,10 +137,11 @@ function ApprovalPreview({ approvals }: { approvals: { rows: number; cleanup: nu
 
 function Progress({ state }: { state: CompoundAllState }) {
   const selected = state.rows.filter((row) => row.selected);
-  const finished = selected.filter((row) => row.status === "done" || row.status === "skipped").length;
+  const finished = selected.filter((row) => row.status !== "queued" && !isRowInFlight(row.status)).length;
+  const checking = hasBackgroundChecks(state) || selected.some((row) => row.status === "checking");
   return <p role="status" data-testid="compound-all-progress" className="mt-2 text-sm text-cream/80">
     <span className="tabular-nums">{finished} of {selected.length}</span> positions finished
-    {state.cancelRequested ? " · stopping after this one" : ""}
+    {checking ? ` · ${COPY.checkingHint}` : state.cancelRequested ? " · stopping after this one" : ""}
   </p>;
 }
 
@@ -158,7 +160,7 @@ function Row({ row, label, dexName, setup, active, skipPref, networkCostUsd, onS
   const failed = FAILED.has(row.status);
   const below = feesBelowSkipThreshold(row.unclaimedFeesUsd, skipPref);
   return <li data-testid="compound-all-row" data-key={row.key} data-status={row.status} data-selected={row.selected}
-    className={cn("flex items-start gap-3 px-4 py-3", active && "bg-white/[0.05]")}>
+    className={cn("flex items-start gap-3 px-4 py-3", (active || row.status === "checking") && "bg-white/[0.05]")}>
     {setup
       ? <input type="checkbox" checked={row.selected} onChange={(event) => onSelect(event.target.checked)} aria-label={`Include ${label.title}`}
         data-testid="compound-all-row-check" className="mt-0.5 size-4 shrink-0 accent-[#fff27f]" />

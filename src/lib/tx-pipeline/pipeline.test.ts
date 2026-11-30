@@ -514,6 +514,23 @@ describe("landed check after a wallet error", () => {
     lookup.resolve({ status: "not-landed" }); await vi.advanceTimersByTimeAsync(0);
   });
 
+  it("detachChecking returns at once with no Checking or cancelled toast; the lookup and cancel-guard keep running", async () => {
+    const lookup = deferred(); const stages: string[] = [];
+    const started = Date.now();
+    const error = await runTx(adapter, {}, {
+      wallet: throwingWallet(PHANTOM_400), findLanded: () => lookup.promise,
+      onStage: (s) => stages.push(s), checkingWindowMs: 20_000, detachChecking: true,
+    }).catch((e) => e);
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(stages).toEqual(["preparing", "wallet"]);
+    expect(error).toMatchObject({ kind: "rejected", retryable: false });
+    expect(getTxNotices()).toEqual([]);
+    expect(isCancelCheckPending(cancelCheckKey("add"))).toBe(true);
+    lookup.resolve({ status: "not-landed" }); await flush();
+    expect(isCancelCheckPending(cancelCheckKey("add"))).toBe(false);
+    expect(getTxNotices()).toEqual([]);
+  });
+
   it("Jupiter case: 4001 AFTER the wallet broadcast, found within the window → success, never 'cancelled' or 'failed'", async () => {
     const refresh = vi.fn(); window.addEventListener(BALANCES_REFRESH_EVENT, refresh);
     const stages: string[] = []; const wallet = throwingWallet(USER_4001);

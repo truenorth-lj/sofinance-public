@@ -6,7 +6,7 @@ import { dexDescriptors } from "@/lib/dex/client";
 import { raydiumCompoundPrepared } from "@/lib/test-support/raydium-compound-prepared";
 import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixture";
 import { BLOCKHASH, testKeypair } from "@/lib/test-support/send-fixtures";
-import { TX_PREFLIGHT_POLICY, type TxWallet } from "@/lib/tx-pipeline";
+import { resetCancelChecks, TX_PREFLIGHT_POLICY, type TxWallet } from "@/lib/tx-pipeline";
 import { compoundAttemptKey, loadCompoundAttempt } from "@sofinance/engine/compound-attempt";
 import type { RowContext } from "@/lib/compound-all/runner";
 import { compoundRaydiumPosition, compoundRegistryPosition, createCompoundAllExecutors, ROW_EARLIER_COMPOUND, ROW_LOCKED, ROW_RECORDS_INVALID,
@@ -57,7 +57,7 @@ beforeEach(() => {
     return Response.json({ error: `unexpected ${url}` }, { status: 500 });
   }));
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); resetCancelChecks(); });
 
 describe("Raydium row (extracted per-position compound)", () => {
   it("hands the wallet exactly the prepared bytes, saves the attempt and confirms", async () => {
@@ -343,3 +343,63 @@ describe("rowFailureOf", () => {
       .toEqual({ status: "failed", error: "This compound is still confirming.", retryable: false });
   });
 });
+
+describe("detachChecking (Compound all Phase A)", () => {
+  const walletError = () => ({
+    address: walletAddress,
+    signTransaction: vi.fn(async () => { throw Object.assign(new Error("Wallet disconnected"), { code: 400 }); }),
+  });
+
+  it("returns check-pending immediately when the wallet errors and the landed lookup has not answered", async () => {
+    const pending = new Promise<Response>(() => {});
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => String(url) === "/api/tx-landed" ? pending : base(url, init));
+    const started = Date.now();
+    const outcome = await compoundRaydiumPosition({
+      wallet: walletError(), positionMint, storage: window.localStorage, context: context(), confirm: noWait,
+      detachChecking: true, check: { windowMs: 20_000, sleep: () => new Promise(() => {}) },
+    });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(outcome.status).toBe("check-pending");
+    expect(stages).toContain("checking");
+    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress))).toBeNull();
+  });
+
+  it("after the 20 s window the release is Couldn't send / unconfirmed, Skip only, and does not save an attempt", async () => {
+    const pending = new Promise<Response>(() => {});
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => String(url) === "/api/tx-landed" ? pending : base(url, init));
+    let endWindow: () => void = () => {};
+    const outcome = await compoundRaydiumPosition({
+      wallet: walletError(), positionMint, storage: window.localStorage, context: context(), confirm: noWait,
+      detachChecking: true, check: { windowMs: 20_000, sleep: () => new Promise<void>((resolve) => { endWindow = resolve; }) },
+    });
+    expect(outcome.status).toBe("check-pending");
+    endWindow();
+    if (outcome.status !== "check-pending") throw new Error("expected check-pending");
+    await expect(outcome.release).resolves.toMatchObject({
+      status: "failed", retryable: false, outcomeUnconfirmed: true, couldntSend: true,
+    });
+    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress))).toBeNull();
+  });
+
+  it("a landing inside the window confirms that signature (no second prepare) and saves the attempt", async () => {
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url) === "/api/tx-landed") return Response.json({ status: "landed", signature: bs58.encode(new Uint8Array(64).fill(3)) });
+      return base(url, init);
+    });
+    const outcome = await compoundRaydiumPosition({
+      wallet: walletError(), positionMint, storage: window.localStorage, context: context(), confirm: noWait,
+      detachChecking: true, check: { windowMs: 20_000, sleep: () => new Promise(() => {}) },
+    });
+    expect(outcome.status).toBe("check-pending");
+    if (outcome.status !== "check-pending") throw new Error("expected check-pending");
+    const landedSig = bs58.encode(new Uint8Array(64).fill(3));
+    await expect(outcome.release).resolves.toEqual({ status: "done", signature: landedSig });
+    expect(loadCompoundAttempt(window.localStorage, walletAddress).attempt).toMatchObject({ signature: landedSig, positionMint });
+    expect(requests.filter((url) => url === "/api/compound-prepare")).toHaveLength(1);
+    expect(requests).toContain("/api/compound-confirm");
+  });
+});
+

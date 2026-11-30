@@ -1,6 +1,7 @@
 /**
  * Renders the real CompoundAllDialog with the shared review fixture and writes
- * docs/review/compound-all-skip-1280.png and docs/review/compound-all-skip-375.png.
+ * docs/review/compound-all-{setup|checking|unconfirmed}-{1280|375}.png.
+ * The setup scene keeps the historical compound-all-skip-* filenames.
  *
  * Run from the worktree root: `node scripts/compound-all-review-shot/build.mjs`
  */
@@ -8,7 +9,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import net from "node:net";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { mkdir, readFile, writeFile, copyFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -46,7 +47,8 @@ export default function Link({ href, children, ...rest }) {
         build.onResolve({ filter: /^@\// }, (args) => {
           const base = join(root, "src", args.path.slice(2));
           for (const ext of exts) {
-            if (existsSync(base + ext)) return { path: base + ext };
+            const candidate = base + ext;
+            if (existsSync(candidate) && statSync(candidate).isFile()) return { path: candidate };
           }
           return { path: base };
         });
@@ -81,7 +83,8 @@ function freePort() {
 function startStaticServer(dir, port) {
   const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
   const server = createServer(async (req, res) => {
-    const path = join(dir, req.url === "/" || !req.url ? "index.html" : decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname));
+    const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+    const path = join(dir, pathname === "/" ? "index.html" : decodeURIComponent(pathname));
     if (!path.startsWith(dir)) { res.writeHead(403); res.end(); return; }
     try {
       const body = await readFile(path);
@@ -202,18 +205,24 @@ async function main() {
     await page.ready;
     await page.send("Page.enable");
     await page.send("Runtime.enable");
-    await page.send("Page.navigate", { url });
-    await waitFor(async () => {
-      const { result } = await page.send("Runtime.evaluate", { expression: "document.readyState", returnByValue: true });
-      return result?.value === "complete";
-    });
-    await shot(page, { width: 1280, height: 1800, scale: 2, out: join(docs, "compound-all-skip-1280.png") });
-    await page.send("Page.navigate", { url });
-    await waitFor(async () => {
-      const { result } = await page.send("Runtime.evaluate", { expression: "document.readyState", returnByValue: true });
-      return result?.value === "complete";
-    });
-    await shot(page, { width: 375, height: 2000, scale: 2, out: join(docs, "compound-all-skip-375.png") });
+    const scenes = [
+      { query: "", stem: "compound-all-skip" },
+      { query: "?scene=checking", stem: "compound-all-checking" },
+      { query: "?scene=unconfirmed", stem: "compound-all-unconfirmed" },
+    ];
+    for (const scene of scenes) {
+      for (const view of [
+        { width: 1280, height: 1800, scale: 2, out: join(docs, `${scene.stem}-1280.png`) },
+        { width: 375, height: 2000, scale: 2, out: join(docs, `${scene.stem}-375.png`) },
+      ]) {
+        await page.send("Page.navigate", { url: `${url}${scene.query}` });
+        await waitFor(async () => {
+          const { result } = await page.send("Runtime.evaluate", { expression: "document.readyState", returnByValue: true });
+          return result?.value === "complete";
+        });
+        await shot(page, view);
+      }
+    }
     page.close();
     void version;
   } catch (err) {

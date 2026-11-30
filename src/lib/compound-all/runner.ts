@@ -5,21 +5,29 @@ import {
 } from "./state";
 
 /**
- * Drives the compound-all state machine, strictly one row at a time: a row is prepared only when it is its turn (never
- * ahead), signed, and confirmed on Solana before the next row is prepared. A failure, and every `checkpointEvery`
- * finished rows, pause the run until the user answers. The per-row send and the cleanup batch are injected: the real
- * ones are the existing per-position compound flows (`compound-all-executors.ts`), so this file never builds, signs
- * or sends anything itself.
+ * Drives the compound-all state machine, strictly one row at a time on the happy path: a row is prepared only when it
+ * is its turn (never ahead), signed, and confirmed on Solana before the next row is prepared. A wallet error starts
+ * the 20 s on-chain check on that row only (`check-pending`); the runner moves on without a Skip. A definite failure,
+ * and every `checkpointEvery` finished rows, still pause the run until the user answers. The per-row send and the
+ * cleanup batch are injected: the real ones are the existing per-position compound flows (`compound-all-executors.ts`),
+ * so this file never builds, signs or sends anything itself.
  */
 export type RowOutcome =
   | { status: "done"; signature: string }
-  | { status: RowFailure; error: string; retryable: boolean; notSigned?: boolean; outcomeUnconfirmed?: boolean; couldntSend?: boolean };
+  | { status: RowFailure; error: string; retryable: boolean; notSigned?: boolean; outcomeUnconfirmed?: boolean; couldntSend?: boolean }
+  /**
+   * Wallet error: the 20 s on-chain check (and any later landing) runs in `release`. The runner detaches this
+   * row immediately and starts the next one; `release` later becomes done, unconfirmed, or a definite failure.
+   */
+  | { status: "check-pending"; release: Promise<RowOutcome> };
 export type CleanupOutcome = { status: "done"; signatures?: readonly string[] } | { status: "failed"; error: string; outcomeUnconfirmed?: boolean; reason?: CleanupFailureReason };
 
 export type RowContext = {
   /** False once the user cancelled: the row stops before the wallet is asked (a prompt already open is answered first). */
   isCurrent: () => boolean;
   onStage: (stage: RowStage, signature?: string) => void;
+  /** A detached check that lands after the 20 s window: update this row without pausing the run. */
+  onLateOutcome?: (outcome: RowOutcome) => void;
 };
 export type CompoundAllDeps = {
   runRow: (row: CompoundAllRow, context: RowContext) => Promise<RowOutcome>;
@@ -45,7 +53,20 @@ export function createCompoundAllRunner(inputs: readonly CompoundAllRowInput[], 
   };
   const decision = () => new Promise<void>((resolve) => { wake = resolve; });
 
-  async function runRow(row: CompoundAllRow) {
+  function applyOutcome(key: CompoundAllRow["key"], outcome: RowOutcome, autoContinue = false) {
+    if (outcome.status === "check-pending") return false;
+    if (outcome.status === "done") return dispatch({ type: "row/done", key, signature: outcome.signature });
+    return dispatch({ type: "row/failed", key, failure: outcome.status, error: outcome.error, retryable: outcome.retryable, notSigned: outcome.notSigned,
+      outcomeUnconfirmed: outcome.outcomeUnconfirmed, couldntSend: outcome.couldntSend, autoContinue });
+  }
+
+  function settleBackground(key: CompoundAllRow["key"], release: Promise<RowOutcome>) {
+    void release.then((outcome) => applyOutcome(key, outcome, true), (error) => {
+      applyOutcome(key, { status: "failed", error: message(error), retryable: false, outcomeUnconfirmed: true, couldntSend: true }, true);
+    });
+  }
+
+  async function runRow(row: CompoundAllRow): Promise<"detached" | "settled"> {
     const key = row.key;
     dispatch({ type: "row/stage", key, stage: "preparing" });
     let outcome: RowOutcome;
@@ -53,14 +74,19 @@ export function createCompoundAllRunner(inputs: readonly CompoundAllRowInput[], 
       outcome = await deps.runRow(rowOfState(key), {
         isCurrent: () => !state.cancelRequested && state.active === key,
         onStage: (stage, signature) => { dispatch({ type: "row/stage", key, stage, ...(signature ? { signature } : {}) }); },
+        onLateOutcome: (late) => applyOutcome(key, late, true),
       });
     } catch (error) {
       // An executor should resolve every outcome; an unexpected throw may follow a send, so no automatic retry.
       outcome = { status: "failed", error: message(error), retryable: false };
     }
-    if (outcome.status === "done") dispatch({ type: "row/done", key, signature: outcome.signature });
-    else dispatch({ type: "row/failed", key, failure: outcome.status, error: outcome.error, retryable: outcome.retryable, notSigned: outcome.notSigned,
-      outcomeUnconfirmed: outcome.outcomeUnconfirmed, couldntSend: outcome.couldntSend });
+    if (outcome.status === "check-pending") {
+      dispatch({ type: "row/detach-check", key });
+      settleBackground(key, outcome.release);
+      return "detached";
+    }
+    applyOutcome(key, outcome);
+    return "settled";
   }
   const rowOfState = (key: string) => state.rows.find((row) => row.key === key)!;
 
@@ -85,7 +111,11 @@ export function createCompoundAllRunner(inputs: readonly CompoundAllRowInput[], 
         await decision(); continue;
       }
       const next = nextQueuedRow(state);
-      if (!next) { dispatch({ type: "rows/complete" }); continue; }
+      if (!next) {
+        // Waiting for a detached wallet-error check: do not spin, and do not finish until it settles.
+        if (!dispatch({ type: "rows/complete" })) await decision();
+        continue;
+      }
       if (dispatch({ type: "checkpoint" })) continue;
       await runRow(next);
     }

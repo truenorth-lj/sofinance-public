@@ -145,6 +145,12 @@ export async function sendWithWallet(wallet: TxWallet, transaction: VersionedTra
   findLanded?: FindLanded;
   /** Test hook; defaults to `CHECKING_WINDOW_MS`. */
   checkingWindowMs?: number;
+  /**
+   * Compound all: start the on-chain lookup but return immediately with `TxWalletCancelledError.landed`.
+   * No "Checking Solana…" hold and no `onChecking` notice — the caller shows the check on that row
+   * and continues the other positions.
+   */
+  detachChecking?: boolean;
   /** Epoch ms: a wallet prompt still open then is voided (`TxPromptExpiredError`). Absent: wait as long as the wallet does. */
   promptDeadlineAt?: number;
   /** A sign-and-send wallet returned a signature after the prompt was voided: it broadcast it itself. */
@@ -245,11 +251,12 @@ export async function sendWithWallet(wallet: TxWallet, transaction: VersionedTra
       if (rejected) throw new TxWalletCancelledError(walletError, Promise.resolve({ status: "unknown" }));
       throw new TxLandedUnknownError(walletError);
     }
-    options.onChecking?.(walletError);
     // One lookup for the whole blockhash lifetime: the first 20 s in front of the user, the rest in the background.
     const lookup: Promise<LandedOutcome> = Promise.resolve()
       .then(() => options.findLanded ? options.findLanded(check, { background: false }) : waitForLanded(check, { background: false }))
       .catch((): LandedOutcome => ({ status: "unknown" }));
+    if (options.detachChecking) throw new TxWalletCancelledError(walletError, lookup);
+    options.onChecking?.(walletError);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const windowEnded = new Promise<"window-ended">((resolve) => { timer = setTimeout(() => resolve("window-ended"), options.checkingWindowMs ?? CHECKING_WINDOW_MS); });
     const first = await Promise.race([lookup, windowEnded]);
