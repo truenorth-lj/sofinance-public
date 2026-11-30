@@ -110,10 +110,10 @@ const RESTRICTION_TEXT: Record<PoolMintRestriction, string> = {
  * The Token-2022 guard every DEX runs on both pool mints before building: the mint, read fresh, is owned by the program
  * the pool declares and carries no active transfer hook, pause or transfer fee. Returns the decoded mint.
  */
-export function assertPoolMintUsable(address: string, info: AccountInfo<Buffer> | null, expectedProgram: string) {
+export function assertPoolMintUsable(address: string, info: AccountInfo<Buffer> | null, expectedProgram: string, label = "Pool") {
   let checked: ReturnType<typeof checkPoolMint>;
   try {
-    checked = checkPoolMint(address, info, expectedProgram);
+    checked = checkPoolMint(address, info, expectedProgram, label);
   } catch (error) {
     throw new DexError("UPSTREAM", `This pool's token ${short(address)} could not be checked on chain: ${error instanceof Error ? error.message : String(error)}.`);
   }

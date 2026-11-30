@@ -112,11 +112,12 @@ export function poolMintTransferRestrictions(mint: Mint): PoolMintRestriction[] 
 
 /**
  * Decodes a pool mint read fresh from chain and checks it against the token program the pool declares.
- * Throws if the account is missing or owned by a different program; returns the mint and its restrictions.
+ * Throws if the account is missing or owned by a different program (messages start with `label`, e.g. "Meteora pool");
+ * returns the mint and its restrictions.
  */
-export function checkPoolMint(address: string, info: AccountInfo<Buffer> | null, expectedProgram: string) {
-  if (!info) throw new Error("Pool token mint does not exist");
-  if (info.owner.toBase58() !== expectedProgram) throw new Error("Pool token mint program does not match the pool");
+export function checkPoolMint(address: string, info: AccountInfo<Buffer> | null, expectedProgram: string, label = "Pool") {
+  if (!info) throw new Error(`${label} token mint does not exist`);
+  if (info.owner.toBase58() !== expectedProgram) throw new Error(`${label} token mint program does not match the pool`);
   const mint = unpackMint(new PublicKey(address), info, info.owner);
   return { mint, restrictions: poolMintTransferRestrictions(mint) };
 }

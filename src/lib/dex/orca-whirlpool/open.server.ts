@@ -110,8 +110,8 @@ export async function readOrcaPool(deps: Pick<OrcaOpenDeps, "connection">, poolI
   const [mintAInfo, mintBInfo] = await deps.connection.getMultipleAccountsInfo([new PublicKey(whirlpool.tokenMintA), new PublicKey(whirlpool.tokenMintB)], "confirmed");
   const tokenProgramA = tokenProgramOf(mintAInfo ?? null, whirlpool.tokenMintA);
   const tokenProgramB = tokenProgramOf(mintBInfo ?? null, whirlpool.tokenMintB);
-  const mintA = assertPoolMintUsable(whirlpool.tokenMintA, mintAInfo ?? null, tokenProgramA);
-  const mintB = assertPoolMintUsable(whirlpool.tokenMintB, mintBInfo ?? null, tokenProgramB);
+  const mintA = assertPoolMintUsable(whirlpool.tokenMintA, mintAInfo ?? null, tokenProgramA, "Orca pool");
+  const mintB = assertPoolMintUsable(whirlpool.tokenMintB, mintBInfo ?? null, tokenProgramB, "Orca pool");
   const multiplierA = scaledUiMultiplierFromMint(mintA);
   const multiplierB = scaledUiMultiplierFromMint(mintB);
   return {

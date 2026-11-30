@@ -31,7 +31,5 @@ export function meteoraPoolTokenPrograms(state: Pick<LbPairState, "tokenProgramF
  * Throws if the account is missing or owned by a different program; returns the mint and its restrictions.
  */
 export function checkMeteoraPoolMint(address: string, info: AccountInfo<Buffer> | null, expectedProgram: string) {
-  if (!info) throw new Error("Meteora pool token mint does not exist");
-  if (info.owner.toBase58() !== expectedProgram) throw new Error("Meteora pool token mint program does not match the pool");
-  return checkPoolMint(address, info, expectedProgram);
+  return checkPoolMint(address, info, expectedProgram, "Meteora pool");
 }

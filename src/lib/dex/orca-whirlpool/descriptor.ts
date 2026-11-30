@@ -44,6 +44,8 @@ export function orcaWhirlpoolDescriptorFor(moneyOps: boolean): DexDescriptor {
         refundableOnClose: true,
         /** Position (216 B) + NFT mint (202 B) + NFT account (170 B) as funded on mainnet (checked 2026-11-30 by simulation): 3,953,280 + 1,676,400 + 1,513,840 = 7,143,520 lamports. Quotes use `orcaPositionRent`. */
         disclosure: "Opening sets aside about 0.0071 SOL as position rent. You get it back when you fully withdraw.",
+        /** Plan / Calculate state the same rent (not subtracted: it is refunded on a full withdraw). */
+        planEstimateSol: "0.0071",
       }),
       approvals: "none" as const,
       /** The position NFT mint is a fresh keypair the browser creates and signs with (never sent to the server). */
@@ -77,7 +79,8 @@ export function orcaWhirlpoolDescriptorFor(moneyOps: boolean): DexDescriptor {
       /** Listed rows (`rwaList`) read the cron's saved snapshot (`/api/pool-range-apr`), like Meteora's feed. */
       rangeApr: Object.freeze({ route: "protocol" as const, cacheScope: "protocol" as const, rwaListRoute: "pool" as const }),
       openUi: moneyOps ? "registry" as const : "none" as const,
-      useDescriptorPlanTerms: false,
+      /** With money ops on, Plan / Calculate use this descriptor's fee policy and rent, not the legacy ~1% open cost. */
+      useDescriptorPlanTerms: moneyOps,
     }),
   } satisfies DexDescriptor);
 }
