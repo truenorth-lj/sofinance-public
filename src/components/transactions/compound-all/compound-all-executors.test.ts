@@ -8,10 +8,10 @@ import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixt
 import { BLOCKHASH, testKeypair } from "@/lib/test-support/send-fixtures";
 import { resetCancelChecks, TX_PREFLIGHT_POLICY, type TxWallet } from "@/lib/tx-pipeline";
 import { compoundAttemptKey, loadCompoundAttempt } from "@sofinance/engine/compound-attempt";
-import type { RowContext } from "@/lib/compound-all/runner";
+import type { CompoundAllDeps, RowContext } from "@/lib/compound-all/runner";
 import { compoundRaydiumPosition, compoundRegistryPosition, createCompoundAllExecutors, ROW_EARLIER_COMPOUND, ROW_LOCKED, ROW_RECORDS_INVALID,
   ROW_MAY_BE_ON_CHAIN, ROW_STILL_CONFIRMING } from "./compound-all-executors";
-import { beginPositionOp } from "../../unified-positions/position-op-lock";
+import { beginPositionOp, resetPositionOpLocks } from "../../unified-positions/position-op-lock";
 
 const positionMint = testKeypair(80).publicKey.toBase58();
 let walletAddress: string;
@@ -26,6 +26,10 @@ const signingWallet = (): TxWallet & { sign: ReturnType<typeof vi.fn> } => {
   return { address: walletAddress, signTransaction: sign, sign };
 };
 const noWait = { intervalMs: 1, maxWaitMs: 50, sleep: async () => {} };
+async function settle(outcome: Awaited<ReturnType<CompoundAllDeps["runRow"]>>) {
+  return outcome.status === "confirm-pending" || outcome.status === "check-pending" ? outcome.release : outcome;
+}
+
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -57,7 +61,7 @@ beforeEach(() => {
     return Response.json({ error: `unexpected ${url}` }, { status: 500 });
   }));
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); resetCancelChecks(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); resetCancelChecks(); resetPositionOpLocks(); });
 
 describe("Raydium row (extracted per-position compound)", () => {
   it("hands the wallet exactly the prepared bytes, saves the attempt and confirms", async () => {
@@ -67,7 +71,7 @@ describe("Raydium row (extracted per-position compound)", () => {
     const asked = wallet.sign.mock.calls[0]![0] as VersionedTransaction;
     expect(Buffer.from(asked.message.serialize()))
       .toEqual(Buffer.from(VersionedTransaction.deserialize(Buffer.from(preparedSeries[0]!.unsignedTransaction, "base64")).message.serialize()));
-    const saved = loadCompoundAttempt(window.localStorage, walletAddress).attempt!;
+    const saved = loadCompoundAttempt(window.localStorage, walletAddress, positionMint).attempt!;
     expect(outcome).toEqual({ status: "done", signature: saved.signature });
     expect(saved).toMatchObject({ kind: "compound", positionMint });
     expect(requests).toEqual(["/api/compound-prepare", "/api/tx-send", "/api/compound-confirm"]);
@@ -93,7 +97,7 @@ describe("Raydium row (extracted per-position compound)", () => {
     const outcome = await first;
     expect(outcome).toMatchObject({ status: "expired", retryable: true });
     expect(waitVoided).toHaveBeenCalledTimes(1);
-    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress))).toBeNull();
+    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress, positionMint))).toBeNull();
     vi.useRealTimers();
     // Retry: a new prepare with a new blockhash, and that is what the wallet signs.
     const wallet = signingWallet();
@@ -115,7 +119,7 @@ describe("Raydium row (extracted per-position compound)", () => {
     const outcome = await run;
     expect(waitVoided).toHaveBeenCalledTimes(1);
     expect(outcome).toEqual({ status: "done", signature: landed });
-    expect(loadCompoundAttempt(window.localStorage, walletAddress).attempt).toMatchObject({ kind: "compound", positionMint, signature: landed });
+    expect(loadCompoundAttempt(window.localStorage, walletAddress, positionMint).attempt).toMatchObject({ kind: "compound", positionMint, signature: landed });
     expect(prepares).toBe(1);
     expect(requests.filter((url) => url === "/api/compound-confirm").length).toBeGreaterThan(0);
   });
@@ -129,7 +133,7 @@ describe("Raydium row (extracted per-position compound)", () => {
     const outcome = await run;
     expect(outcome).toMatchObject({ status: "failed", retryable: false });
     expect(outcome).not.toHaveProperty("notSigned");
-    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress))).toBeNull();
+    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress, positionMint))).toBeNull();
     expect(prepares).toBe(1);
   });
 
@@ -138,7 +142,7 @@ describe("Raydium row (extracted per-position compound)", () => {
     const outcome = await compoundRaydiumPosition({ wallet, positionMint, storage: window.localStorage, context: context(), confirm: noWait,
       waitVoided: async () => ({ status: "expired" }) });
     expect(outcome).toMatchObject({ status: "rejected", retryable: true });
-    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress))).toBeNull();
+    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress, positionMint))).toBeNull();
   });
 
   it("a chain failure is a retryable failed row; a compound still pending is not retryable", async () => {
@@ -236,7 +240,7 @@ describe("executors", () => {
   it("a Raydium row waits for an earlier saved compound to settle (the row button's canStart): nothing is prepared", async () => {
     const fixture = compoundHistoryFixture();
     const { persistCompoundAttempt } = await import("@sofinance/engine/compound-attempt");
-    persistCompoundAttempt(window.localStorage, fixture.attempt);
+    persistCompoundAttempt(window.localStorage, { ...fixture.attempt, positionMint, summary: { ...fixture.attempt.summary, positionMint } });
     confirmReply = (signature) => ({ signature, status: "pending", chainStatus: "pending", state: null });
     const deps = createCompoundAllExecutors({ wallet: signingWallet(), storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
       cleanupBatch: async () => ({ status: "done" }), confirm: noWait });
@@ -246,17 +250,20 @@ describe("executors", () => {
     expect(prepares).toBe(0);
     // Once Solana settles it, Retry goes ahead.
     confirmReply = (signature) => ({ signature, status: "success", chainStatus: "success", state: null });
-    expect((await deps.runRow(row, context())).status).toBe("done");
+    expect((await settle(await deps.runRow(row, context()))).status).toBe("done");
     expect(prepares).toBe(1);
   });
   it("unreadable saved compound records refuse the Raydium row and the cleanup, without a Retry", async () => {
-    window.localStorage.setItem(compoundAttemptKey(walletAddress), "{not json");
+    const { compoundReceiptsKey } = await import("@sofinance/engine/compound-attempt");
+    window.localStorage.setItem(compoundAttemptKey(walletAddress, positionMint), "{not json");
+    window.localStorage.setItem(compoundReceiptsKey(walletAddress), "{not json");
     const cleanupBatch = vi.fn(async () => ({ status: "done" as const }));
     const deps = createCompoundAllExecutors({ wallet: signingWallet(), storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex), cleanupBatch });
     const row = { key: `raydium-clmm:${positionMint}` as const, dex: "raydium-clmm" as const, flow: "native-harvest" as const, positionId: positionMint,
       partToWallet: false, selected: true, status: "preparing" as const, attempts: 1 };
     expect(await deps.runRow(row, context())).toEqual({ status: "failed", error: ROW_RECORDS_INVALID, retryable: false, notSigned: true });
-    expect(await deps.runCleanup(["x"], { onStage: () => {} })).toEqual({ status: "failed", error: ROW_RECORDS_INVALID });
+    expect(await deps.runCleanup(["x"], { onStage: () => {} })).toEqual({
+      status: "failed", error: "Local harvest account records need verification before cleanup can continue." });
     expect(cleanupBatch).not.toHaveBeenCalled();
     expect(prepares).toBe(0);
   });
@@ -266,14 +273,46 @@ describe("executors", () => {
       cleanupBatch: async () => ({ status: "done" }), onRaydiumSettled, confirm: noWait });
     const row = { key: `raydium-clmm:${positionMint}` as const, dex: "raydium-clmm" as const, flow: "native-harvest" as const, positionId: positionMint,
       partToWallet: false, selected: true, status: "preparing" as const, attempts: 1 };
-    expect((await deps.runRow(row, context())).status).toBe("done");
-    expect(onRaydiumSettled).toHaveBeenCalledTimes(1);
+    const outcome = await deps.runRow(row, context());
+    expect(outcome.status).toBe("confirm-pending");
+    expect(onRaydiumSettled).toHaveBeenCalled();
+    if (outcome.status !== "confirm-pending") throw new Error("expected confirm-pending");
+    expect((await outcome.release).status).toBe("done");
+    expect(onRaydiumSettled).toHaveBeenCalled();
     // The row's own confirmation admits the next one without another check.
     const confirms = requests.filter((url) => url === "/api/compound-confirm").length;
-    expect((await deps.runRow(row, context())).status).toBe("done");
+    expect((await settle(await deps.runRow(row, context()))).status).toBe("done");
     expect(requests.filter((url) => url === "/api/compound-confirm").length).toBe(confirms + 1);
   });
+  it("a saved attempt on a different position does not block this Raydium row", async () => {
+    const fixture = compoundHistoryFixture();
+    const { persistCompoundAttempt } = await import("@sofinance/engine/compound-attempt");
+    persistCompoundAttempt(window.localStorage, fixture.attempt);
+    const deps = createCompoundAllExecutors({ wallet: signingWallet(), storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
+      cleanupBatch: async () => ({ status: "done" }), confirm: noWait });
+    const row = { key: `raydium-clmm:${positionMint}` as const, dex: "raydium-clmm" as const, flow: "native-harvest" as const, positionId: positionMint,
+      partToWallet: false, selected: true, status: "preparing" as const, attempts: 1 };
+    const outcome = await deps.runRow(row, context());
+    expect(outcome.status).toBe("confirm-pending");
+    if (outcome.status !== "confirm-pending") throw new Error("expected confirm-pending");
+    expect((await outcome.release).status).toBe("done");
+    expect(prepares).toBe(1);
+  });
+
+  it("returns confirm-pending after the send so the next row can prepare while this one confirms", async () => {
+    const deps = createCompoundAllExecutors({ wallet: signingWallet(), storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
+      cleanupBatch: async () => ({ status: "done" }), confirm: noWait });
+    const row = { key: `raydium-clmm:${positionMint}` as const, dex: "raydium-clmm" as const, flow: "native-harvest" as const, positionId: positionMint,
+      partToWallet: false, selected: true, status: "preparing" as const, attempts: 1 };
+    const outcome = await deps.runRow(row, context());
+    expect(outcome.status).toBe("confirm-pending");
+    if (outcome.status !== "confirm-pending") throw new Error("expected confirm-pending");
+    expect("signature" in outcome && outcome.signature).toBeTruthy();
+    expect((await outcome.release).status).toBe("done");
+  });
+
   it("the cleanup row hands the existing cleanup batch only this run's saved receipts", async () => {
+
     const fixture = compoundHistoryFixture();
     const other = { ...fixture.attempt, signature: bs58.encode(new Uint8Array(64).fill(3)),
       summary: { ...fixture.attempt.summary, compoundAccounts: fixture.attempt.summary.compoundAccounts.map((account, i) => ({ ...account, address: testKeypair(40 + i).publicKey.toBase58() })) as typeof fixture.attempt.summary.compoundAccounts } };
@@ -362,7 +401,7 @@ describe("detachChecking (Compound all Phase A)", () => {
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(outcome.status).toBe("check-pending");
     expect(stages).toContain("checking");
-    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress))).toBeNull();
+    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress, positionMint))).toBeNull();
   });
 
   it("after the 20 s window the release is Couldn't send / unconfirmed, Skip only, and does not save an attempt", async () => {
@@ -380,7 +419,7 @@ describe("detachChecking (Compound all Phase A)", () => {
     await expect(outcome.release).resolves.toMatchObject({
       status: "failed", retryable: false, outcomeUnconfirmed: true, couldntSend: true,
     });
-    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress))).toBeNull();
+    expect(window.localStorage.getItem(compoundAttemptKey(walletAddress, positionMint))).toBeNull();
   });
 
   it("a landing inside the window confirms that signature (no second prepare) and saves the attempt", async () => {
@@ -397,7 +436,7 @@ describe("detachChecking (Compound all Phase A)", () => {
     if (outcome.status !== "check-pending") throw new Error("expected check-pending");
     const landedSig = bs58.encode(new Uint8Array(64).fill(3));
     await expect(outcome.release).resolves.toEqual({ status: "done", signature: landedSig });
-    expect(loadCompoundAttempt(window.localStorage, walletAddress).attempt).toMatchObject({ signature: landedSig, positionMint });
+    expect(loadCompoundAttempt(window.localStorage, walletAddress, positionMint).attempt).toMatchObject({ signature: landedSig, positionMint });
     expect(requests.filter((url) => url === "/api/compound-prepare")).toHaveLength(1);
     expect(requests).toContain("/api/compound-confirm");
   });

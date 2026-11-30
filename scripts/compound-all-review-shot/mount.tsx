@@ -48,6 +48,14 @@ function reviewState(): CompoundAllState {
       { type: "row/stage", key: intc, stage: "awaiting-wallet" },
     ]);
   }
+  if (scene === "confirming") {
+    return apply(base, [
+      { type: "start" },
+      { type: "row/stage", key: hood, stage: "awaiting-wallet" },
+      { type: "row/sent", key: hood, signature: "1111111111111111111111111111111111111111111111111111111111111111" },
+      { type: "row/stage", key: intc, stage: "awaiting-wallet" },
+    ]);
+  }
   if (scene === "unconfirmed") {
     return apply(base, [
       { type: "start" },
@@ -71,11 +79,23 @@ function markReady() {
   const skip = document.querySelector("[data-testid=compound-all-skip]");
   const failure = document.querySelector("[data-testid=compound-all-failure]");
   let ready = false;
-  if (scene === "checking") {
+  if (scene === "confirming") {
     ready = Boolean(
       popup
-      && progress.includes("0 of 3")
-      && progress.includes("A wallet error on an earlier position is being checked on Solana")
+      && progress.includes("0 of 3 done")
+      && progress.includes("An earlier position is still being checked or confirmed on Solana")
+      && hood?.getAttribute("data-status") === "confirming"
+      && hood?.textContent?.includes("Confirming")
+      && intc?.getAttribute("data-status") === "awaiting-wallet"
+      && intc?.textContent?.includes("Approve in your wallet")
+      && !skip
+      && !failure,
+    );
+  } else if (scene === "checking") {
+    ready = Boolean(
+      popup
+      && progress.includes("0 of 3 done")
+      && progress.includes("An earlier position is still being checked or confirmed on Solana")
       && hood?.getAttribute("data-status") === "checking"
       && hood?.textContent?.includes("Checking Solana…")
       && intc?.getAttribute("data-status") === "awaiting-wallet"
@@ -86,8 +106,8 @@ function markReady() {
   } else if (scene === "unconfirmed") {
     ready = Boolean(
       popup
-      && progress.includes("1 of 3")
-      && !progress.includes("A wallet error on an earlier position is being checked on Solana")
+      && progress.includes("0 of 3 done, 1 unconfirmed")
+      && !progress.includes("An earlier position is still being checked or confirmed on Solana")
       && hood?.getAttribute("data-status") === "failed"
       && hood?.textContent?.includes("Couldn't send")
       && hood?.textContent?.includes("this position will not be sent again")

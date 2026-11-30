@@ -88,7 +88,7 @@ afterEach(async context => {
 
 describe("real compound facade attempt protocol", () => {
   it.each(["valid", "invalid-attempt", "invalid-receipts", "read-throw"])("loads %s history without changing raw evidence or locking fresh compound", async kind => {
-    seed(); const key = kind === "invalid-receipts" ? compoundReceiptsKey(wallet!) : compoundAttemptKey(wallet!);
+    seed(); const key = kind === "invalid-receipts" ? compoundReceiptsKey(wallet!) : compoundAttemptKey(wallet!, mint!);
     if (kind.startsWith("invalid")) localStorage.setItem(key, "{invalid retained bytes");
     const before = storage();
     if (kind === "read-throw") vi.mocked(localStorage.getItem).mockImplementation(k => { if (k === key) throw new Error("synthetic storage read failure"); return get(k); });

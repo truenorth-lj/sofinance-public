@@ -94,7 +94,7 @@ describe("wallet-wide leftover fees cleanup", () => {
     const cleanupAllBeforeFailure = controller.cleanupAll;
     const receiptsKey = compoundReceiptsKey(fixture.wallet);
     const before = localStorage.getItem(receiptsKey);
-    const savedAttempt = localStorage.getItem(compoundAttemptKey(fixture.wallet));
+    const savedAttempt = localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint));
     const storage = localStorage;
     let wrote = false, faultWrites = 0;
     vi.stubGlobal("localStorage", new Proxy(storage, {
@@ -125,7 +125,7 @@ describe("wallet-wide leftover fees cleanup", () => {
     expect(controller.confirmation).toMatchObject({ signature: recovery.signature, status: "success", chainStatus: "success" });
     expect(controller.receipts).toEqual([source, unrelated]);
     expect(mocks.confirmed).not.toHaveBeenCalled();
-    expect(storage.getItem(compoundAttemptKey(fixture.wallet))).toBe(savedAttempt);
+    expect(storage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBe(savedAttempt);
     if (fault === "write throws" || fault === "silent drop") expect(storage.getItem(receiptsKey)).toBe(before);
     vi.stubGlobal("localStorage", storage);
     // A restored storage backend does not authorize a new transaction before rechecking the original.
@@ -139,7 +139,7 @@ describe("wallet-wide leftover fees cleanup", () => {
     expect(retrieveButtons).toHaveLength(2);
     expect(retrieveButtons.every(button => button.disabled)).toBe(true);
     expect(controller.confirmation).toMatchObject({ signature: recovery.signature, status: "success", chainStatus: "success" });
-    expect(storage.getItem(compoundAttemptKey(fixture.wallet))).toBe(savedAttempt);
+    expect(storage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBe(savedAttempt);
     await act(async () => { await controller.retryReconcile(); });
     expect(controller.attemptStatus).toBe("success");
     expect(controller.receipts).toEqual([unrelated]);
@@ -147,7 +147,7 @@ describe("wallet-wide leftover fees cleanup", () => {
     expect(mocks.confirmed).toHaveBeenCalledOnce();
     await act(async () => { await controller.retryReconcile(); });
     expect(mocks.confirmed).toHaveBeenCalledOnce();
-    expect(localStorage.getItem(compoundAttemptKey(fixture.wallet))).toBe(savedAttempt);
+    expect(localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBe(savedAttempt);
     expect(mocks.sign).not.toHaveBeenCalled();
     expect(broadcastCount).toBe(0);
     expect(fetchMock.mock.calls.every(([url]) => url === "/api/compound-confirm")).toBe(true);
@@ -214,7 +214,7 @@ describe("wallet-wide leftover fees cleanup", () => {
     const sent = broadcastCount;
     await act(async () => { await vi.advanceTimersByTimeAsync(1); await work; });
     expect(controller.cleanup?.running).toBe(false); expect(controller.receipts).toHaveLength(2);
-    expect(JSON.parse(window.localStorage.getItem(compoundAttemptKey(fixture.wallet))!).signature).toBe(broadcastSignatures[0]);
+    expect(JSON.parse(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))!).signature).toBe(broadcastSignatures[0]);
     // The retained signature is still unresolved, so a later click does not sign or send a new transaction.
     await act(async () => { await controller.recover(controller.receipts[0]!); });
     expect(mocks.sign).toHaveBeenCalledOnce();
@@ -244,7 +244,7 @@ describe("wallet-wide leftover fees cleanup", () => {
     persistCompoundAttempt(window.localStorage, fixture.attempt); confirmationStatus = "pending";
     await render(); await act(async () => { await controller.recover(controller.receipts[0]!); });
     expect(mocks.sign).not.toHaveBeenCalled();
-    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet))).toBe(JSON.stringify(fixture.attempt));
+    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBe(JSON.stringify(fixture.attempt));
   });
   it.each([
     ["prepare", "pending"], ["sign", "pending"], ["prepare", "invalid"], ["sign", "invalid"],
@@ -268,7 +268,7 @@ describe("wallet-wide leftover fees cleanup", () => {
     await act(async () => { recovering = controller.recover(controller.receipts[0]!); });
     const otherAttempt = { ...fixture.attempt, signature: bs58.encode(new Uint8Array(64).fill(77)) };
     const otherRecord = stored === "pending" ? JSON.stringify(otherAttempt) : "{invalid-other-tab-record";
-    window.localStorage.setItem(compoundAttemptKey(fixture.wallet), otherRecord);
+    window.localStorage.setItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint), otherRecord);
     await act(async () => {
       if (pauseAt === "prepare") resolvePrepare(Response.json(prepared(originalReceipt)));
       else { signed.sign([testKeypair(1)]); resolveSign(signed); }
@@ -276,7 +276,7 @@ describe("wallet-wide leftover fees cleanup", () => {
     });
     expect(mocks.sign).toHaveBeenCalledTimes(pauseAt === "prepare" ? 0 : 1);
     expect(broadcastCount).toBe(0);
-    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet))).toBe(otherRecord);
+    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBe(otherRecord);
     expect(controller.receipts).toHaveLength(1);
     expect(controller.recoveryError?.message).toContain("another tab");
     expect(controller.recoveryError?.message).toContain("Reload and verify");
@@ -314,7 +314,7 @@ describe("wallet-wide leftover fees cleanup", () => {
     await act(async () => { recovering = controller.recover(controller.receipts[0]!); });
     await act(async () => root.unmount()); root = createRoot(container);
     await act(async () => { signed.sign([testKeypair(1)]); resolve(signed); await recovering; });
-    expect(broadcastCount).toBe(0); expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet))).toBeNull();
+    expect(broadcastCount).toBe(0); expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBeNull();
   });
   it.each(["prepare", "sign"] as const)("resets operation UI when selected NFT changes during %s", async pauseAt => {
     positionMint = fixture.state.positionMint;
@@ -363,7 +363,7 @@ describe("wallet-wide leftover fees cleanup", () => {
     wallet = testKeypair(90).publicKey.toBase58(); await render();
     await act(async () => { signed.sign([testKeypair(1)]); resolve(signed); await recovering; });
     expect(broadcastCount).toBe(0); expect(controller.wallet).toBe(wallet); expect(controller.cleanup).toBeNull();
-    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet))).toBeNull();
+    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBeNull();
   });
 });
 
@@ -598,7 +598,7 @@ it("recovery wait exclusively checks its signature until selection cancellation 
   const before = checks().length;
   await act(async () => { await vi.advanceTimersByTimeAsync(4_000); }); expect(checks()).toHaveLength(before + 1);
   expect(checks().every(([, init]) => JSON.parse(String(init?.body)).attempt.signature === signature)).toBe(true);
-  expect(JSON.parse(window.localStorage.getItem(compoundAttemptKey(fixture.wallet))!).signature).toBe(signature);
+  expect(JSON.parse(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))!).signature).toBe(signature);
   expect(mocks.sign).toHaveBeenCalledOnce(); expect(broadcastCount).toBe(1);
 });
 

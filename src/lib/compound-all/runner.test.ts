@@ -256,3 +256,23 @@ describe("compound-all runner: detached wallet-error check", () => {
   });
 });
 
+describe("compound-all runner: Phase B overlap confirm", () => {
+  it("starts the next row's prepare as soon as the previous row is sent, while confirm runs in the background", async () => {
+    const h = harness([ray(1), ray(2)]);
+    const finished = h.runner.start(); await flush();
+    expect(h.prepares).toEqual(["raydium-clmm:ray1"]);
+    let settle!: (outcome: RowOutcome) => void;
+    const release = new Promise<RowOutcome>((resolve) => { settle = resolve; });
+    await h.answer({ status: "confirm-pending", signature: "r1", release });
+    expect(h.prepares).toEqual(["raydium-clmm:ray1", "raydium-clmm:ray2"]);
+    expect(h.runner.state.rows[0]).toMatchObject({ status: "confirming", signature: "r1" });
+    expect(h.runner.state.active).toBe("raydium-clmm:ray2");
+    expect(h.cleanups).toEqual([]);
+    settle({ status: "done", signature: "r1" }); await flush();
+    await h.answer({ status: "confirm-pending", signature: "r2", release: Promise.resolve({ status: "done", signature: "r2" }) });
+    const state = await finished;
+    expect(h.cleanups).toEqual([["r1", "r2"]]);
+    expect(state.phase).toBe("finished");
+    expect(statuses(state)).toEqual(["done", "done"]);
+  });
+});

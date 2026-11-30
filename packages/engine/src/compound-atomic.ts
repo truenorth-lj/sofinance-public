@@ -215,6 +215,7 @@ export async function buildAndSimulateCompound(walletAddress: string, positionMi
     simulatedHarvest: { a: (BigInt(harvestResult.endingA) - creditedPrior(state.mintA)).toString(), b: (BigInt(harvestResult.endingB) - creditedPrior(state.mintB)).toString() }, simulatedRewards: verified.rewards,
     simulatedEndingLiquidity: verified.endingLiquidity, simulatedDustA: verified.endingA, simulatedDustB: verified.endingB,
     simulatedSolDebitLamports: verified.solDebitLamports, maxSolDebitLamports: maxSolWithFee.toString(),
+    walletLamports: verified.walletLamports,
     feeBps: feeConfig.bps, feeAmount: protocolFee.toString(), feeWallet: feeConfig.wallet?.toBase58() ?? null,
     feeLamports: fee, rentLamports, sizeBytes, unitsConsumed: verified.unitsConsumed,
     nonRefundableRentLamports: feeAtaRent.toString(),

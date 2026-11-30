@@ -89,7 +89,7 @@ describe("compound history warnings in the real SelectedApp", () => {
     expect(container.querySelector("#deposit-view")!.textContent).toContain("Estimation complete, ready to send to wallet for signing");
     expect(container.textContent).toContain("A previous compound transaction finalized, but its harvest details need verification. New transactions are available.");
     expect(controller.canCompound).toBe(true); expect(controller.ready).toBe(true);
-    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet))).toBe(JSON.stringify(fixture.attempt));
+    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBe(JSON.stringify(fixture.attempt));
     expect(JSON.parse(window.localStorage.getItem(compoundReceiptsKey(fixture.wallet))!)).toHaveLength(1);
     await act(async () => addButton().click()); expect(mocks.add).toHaveBeenCalledOnce(); expect(mocks.sign).not.toHaveBeenCalled();
   });
@@ -230,11 +230,11 @@ describe("fresh compound ownership and historical evidence", () => {
     await render("compound"); expect(controller.canCompound).toBe(true);
     await act(async () => controller.compound());
     expect(controller.error).toBe("fresh preparation failed");
-    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet))).toBe(JSON.stringify(fixture.attempt));
+    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBe(JSON.stringify(fixture.attempt));
     expect(mocks.sign).not.toHaveBeenCalled();
   });
   it.each(["attempt", "receipts"] as const)("invalid historical %s does not disable fresh compound or request a signature automatically", async kind => {
-    window.localStorage.setItem(kind === "attempt" ? compoundAttemptKey(fixture.wallet) : compoundReceiptsKey(fixture.wallet), "{invalid");
+    window.localStorage.setItem(kind === "attempt" ? compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint) : compoundReceiptsKey(fixture.wallet), "{invalid");
     await render("compound");
     expect(controller.canCompound).toBe(true); expect(controller.ready).toBe(true); expect(controller.walletBlocked).toBe(false);
     expect(controller.historyWarning).toContain("cannot be verified");
@@ -255,7 +255,7 @@ describe("fresh compound ownership and historical evidence", () => {
     });
     expect(controller.error).toBe("fresh size check failed"); expect(controller.attemptStatus).toBe("pending");
     expect(controller.confirmation).toBeNull(); expect(controller.busy).toBe(false);
-    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet))).toBe(JSON.stringify(fixture.attempt));
+    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBe(JSON.stringify(fixture.attempt));
   });
   it("blocks concurrent clicks only while the new operation is running and releases on broadcast response without waiting for confirmation", async () => {
     const prepare = deferred<Response>(); const confirm = deferred<Response>();
@@ -277,7 +277,9 @@ describe("fresh compound ownership and historical evidence", () => {
     expect(fetchMock.mock.calls.filter(([url]) => url === "/api/compound-prepare")).toHaveLength(1);
     await act(async () => prepare.resolve(Response.json(freshPrepared())));
     expect(controller.busy).toBe(false); expect(controller.walletBlocked).toBe(false); expect(controller.attempt?.signature).toBe(newSignature);
-    expect(window.localStorage.getItem(`${compoundAttemptKey(fixture.wallet)}:history:${fixture.attempt.signature}`)).toBe(JSON.stringify(fixture.attempt));
+    // The other position's saved attempt is left in place; this position gets its own slot.
+    expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBe(JSON.stringify(fixture.attempt));
+    expect(JSON.parse(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, selectedMint))!).signature).toBe(newSignature);
     expect(mocks.sign).toHaveBeenCalledOnce();
     await act(async () => confirm.resolve(Response.json({ signature: newSignature, status: "pending", state: null })));
   });
@@ -327,7 +329,8 @@ it("a broadcast timeout unlocks fresh operations while preserving the signature 
   const signed = mocks.sign.mock.calls[0]![0] as VersionedTransaction;
   const signature = bs58.encode(signed.signatures[0]!);
   expect(controller.attempt?.signature).toBe(signature);
-  expect(JSON.parse(window.localStorage.getItem(compoundAttemptKey(fixture.wallet))!).signature).toBe(signature);
+  expect(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint))).toBe(JSON.stringify(fixture.attempt));
+  expect(JSON.parse(window.localStorage.getItem(compoundAttemptKey(fixture.wallet, selectedMint))!).signature).toBe(signature);
   await advance(60_000);
   expect(fetchMock.mock.calls.filter(([url]) => url === "/api/tx-send")).toHaveLength(1);
   expect(mocks.sign).toHaveBeenCalledOnce();

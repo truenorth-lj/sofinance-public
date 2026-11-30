@@ -16,7 +16,11 @@ export type RecoveryPrepared = { summary: CompoundRecoverySummary; permit: strin
 type StorageRead = Pick<Storage, "getItem">;
 type StorageWrite = StorageRead & Pick<Storage, "setItem"> & Partial<Pick<Storage, "removeItem">>;
 
-export const compoundAttemptKey = (wallet: string) => `sofinance:compound:v1:${wallet}`;
+/** Pre-Phase-B single slot per wallet. Still read and migrated onto the per-position key. */
+export const legacyCompoundAttemptKey = (wallet: string) => `sofinance:compound:v1:${wallet}`;
+/** One in-flight (or last) attempt per position, so overlapping Compound all rows cannot overwrite each other. */
+export const compoundAttemptKey = (wallet: string, positionMint: string) =>
+  `sofinance:compound:position:v1:${wallet}:${positionMint}`;
 export const compoundReceiptsKey = (wallet: string) => `sofinance:compound-receipts:v1:${wallet}`;
 export const receiptId = (receipt: { compoundAccounts: readonly CompoundAccount[] }) => receipt.compoundAccounts.map((item) => item.address).join(":");
 
@@ -82,14 +86,121 @@ export function parseCompoundAttempt(value: unknown, wallet: string): CompoundAt
   } else return null;
   return value as unknown as CompoundAttempt;
 }
-export function loadCompoundAttempt(storage: StorageRead, wallet: string) {
-  const raw = storage.getItem(compoundAttemptKey(wallet));
-  if (raw === null) return { attempt: null, invalid: false };
+function readAttempt(storage: StorageRead, key: string, wallet: string) {
+  const raw = storage.getItem(key);
+  if (raw === null) return { attempt: null, invalid: false, raw: null as string | null };
   try {
     const attempt = parseCompoundAttempt(JSON.parse(raw), wallet);
-    return { attempt, invalid: attempt === null };
-  } catch { return { attempt: null, invalid: true }; }
+    return { attempt, invalid: attempt === null, raw };
+  } catch { return { attempt: null, invalid: true, raw }; }
 }
+
+/**
+ * Load this position's attempt. If the per-position key is empty, a legacy per-wallet
+ * record that belongs to this position is returned (and treated as invalid if it cannot be parsed).
+ * A legacy record for a different position is ignored.
+ */
+export function loadCompoundAttempt(storage: StorageRead, wallet: string, positionMint: string) {
+  const current = readAttempt(storage, compoundAttemptKey(wallet, positionMint), wallet);
+  if (current.raw !== null) return { attempt: current.attempt, invalid: current.invalid };
+  const legacy = readAttempt(storage, legacyCompoundAttemptKey(wallet), wallet);
+  if (legacy.raw === null) return { attempt: null, invalid: false };
+  if (legacy.invalid) return { attempt: null, invalid: true };
+  if (legacy.attempt?.positionMint !== positionMint) return { attempt: null, invalid: false };
+  return { attempt: legacy.attempt, invalid: false };
+}
+
+/** Move a legacy per-wallet record onto its per-position key so a later persist cannot clobber it. */
+export function migrateLegacyCompoundAttempt(storage: StorageWrite, wallet: string) {
+  const legacyKey = legacyCompoundAttemptKey(wallet);
+  const legacy = readAttempt(storage, legacyKey, wallet);
+  if (legacy.raw === null) return;
+  if (legacy.attempt) {
+    const dest = compoundAttemptKey(wallet, legacy.attempt.positionMint);
+    if (storage.getItem(dest) === null) {
+      storage.setItem(dest, legacy.raw);
+      if (storage.getItem(dest) !== legacy.raw) throw new Error("Unable to migrate previous transaction record; transaction not broadcast");
+    }
+  } else {
+    archiveRaw(storage, legacyKey, String(Date.now()));
+  }
+  if (!storage.removeItem) return;
+  storage.removeItem(legacyKey);
+  if (storage.getItem(legacyKey) !== null) throw new Error("Unable to clear previous transaction record; transaction not broadcast");
+  if (legacy.attempt) rememberAttemptMint(storage, wallet, legacy.attempt.positionMint);
+}
+
+export const compoundAttemptIndexKey = (wallet: string) => `sofinance:compound:positions:v1:${wallet}`;
+
+function readAttemptIndex(storage: StorageRead, wallet: string): string[] {
+  const raw = storage.getItem(compoundAttemptIndexKey(wallet));
+  if (raw === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || !parsed.every((item) => publicKey(item))) return [];
+    return parsed as string[];
+  } catch {
+    return [];
+  }
+}
+
+function writeAttemptIndex(storage: StorageWrite, wallet: string, mints: readonly string[]) {
+  const unique = [...new Set(mints)];
+  const key = compoundAttemptIndexKey(wallet);
+  if (unique.length === 0) {
+    storage.removeItem?.(key);
+    return;
+  }
+  storage.setItem(key, JSON.stringify(unique));
+}
+
+function rememberAttemptMint(storage: StorageWrite, wallet: string, positionMint: string) {
+  const current = readAttemptIndex(storage, wallet);
+  if (!current.includes(positionMint)) writeAttemptIndex(storage, wallet, [...current, positionMint]);
+}
+
+function forgetAttemptMint(storage: StorageWrite, wallet: string, positionMint: string) {
+  const current = readAttemptIndex(storage, wallet);
+  const next = current.filter((mint) => mint !== positionMint);
+  if (next.length !== current.length) writeAttemptIndex(storage, wallet, next);
+}
+
+function enumeratedAttemptMints(storage: StorageRead, wallet: string): string[] {
+  const store = storage as Partial<Storage>;
+  if (typeof store.length !== "number" || typeof store.key !== "function") return [];
+  const prefix = `sofinance:compound:position:v1:${wallet}:`;
+  const mints: string[] = [];
+  for (let i = 0; i < store.length; i++) {
+    const key = store.key(i);
+    if (!key || !key.startsWith(prefix)) continue;
+    const mint = key.slice(prefix.length);
+    if (publicKey(mint)) mints.push(mint);
+  }
+  return mints;
+}
+
+/** Every saved per-position attempt for this wallet (legacy slot is migrated first). */
+export function listCompoundAttempts(storage: StorageRead, wallet: string): { attempts: CompoundAttempt[]; invalid: boolean } {
+  migrateLegacyCompoundAttempt(storage as StorageWrite, wallet);
+  const mints = [...new Set([...readAttemptIndex(storage, wallet), ...enumeratedAttemptMints(storage, wallet)])];
+  const attempts: CompoundAttempt[] = [];
+  let invalid = false;
+  for (const positionMint of mints) {
+    const saved = readAttempt(storage, compoundAttemptKey(wallet, positionMint), wallet);
+    if (saved.raw !== null && !saved.attempt) invalid = true;
+    else if (saved.attempt) attempts.push(saved.attempt);
+  }
+  return { attempts, invalid };
+}
+
+/** Wallet-level recovery (no selected NFT): the newest saved attempt, if any. */
+export function loadPrimaryWalletCompoundAttempt(storage: StorageRead, wallet: string) {
+  const { attempts, invalid } = listCompoundAttempts(storage, wallet);
+  if (invalid) return { attempt: null as CompoundAttempt | null, invalid: true };
+  const attempt = attempts.slice().sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+  return { attempt, invalid: false };
+}
+
 export function loadCompoundReceipts(storage: StorageRead, wallet: string) {
   const raw = storage.getItem(compoundReceiptsKey(wallet));
   if (raw === null) return { receipts: [] as CompoundReceipt[], invalid: false };
@@ -114,50 +225,82 @@ function archiveRaw(storage: StorageWrite, key: string, suffix: string) {
   if (storage.getItem(archiveKey) !== value) throw new Error("Unable to preserve previous transaction record; transaction not broadcast");
 }
 
+/**
+ * Apply a synchronous update to the wallet's receipt list. Re-reads immediately before
+ * writing so two overlapping confirms cannot drop each other's receipts.
+ */
+function updateCompoundReceipts(
+  storage: StorageWrite,
+  wallet: string,
+  mutate: (receipts: CompoundReceipt[]) => CompoundReceipt[],
+  options: { archiveInvalid?: boolean; emptyError: string; writeError: string; invalidError: string },
+) {
+  const key = compoundReceiptsKey(wallet);
+  const previous = loadCompoundReceipts(storage, wallet);
+  if (previous.invalid) {
+    if (!options.archiveInvalid) throw new Error(options.invalidError);
+    archiveRaw(storage, key, String(Date.now()));
+  }
+  const baseline = previous.invalid ? [] : previous.receipts;
+  const next = mutate(baseline);
+  if (next === baseline) return;
+  // Re-read: a same-tick caller may have appended already; merge from the latest snapshot.
+  const latest = loadCompoundReceipts(storage, wallet);
+  if (!previous.invalid && latest.invalid) throw new Error(options.invalidError);
+  const latestList = latest.invalid ? [] : latest.receipts;
+  const merged = latestList === baseline ? next : mutate(latestList);
+  const body = JSON.stringify(merged);
+  storage.setItem(key, body);
+  if (storage.getItem(key) !== body) throw new Error(options.writeError);
+}
+
 export function persistCompoundReceipt(storage: StorageWrite, receipt: CompoundReceipt, archiveInvalid = false) {
   if (!publicKey(receipt.wallet) || !publicKey(receipt.positionMint) || !signature(receipt.sourceSignature) ||
     !accounts(receipt.compoundAccounts) || receipt.compoundAccounts.length !== 2) {
     throw new Error("Harvest account record cannot be verified");
   }
-  const previous = loadCompoundReceipts(storage, receipt.wallet);
-  if (previous.invalid) {
-    if (!archiveInvalid) throw new Error("Compound balance record cannot be read; please verify records, transaction not broadcast");
-    archiveRaw(storage, compoundReceiptsKey(receipt.wallet), String(Date.now()));
-  }
-  const serialized = JSON.stringify([...previous.receipts.filter((item) => receiptId(item) !== receiptId(receipt)), receipt]);
-  storage.setItem(compoundReceiptsKey(receipt.wallet), serialized);
-  if (storage.getItem(compoundReceiptsKey(receipt.wallet)) !== serialized) {
-    throw new Error("Unable to save harvest account record; transaction not broadcast");
-  }
+  updateCompoundReceipts(storage, receipt.wallet, (receipts) => {
+    const next = [...receipts.filter((item) => receiptId(item) !== receiptId(receipt)), receipt];
+    return next.length === receipts.length && receipts.some((item) => receiptId(item) === receiptId(receipt)
+      && item.sourceSignature === receipt.sourceSignature) ? receipts : next;
+  }, {
+    archiveInvalid,
+    invalidError: "Compound balance record cannot be read; please verify records, transaction not broadcast",
+    writeError: "Unable to save harvest account record; transaction not broadcast",
+    emptyError: "",
+  });
 }
 
 // Persist recovery addresses first. A storage failure must prevent broadcast; prior unresolved receipts survive.
 export function persistCompoundAttempt(storage: StorageWrite, attempt: CompoundAttempt) {
-  const previous = loadCompoundAttempt(storage, attempt.wallet);
-  if (storage.getItem(compoundAttemptKey(attempt.wallet)) !== null) {
-    archiveRaw(storage, compoundAttemptKey(attempt.wallet), previous.attempt?.signature ?? String(Date.now()));
+  migrateLegacyCompoundAttempt(storage, attempt.wallet);
+  rememberAttemptMint(storage, attempt.wallet, attempt.positionMint);
+  const key = compoundAttemptKey(attempt.wallet, attempt.positionMint);
+  const previous = loadCompoundAttempt(storage, attempt.wallet, attempt.positionMint);
+  if (storage.getItem(key) !== null) {
+    archiveRaw(storage, key, previous.attempt?.signature ?? String(Date.now()));
   }
   if (attempt.kind === "compound") {
     const receipt: CompoundReceipt = { wallet: attempt.wallet, positionMint: attempt.positionMint,
       sourceSignature: attempt.signature, compoundAccounts: attempt.summary.compoundAccounts };
     persistCompoundReceipt(storage, receipt, true);
   }
-  storage.setItem(compoundAttemptKey(attempt.wallet), JSON.stringify(attempt));
-  if (storage.getItem(compoundAttemptKey(attempt.wallet)) !== JSON.stringify(attempt)) {
+  storage.setItem(key, JSON.stringify(attempt));
+  if (storage.getItem(key) !== JSON.stringify(attempt)) {
     throw new Error("Unable to save transaction signature; transaction not broadcast");
   }
 }
 export function removeRecoveredReceipt(storage: StorageWrite, attempt: CompoundAttempt) {
-  const saved = loadCompoundReceipts(storage, attempt.wallet);
-  if (saved.invalid) throw new Error("Balance recovered, but local records need verification");
-  const recoveredAddresses = attempt.summary.compoundAccounts.map((item) => item.address);
-  const serialized = JSON.stringify(saved.receipts.filter((item) =>
-    attempt.kind === "recovery" && attempt.sourceSignature ? item.sourceSignature !== attempt.sourceSignature :
-      !item.compoundAccounts.every((account) => recoveredAddresses.includes(account.address))));
-  storage.setItem(compoundReceiptsKey(attempt.wallet), serialized);
-  if (storage.getItem(compoundReceiptsKey(attempt.wallet)) !== serialized) {
-    throw new Error("Balance recovered, but unable to update local harvest account records");
-  }
+  updateCompoundReceipts(storage, attempt.wallet, (receipts) => {
+    const recoveredAddresses = attempt.summary.compoundAccounts.map((item) => item.address);
+    return receipts.filter((item) =>
+      attempt.kind === "recovery" && attempt.sourceSignature ? item.sourceSignature !== attempt.sourceSignature :
+        !item.compoundAccounts.every((account) => recoveredAddresses.includes(account.address)));
+  }, {
+    invalidError: "Balance recovered, but local records need verification",
+    writeError: "Balance recovered, but unable to update local harvest account records",
+    emptyError: "",
+  });
 }
 
 // Pre-broadcast receipts exist so a crash after send can still recover ATAs. Expired or
@@ -165,26 +308,32 @@ export function removeRecoveredReceipt(storage: StorageWrite, attempt: CompoundA
 // attempt's receipt so the next prepare does not look up a signature that never landed.
 export function abandonUnsentCompoundAttempt(storage: StorageWrite, attempt: CompoundAttempt) {
   removeUnconfirmedCompoundReceipt(storage, attempt);
-  const saved = loadCompoundAttempt(storage, attempt.wallet);
+  const saved = loadCompoundAttempt(storage, attempt.wallet, attempt.positionMint);
   if (saved.invalid) throw new Error("Compound was not sent, but local records need verification");
   if (saved.attempt?.signature !== attempt.signature) return;
-  const key = compoundAttemptKey(attempt.wallet);
+  const key = compoundAttemptKey(attempt.wallet, attempt.positionMint);
   if (!storage.removeItem) throw new Error("Unable to clear unsent compound record");
   storage.removeItem(key);
   if (storage.getItem(key) !== null) throw new Error("Unable to clear unsent compound record");
+  forgetAttemptMint(storage, attempt.wallet, attempt.positionMint);
+  const legacyKey = legacyCompoundAttemptKey(attempt.wallet);
+  const legacy = readAttempt(storage, legacyKey, attempt.wallet);
+  if (legacy.attempt?.signature === attempt.signature) {
+    storage.removeItem(legacyKey);
+    if (storage.getItem(legacyKey) !== null) throw new Error("Unable to clear unsent compound record");
+  }
 }
 
 export function removeUnconfirmedCompoundReceipt(storage: StorageWrite, attempt: CompoundAttempt) {
   if (attempt.kind !== "compound") return;
-  const saved = loadCompoundReceipts(storage, attempt.wallet);
-  if (saved.invalid) throw new Error("Compound did not complete, but local harvest account records need verification");
-  const remaining = saved.receipts.filter((receipt) => receipt.sourceSignature !== attempt.signature);
-  if (remaining.length === saved.receipts.length) return;
-  const serialized = JSON.stringify(remaining);
-  storage.setItem(compoundReceiptsKey(attempt.wallet), serialized);
-  if (storage.getItem(compoundReceiptsKey(attempt.wallet)) !== serialized) {
-    throw new Error("Unable to clear unconfirmed harvest account record");
-  }
+  updateCompoundReceipts(storage, attempt.wallet, (receipts) => {
+    const remaining = receipts.filter((receipt) => receipt.sourceSignature !== attempt.signature);
+    return remaining.length === receipts.length ? receipts : remaining;
+  }, {
+    invalidError: "Compound did not complete, but local harvest account records need verification",
+    writeError: "Unable to clear unconfirmed harvest account record",
+    emptyError: "",
+  });
 }
 
 // Call only after chain confirmation: a prepared or ambiguous transaction has not consumed the old accounts.

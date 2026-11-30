@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Keypair, SystemProgram, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
-import { abandonUnsentCompoundAttempt, compoundAttemptKey, compoundReceiptsKey, loadCompoundAttempt, loadCompoundReceipts,
+import { abandonUnsentCompoundAttempt, compoundAttemptKey, compoundAttemptIndexKey, legacyCompoundAttemptKey, listCompoundAttempts, loadPrimaryWalletCompoundAttempt, compoundReceiptsKey, loadCompoundAttempt, loadCompoundReceipts,
+  migrateLegacyCompoundAttempt,
   parseCompoundAttempt, persistCompoundAttempt, persistCompoundReceipt, removeConsumedCompoundReceipts, removeRecoveredReceipt,
   removeUnconfirmedCompoundReceipt, signedCompoundTransaction, type CompoundAttempt } from "./compound-attempt";
 import type { CompoundSummary } from "./compound-types";
@@ -35,19 +36,20 @@ describe("compound signature and recovery persistence", () => {
     const storage = memoryStorage();
     const current = attempt();
     persistCompoundAttempt(storage, current);
-    expect(storage.writes).toEqual([compoundReceiptsKey(current.wallet), compoundAttemptKey(current.wallet)]);
-    expect(loadCompoundAttempt(storage, current.wallet).attempt).toEqual(current);
+    expect(storage.writes).toEqual([compoundAttemptIndexKey(current.wallet), compoundReceiptsKey(current.wallet), compoundAttemptKey(current.wallet, current.positionMint)]);
+    expect(loadCompoundAttempt(storage, current.wallet, current.positionMint).attempt).toEqual(current);
     expect(loadCompoundReceipts(storage, current.wallet).receipts[0]).toMatchObject({
       sourceSignature: current.signature, compoundAccounts: current.summary.compoundAccounts });
   });
 
-  it("retains prior dust accounts when a later compound replaces a terminal attempt", () => {
+  it("retains prior dust accounts and both positions' attempts when two compounds persist", () => {
     const storage = memoryStorage();
     const first = attempt();
     const second = attempt(first.wallet);
     persistCompoundAttempt(storage, first);
     persistCompoundAttempt(storage, second);
-    expect(loadCompoundAttempt(storage, first.wallet).attempt?.signature).toBe(second.signature);
+    expect(loadCompoundAttempt(storage, first.wallet, first.positionMint).attempt?.signature).toBe(first.signature);
+    expect(loadCompoundAttempt(storage, second.wallet, second.positionMint).attempt?.signature).toBe(second.signature);
     expect(loadCompoundReceipts(storage, first.wallet).receipts.map((item) => item.sourceSignature))
       .toEqual([first.signature, second.signature]);
   });
@@ -58,8 +60,8 @@ describe("compound signature and recovery persistence", () => {
     persistCompoundAttempt(storage, first);
     const second = attempt(first.wallet);
     const unavailable = { getItem: storage.getItem, setItem: () => undefined };
-    expect(() => persistCompoundAttempt(unavailable, second)).toThrow("Unable to preserve previous transaction record");
-    expect(loadCompoundAttempt(storage, first.wallet).attempt?.signature).toBe(first.signature);
+    expect(() => persistCompoundAttempt(unavailable, second)).toThrow("Unable to save harvest account record");
+    expect(loadCompoundAttempt(storage, first.wallet, first.positionMint).attempt?.signature).toBe(first.signature);
     expect(loadCompoundReceipts(storage, first.wallet).receipts).toHaveLength(1);
   });
 
@@ -68,9 +70,9 @@ describe("compound signature and recovery persistence", () => {
     const current = attempt();
     expect(parseCompoundAttempt(current, key())).toBeNull();
     expect(parseCompoundAttempt({ ...current, summary: { ...current.summary, positionMint: key() } }, current.wallet)).toBeNull();
-    storage.setItem(compoundAttemptKey(current.wallet), "{truncated");
-    expect(loadCompoundAttempt(storage, current.wallet)).toEqual({ attempt: null, invalid: true });
-    expect(storage.getItem(compoundAttemptKey(current.wallet))).toBe("{truncated");
+    storage.setItem(compoundAttemptKey(current.wallet, current.positionMint), "{truncated");
+    expect(loadCompoundAttempt(storage, current.wallet, current.positionMint)).toEqual({ attempt: null, invalid: true });
+    expect(storage.getItem(compoundAttemptKey(current.wallet, current.positionMint))).toBe("{truncated");
   });
 
   it("rejects incomplete stored summaries instead of crashing the panel", () => {
@@ -116,7 +118,8 @@ describe("compound signature and recovery persistence", () => {
     persistCompoundAttempt(storage, prior);
     persistCompoundAttempt(storage, unsent);
     abandonUnsentCompoundAttempt(storage, unsent);
-    expect(loadCompoundAttempt(storage, prior.wallet).attempt).toBeNull();
+    expect(loadCompoundAttempt(storage, prior.wallet, prior.positionMint).attempt?.signature).toBe(prior.signature);
+    expect(loadCompoundAttempt(storage, unsent.wallet, unsent.positionMint).attempt).toBeNull();
     expect(loadCompoundReceipts(storage, prior.wallet).receipts.map((item) => item.sourceSignature))
       .toEqual([prior.signature]);
   });
@@ -128,7 +131,8 @@ describe("compound signature and recovery persistence", () => {
     persistCompoundAttempt(storage, first);
     persistCompoundAttempt(storage, second);
     abandonUnsentCompoundAttempt(storage, first);
-    expect(loadCompoundAttempt(storage, first.wallet).attempt?.signature).toBe(second.signature);
+    expect(loadCompoundAttempt(storage, first.wallet, first.positionMint).attempt).toBeNull();
+    expect(loadCompoundAttempt(storage, second.wallet, second.positionMint).attempt?.signature).toBe(second.signature);
     expect(loadCompoundReceipts(storage, first.wallet).receipts.map((item) => item.sourceSignature))
       .toEqual([second.signature]);
   });
@@ -142,7 +146,8 @@ describe("compound signature and recovery persistence", () => {
     removeUnconfirmedCompoundReceipt(storage, expired);
     expect(loadCompoundReceipts(storage, prior.wallet).receipts.map((item) => item.sourceSignature))
       .toEqual([prior.signature]);
-    expect(loadCompoundAttempt(storage, prior.wallet).attempt?.signature).toBe(expired.signature);
+    expect(loadCompoundAttempt(storage, prior.wallet, prior.positionMint).attempt?.signature).toBe(prior.signature);
+    expect(loadCompoundAttempt(storage, expired.wallet, expired.positionMint).attempt?.signature).toBe(expired.signature);
     removeUnconfirmedCompoundReceipt(storage, expired);
     expect(loadCompoundReceipts(storage, prior.wallet).receipts).toHaveLength(1);
   });
@@ -186,7 +191,7 @@ describe("compound signature and recovery persistence", () => {
     removeConsumedCompoundReceipts(storage, newest);
     expect(loadCompoundReceipts(storage, consumed.wallet).receipts.map((receipt) => receipt.sourceSignature))
       .toEqual([unrelated.signature, newest.signature]);
-    expect(loadCompoundAttempt(storage, consumed.wallet).attempt?.signature).toBe(newest.signature);
+    expect(loadCompoundAttempt(storage, consumed.wallet, consumed.positionMint).attempt?.signature).toBe(newest.signature);
   });
 
   it("does not discard evidence if consumed receipt storage cannot be updated", () => {
@@ -214,7 +219,7 @@ describe("compound signature and recovery persistence", () => {
     persistCompoundReceipt(storage, receipt);
     persistCompoundReceipt(storage, receipt);
     expect(loadCompoundReceipts(storage, current.wallet).receipts).toHaveLength(2);
-    expect(loadCompoundAttempt(storage, current.wallet).attempt?.signature).toBe(current.signature);
+    expect(loadCompoundAttempt(storage, current.wallet, current.positionMint).attempt?.signature).toBe(current.signature);
     storage.setItem(compoundReceiptsKey(current.wallet), "{corrupt");
     expect(() => persistCompoundReceipt(storage, receipt)).toThrow("cannot be read");
     expect(storage.getItem(compoundReceiptsKey(current.wallet))).toBe("{corrupt");
@@ -255,7 +260,7 @@ describe("compound signature and recovery persistence", () => {
       persistCompoundAttempt(storage, recovery);
       const receiptsKey = compoundReceiptsKey(first.wallet);
       const before = storage.getItem(receiptsKey);
-      const savedAttempt = storage.getItem(compoundAttemptKey(first.wallet));
+      const savedAttempt = storage.getItem(compoundAttemptKey(first.wallet, first.positionMint));
       let wrote = false;
       const faulty = {
         getItem: (name: string) => {
@@ -273,13 +278,13 @@ describe("compound signature and recovery persistence", () => {
       };
       expect(() => removeRecoveredReceipt(faulty, recovery)).toThrow();
       if (fault === "write throws" || fault === "silent drop") expect(storage.getItem(receiptsKey)).toBe(before);
-      expect(storage.getItem(compoundAttemptKey(first.wallet))).toBe(savedAttempt);
+      expect(storage.getItem(compoundAttemptKey(first.wallet, first.positionMint))).toBe(savedAttempt);
       removeRecoveredReceipt(storage, recovery);
       expect(loadCompoundReceipts(storage, first.wallet).receipts.map((item) => item.sourceSignature)).toEqual([later.signature]);
       const cleaned = storage.getItem(receiptsKey);
       removeRecoveredReceipt(storage, recovery);
       expect(storage.getItem(receiptsKey)).toBe(cleaned);
-      expect(storage.getItem(compoundAttemptKey(first.wallet))).toBe(savedAttempt);
+      expect(storage.getItem(compoundAttemptKey(first.wallet, first.positionMint))).toBe(savedAttempt);
     });
   });
 
@@ -301,17 +306,41 @@ describe("compound signature and recovery persistence", () => {
 
 it("archives previous raw attempts by signature before replacing the current record", () => {
   const storage = memoryStorage(), first = attempt(), next = attempt(first.wallet);
+  next.positionMint = first.positionMint;
+  next.summary.positionMint = first.positionMint;
   persistCompoundAttempt(storage, first); persistCompoundAttempt(storage, next);
-  expect(storage.getItem(`${compoundAttemptKey(first.wallet)}:history:${first.signature}`)).toBe(JSON.stringify(first));
-  expect(loadCompoundAttempt(storage, first.wallet).attempt?.signature).toBe(next.signature);
+  expect(storage.getItem(`${compoundAttemptKey(first.wallet, first.positionMint)}:history:${first.signature}`)).toBe(JSON.stringify(first));
+  expect(loadCompoundAttempt(storage, first.wallet, first.positionMint).attempt?.signature).toBe(next.signature);
+});
+
+it("reads a legacy per-wallet attempt for that position and migrates it onto the per-position key", () => {
+  const storage = memoryStorage(), current = attempt();
+  storage.setItem(legacyCompoundAttemptKey(current.wallet), JSON.stringify(current));
+  expect(loadCompoundAttempt(storage, current.wallet, current.positionMint).attempt).toEqual(current);
+  expect(loadCompoundAttempt(storage, current.wallet, attempt(current.wallet).positionMint).attempt).toBeNull();
+  migrateLegacyCompoundAttempt(storage, current.wallet);
+  expect(storage.getItem(legacyCompoundAttemptKey(current.wallet))).toBeNull();
+  expect(storage.getItem(compoundAttemptKey(current.wallet, current.positionMint))).toBe(JSON.stringify(current));
 });
 it("archives corrupt raw attempt and receipt records so a fresh signed operation can be persisted", () => {
   const storage = memoryStorage(), fresh = attempt();
-  storage.setItem(compoundAttemptKey(fresh.wallet), "{truncated-attempt");
+  storage.setItem(compoundAttemptKey(fresh.wallet, fresh.positionMint), "{truncated-attempt");
   storage.setItem(compoundReceiptsKey(fresh.wallet), "{truncated-receipts");
   persistCompoundAttempt(storage, fresh);
   const archives = [...storage.values.entries()].filter(([key]) => key.includes(":history:"));
   expect(archives.map(([, raw]) => raw).sort()).toEqual(["{truncated-attempt", "{truncated-receipts"]);
-  expect(loadCompoundAttempt(storage, fresh.wallet).attempt).toEqual(fresh);
+  expect(loadCompoundAttempt(storage, fresh.wallet, fresh.positionMint).attempt).toEqual(fresh);
   expect(loadCompoundReceipts(storage, fresh.wallet).receipts[0]?.sourceSignature).toBe(fresh.signature);
+});
+
+it("lists every position's attempt and picks the newest as the wallet-level primary", () => {
+  const storage = memoryStorage();
+  const first = attempt();
+  const second = { ...attempt(first.wallet), createdAt: first.createdAt + 1 };
+  persistCompoundAttempt(storage, first);
+  persistCompoundAttempt(storage, second);
+  const listed = listCompoundAttempts(storage, first.wallet);
+  expect(listed.invalid).toBe(false);
+  expect(listed.attempts.map((item) => item.positionMint).sort()).toEqual([first.positionMint, second.positionMint].sort());
+  expect(loadPrimaryWalletCompoundAttempt(storage, first.wallet).attempt?.positionMint).toBe(second.positionMint);
 });

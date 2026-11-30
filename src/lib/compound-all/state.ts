@@ -68,6 +68,8 @@ export type CompoundAllCleanup = Readonly<{
   reason?: CleanupFailureReason;
   /** Confirm timed out or needs review: the cleanup may still settle; the row says Unconfirmed, not Failed. */
   outcomeUnconfirmed?: boolean;
+  /** Signatures whose harvest accounts were included in a completed cleanup batch. A late-landing row is not listed. */
+  swept?: readonly string[];
 }>;
 
 /**
@@ -103,6 +105,8 @@ export type CompoundAllEvent =
       autoContinue?: boolean }
   /** Wallet error: this row keeps checking Solana; clear `active` so the next row can start. */
   | { type: "row/detach-check"; key: PositionKey }
+  /** The row was sent; confirm runs in the background and `active` clears so the next row can prepare. */
+  | { type: "row/sent"; key: PositionKey; signature: string }
   | { type: "row/retry" }
   | { type: "row/skip" }
   | { type: "checkpoint" }
@@ -129,9 +133,10 @@ export function hasBackgroundChecks(state: CompoundAllState) {
   return state.rows.some((row) => row.selected && isRowInFlight(row.status) && row.key !== state.active);
 }
 
-/** A Couldn't send / unconfirmed row whose background lookup may still land. */
+/** A Couldn't send / unconfirmed row whose background lookup may still land (including after it is staged back to checking/confirming). */
 export function isUpgradeableUnconfirmed(row: CompoundAllRow | undefined) {
-  return !!row && row.status === "failed" && row.retryable === false && (row.outcomeUnconfirmed === true || row.couldntSend === true);
+  if (!row || row.retryable !== false || (row.outcomeUnconfirmed !== true && row.couldntSend !== true)) return false;
+  return row.status === "failed" || row.status === "checking" || row.status === "confirming";
 }
 
 /** The checklist before Start: out-of-range, under-threshold, and unpriced-USD rows start unselected; every other row is selected. */
@@ -181,7 +186,8 @@ export function summarizeCompoundAll(state: CompoundAllState): CompoundAllSummar
     failed: count(FAILURES), notSelected: state.rows.length - selected.length,
     signatures: selected.flatMap((row) => row.status === "done" && row.signature ? [row.signature] : []),
     cleanup: state.cleanup.status,
-    recoveryPath: state.cleanup.sources.length > 0 && state.cleanup.status !== "done" ? COMPOUND_ALL_RECOVERY_PATH : null,
+    recoveryPath: state.cleanup.sources.some((signature) => !(state.cleanup.swept ?? []).includes(signature))
+      ? COMPOUND_ALL_RECOVERY_PATH : null,
   };
 }
 
@@ -231,7 +237,12 @@ export function compoundAllReducer(state: CompoundAllState, event: CompoundAllEv
     case "row/detach-check": {
       const row = rowOf(state, event.key);
       if (state.phase !== "running" || state.active !== event.key || !row || !IN_FLIGHT.includes(row.status)) return state;
-      return { ...patchRow(state, event.key, { status: "checking" as const }), active: null, sinceCheckpoint: state.sinceCheckpoint + 1 };
+      return { ...patchRow(state, event.key, { status: "checking" as const }), active: null };
+    }
+    case "row/sent": {
+      const row = rowOf(state, event.key);
+      if (state.phase !== "running" || state.active !== event.key || !row || !IN_FLIGHT.includes(row.status)) return state;
+      return { ...patchRow(state, event.key, { status: "confirming" as const, signature: event.signature }), active: null };
     }
     case "row/done": {
       const row = rowOf(state, event.key);
@@ -248,8 +259,8 @@ export function compoundAllReducer(state: CompoundAllState, event: CompoundAllEv
       const next: CompoundAllState = { ...patchRow(state, event.key, { status: "done", signature: event.signature, error: undefined,
         couldntSend: undefined, outcomeUnconfirmed: undefined }),
         cleanup, active: isActive ? null : state.active,
-        // A detached row already counted at detach-check; only an active (happy-path) done increments here.
-        sinceCheckpoint: isActive ? state.sinceCheckpoint + 1 : state.sinceCheckpoint };
+        // Count this row once, when it first becomes terminal. A late landing after Unconfirmed is not a second finish.
+        sinceCheckpoint: lateUpgrade ? state.sinceCheckpoint : state.sinceCheckpoint + 1 };
       // A cancel waits for background checks before the run actually stops.
       if (state.cancelRequested && isActive && !hasBackgroundChecks(next)) return stopRows(next);
       return next;
@@ -266,8 +277,7 @@ export function compoundAllReducer(state: CompoundAllState, event: CompoundAllEv
       // A paused failure keeps `active` on the failed row (Retry / Skip look it up). A detached check does not.
       const next: CompoundAllState = { ...patched,
         active: event.autoContinue || !isActive ? (isActive ? null : state.active) : state.active,
-        // Detached rows already counted at detach-check.
-        sinceCheckpoint: state.sinceCheckpoint };
+        sinceCheckpoint: state.sinceCheckpoint + 1 };
       if (state.cancelRequested && isActive && !hasBackgroundChecks(next)) return stopRows(next);
       if (state.cancelRequested && !isActive && !next.active && !hasBackgroundChecks(next)) return stopRows(next);
       // Detached check settled (or a background confirm failed): other rows keep going; no Retry of the same transaction.
@@ -282,10 +292,15 @@ export function compoundAllReducer(state: CompoundAllState, event: CompoundAllEv
     case "row/skip": {
       const row = rowOf(state, state.active);
       if (state.phase !== "paused-failure" || !row) return state;
-      return { ...patchRow(state, row.key, { status: "skipped", retryable: false }), phase: "running", active: null, sinceCheckpoint: state.sinceCheckpoint + 1 };
+      // Failed already counted toward the checkpoint; skipping it is not a second finish.
+      const alreadyCounted = row.status === "done" || row.status === "skipped" || row.status === "not-signed"
+        || row.status === "failed" || row.status === "rejected" || row.status === "expired";
+      return { ...patchRow(state, row.key, { status: "skipped", retryable: false }), phase: "running", active: null,
+        sinceCheckpoint: alreadyCounted ? state.sinceCheckpoint : state.sinceCheckpoint + 1 };
     }
     case "checkpoint":
-      if (state.phase !== "running" || state.active !== null || state.cancelRequested || state.sinceCheckpoint < state.checkpointEvery || !nextQueuedRow(state)) return state;
+      if (state.phase !== "running" || state.active !== null || hasBackgroundChecks(state) || state.cancelRequested
+        || state.sinceCheckpoint < state.checkpointEvery || !nextQueuedRow(state)) return state;
       return { ...state, phase: "paused-checkpoint" };
     case "continue":
       if (state.phase !== "paused-checkpoint") return state;
@@ -315,6 +330,7 @@ export function compoundAllReducer(state: CompoundAllState, event: CompoundAllEv
     case "cleanup/done":
       if (state.phase !== "running" || !IN_FLIGHT.includes(state.cleanup.status)) return state;
       return { ...state, phase: ended(state), cleanup: Object.freeze({ ...state.cleanup, status: "done" as const, error: undefined, reason: undefined,
+        swept: Object.freeze([...state.cleanup.sources]),
         ...(event.signatures ? { signatures: Object.freeze([...event.signatures]) } : {}) }) };
     case "cleanup/failed":
       if (state.phase !== "running" || !IN_FLIGHT.includes(state.cleanup.status)) return state;

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, CircleAlert, LoaderCircle, Pause } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { COMPOUND_ALL_RECOVERY_PATH, compoundAllApprovals, hasBackgroundChecks, isRowInFlight, summarizeCompoundAll, type CompoundAllRow, type CompoundAllState } from "@/lib/compound-all/state";
+import { COMPOUND_ALL_RECOVERY_PATH, compoundAllApprovals, hasBackgroundChecks, summarizeCompoundAll, type CompoundAllRow, type CompoundAllState } from "@/lib/compound-all/state";
 import { ActionDialog } from "../portfolio/action-dialog";
 import { approvalsLine, cleanupStatusLabel, COMPOUND_ALL_COPY as COPY, rowResultUnconfirmed, rowStatusLabel, summaryHeading, summaryItems } from "./compound-all-copy";
 import { COMPOUND_ALL_DEFAULT_SKIP_PREF, COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS, estimatedNetworkCostUsd, feesBelowSkipThreshold,
@@ -135,13 +135,21 @@ function ApprovalPreview({ approvals }: { approvals: { rows: number; cleanup: nu
   </div>;
 }
 
-function Progress({ state }: { state: CompoundAllState }) {
+export function compoundAllProgressText(state: CompoundAllState) {
   const selected = state.rows.filter((row) => row.selected);
-  const finished = selected.filter((row) => row.status !== "queued" && !isRowInFlight(row.status)).length;
-  const checking = hasBackgroundChecks(state) || selected.some((row) => row.status === "checking");
+  const done = selected.filter((row) => row.status === "done").length;
+  const unconfirmed = selected.filter((row) => rowResultUnconfirmed(row)).length;
+  let text = `${done} of ${selected.length} done`;
+  if (unconfirmed) text += `, ${unconfirmed} unconfirmed`;
+  const background = hasBackgroundChecks(state) || selected.some((row) => row.status === "checking" || row.status === "confirming");
+  if (background) text += ` · ${COPY.checkingHint}`;
+  else if (state.cancelRequested) text += " · stopping after this one";
+  return text;
+}
+
+function Progress({ state }: { state: CompoundAllState }) {
   return <p role="status" data-testid="compound-all-progress" className="mt-2 text-sm text-cream/80">
-    <span className="tabular-nums">{finished} of {selected.length}</span> positions finished
-    {checking ? ` · ${COPY.checkingHint}` : state.cancelRequested ? " · stopping after this one" : ""}
+    {compoundAllProgressText(state)}
   </p>;
 }
 
@@ -238,7 +246,7 @@ function Controls({ state, actions, onClose, approvalsTotal }: { state: Compound
     }
     case "paused-failure":
       return <div data-testid="compound-all-failure" className="mt-5 rounded-2xl border border-white/20 bg-white/[0.04] p-4">
-        <p className="text-sm font-semibold text-cream">{failedRow && rowResultUnconfirmed(failedRow) ? COPY.unconfirmed
+        <p className="text-sm font-semibold text-cream">{failedRow && rowResultUnconfirmed(failedRow) ? COPY.unconfirmedSkip
           : `${COPY.didNotCompound}${failedRow?.retryable ? COPY.retryOrSkip : COPY.skipOnly}`}</p>
         {bar(<>
           <button type="button" className={secondary} onClick={actions.cancel}>Stop</button>

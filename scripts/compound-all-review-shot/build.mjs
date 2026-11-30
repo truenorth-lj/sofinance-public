@@ -208,6 +208,7 @@ async function main() {
     const scenes = [
       { query: "", stem: "compound-all-skip" },
       { query: "?scene=checking", stem: "compound-all-checking" },
+      { query: "?scene=confirming", stem: "compound-all-confirming" },
       { query: "?scene=unconfirmed", stem: "compound-all-unconfirmed" },
     ];
     for (const scene of scenes) {
