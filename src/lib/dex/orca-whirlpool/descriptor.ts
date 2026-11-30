@@ -42,8 +42,8 @@ export function orcaWhirlpoolDescriptorFor(moneyOps: boolean): DexDescriptor {
       openSteps: moneyOps ? Object.freeze({ min: 2, max: 2 }) : Object.freeze({ min: 1, max: 1 }),
       rent: !moneyOps ? null : Object.freeze({
         refundableOnClose: true,
-        /** Position (216 B) + NFT mint (202 B) + NFT account (170 B) at the mainnet rent rate: 6,765,120 lamports. */
-        disclosure: "Opening sets aside about 0.0068 SOL as position rent. You get it back when you fully withdraw.",
+        /** Position (216 B) + NFT mint (202 B) + NFT account (170 B) as funded on mainnet (checked 2026-11-30 by simulation): 3,953,280 + 1,676,400 + 1,513,840 = 7,143,520 lamports. Quotes use `orcaPositionRent`. */
+        disclosure: "Opening sets aside about 0.0071 SOL as position rent. You get it back when you fully withdraw.",
       }),
       approvals: "none" as const,
       /** The position NFT mint is a fresh keypair the browser creates and signs with (never sent to the server). */

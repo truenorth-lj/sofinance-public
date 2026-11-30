@@ -39,7 +39,10 @@ export const HELD_RANGE = { tickLower: 6, tickUpper: 26 } as const;
 export const HELD_LIQUIDITY = 50_000_000_000n;
 export const HELD_FEES = { a: 1_500n, b: 9_000n } as const;
 /** Mainnet rent rate: (128 + size) × 6,960 lamports. */
-export const rentFor = (size: number) => (128 + size) * 6_960;
+/** Mainnet rent rate since the 2026 change (Rent sysvar lamportsPerByte 5080, checked 2026-11-30). */
+export const rentFor = (size: number) => (128 + size) * 5_080;
+/** What the real Whirlpool program funds a Position PDA with (above rentFor(216)); seen in mainnet simulation 2026-11-30. */
+export const FUNDED_POSITION_LAMPORTS = 3_953_280;
 const SLOT = capture.capture.slot;
 /**
  * Fee growth inside a range at the capture (Orca `fee_growth_inside`, mod 2^128). A position whose checkpoint is this
@@ -109,7 +112,7 @@ export function positionAccount(pool: string, mint: string, lower: number, upper
   writeU128(data, growth.b, 120);
   data.writeBigUInt64LE(fees.a, 112);
   data.writeBigUInt64LE(fees.b, 136);
-  return account(ORCA_WHIRLPOOL_PROGRAM_ID, data, rentFor(216));
+  return account(ORCA_WHIRLPOOL_PROGRAM_ID, data, FUNDED_POSITION_LAMPORTS);
 }
 
 /** The Token-2022 position NFT mint (MintCloseAuthority only: 202 bytes). */
@@ -195,7 +198,7 @@ export function createOrcaFakeChain(options: { autoLand?: boolean } = {}) {
           next.set(position, positionAccount(pool, mint, data.readInt32LE(8), data.readInt32LE(12)));
           next.set(mint, nftMint());
           next.set(nftAccount, tokenAccount(mint, owner, 1n, TOKEN_2022_PROGRAM_ID, 170));
-          lamports(next, payer, -(rentFor(216) + rentFor(202) + rentFor(170)));
+          lamports(next, payer, -(FUNDED_POSITION_LAMPORTS + rentFor(202) + rentFor(170)));
         } else if (is(ORCA_IX_DISCRIMINATOR.increaseLiquidityV2) || is(ORCA_IX_DISCRIMINATOR.decreaseLiquidityV2)) {
           const increase = is(ORCA_IX_DISCRIMINATOR.increaseLiquidityV2);
           simulations.push(increase ? "increase_liquidity_v2" : "decrease_liquidity_v2");

@@ -228,10 +228,19 @@ export async function planOrcaDeposit(
 }
 
 /** Rent of the three accounts the open creates (all refunded on close) at the live rate. */
+/**
+ * What the Whirlpool program actually funds the 216-byte Position PDA with, observed on mainnet 2026-11-30 (simulated
+ * opens and existing positions both hold exactly this). It is above `getMinimumBalanceForRentExemption(216)` since the
+ * rent-rate change, so the RPC minimum alone under-quotes. The setup simulation still checks the real SOL debit.
+ */
+export const ORCA_POSITION_ACCOUNT_LAMPORTS = 3_953_280n;
+
 export async function orcaPositionRent(connection: Connection): Promise<bigint> {
-  const sizes = Object.values(ORCA_POSITION_ACCOUNT_SIZES);
-  const rents = await Promise.all(sizes.map((size) => connection.getMinimumBalanceForRentExemption(size, "confirmed")));
-  return rents.reduce((sum, rent) => sum + BigInt(rent), 0n);
+  const { position, mint, tokenAccount } = ORCA_POSITION_ACCOUNT_SIZES;
+  const rentOf = async (size: number) => BigInt(await connection.getMinimumBalanceForRentExemption(size, "confirmed"));
+  const [positionMin, mintRent, accountRent] = await Promise.all([rentOf(position), rentOf(mint), rentOf(tokenAccount)]);
+  const positionRent = positionMin > ORCA_POSITION_ACCOUNT_LAMPORTS ? positionMin : ORCA_POSITION_ACCOUNT_LAMPORTS;
+  return positionRent + mintRent + accountRent;
 }
 
 export type OrcaOpenRent = { positionLamports: bigint; tokenAccounts: NewTokenAccount[]; tokenAccountLamports: bigint; totalLamports: bigint };

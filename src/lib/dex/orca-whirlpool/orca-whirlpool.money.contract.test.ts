@@ -14,7 +14,7 @@ import { orcaWhirlpoolDescriptorFor } from "./descriptor";
 import { orcaWhirlpoolModule } from "./module";
 import {
   ata, CBBTC, createOrcaFakeChain, DEPOSIT_RAW, FEE_WALLET, HELD_FEES, HELD_LIQUIDITY, HELD_MINT, NEW_POSITION_MINT, orcaJupiterReplay, OWNER, OWNER_CBBTC_RAW,
-  POOL, rentFor, STRANGER, WBTC, type OrcaFakeChain,
+  FUNDED_POSITION_LAMPORTS, POOL, rentFor, STRANGER, WBTC, type OrcaFakeChain,
 } from "./orca-whirlpool.money.fixtures";
 
 /**
@@ -112,7 +112,7 @@ describe("Orca Whirlpool money ops specifics", () => {
     expect(quote.steps).toBe(2);
     expect(quote.rangeSide).toBe("inside");
     expect(quote.range).toMatchObject({ tickLower: 6, tickUpper: 26, units: 20 });
-    expect(quote.rent).toEqual({ refundableLamports: String(rentFor(216) + rentFor(202) + rentFor(170)), nonRefundableLamports: "0", tokenAccountLamports: String(rentFor(165)) });
+    expect(quote.rent).toEqual({ refundableLamports: String(FUNDED_POSITION_LAMPORTS + rentFor(202) + rentFor(170)), nonRefundableLamports: "0", tokenAccountLamports: String(rentFor(165)) });
     expect(quote.platformFeeRaw).toBe(String(504878n * 10n / 10_000n));
   });
 
@@ -152,7 +152,7 @@ describe("Orca Whirlpool money ops specifics", () => {
     const lamportsBefore = fake.get(OWNER)!.lamports;
     const recovery = await orca.prepareRecovery!(`orca-whirlpool:${NEW_POSITION_MINT}`, OWNER, ctx1);
     fake.land(decode(recovery.prepared as never));
-    expect(fake.get(OWNER)!.lamports - lamportsBefore).toBe(rentFor(216) + rentFor(202) + rentFor(170) - 5_000);
+    expect(fake.get(OWNER)!.lamports - lamportsBefore).toBe(FUNDED_POSITION_LAMPORTS + rentFor(202) + rentFor(170) - 5_000);
     await expect(orca.prepareRecovery!(`orca-whirlpool:${HELD_MINT}`, OWNER, ctx1)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
   });
 
