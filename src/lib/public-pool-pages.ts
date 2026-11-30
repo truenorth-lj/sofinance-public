@@ -158,7 +158,9 @@ export function publicPoolPageModel(pool: HomepagePool, apr7dPct: number | null,
   const dex = publicDexLabel(pool.protocol);
   const chain = CHAIN_LABELS[pool.chain];
   const title = `${pairLabel} pool on ${dex}`;
+  // The meta title keeps the plain tier; the page shows an adaptive pool's tier as its base fee.
   const feeTier = poolFeeTierLabel(pool.feeTierBps);
+  const feeTierShown = poolFeeTierLabel(pool.feeTierBps, pool.adaptiveFee === true);
   const path = publicPoolPath(slug);
   return {
     slug,
@@ -172,7 +174,7 @@ export function publicPoolPageModel(pool: HomepagePool, apr7dPct: number | null,
       : `${pairLabel} same-stock pool on ${dex} (${chain}): TVL, 24h volume and an estimated 7-day fee APR. Not a prediction. Fees not guaranteed.`,
     chain,
     dex,
-    feeTier: feeTier ?? dash,
+    feeTier: feeTierShown ?? dash,
     tvl: formatPoolUsd(pool.tvlUsd),
     volume24h: formatPoolUsd(pool.volume24hUsd),
     apr7d: formatAprPct(apr7dPct),
@@ -225,10 +227,11 @@ export function localizedPoolPageModel(model: PublicPoolPageModel, locale: Local
   if (locale === DEFAULT_LOCALE) return model;
   const copy = poolsCopy(locale);
   const title = copy.detail.title(model.pairLabel, model.dex);
-  const feeTier = model.feeTier === dash ? null : model.feeTier;
+  const feeTier = poolFeeTierLabel(model.pool.feeTierBps);
   return {
     ...model,
     title,
+    ...(feeTier && model.pool.adaptiveFee ? { feeTier: copy.card.adaptiveFeeTier(feeTier) } : {}),
     metaTitle: copy.detail.metaTitle(title, model.chain, feeTier),
     metaDescription: copy.detail.metaDescription(model.pairLabel, model.dex, model.chain, isCuratedCryptoPool(model.pool)),
     aprHelp: copy.apr.aprHelp,
