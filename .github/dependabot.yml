@@ -23,6 +23,9 @@ updates:
       - dependency-name: "next-intl"
         versions:
           - ">4.4.0"
+      # posthog-js held (decisions.md, since 11/24: PostHog changes paused until LJ
+      # lifts it). Remove this ignore when LJ unpauses PostHog work.
+      - dependency-name: "posthog-js"
     groups:
       npm-minor-and-patch:
         patterns:
