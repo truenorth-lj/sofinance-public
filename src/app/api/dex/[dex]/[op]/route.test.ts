@@ -379,7 +379,7 @@ describe("POST /api/dex/[dex]/[op]", () => {
     expect(performance).toHaveBeenCalledWith("meteora-dlmm:P");
   });
 
-  it("404s every Orca money op without loading the adapter, in production, preview and development", async () => {
+  it("404s every Orca money op without loading the adapter in production (code flag off), and serves them in preview / development", async () => {
     const ops: { op: string; body: unknown }[] = [
       { op: "quote-open", body: { request: openRequest } },
       { op: "open-ranges", body: { poolId: openRequest.poolId } },
@@ -394,7 +394,7 @@ describe("POST /api/dex/[dex]/[op]", () => {
     // Even if a test double is registered, a disabled module must 404 before adapterFor.
     fake.ids = ["orca-whirlpool"];
     fake.adapter = { descriptor: dexDescriptors.descriptorFor("orca-whirlpool"), listPositions: vi.fn(), performance: vi.fn(), quoteOpen: vi.fn(), prepareOpen: vi.fn() };
-    for (const env of ["production", "preview", "development", ""]) {
+    for (const env of ["production", ""]) {
       vi.stubEnv("NEXT_PUBLIC_SOFI_DEPLOY_ENV", env);
       vi.stubEnv("VERCEL_ENV", env);
       for (const { op, body } of ops) {
@@ -405,6 +405,17 @@ describe("POST /api/dex/[dex]/[op]", () => {
         expect(fake.adapterFor, `${env} ${op} must not load the adapter`).not.toHaveBeenCalled();
         expect(fake.adapter.quoteOpen).not.toHaveBeenCalled();
         expect(fake.adapter.prepareOpen).not.toHaveBeenCalled();
+      }
+    }
+    // ORCA_MONEY_OPS_ENABLED is on in preview / development: the module serves every money op except quote-add (no quoteAdd).
+    for (const env of ["preview", "development"]) {
+      vi.stubEnv("NEXT_PUBLIC_SOFI_DEPLOY_ENV", env);
+      vi.stubEnv("VERCEL_ENV", env);
+      for (const { op, body } of ops) {
+        fake.adapterFor.mockClear();
+        await call(op, body, "orca-whirlpool");
+        if (op === "quote-add") continue;
+        expect(fake.adapterFor, `${env} ${op} reaches the adapter`).toHaveBeenCalled();
       }
     }
   });

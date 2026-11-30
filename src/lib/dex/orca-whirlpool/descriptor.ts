@@ -1,56 +1,85 @@
+import { USDC_MINT } from "@sofinance/engine/ids";
 import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
+import { isOrcaMoneyOpsEnabled } from "@/lib/protocol-flags";
 import { NO_FEE_POLICY } from "../fees";
-import type { DexDescriptor } from "../types";
+import type { DexDescriptor, FeePolicy } from "../types";
 
 /**
- * Orca Whirlpool, client-safe (E1). Pure data: no SDK, no engine I/O, no server code.
+ * Orca Whirlpool, client-safe. Pure data: no SDK, no engine I/O, no server code.
  *
- * Read-only (LJ 2026-11-30: list the curated pools; opening is a separate PR): `openUi` is "none", plan terms stay
- * on `LEGACY_*`. My positions lists the wallet's Orca positions in the curated pools with the Performance tab; every
- * money op stays unsupported. SoFinance collects no platform fee on Orca (no Orca fee rules approved yet), so
- * `feePolicy` is the shared `NO_FEE_POLICY` — every op is `{ kind: "none" }`, not an invented rate.
+ * Phase 2 (open PR): open (2 steps, Meteora shape), add, withdraw (pool tokens), claim and compound on the curated
+ * pools. Fee rates live only here; the adapter reads them through `bpsFeeStrategy`. PROPOSED, pending LJ's decision
+ * (PR "Open questions for LJ"): deposits pay 10 bps on the swapped part of the input only, like Meteora; compound pays
+ * 10 bps on the part of the claimed fees it swaps, like Raydium; claim and withdraw are free. Every fee is taken inside
+ * the Jupiter swap (platformFeeBps into the fee wallet's pre-existing ATA), never as a transfer.
  */
+export const ORCA_WHIRLPOOL_FEE_POLICY: FeePolicy = Object.freeze({
+  ...NO_FEE_POLICY,
+  open: Object.freeze({ kind: "swap-input-bps", bps: 10 }),
+  add: Object.freeze({ kind: "swap-input-bps", bps: 10 }),
+  compound: Object.freeze({ kind: "swap-input-bps", bps: 10 }),
+});
+
 const NOT_YET = NOT_AVAILABLE_MESSAGE;
 
-export const orcaWhirlpoolDescriptor: DexDescriptor = Object.freeze({
-  id: "orca-whirlpool",
-  chain: "solana",
-  displayName: "Orca",
-  meta: Object.freeze({
-    rangeUnit: "tick" as const,
-    /** No protocol cap analogous to DLMM's 70-bin account; the legal tick range is the bound. */
-    maxRangeUnitsPerPosition: null,
-    /** In-repo Whirlpool tick bounds (`ORCA_MIN_TICK` / `ORCA_MAX_TICK` in packages/engine). Copied as data so this file stays client-safe. */
-    rangeUnitBounds: Object.freeze({ min: -443_636, max: 443_636 }),
-    /** A Whirlpool open is a single transaction when we ship one; E1 does not open. */
-    openSteps: Object.freeze({ min: 1, max: 1 }),
-    /** No plan/open copy in this series (`useDescriptorPlanTerms` is false). */
-    rent: null,
-    approvals: "none" as const,
-    positionCosigner: "none" as const,
-    addressCase: "exact" as const,
-    feePolicy: NO_FEE_POLICY,
-    depositInputs: Object.freeze({ poolTokens: true, extra: Object.freeze([]) }),
-  }),
-  capabilities: Object.freeze({
-    open: unsupported(NOT_YET),
-    deposit: unsupported(NOT_YET),
-    withdraw: Object.freeze({ supported: false, reason: NOT_YET }),
-    withdrawOutputs: Object.freeze([] as const),
-    claim: unsupported(NOT_YET),
-    compound: unsupported(NOT_YET),
-    plan: unsupported(NOT_YET),
-    /** The Performance tab: the position's own on-chain history and current prices (`getOrcaPositionPerformance`). */
-    performance: SUPPORTED,
-    exitPreview: unsupported(NOT_YET),
-    rangeDisplay: "price" as const,
-    manualAdd: false,
-    signer: "solana-wallet" as const,
-  }),
-  ui: Object.freeze({
-    /** Listed rows (`rwaList`) read the cron's saved snapshot (`/api/pool-range-apr`), like Meteora's feed. */
-    rangeApr: Object.freeze({ route: "protocol" as const, cacheScope: "protocol" as const, rwaListRoute: "pool" as const }),
-    openUi: "none" as const,
-    useDescriptorPlanTerms: false,
-  }),
-} satisfies DexDescriptor);
+/**
+ * The descriptor with money ops on (`moneyOps`) or read-only. Production uses `isOrcaMoneyOpsEnabled()` (off until LJ
+ * signs off); tests build the "on" variant explicitly.
+ */
+export function orcaWhirlpoolDescriptorFor(moneyOps: boolean): DexDescriptor {
+  const on = (value: typeof SUPPORTED) => (moneyOps ? value : unsupported(NOT_YET));
+  return Object.freeze({
+    id: "orca-whirlpool",
+    chain: "solana",
+    displayName: "Orca",
+    meta: Object.freeze({
+      rangeUnit: "tick" as const,
+      /** No protocol cap analogous to DLMM's 70-bin account; the legal tick range is the bound. */
+      maxRangeUnitsPerPosition: null,
+      /** In-repo Whirlpool tick bounds (`ORCA_MIN_TICK` / `ORCA_MAX_TICK` in packages/engine). Copied as data so this file stays client-safe. */
+      rangeUnitBounds: Object.freeze({ min: -443_636, max: 443_636 }),
+      /** 1/2 setup (pool-token ATAs + position NFT), 2/2 deposit (swap legs + increase liquidity). */
+      openSteps: moneyOps ? Object.freeze({ min: 2, max: 2 }) : Object.freeze({ min: 1, max: 1 }),
+      rent: !moneyOps ? null : Object.freeze({
+        refundableOnClose: true,
+        /** Position (216 B) + NFT mint (202 B) + NFT account (170 B) at the mainnet rent rate: 6,765,120 lamports. */
+        disclosure: "Opening sets aside about 0.0068 SOL as position rent. You get it back when you fully withdraw.",
+      }),
+      approvals: "none" as const,
+      /** The position NFT mint is a fresh keypair the browser creates and signs with (never sent to the server). */
+      positionCosigner: moneyOps ? "nft-mint" as const : "none" as const,
+      addressCase: "exact" as const,
+      /** Read-only: no op charges anything (`NO_FEE_POLICY`), so no fee wallet is needed. */
+      feePolicy: moneyOps ? ORCA_WHIRLPOOL_FEE_POLICY : NO_FEE_POLICY,
+      /** Same inputs as opening (SOL is refused). */
+      depositInputs: moneyOps
+        ? Object.freeze({ poolTokens: true, extra: Object.freeze([{ id: USDC_MINT, symbol: "USDC", decimals: 6 }]) })
+        : Object.freeze({ poolTokens: true, extra: Object.freeze([]) }),
+    }),
+    capabilities: Object.freeze({
+      open: on(SUPPORTED),
+      deposit: on(SUPPORTED),
+      /** Partial (decrease; unclaimed fees stay in the position) and full (decrease all, collect fees, close, rent back). */
+      withdraw: moneyOps ? Object.freeze({ supported: true as const, partial: true, partialLeavesFees: true }) : Object.freeze({ supported: false as const, reason: NOT_YET }),
+      withdrawOutputs: moneyOps ? Object.freeze(["pool-tokens"] as const) : Object.freeze([] as const),
+      claim: on(SUPPORTED),
+      /** Claim, swap the lopsided part of the fees (fee rule `compound`), increase liquidity: one transaction. */
+      compound: on(SUPPORTED),
+      plan: unsupported(NOT_YET),
+      /** The Performance tab: the position's own on-chain history and current prices (`getOrcaPositionPerformance`). */
+      performance: SUPPORTED,
+      exitPreview: unsupported(NOT_YET),
+      rangeDisplay: "price" as const,
+      manualAdd: false,
+      signer: "solana-wallet" as const,
+    }),
+    ui: Object.freeze({
+      /** Listed rows (`rwaList`) read the cron's saved snapshot (`/api/pool-range-apr`), like Meteora's feed. */
+      rangeApr: Object.freeze({ route: "protocol" as const, cacheScope: "protocol" as const, rwaListRoute: "pool" as const }),
+      openUi: moneyOps ? "registry" as const : "none" as const,
+      useDescriptorPlanTerms: false,
+    }),
+  } satisfies DexDescriptor);
+}
+
+export const orcaWhirlpoolDescriptor: DexDescriptor = orcaWhirlpoolDescriptorFor(isOrcaMoneyOpsEnabled());
