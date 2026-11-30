@@ -2,7 +2,7 @@ import "@/lib/engine-host";
 import "server-only";
 
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, unpackAccount } from "@solana/spl-token";
-import { ComputeBudgetProgram, PublicKey, TransactionMessage, VersionedTransaction, type AccountInfo, type Connection, type TransactionInstruction } from "@solana/web3.js";
+import { PublicKey, type AccountInfo, type Connection, type TransactionInstruction } from "@solana/web3.js";
 import { decodeLbPair, type LbPairState } from "@sofinance/engine/protocols/meteora/accounts";
 import { METEORA_DLMM_PROGRAM_ID, SPL_TOKEN_PROGRAM_ID } from "@sofinance/engine/protocols/meteora/constants";
 import { decodeMeteoraPosition, isMeteoraPositionAccount, meteoraPositionLiquidity, type MeteoraPosition } from "@sofinance/engine/protocols/meteora/position";
@@ -16,20 +16,26 @@ import { fetchMeteoraPositionRent, readMeteoraOpenAccounts } from "@sofinance/en
 import { checkMeteoraPoolMint, meteoraPoolTokenPrograms, type MeteoraMintRestriction } from "@sofinance/engine/protocols/meteora/token";
 import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, SLIPPAGE_BPS, USDC_MINT } from "@sofinance/engine/ids";
 import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
-import { feeSwapLeg } from "@sofinance/engine/swap/leg";
 import { swapRouteInstructions } from "@sofinance/engine/swap/instructions";
-import type { BuildRoute } from "@sofinance/engine/swap/jupiter";
 import { JUPITER_ROUTE_ATTEMPTS, isTxOversizeError, type JupiterRouteConstraints } from "@sofinance/engine/jupiter-route-retry";
 import { shortAddress as short } from "@/lib/format/address";
 import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader } from "@sofinance/engine/open-transaction";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
-import { withContextSlotRetry } from "@sofinance/engine/rpc/context-slot";
-import { associatedTokenAccountRents, maxAssociatedTokenAccountSpace } from "@sofinance/engine/token-account-rent";
 import { binTickSqrtPriceX64 } from "@/lib/range-apr/meteora-liquidity";
 import { meteoraPresetRanges } from "@/lib/meteora-range-apr";
 import { assertMeteoraFeeRule } from "@/lib/meteora-open";
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
 import { DexError } from "../errors";
+import {
+  OPEN_NETWORK_FEE_LAMPORTS, SIGNATURE_LAMPORTS, accountData, compileV0, cuLimit, depositIntermediateRentAllowance, depositSwapLegs, encode,
+  missingTokenAccountRents, publicKey, simulate, sol, sumRent, tokenAccount, type BuiltStep, type NewTokenAccount,
+} from "../solana-step.server";
+
+// Generic step helpers moved to ../solana-step.server (shared with Orca); re-exported for this DEX's callers and tests.
+export {
+  OPEN_NETWORK_FEE_LAMPORTS, SIGNATURE_LAMPORTS, accountData, compileV0, cuLimit, depositIntermediateRentAllowance, encode, publicKey, short, simulate,
+  sol, sumRent, tokenAccount, type BuiltStep, type NewTokenAccount,
+};
 import { openSolNeed, type OpenSolParts } from "../sol-need";
 import { assertFeeWalletConfigured } from "../fee-wallet.server";
 import { feeRuleBps } from "../types";
@@ -51,14 +57,6 @@ import type { ListedMeteoraPool } from "./pools.server";
  * `assertMeteoraFeeRule` (no instruction touching the fee wallet, no bare SOL transfer). Nothing here signs or sends.
  */
 
-/**
- * Base fee per signature. Every SOL check and simulation cap here counts simulated rent plus this base fee only, never
- * the wallet's priority fee: a wallet that can signAndSendTransaction sends every DEX-route step itself and may add its own
- * SetComputeUnitPrice (Phantom: 97,502 lamports on a 2026-11-01 setup step). That fee is shown and approved in the
- * wallet and is covered by the `MIN_SOL_LAMPORTS` (0.01 SOL) reserve each check keeps (PM, 2026-11-01). A sign-only
- * wallet's step is relayed instead, under the 0.01 SOL wallet priority-fee ceiling.
- */
-export const SIGNATURE_LAMPORTS = 5_000n;
 const MAX_OPEN_BINS = 70;
 
 export type MeteoraOpenDeps = {
@@ -100,16 +98,7 @@ export type MeteoraOpenPlan = {
   platformFeeRaw: bigint;
 };
 
-export { short };
-export const sol = (lamports: bigint) => (Number(lamports) / 1e9).toFixed(4);
 
-export function publicKey(value: string, what: string) {
-  try {
-    return new PublicKey(value);
-  } catch {
-    throw new DexError("INVALID_REQUEST", `The ${what} is not a valid Solana address.`);
-  }
-}
 
 /** UI price (token Y per token X) at the lower edge of a bin. */
 export function meteoraBinUiPrice(binId: number, binStep: number, decimalsX: number, decimalsY: number) {
@@ -275,8 +264,6 @@ export async function planMeteoraOpen(
   };
 }
 
-/** A wallet token account a step creates, and its rent (lamports) for that mint's program and extensions. */
-export type NewTokenAccount = { mint: string; rentLamports: bigint };
 
 /**
  * Rent of the owner's missing pool-token accounts, per mint: each mint's owner program and extensions are read on chain
@@ -285,21 +272,9 @@ export type NewTokenAccount = { mint: string; rentLamports: bigint };
  */
 export async function missingPoolTokenAccounts(connection: Connection, pool: MeteoraPoolState, exists: { ataXExists: boolean; ataYExists: boolean }): Promise<NewTokenAccount[]> {
   const mints = [...(exists.ataXExists ? [] : [pool.lbPair.tokenXMint]), ...(exists.ataYExists ? [] : [pool.lbPair.tokenYMint])];
-  try {
-    return (await associatedTokenAccountRents(connection, mints)).map(({ mint, rentLamports }) => ({ mint, rentLamports }));
-  } catch (error) {
-    if (error instanceof DexError) throw error;
-    throw new DexError("UPSTREAM", `The rent for your new token account could not be read from chain: ${error instanceof Error ? error.message : String(error)}`);
-  }
+  return missingTokenAccountRents(connection, mints);
 }
 
-export const sumRent = (accounts: NewTokenAccount[]) => accounts.reduce((sum, item) => sum + item.rentLamports, 0n);
-
-/**
- * What an open sets aside: the position rent (refunded when the position is closed) and the rent of the wallet token
- * accounts it creates (stays in those accounts). The quote shows exactly these two lines and the setup step caps its
- * simulated SOL debit at their sum plus network fees, so the two cannot disagree.
- */
 export type MeteoraOpenRent = { positionLamports: bigint; tokenAccounts: NewTokenAccount[]; tokenAccountLamports: bigint; totalLamports: bigint };
 
 export async function meteoraOpenRent(connection: Connection, plan: MeteoraOpenPlan, exists: { ataXExists: boolean; ataYExists: boolean }): Promise<MeteoraOpenRent> {
@@ -320,25 +295,12 @@ export async function ownerPoolTokenAccountsExist(connection: Connection, pool: 
   };
 }
 
-/** Signatures across the two open steps: 1/2 wallet + position, 2/2 wallet. */
-export const OPEN_NETWORK_FEE_LAMPORTS = 3n * SIGNATURE_LAMPORTS;
 
 /** The SOL parts of an open; the setup check and the quote (so the dialog) both use this. */
 export const meteoraOpenSolParts = (rentLamports: bigint, swapAccountsLamports: bigint): OpenSolParts => ({
   rentLamports, networkFeeLamports: OPEN_NETWORK_FEE_LAMPORTS, swapAccountsLamports, reserveLamports: BigInt(MIN_SOL_LAMPORTS),
 });
 
-/** Swap-route temporary accounts a deposit may open and close (Jupiter setup / wrapped SOL). */
-const DEPOSIT_INTERMEDIATE_ACCOUNTS = 2n;
-
-/**
- * SOL a deposit's swap legs may hold in temporary token accounts: their mints are not known before routing, so each is
- * priced at the largest account the Associated Token Program can create (every required Token-2022 account extension),
- * at the live rent rate.
- */
-export async function depositIntermediateRentAllowance(connection: Connection): Promise<bigint> {
-  return DEPOSIT_INTERMEDIATE_ACCOUNTS * BigInt(await connection.getMinimumBalanceForRentExemption(maxAssociatedTokenAccountSpace(), "confirmed"));
-}
 
 export type WalletState = {
   walletLamports: bigint;
@@ -349,14 +311,6 @@ export type WalletState = {
   slot: number;
 };
 
-export function tokenAccount(info: AccountInfo<Buffer> | null, address: PublicKey, owner: PublicKey, mint: string, program: string) {
-  if (!info) return { exists: false, amount: 0n };
-  if (info.owner.toBase58() !== program) throw new DexError("UPSTREAM", `Your token account ${short(address.toBase58())} is owned by an unexpected program.`);
-  const account = unpackAccount(address, info, info.owner);
-  if (!account.owner.equals(owner) || account.mint.toBase58() !== mint) throw new DexError("UPSTREAM", `Your token account ${short(address.toBase58())} does not match its owner or token.`);
-  if (account.isFrozen) throw new DexError("TOKEN_RESTRICTED", `Your token account for ${short(mint)} is frozen by the token's issuer, so it can't be used.`);
-  return { exists: true, amount: account.amount };
-}
 
 export async function readWallet(connection: Connection, plan: MeteoraOpenPlan, owner: string, position: string): Promise<WalletState> {
   const wallet = new PublicKey(owner);
@@ -381,21 +335,8 @@ function assertInputBalance(plan: MeteoraOpenPlan, state: WalletState) {
   }
 }
 
-export const cuLimit = (units: number) => ComputeBudgetProgram.setComputeUnitLimit({ units });
-export const compileV0 = (payer: PublicKey, blockhash: string, instructions: TransactionInstruction[]) =>
-  new VersionedTransaction(new TransactionMessage({ payerKey: payer, recentBlockhash: blockhash, instructions }).compileToV0Message());
 
-export async function simulate(connection: Connection, transaction: VersionedTransaction, addresses: PublicKey[], minContextSlot: number, what: string) {
-  const result = await withContextSlotRetry(() => connection.simulateTransaction(transaction, {
-    sigVerify: false, commitment: "confirmed", minContextSlot, accounts: { encoding: "base64", addresses: addresses.map((a) => a.toBase58()) },
-  }));
-  if (result.value.err) {
-    throw new DexError("UPSTREAM", `The ${what} transaction failed in simulation, so nothing was sent: ${JSON.stringify(result.value.err)}; ${result.value.logs?.slice(-4).join(" | ") || "no logs"}`);
-  }
-  return result.value;
-}
 
-export const accountData = (account: { data: string[] } | null | undefined) => (account?.data?.[0] ? Buffer.from(account.data[0], "base64") : null);
 
 function setupInstructions(plan: MeteoraOpenPlan, state: WalletState, owner: string, position: string, units = ATOMIC_COMPUTE_UNIT_LIMIT) {
   const wallet = new PublicKey(owner);
@@ -412,21 +353,8 @@ function setupInstructions(plan: MeteoraOpenPlan, state: WalletState, owner: str
 }
 
 async function swapLegs(plan: MeteoraOpenPlan, owner: string, constraints: JupiterRouteConstraints) {
-  const legs = await Promise.all(plan.sides.map(async (side) => {
-    if (!side.swapped) return { side: side.side, minOut: side.spend, route: null as BuildRoute | null };
-    // buildRoute validates the requested fee rate and writable fee recipient.
-    // A valid input-mint fee can floor to zero raw units on small swap legs.
-    const leg = await feeSwapLeg({
-      wallet: owner, inputMint: plan.inputMint, outputMint: side.mint, spend: side.spend, feeBps: plan.legBps,
-      inputFee: plan.legBps > 0, build: true, constraints,
-    });
-    return { side: side.side, minOut: leg.minOut, route: leg.route as BuildRoute | null };
-  }));
-  return {
-    amountX: legs.filter((l) => l.side === "x").reduce((sum, l) => sum + l.minOut, 0n),
-    amountY: legs.filter((l) => l.side === "y").reduce((sum, l) => sum + l.minOut, 0n),
-    routes: legs.flatMap((l) => (l.route ? [l.route] : [])),
-  };
+  const legs = await depositSwapLegs({ sides: plan.sides, inputMint: plan.inputMint, owner, legBps: plan.legBps, constraints });
+  return { amountX: legs.amountOf("x"), amountY: legs.amountOf("y"), routes: legs.routes };
 }
 
 export function addInstruction(plan: MeteoraOpenPlan, state: WalletState, owner: string, position: string, amountX: bigint, amountY: bigint) {
@@ -465,9 +393,7 @@ export async function compileDeposit(deps: MeteoraOpenDeps, plan: MeteoraOpenPla
   throw lastError;
 }
 
-export type BuiltStep = { transaction: string; lastValidBlockHeight: number };
 export type MeteoraSetupBuilt = BuiltStep & { rent: MeteoraOpenRent };
-export const encode = (transaction: VersionedTransaction) => Buffer.from(transaction.serialize()).toString("base64");
 
 /** 1/2: the wallet's own ATAs + initialize_position, simulated; 2/2 is drafted first so rent is never paid for a dead end. */
 export async function buildMeteoraSetup(deps: MeteoraOpenDeps, plan: MeteoraOpenPlan, owner: string, position: string): Promise<MeteoraSetupBuilt> {
