@@ -25,3 +25,10 @@ describe("Orca plan terms", () => {
     expect(off.capabilities.plan.supported).toBe(false);
   });
 });
+
+describe("Orca plan open reason after merging #573", () => {
+  it("is set read-only and dropped once money ops are on (the Create link opens Orca then)", () => {
+    expect(orcaWhirlpoolDescriptorFor(false).ui!.planOpenUnavailableReason).toBe("Opening Orca positions isn't available yet");
+    expect(orcaWhirlpoolDescriptorFor(true).ui!).not.toHaveProperty("planOpenUnavailableReason");
+  });
+});

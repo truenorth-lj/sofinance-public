@@ -87,6 +87,8 @@ export function orcaWhirlpoolDescriptorFor(moneyOps: boolean): DexDescriptor {
       openUi: moneyOps ? "registry" as const : "none" as const,
       /** With money ops on, Plan / Calculate use this descriptor's fee policy and rent, not the legacy ~1% open cost. */
       useDescriptorPlanTerms: moneyOps,
+      /** Read-only: Plan never offers the (Raydium) Create link for Orca while opening is off (#573). */
+      ...(moneyOps ? {} : { planOpenUnavailableReason: "Opening Orca positions isn't available yet" }),
     }),
   } satisfies DexDescriptor);
 }
