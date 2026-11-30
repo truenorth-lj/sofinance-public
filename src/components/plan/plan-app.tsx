@@ -13,6 +13,7 @@ import { parsePairLabel, parseSolanaAddress, resolvePlanSelection } from "@/lib/
 import { effectiveExit, planPoolTerms, projectPoolPlan } from "@/lib/lp-plan-pool-terms";
 import { lowPlanApr, pairLabelSymbols, planShareSymbol } from "@/lib/lp-plan-shares";
 import { dexDescriptors, uiFor } from "@/lib/dex/client";
+import { poolPlanCapability } from "@/lib/unified-pools/plan-support";
 import { APP_ROUTES } from "@/lib/public-urls";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -86,11 +87,15 @@ export function PlanApp() {
   const now = useClientNow();
   const poolId = selection.poolId;
   const pair = selection.pair;
-  const poolYield = usePoolYield(poolId);
   const row = poolId ? pairRows.find((candidate) => candidate.poolAddress === poolId) : undefined;
   // The pool's DEX: the pool list's row, else the link's `protocol` (still loading, or a pool the list no longer has).
   const urlProtocol = poolId && poolId === urlPool ? params.get("protocol") ?? undefined : undefined;
   const protocol = row?.protocol ?? urlProtocol;
+  // A DEX whose registered plan capability is off (the same one that hides Calculate, e.g. read-only Orca) gets no
+  // projection at all, so it can never fall back to another DEX's terms (the legacy ~1% open cost, Raydium's cut).
+  const planCapability = protocol ? poolPlanCapability({ protocol }) : null;
+  const planBlockedReason = planCapability && !planCapability.supported ? planCapability.reason : null;
+  const poolYield = usePoolYield(planBlockedReason ? undefined : poolId);
   // Per-DEX terms (opening cost, exits, whether the pool opens) come from the pool's descriptor; no protocol branches.
   // Only a pool on the loaded list opens from here.
   const terms = useMemo(() => planPoolTerms({
@@ -133,9 +138,10 @@ export function PlanApp() {
   const shareSymbol = planShareSymbol(row ?? pairLabelSymbols(pair));
 
   const resolvingPair = Boolean(!poolId && pair && pairs.status === "loading");
-  const status = resolvingPair ? "loading" : poolYield.status === "idle" ? "idle" : poolYield.status;
-  const reason =
-    poolYield.status === "unavailable"
+  const status = planBlockedReason ? "unavailable" : resolvingPair ? "loading" : poolYield.status === "idle" ? "idle" : poolYield.status;
+  const reason = planBlockedReason
+    ? `Planning isn't available for ${protocol ? dexDescriptors.descriptorFor(protocol)?.displayName ?? "this DEX's" : "this DEX's"} pools yet, so there is no estimate.`
+    : poolYield.status === "unavailable"
       ? poolYield.reason
       : !poolId && pair && pairs.status !== "loading"
         ? "This link names a pair but has no pool id, so there is no fee series to average."

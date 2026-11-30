@@ -35,7 +35,8 @@ describe("uiFor (E-move registry UI)", () => {
   it("keeps the existing Plan restriction separate from the generic open capability", () => {
     expect(uiFor("meteora-dlmm").planOpenUnavailableReason).toBe("Opening Meteora positions isn't available yet");
     expect(meteoraDlmmDescriptor.capabilities.open.supported).toBe(true);
-    for (const id of ["raydium-clmm", "orca-whirlpool", "uniswap-v4-rhc", "unknown", "rhc-uniswap-v4"]) {
+    expect(uiFor("orca-whirlpool").planOpenUnavailableReason).toBe("Opening Orca positions isn't available yet");
+    for (const id of ["raydium-clmm", "uniswap-v4-rhc", "unknown", "rhc-uniswap-v4"]) {
       expect(uiFor(id).planOpenUnavailableReason).toBeUndefined();
     }
   });
@@ -71,11 +72,13 @@ describe("uiFor (E-move registry UI)", () => {
       rangeApr: { route: "protocol", cacheScope: "protocol", rwaListRoute: "pool" },
       openUi: "none",
       useDescriptorPlanTerms: false,
+      planOpenUnavailableReason: "Opening Orca positions isn't available yet",
     });
     expect(orcaWhirlpoolDescriptor.ui).toEqual({
       rangeApr: { route: "protocol", cacheScope: "protocol", rwaListRoute: "pool" },
       openUi: "none",
       useDescriptorPlanTerms: false,
+      planOpenUnavailableReason: "Opening Orca positions isn't available yet",
     });
     expect(orcaWhirlpoolDescriptor.meta.feePolicy).toEqual({
       open: { kind: "none" }, add: { kind: "none" }, compound: { kind: "none" },
