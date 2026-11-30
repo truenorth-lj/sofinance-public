@@ -36,7 +36,7 @@ export type CompoundAllRowInput = { key: PositionKey; dex: DexId; flow: Compound
 };
 
 export type RowFailure = "rejected" | "expired" | "failed";
-export type RowStage = "preparing" | "awaiting-wallet" | "confirming";
+export type RowStage = "preparing" | "awaiting-wallet" | "checking" | "confirming";
 export type RowStatus = "queued" | RowStage | "done" | RowFailure | "skipped" | "not-signed";
 export type CompoundAllRow = Readonly<{
   key: PositionKey; dex: DexId; flow: CompoundAllFlow; positionId: string;
@@ -81,7 +81,7 @@ export type CompoundAllState = Readonly<{
   phase: CompoundAllPhase;
   rows: readonly CompoundAllRow[];
   cleanup: CompoundAllCleanup;
-  /** The row being prepared, signed or confirmed (or the failed row a pause is about). */
+  /** The row being prepared or signed (or the failed row a pause is about). A checking row is not active: other rows may start. */
   active: PositionKey | null;
   /** Rows finished (done or skipped) since the start or the last Continue; the run pauses at `checkpointEvery`. */
   sinceCheckpoint: number;
@@ -98,7 +98,11 @@ export type CompoundAllEvent =
   | { type: "row/stage"; key: PositionKey; stage: RowStage; signature?: string }
   | { type: "row/done"; key: PositionKey; signature: string }
   | { type: "row/failed"; key: PositionKey; failure: RowFailure; error: string; retryable: boolean; notSigned?: boolean;
-      outcomeUnconfirmed?: boolean; couldntSend?: boolean }
+      outcomeUnconfirmed?: boolean; couldntSend?: boolean;
+      /** Detached 20 s wallet-error check settled: do not pause; the runner already moved on (or will). */
+      autoContinue?: boolean }
+  /** Wallet error: this row keeps checking Solana; clear `active` so the next row can start. */
+  | { type: "row/detach-check"; key: PositionKey }
   | { type: "row/retry" }
   | { type: "row/skip" }
   | { type: "checkpoint" }
@@ -114,8 +118,21 @@ export type CompoundAllEvent =
 export const COMPOUND_ALL_CHECKPOINT_EVERY = 10;
 export const COMPOUND_ALL_RECOVERY_PATH = "/app/portfolio/recovery";
 
-const IN_FLIGHT: readonly string[] = ["preparing", "awaiting-wallet", "confirming"] satisfies RowStage[];
+export const ROW_IN_FLIGHT: readonly RowStage[] = ["preparing", "awaiting-wallet", "checking", "confirming"];
+const IN_FLIGHT: readonly string[] = ROW_IN_FLIGHT;
 const FAILURES: readonly RowStatus[] = ["rejected", "expired", "failed"];
+
+export const isRowInFlight = (status: RowStatus): status is RowStage => IN_FLIGHT.includes(status);
+
+/** A selected row still in the 20 s (or late) wallet-error check, or confirming after a late landing, while another row is active. */
+export function hasBackgroundChecks(state: CompoundAllState) {
+  return state.rows.some((row) => row.selected && isRowInFlight(row.status) && row.key !== state.active);
+}
+
+/** A Couldn't send / unconfirmed row whose background lookup may still land. */
+export function isUpgradeableUnconfirmed(row: CompoundAllRow | undefined) {
+  return !!row && row.status === "failed" && row.retryable === false && (row.outcomeUnconfirmed === true || row.couldntSend === true);
+}
 
 /** The checklist before Start: out-of-range, under-threshold, and unpriced-USD rows start unselected; every other row is selected. */
 export function createCompoundAllState(inputs: readonly CompoundAllRowInput[], checkpointEvery = COMPOUND_ALL_CHECKPOINT_EVERY): CompoundAllState {
@@ -198,35 +215,64 @@ export function compoundAllReducer(state: CompoundAllState, event: CompoundAllEv
       return { ...state, phase: "running" };
     case "row/stage": {
       const row = rowOf(state, event.key);
-      if (state.phase !== "running" || !row || !row.selected || !(row.status === "queued" || IN_FLIGHT.includes(row.status))) return state;
-      if (state.active !== null && state.active !== event.key) return state;
+      const lateUpgrade = isUpgradeableUnconfirmed(row) && (event.stage === "checking" || event.stage === "confirming");
+      if (!row || !row.selected || !(row.status === "queued" || IN_FLIGHT.includes(row.status) || lateUpgrade)) return state;
+      // The active row may start; a detached checking row (or a late landing on an unconfirmed row) may move to confirming.
+      const background = state.active !== event.key && (row.status === "checking" || row.status === "confirming" || lateUpgrade);
+      if (!background && state.phase !== "running") return state;
+      if (!background && state.active !== null && state.active !== event.key) return state;
       return { ...patchRow(state, event.key, {
         // A queued row starts a fresh attempt: the previous attempt's error and signature are cleared.
         ...(row.status === "queued" ? { attempts: row.attempts + 1, error: undefined, retryable: undefined, signature: undefined,
           outcomeUnconfirmed: undefined, couldntSend: undefined } : {}),
         status: event.stage, ...(event.signature ? { signature: event.signature } : {}),
-      }), active: event.key };
+      }), ...(background ? {} : { active: event.key }) };
+    }
+    case "row/detach-check": {
+      const row = rowOf(state, event.key);
+      if (state.phase !== "running" || state.active !== event.key || !row || !IN_FLIGHT.includes(row.status)) return state;
+      return { ...patchRow(state, event.key, { status: "checking" as const }), active: null, sinceCheckpoint: state.sinceCheckpoint + 1 };
     }
     case "row/done": {
       const row = rowOf(state, event.key);
-      if (state.phase !== "running" || state.active !== event.key || !row || !IN_FLIGHT.includes(row.status)) return state;
+      const lateUpgrade = isUpgradeableUnconfirmed(row);
+      if (!row || !(IN_FLIGHT.includes(row.status) || lateUpgrade)) return state;
+      const isActive = state.active === event.key;
+      if (isActive && state.phase !== "running") return state;
+      if (!isActive && row.status !== "checking" && row.status !== "confirming" && !lateUpgrade) return state;
       const raydium = row.flow === "native-harvest";
-      const cleanup = raydium ? Object.freeze({ ...state.cleanup, sources: Object.freeze([...state.cleanup.sources, event.signature]),
+      const sources = raydium && !state.cleanup.sources.includes(event.signature)
+        ? Object.freeze([...state.cleanup.sources, event.signature]) : state.cleanup.sources;
+      const cleanup = raydium ? Object.freeze({ ...state.cleanup, sources,
         status: state.cleanup.status === "none" ? "pending" as const : state.cleanup.status }) : state.cleanup;
-      const next: CompoundAllState = { ...patchRow(state, event.key, { status: "done", signature: event.signature, error: undefined }),
-        cleanup, active: null, sinceCheckpoint: state.sinceCheckpoint + 1 };
-      return state.cancelRequested ? stopRows(next) : next;
+      const next: CompoundAllState = { ...patchRow(state, event.key, { status: "done", signature: event.signature, error: undefined,
+        couldntSend: undefined, outcomeUnconfirmed: undefined }),
+        cleanup, active: isActive ? null : state.active,
+        // A detached row already counted at detach-check; only an active (happy-path) done increments here.
+        sinceCheckpoint: isActive ? state.sinceCheckpoint + 1 : state.sinceCheckpoint };
+      // A cancel waits for background checks before the run actually stops.
+      if (state.cancelRequested && isActive && !hasBackgroundChecks(next)) return stopRows(next);
+      return next;
     }
     case "row/failed": {
       const row = rowOf(state, event.key);
-      if (state.phase !== "running" || state.active !== event.key || !row || !IN_FLIGHT.includes(row.status)) return state;
-      if (state.cancelRequested) {
-        const status: RowStatus = event.notSigned ? "not-signed" : event.failure;
-        return stopRows(patchRow(state, event.key, { status, error: event.error, retryable: false,
-          outcomeUnconfirmed: event.outcomeUnconfirmed, couldntSend: event.couldntSend }));
-      }
-      return { ...patchRow(state, event.key, { status: event.failure, error: event.error, retryable: event.retryable,
-        outcomeUnconfirmed: event.outcomeUnconfirmed, couldntSend: event.couldntSend }), phase: "paused-failure" };
+      if (!row || !IN_FLIGHT.includes(row.status)) return state;
+      const isActive = state.active === event.key;
+      if (isActive && state.phase !== "running") return state;
+      if (!isActive && row.status !== "checking" && row.status !== "confirming") return state;
+      const patched = patchRow(state, event.key, { status: event.notSigned && state.cancelRequested ? "not-signed" as const : event.failure,
+        error: event.error, retryable: event.autoContinue || state.cancelRequested ? false : event.retryable,
+        outcomeUnconfirmed: event.outcomeUnconfirmed, couldntSend: event.couldntSend });
+      // A paused failure keeps `active` on the failed row (Retry / Skip look it up). A detached check does not.
+      const next: CompoundAllState = { ...patched,
+        active: event.autoContinue || !isActive ? (isActive ? null : state.active) : state.active,
+        // Detached rows already counted at detach-check.
+        sinceCheckpoint: state.sinceCheckpoint };
+      if (state.cancelRequested && isActive && !hasBackgroundChecks(next)) return stopRows(next);
+      if (state.cancelRequested && !isActive && !next.active && !hasBackgroundChecks(next)) return stopRows(next);
+      // Detached check settled (or a background confirm failed): other rows keep going; no Retry of the same transaction.
+      if (event.autoContinue || !isActive) return { ...next, phase: state.phase === "running" ? "running" : state.phase };
+      return { ...next, phase: "paused-failure" };
     }
     case "row/retry": {
       const row = rowOf(state, state.active);
@@ -252,10 +298,10 @@ export function compoundAllReducer(state: CompoundAllState, event: CompoundAllEv
       if (state.phase === "running" && state.rowsComplete && state.cleanup.status === "pending") return { ...state, phase: "cleanup-offered", cancelled: true,
         cleanup: Object.freeze({ ...state.cleanup, status: "offered" as const }) };
       if (state.phase !== "running" || state.rowsComplete) return state;
-      if (state.active !== null) return state.cancelRequested ? state : { ...state, cancelRequested: true };
+      if (state.active !== null || hasBackgroundChecks(state)) return state.cancelRequested ? state : { ...state, cancelRequested: true };
       return stopRows(state);
     case "rows/complete":
-      if (state.phase !== "running" || state.active !== null || state.rowsComplete || nextQueuedRow(state)) return state;
+      if (state.phase !== "running" || state.active !== null || state.rowsComplete || nextQueuedRow(state) || hasBackgroundChecks(state)) return state;
       return state.cleanup.status === "pending" ? { ...state, rowsComplete: true } : { ...state, rowsComplete: true, phase: ended(state) };
     case "cleanup/run":
       if (state.phase !== "cleanup-offered" && state.phase !== "paused-cleanup-failure") return state;

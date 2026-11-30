@@ -349,6 +349,25 @@ describe("Compound all popup", () => {
     expect(q("compound-all-recovery")!.querySelector("a")!.getAttribute("href")).toBe("/app/portfolio/recovery");
   });
 
+  it("a wallet-error check stays on that row as Checking Solana…; the next position starts and there is no Skip pause", async () => {
+    let resolveCheck: (outcome: RowOutcome) => void = () => {};
+    const release = new Promise<RowOutcome>((resolve) => { resolveCheck = resolve; });
+    const { render } = harness([met(1), met(2)], { "meteora-dlmm:m1": [{ status: "check-pending", release }] });
+    await render();
+    await click("compound-all-start");
+    const rows = qa("compound-all-row");
+    expect(rows[0]!.getAttribute("data-status")).toBe("checking");
+    expect(rows[0]!.textContent).toContain("Checking Solana…");
+    expect(q("compound-all-failure")).toBeNull();
+    expect(q("compound-all-progress")!.textContent).toContain("The next positions continue");
+    // The second row is allowed to run (and may already have finished) while the first is still checking.
+    expect(rows[1]!.getAttribute("data-status")).not.toBe("queued");
+    resolveCheck({ status: "failed", error: "still checking", retryable: false, outcomeUnconfirmed: true, couldntSend: true });
+    await settle();
+    expect(qa("compound-all-row")[0]!.textContent).toContain("Couldn't send");
+    expect(q("compound-all-failure")).toBeNull();
+  });
+
   it("can't be dismissed mid-run", () => {
     const runner = createCompoundAllRunner([met(1)], { runRow: () => new Promise(() => {}), runCleanup: async () => ({ status: "done" }) });
     expect(compoundAllDismissible(runner.state)).toBe(true);

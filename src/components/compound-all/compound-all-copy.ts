@@ -26,6 +26,7 @@ export const COMPOUND_ALL_COPY = {
   retryOrSkip: " Try it again, or skip it.",
   skipOnly: " Skip it to go on.",
   unconfirmed: "This position's result isn't confirmed yet. Skip it to go on; check Portfolio later.",
+  checkingHint: "A wallet error on an earlier position is being checked on Solana. The next positions continue.",
   allDone: "All done.",
   finished: "Finished.",
   stopped: "Stopped.",
@@ -40,7 +41,7 @@ export function approvalsLine(approvals: { rows: number; cleanup: number; total:
 }
 
 const ROW_STATUS: Record<RowStatus, string> = {
-  queued: "Waiting", preparing: "Preparing…", "awaiting-wallet": "Approve in your wallet", confirming: "Confirming…",
+  queued: "Waiting", preparing: "Preparing…", "awaiting-wallet": "Approve in your wallet", checking: "Checking Solana…", confirming: "Confirming…",
   done: "Done", skipped: "Skipped", "not-signed": "Not signed", rejected: "Rejected in wallet", expired: "Expired", failed: "Failed",
 };
 export const rowStatusLabel = (row: Pick<CompoundAllRow, "status" | "selected" | "couldntSend" | "outcomeUnconfirmed">) => {
@@ -68,7 +69,7 @@ export function summaryHeading(state: CompoundAllState) {
 
 const CLEANUP_STATUS: Record<CleanupStatus, string> = {
   none: "Waiting", pending: "Waiting", offered: "Ready", preparing: "Preparing…", "awaiting-wallet": "Approve in your wallet",
-  confirming: "Confirming…", done: "Done", failed: "Failed", skipped: "Skipped",
+  checking: "Checking Solana…", confirming: "Confirming…", done: "Done", failed: "Failed", skipped: "Skipped",
 };
 export const cleanupStatusLabel = (status: CleanupStatus, outcomeUnconfirmed?: boolean) =>
   status === "failed" && outcomeUnconfirmed ? COMPOUND_ALL_COPY.unconfirmedLabel : CLEANUP_STATUS[status];
