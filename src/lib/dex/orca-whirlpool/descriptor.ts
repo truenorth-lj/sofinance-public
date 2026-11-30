@@ -52,5 +52,7 @@ export const orcaWhirlpoolDescriptor: DexDescriptor = Object.freeze({
     rangeApr: Object.freeze({ route: "protocol" as const, cacheScope: "protocol" as const, rwaListRoute: "pool" as const }),
     openUi: "none" as const,
     useDescriptorPlanTerms: false,
+    /** Plan never offers the (Raydium) Create link for Orca while opening is off. */
+    planOpenUnavailableReason: "Opening Orca positions isn't available yet",
   }),
 } satisfies DexDescriptor);
