@@ -58,6 +58,7 @@ describe("Orca Whirlpool adapter (read-only)", () => {
       () => orca.prepareAdd(key, owner, {} as never, { step: 1, priorSignatures: [] }), () => orca.prepareWithdraw(key, owner, {} as never, { step: 1, priorSignatures: [] }),
       () => orca.prepareClaim(key, owner, { step: 1, priorSignatures: [] }), () => orca.prepareCompound(key, owner, { step: 1, priorSignatures: [] }),
     ]) await expect(run()).rejects.toBeInstanceOf(DexUnsupportedError);
-    expect(orca.descriptor.meta.feePolicy.open).toEqual({ kind: "none" });
+    // The policy is declared (Raydium's, LJ 11/30) but read-only has no op that could charge it.
+    expect(orca.descriptor.meta.feePolicy.open).toEqual({ kind: "swap-input-bps", bps: 10 });
   });
 });

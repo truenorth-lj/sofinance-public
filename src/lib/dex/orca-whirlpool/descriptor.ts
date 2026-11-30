@@ -1,23 +1,28 @@
 import { USDC_MINT } from "@sofinance/engine/ids";
 import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
 import { isOrcaMoneyOpsEnabled } from "@/lib/protocol-flags";
-import { NO_FEE_POLICY } from "../fees";
+import { SOLANA_SWAP_FEE_BPS, SOLANA_SWAP_FEE_POLICY } from "../fees";
+import { conversionFeeLine, solanaDepositFeeHelp } from "../../solana-fee-copy";
 import type { DexDescriptor, FeePolicy } from "../types";
 
 /**
  * Orca Whirlpool, client-safe. Pure data: no SDK, no engine I/O, no server code.
  *
  * Phase 2 (open PR): open (2 steps, Meteora shape), add, withdraw (pool tokens), claim and compound on the curated
- * pools. Fee rates live only here; the adapter reads them through `bpsFeeStrategy`. PROPOSED, pending LJ's decision
- * (PR "Open questions for LJ"): deposits pay 10 bps on the swapped part of the input only, like Meteora; compound pays
- * 10 bps on the part of the claimed fees it swaps, like Raydium; claim and withdraw are free. Every fee is taken inside
- * the Jupiter swap (platformFeeBps into the fee wallet's pre-existing ATA), never as a transfer.
+ * pools. Fee rates live only here; the adapter reads them through `bpsFeeStrategy`.
+ *
+ * LJ 2026-11-30 17:00 (Asia/Taipei): Orca charges exactly Raydium's policy (`SOLANA_SWAP_FEE_POLICY`, the same object):
+ * 10 bps only on the swapped legs of open / add / compound, withdrawing to USDC 10 bps on each converted leg, claim and
+ * withdrawing the original tokens free. Every fee is taken inside the Jupiter swap (platformFeeBps into the fee wallet's
+ * pre-existing ATA), never as a transfer. Withdraw offers the pool tokens only today, so the USDC rule has no Orca path yet.
  */
-export const ORCA_WHIRLPOOL_FEE_POLICY: FeePolicy = Object.freeze({
-  ...NO_FEE_POLICY,
-  open: Object.freeze({ kind: "swap-input-bps", bps: 10 }),
-  add: Object.freeze({ kind: "swap-input-bps", bps: 10 }),
-  compound: Object.freeze({ kind: "swap-input-bps", bps: 10 }),
+export const ORCA_WHIRLPOOL_FEE_POLICY: FeePolicy = SOLANA_SWAP_FEE_POLICY;
+
+/** Raydium's shipped Solana fee copy for the same policy, so Orca's panels say exactly what Raydium's do. */
+const ORCA_FEE_COPY = Object.freeze({
+  open: solanaDepositFeeHelp(SOLANA_SWAP_FEE_BPS),
+  add: solanaDepositFeeHelp(SOLANA_SWAP_FEE_BPS),
+  withdrawUsdc: conversionFeeLine(SOLANA_SWAP_FEE_BPS),
 });
 
 const NOT_YET = NOT_AVAILABLE_MESSAGE;
@@ -51,8 +56,9 @@ export function orcaWhirlpoolDescriptorFor(moneyOps: boolean): DexDescriptor {
       /** The position NFT mint is a fresh keypair the browser creates and signs with (never sent to the server). */
       positionCosigner: moneyOps ? "nft-mint" as const : "none" as const,
       addressCase: "exact" as const,
-      /** Read-only: no op charges anything (`NO_FEE_POLICY`), so no fee wallet is needed. */
-      feePolicy: moneyOps ? ORCA_WHIRLPOOL_FEE_POLICY : NO_FEE_POLICY,
+      /** The same policy read-only or not; read-only has no money op, so nothing can charge it until LJ turns ops on. */
+      feePolicy: ORCA_WHIRLPOOL_FEE_POLICY,
+      feeCopy: ORCA_FEE_COPY,
       /** Same inputs as opening (SOL is refused). */
       depositInputs: moneyOps
         ? Object.freeze({ poolTokens: true, extra: Object.freeze([{ id: USDC_MINT, symbol: "USDC", decimals: 6 }]) })

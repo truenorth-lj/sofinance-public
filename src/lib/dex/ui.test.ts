@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { meteoraDlmmDescriptor } from "./meteora-dlmm/descriptor";
 import { orcaWhirlpoolDescriptor } from "./orca-whirlpool/descriptor";
+import { raydiumClmmDescriptor } from "./raydium-clmm/descriptor";
 import type { DexDescriptor, DexUi } from "./types";
 import { uiFor, openCapabilityFor, publicDexLabel } from "./ui";
 import { LEGACY_PLAN_TERMS, planPoolTerms } from "@/lib/lp-plan-pool-terms";
@@ -66,7 +67,7 @@ describe("uiFor (E-move registry UI)", () => {
     }).openCost.bps).toBe(110);
   });
 
-  it("Orca stays none / legacy plan terms, lists positions, reads listed rows' saved range APR, and uses NO_FEE_POLICY", () => {
+  it("Orca stays none / legacy plan terms, lists positions, reads listed rows' saved range APR, and declares Raydium's fee policy (LJ 11/30)", () => {
     expect(uiFor("orca-whirlpool")).toEqual({
       rangeApr: { route: "protocol", cacheScope: "protocol", rwaListRoute: "pool" },
       openUi: "none",
@@ -77,10 +78,8 @@ describe("uiFor (E-move registry UI)", () => {
       openUi: "none",
       useDescriptorPlanTerms: false,
     });
-    expect(orcaWhirlpoolDescriptor.meta.feePolicy).toEqual({
-      open: { kind: "none" }, add: { kind: "none" }, compound: { kind: "none" },
-      claim: { kind: "none" }, withdrawPoolTokens: { kind: "none" }, withdrawUsdc: { kind: "none" },
-    });
+    // The same object as Raydium's, read-only or not (no money op can charge it until ops are on).
+    expect(orcaWhirlpoolDescriptor.meta.feePolicy).toBe(raydiumClmmDescriptor.meta.feePolicy);
     const terms = planPoolTerms({
       descriptor: orcaWhirlpoolDescriptor,
       useDescriptorPlanTerms: uiFor("orca-whirlpool").useDescriptorPlanTerms,

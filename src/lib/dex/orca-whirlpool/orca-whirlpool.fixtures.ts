@@ -60,4 +60,9 @@ export const orcaWhirlpoolFixtures = {
   positionKey: `orca-whirlpool:${HELD_MINT}` as const,
   /** Required for every Solana DEX. Nothing prepares steps, so no mints are touched. */
   mintPrograms: {} as const,
+  /**
+   * The policy charges (Raydium's, LJ 11/30) even read-only, so the contract asks for a fee wallet to check against. A
+   * synthetic key (32 bytes of 42); no read-only op prepares a step, so nothing is ever sent to it.
+   */
+  feeWallet: new PublicKey(Buffer.alloc(32, 42)).toBase58(),
 };
