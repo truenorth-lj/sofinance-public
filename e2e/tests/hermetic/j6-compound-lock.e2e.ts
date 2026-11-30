@@ -248,7 +248,7 @@ test("unknown compound history stays a warning on that position across 30 second
   await closePopup(page);
   const other = await openRowTool(page, flow.first, "activity");
   await expect(other.getByText(/previous compound transaction is unresolved/i)).toHaveCount(0);
-  await closePopup(page);
+  // showWarning starts by closing the open popup.
   await showWarning(page, `raydium-clmm:${flow.oldMint}`, /previous compound transaction is unresolved/i);
   flow.setReply({ status: "manual-review", chainStatus: "unknown" });
   await closePopup(page);
