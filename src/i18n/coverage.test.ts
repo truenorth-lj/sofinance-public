@@ -15,6 +15,7 @@ describe("coverage", () => {
       "/blog",
       "/blog/compound-lp-trading-fees-raydium-meteora",
       "/blog/competitor-comparison",
+      "/blog/dex-evolution",
       "/blog/how-to-provide-liquidity-raydium-orca-meteora",
       "/blog/robinhood-chain-stock-lp-uniswap-v4",
       "/blog/same-stock-pool-vs-stock-usdc-pool",
@@ -35,7 +36,7 @@ describe("coverage", () => {
     for (const path of ["/app/portfolio", "/app/rwa-pairs", "/terms", "/fees", "/docs/fees", "/docs/x", "/blog/x", "/learn/x", "/use-cases/x"]) {
       expect(localesFor(path), path).toEqual(["en"]);
     }
-    for (const path of ["/", "/learn", "/blog", "/faq", "/docs", "/docs/risks", "/use-cases/tsla-same-stock-lp", "/pools", "/pools/tsla-tslax"]) {
+    for (const path of ["/", "/learn", "/blog", "/faq", "/docs", "/docs/risks", "/use-cases/tsla-same-stock-lp", "/pools", "/pools/tsla-tslax", "/blog/dex-evolution"]) {
       expect(localesFor(path), path).toEqual(["en", "zh-hans"]);
     }
   });

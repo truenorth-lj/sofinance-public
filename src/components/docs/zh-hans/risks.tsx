@@ -21,7 +21,7 @@ export function ZhHansDocsRisks() {
           <strong className="font-medium text-cream">无常损失（IL）</strong>：与单纯持有代币相比，当相对价格变动时，LP 的表现可能更差。手续费收入可能抵消、也可能无法抵消这部分差距。
         </li>
         <li>
-          <strong className="font-medium text-cream">转换 / 退出成本</strong>：兑换进出池子（包括提取为 USDC）需要支付兑换手续费、较大金额时的部分价格差，以及按存入或转换金额收取的 SoFinance 10 bps 协议费。对你收取的交易手续费不另收绩效费。参见
+          <strong className="font-medium text-cream">转换 / 退出成本</strong>：兑换进出池子（包括提取为 USDC）需要支付兑换手续费、较大金额时的部分价格差，以及按兑换或转换部分收取的 SoFinance 10 bps 协议费。对你收取的交易手续费不另收绩效费。参见
           <Link href={zh(DOCS_ROUTES.fees)}>手续费（英文）</Link>。
         </li>
       </ul>
