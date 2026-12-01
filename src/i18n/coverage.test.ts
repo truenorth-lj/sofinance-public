@@ -4,8 +4,9 @@ import { COVERAGE, indexedLocalesFor, isCovered, isIndexed, localesFor, NOINDEX,
 const SAMPLE: Coverage = { "zh-hans": ["/learn", "/learn/*", "/"] };
 
 describe("coverage", () => {
-  it("publishes exactly the B1, B2 and B3 zh pages, and English everywhere", () => {
+  it("publishes exactly the B1, B2, B3 and homepage zh pages, and English everywhere", () => {
     expect(COVERAGE["zh-hans"]).toEqual([
+      "/",
       "/learn",
       "/learn/what-is-a-same-stock-lp-pool",
       "/learn/how-to-open-an-lp-position",
@@ -31,10 +32,10 @@ describe("coverage", () => {
       "/pools/*",
     ]);
     expect(prerenderedLocales()).toEqual(["en", "zh-hans"]);
-    for (const path of ["/", "/app/portfolio", "/app/rwa-pairs", "/terms", "/fees", "/docs/fees", "/docs/x", "/blog/x", "/learn/x", "/use-cases/x"]) {
+    for (const path of ["/app/portfolio", "/app/rwa-pairs", "/terms", "/fees", "/docs/fees", "/docs/x", "/blog/x", "/learn/x", "/use-cases/x"]) {
       expect(localesFor(path), path).toEqual(["en"]);
     }
-    for (const path of ["/learn", "/blog", "/faq", "/docs", "/docs/risks", "/use-cases/tsla-same-stock-lp", "/pools", "/pools/tsla-tslax"]) {
+    for (const path of ["/", "/learn", "/blog", "/faq", "/docs", "/docs/risks", "/use-cases/tsla-same-stock-lp", "/pools", "/pools/tsla-tslax"]) {
       expect(localesFor(path), path).toEqual(["en", "zh-hans"]);
     }
   });
@@ -46,6 +47,7 @@ describe("coverage", () => {
     expect(isIndexed("en", "/pools/tsla-tslax")).toBe(true);
     expect(indexedLocalesFor("/pools/tsla-tslax")).toEqual(["en"]);
     expect(indexedLocalesFor("/pools")).toEqual(["en", "zh-hans"]);
+    expect(indexedLocalesFor("/")).toEqual(["en", "zh-hans"]);
     expect(indexedLocalesFor("/learn")).toEqual(["en", "zh-hans"]);
     expect(indexedLocalesFor("/fees")).toEqual(["en"]);
   });

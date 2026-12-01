@@ -105,7 +105,7 @@ export function SiteHeader({ hideLanguageSwitch = false, ...props }: InkNavProps
             order-1 on the logo would sort it after the wallet group (default order 0). sm+ uses contents
             so logo / nav / wallet join the header flex as sm:order-1 / sm:order-2 / sm:order-3. */}
         <div className="flex w-full items-center gap-1.5 sm:contents sm:gap-2">
-          <SiteLogo className="sm:order-1" />
+          <SiteLogo href={localizedHref("/", locale)} className="sm:order-1" />
           <div className="ml-auto flex items-center gap-1.5 sm:order-3 sm:ml-0 sm:gap-2">
             {/* Top-right from 375px; renders nothing on pages without a translation. Below 375px the row (logo, two
                 wallet pills, Menu) is already flush, so the switch moves into the Menu panel instead. */}

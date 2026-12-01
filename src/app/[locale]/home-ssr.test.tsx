@@ -1,4 +1,5 @@
 import { renderToString } from "react-dom/server";
+import { LocaleProvider } from "@/i18n/locale-context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UNIV4_RHC_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/uniswap-v4/constants";
 import type { HomepageSolanaRow } from "@/lib/homepage-pools";
@@ -81,6 +82,14 @@ beforeEach(() => {
   mocks.getRhcAprSnapshot.mockRejectedValue(new Error("not tracked"));
 });
 
+
+const homeParams = (locale: "en" | "zh-hans") => ({ params: Promise.resolve({ locale }) });
+const renderHome = async (locale: "en" | "zh-hans" = "en") => {
+  const { default: Home } = await import("./page");
+  const tree = await Home(homeParams(locale));
+  return renderToString(locale === "en" ? tree : <LocaleProvider locale={locale}>{tree}</LocaleProvider>);
+};
+
 describe("homepage server render", () => {
   const poolsHtml = (html: string) => html.slice(html.indexOf('data-testid="top-pools"') >= 0 ? html.indexOf('data-testid="top-pools"') : html.indexOf('id="pools"'));
   const topRows = (html: string) => [...poolsHtml(html).matchAll(/<li[^>]*data-pool="([^"]+)"/g)].map((match) => match[1]);
@@ -111,14 +120,15 @@ describe("homepage server render", () => {
     expect(html).not.toContain("hero-search");
     expect(html).not.toContain('role="search"');
     expect(html).toContain('"@type":"SoftwareApplication"');
+    expect(html).toContain('data-testid="language-switch"');
   };
 
   it("prerenders no top-5 rows when every 7-day APR read fails, still links See all N, and keeps JSON-LD", async () => {
     mocks.getRwaPairs.mockResolvedValue(storeResult);
     mocks.getRhcPoolsSnapshot.mockResolvedValue(rhcResult);
-    const { default: Home, revalidate } = await import("./page");
+    const { revalidate } = await import("./page");
     expect(revalidate).toBe(900);
-    const html = renderToString(await Home());
+    const html = await renderHome();
 
     expect(mocks.getRwaPairs).toHaveBeenCalledWith({ minTvl: 0, maxPages: 10, sortBy: "estimatedFeeApr" });
     expect(mocks.getRhcPoolsSnapshot).toHaveBeenCalled();
@@ -153,8 +163,7 @@ describe("homepage server render", () => {
       if (poolId.toLowerCase() === UNIV4_RHC_ALLOWLISTED_POOLS[3]!.poolId.toLowerCase()) return cardPayloadWithAprs({ micro: 7.5 });
       throw new Error("not tracked");
     });
-    const { default: Home } = await import("./page");
-    const html = renderToString(await Home());
+    const html = await renderHome();
     // spcx-hot beats the bigger spcx-pool (LJ's rule); then by APR, ties by TVL. Pools with no 7-day APR are excluded,
     // so the remaining RHC pools do not fill the last slots.
     expect(topRows(html)).toEqual(["solana:spcx-hot", rhcKey(3), "solana:usdc-usdt", "solana:mstr-pool", "solana:tsla-pool"]);
@@ -182,8 +191,7 @@ describe("homepage server render", () => {
   it("still prerenders the other chain when one chain's snapshot read fails", async () => {
     mocks.getRwaPairs.mockRejectedValue(new Error("store down"));
     mocks.getRhcPoolsSnapshot.mockResolvedValue(rhcResult);
-    const { default: Home } = await import("./page");
-    const html = renderToString(await Home());
+    const html = await renderHome();
     expect(html).not.toContain("Loading pool data");
     // RHC APR reads fail in this test, so the top 5 is empty; See all still counts the RHC list.
     expect(topRows(html)).toEqual([]);
@@ -195,8 +203,51 @@ describe("homepage server render", () => {
   it("falls back to the client-loaded block when both snapshot reads fail", async () => {
     mocks.getRwaPairs.mockRejectedValue(new Error("store down"));
     mocks.getRhcPoolsSnapshot.mockRejectedValue(new Error("store down"));
-    const { default: Home } = await import("./page");
-    const html = renderToString(await Home());
+    const html = await renderHome();
     expect(html).toContain("Loading pool data");
+  });
+});
+
+describe("zh-hans homepage server render", () => {
+  it("renders Simplified Chinese copy, omits the fee trust line, localizes links, and keeps the language switcher", async () => {
+    mocks.getRwaPairs.mockResolvedValue(storeResult);
+    mocks.getRhcPoolsSnapshot.mockResolvedValue(rhcResult);
+    const html = await renderHome("zh-hans");
+    expect(html).toContain("持有股票。");
+    expect(html).toContain("收取手续费。");
+    expect(html).toContain("把同一股票的两种代币（例如 TSLAx 和 TSLA）放进同一个流动性池");
+    expect(html).toContain("查看流动性池");
+    expect(html).toContain("运作方式");
+    expect(html).toContain('href="/zh-hans/learn/what-is-a-same-stock-lp-pool"');
+    expect(html).toContain('href="/zh-hans/docs/security"');
+    expect(html).toContain("自托管：我们从不持有你的密钥");
+    expect(html).toContain('href="/zh-hans/docs"');
+    expect(html).toContain("Solana + Robinhood Chain");
+    expect(html).not.toContain("Zero performance fee");
+    expect(html).not.toContain("only when we swap");
+    expect(html).not.toContain("Hold the stock");
+    expect(html).not.toContain("See pools");
+    expect(html).not.toContain("How it works");
+    expect(html).not.toContain("Top pools");
+    expect(html).not.toContain("Top Gainers");
+    expect(html).toContain("热门流动性池");
+    expect(html).toContain("仅显示 TVL 超过 $5k 的流动性池，按 7 日估算 APR 排序。");
+    expect(html).toContain("涨幅前列");
+    expect(html).toContain("市值前列");
+    expect(html).toContain("更新于 2026-10-30 11:02 UTC");
+    expect(html).toMatch(/href="\/zh-hans\/pools"[^>]*>查看全部 \d+ 个流动性池 →/);
+    expect(html).toContain("data-testid=\"language-switch\"");
+    expect(html).toContain('"inLanguage":"zh-Hans"');
+    expect(html).toContain('"@type":"SoftwareApplication"');
+    expect(html).not.toContain("Zero performance fee. 0.10% only when SoFinance swaps");
+    expect(html).not.toContain('"offers"');
+  });
+
+  it("falls back to the zh loading line when both snapshot reads fail", async () => {
+    mocks.getRwaPairs.mockRejectedValue(new Error("store down"));
+    mocks.getRhcPoolsSnapshot.mockRejectedValue(new Error("store down"));
+    const html = await renderHome("zh-hans");
+    expect(html).toContain("正在加载流动性池数据…");
+    expect(html).not.toContain("Loading pool data");
   });
 });

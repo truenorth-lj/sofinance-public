@@ -22,7 +22,7 @@ const english = async (module: Promise<PageModule>) => {
 };
 
 const PAGES: Page[] = [
-  { path: "/", load: () => import("@/app/[locale]/page") },
+  { path: "/", load: () => english(import("@/app/[locale]/page")) },
   { path: "/pools", load: () => english(import("@/app/[locale]/app/rwa-pairs/layout")) },
   { path: "/faq", load: () => english(import("@/app/[locale]/faq/page")) },
   { path: "/docs", load: () => english(import("@/app/[locale]/docs/page")) },

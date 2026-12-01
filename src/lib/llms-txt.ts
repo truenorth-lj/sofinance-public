@@ -5,6 +5,7 @@ import { getT } from "@/i18n/server";
 import { DOCS_PAGES } from "@/lib/docs-nav";
 import { ZH_HANS_DOCS_PAGES } from "@/lib/docs-nav-zh-hans";
 import { ZH_HANS_FAQ_PAGE } from "@/lib/faq-zh-hans";
+import { homepageCopy } from "@/lib/homepage-copy";
 import { poolsCopy } from "@/lib/pools-copy";
 import { FAQ_RISK_LINE } from "@/lib/faq";
 import { APP_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES } from "@/lib/public-urls";
@@ -64,6 +65,7 @@ export function buildLlmsTxt(): string {
   const zh = (path: string) => url(localizedPath(path, "zh-hans"));
   const guides = getT("zh-hans", "guides");
   const zhHans = [
+    `- [${homepageCopy("zh-hans").meta.title}](${zh("/")}): ${homepageCopy("zh-hans").meta.description}`,
     `- [${ZH_HANS_LEARN_INDEX.title}](${zh(ZH_HANS_LEARN_INDEX.path)}): ${ZH_HANS_LEARN_INDEX.metaDescription}`,
     ...ZH_HANS_GUIDES.map((page) => `- [${page.title}](${zh(page.path)}): ${page.metaDescription}`),
     // The pools list only: the zh pool pages are noindex (coverage NOINDEX), so they are not listed.
