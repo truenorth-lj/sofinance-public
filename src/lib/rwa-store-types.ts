@@ -15,13 +15,16 @@ export const FEED_KEY = "raydium-clmm-rwa-v1";
 export const FEED_KEY_RHC = "uniswap-v4-rhc-v1";
 /** Meteora DLMM RWA pools (SCAN_DESIGN.md): its own generation, so one source failing never unpublishes another. */
 export const FEED_KEY_METEORA = "meteora-dlmm-rwa-v1";
+/** Curated Orca Whirlpool pools (allowlist only): its own generation, like Meteora's. */
+export const FEED_KEY_ORCA = "orca-whirlpool-rwa-v1";
 /** Solana discovery feeds, Raydium first (the primary feed: `pairs` needs it published, the others are optional). */
-export const SOLANA_FEED_KEYS = [FEED_KEY, FEED_KEY_METEORA] as const;
+export const SOLANA_FEED_KEYS = [FEED_KEY, FEED_KEY_METEORA, FEED_KEY_ORCA] as const;
 export type SolanaFeedKey = (typeof SOLANA_FEED_KEYS)[number];
 /** The protocol every row of a Solana feed must carry (`publishDiscovery` rejects a mismatch). */
 export const SOLANA_FEED_PROTOCOL: Readonly<Record<SolanaFeedKey, PoolProtocolId>> = Object.freeze({
   [FEED_KEY]: "raydium-clmm",
   [FEED_KEY_METEORA]: "meteora-dlmm",
+  [FEED_KEY_ORCA]: "orca-whirlpool",
 });
 export const PAIRING_VERSION = "rwa-pairing-v1";
 export const ALGORITHM_VERSION = "range-apr-v1";

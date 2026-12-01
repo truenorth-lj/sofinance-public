@@ -40,7 +40,7 @@ describe("loadPoolRangeApr cache", () => {
 
 describe("loadPoolRangeApr protocols", () => {
   it("keeps each protocol route and cache separate from Raydium", async () => {
-    payloads = [payloadFixture(), payloadFixture(), payloadFixture(), payloadFixture()];
+    payloads = [payloadFixture(), payloadFixture(), payloadFixture(), payloadFixture(), payloadFixture()];
     await loadPoolRangeApr("pool");
     await loadPoolRangeApr("pool", "meteora-dlmm");
     await loadPoolRangeApr("pool", "orca-whirlpool");
@@ -48,8 +48,10 @@ describe("loadPoolRangeApr protocols", () => {
     await loadPoolRangeApr("pool", "raydium-clmm", { rwaList: true });
     await loadPoolRangeApr("pool", "orca-whirlpool", { rwaList: true });
     await loadPoolRangeApr("pool", "uniswap-v4-rhc", { rwaList: true });
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    // Listed Orca rows read the cron's saved snapshot (their own cache key); the live Orca read stays separate.
+    expect(fetchMock).toHaveBeenCalledTimes(5);
     const urls = (fetchMock.mock.calls as unknown as [string][]).map(([url]) => url);
+    expect(urls[4]).toBe("/api/pool-range-apr?poolId=pool");
     expect(urls[0]).toContain("/api/pool-range-apr");
     expect(urls[1]).toContain("/api/protocol-pools/range-apr");
     expect(urls[1]).toContain("protocol=meteora-dlmm");

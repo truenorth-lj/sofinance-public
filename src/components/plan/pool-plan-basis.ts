@@ -46,7 +46,7 @@ export function poolPlanBasis(pool: PlanBasisPool, poolYield: PoolYieldState) {
 }
 
 export type PoolPlanBasis = ReturnType<typeof poolPlanBasis>;
-export type PlanWindow = { aprPct: string; sampleDays: number; windowDays: number; coversAllData?: boolean; poolFeesPerDayUsd?: string };
+export type PlanWindow = { aprPct: string; sampleDays: number; windowDays: number; coversAllData?: boolean; poolFeesPerDayUsd?: string; feesNetOfProtocol?: boolean };
 
 /**
  * The one projection both surfaces run: `projectPoolPlanInAsset` on the basis's terms, exit and TVL split, with simple

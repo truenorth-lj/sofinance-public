@@ -2,7 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: () => ({}) }));
 vi.mock("./protocol-flags", async (load) => ({ ...await load<typeof import("./protocol-flags")>(), isRhcApr7dEnabled: () => false }));
-const fake = vi.hoisted(() => ({ loadProfile: vi.fn(), readLiquidity: vi.fn(), active: 0, peak: 0 }));
+const fake = vi.hoisted(() => ({ loadProfile: vi.fn(), readLiquidity: vi.fn(), active: 0, peak: 0, tvlThrows: null as Error | null }));
+// The registry is frozen: wrap it so one test can make the whole daily TVL record reject.
+vi.mock("./dex", async (load) => {
+  const actual = await load<typeof import("./dex")>();
+  const real = actual.dexRegistry;
+  const dexRegistry: typeof real = { ...real,
+    recordDailyTvl: (input) => fake.tvlThrows ? Promise.reject(fake.tvlThrows) : real.recordDailyTvl(input) };
+  return { ...actual, dexRegistry };
+});
 vi.mock("./pool-sources/meteora", async (load) => {
   const actual = await load<typeof import("./pool-sources/meteora")>();
   const { payloadFixture } = await import("./range-apr/payload.fixture");
@@ -13,7 +21,7 @@ import { METEORA_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/meteora/c
 import { MeteoraDatapiError } from "./range-apr/meteora-datapi-history";
 import { METEORA_APR_POOL_TIMEOUT_MS, METEORA_APR_POOLS_PER_RUN, runJob } from "./rwa-refresh";
 import { ThrottleGate } from "./range-apr/throttle-gate";
-import { FEED_KEY, FEED_KEY_METEORA, storeRequestSchema, type ActivePool, type RwaStore } from "./rwa-store-types";
+import { FEED_KEY, FEED_KEY_METEORA, FEED_KEY_ORCA, storeRequestSchema, type ActivePool, type RwaStore } from "./rwa-store-types";
 
 const now = Date.parse("2026-11-01T04:00:00Z");
 const profile = { economics: { mintA: "x", mintB: "y" }, candles: [{ timestamp: 1 }], stale: false, daily: null, issues: [],
@@ -70,7 +78,9 @@ describe("APR job: Meteora lane", () => {
       pool(`m${i}`, 10_000, `2026-11-01T0${i < 5 ? 3 : 2}:${String(10 + i).padStart(2, "0")}:00Z`))];
     const { s, calls, saved } = store(pools);
     const result = await run(s);
-    expect(calls.find((c) => c.op === "prepareDaily")).toMatchObject({ feedKeys: [FEED_KEY, FEED_KEY_METEORA] });
+    // Every pool-cron feed gets daily rows; the shared GeckoTerminal queue reads Raydium's and Orca's (no own lane).
+    expect(calls.find((c) => c.op === "prepareDaily")).toMatchObject({ feedKeys: [FEED_KEY, FEED_KEY_METEORA, FEED_KEY_ORCA] });
+    expect(calls.filter((c) => c.op === "activePools").map((c) => c.feedKeys)).toContainEqual([FEED_KEY, FEED_KEY_ORCA]);
     expect(result.meteoraQueue).toEqual({ pools: 10, selected: METEORA_APR_POOLS_PER_RUN, done: 8, stoppedBy: null, failed: 0 });
     expect(saved().map((d) => d.poolId).sort()).toEqual(["m0", "m1", "m2", "m5", "m6", "m7", "m8", "m9"]);
     expect(saved().every((d) => d.protocol === "meteora-dlmm" && d.payload)).toBe(true);
@@ -79,6 +89,21 @@ describe("APR job: Meteora lane", () => {
     expect(fake.loadProfile.mock.calls[0]![3]).toMatchObject({ pair: { binStep: 1 } });
     expect(fake.readLiquidity.mock.calls[0]![2]).toMatchObject({ binStep: 1 });
     expect(result.status).toBe("ok");
+  });
+
+  it("a thrown daily TVL record is an issue, and the Meteora lane still runs", async () => {
+    ok();
+    fake.tvlThrows = new Error("tvl store down");
+    try {
+      const { s, saved, calls } = store([pool("m1", 9_000, null), pool("m2", 9_000, null)]);
+      const result = await run(s);
+      expect(calls.some((c) => c.op === "meteoraTvlDay")).toBe(false);
+      expect(saved().map((d) => d.poolId).sort()).toEqual(["m1", "m2"]);
+      expect(result.meteoraQueue).toMatchObject({ pools: 2, done: 2, failed: 0 });
+      expect(JSON.stringify(result)).toMatch(/Daily TVL: /);
+    } finally {
+      fake.tvlThrows = null;
+    }
   });
 
   it("a datapi 429 ends the lane: that pool saves nothing, the job is partial but not a failure", async () => {

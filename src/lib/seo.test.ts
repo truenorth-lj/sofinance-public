@@ -22,8 +22,8 @@ const english = async (module: Promise<PageModule>) => {
 };
 
 const PAGES: Page[] = [
-  { path: "/", load: () => import("@/app/[locale]/page") },
-  { path: "/pools", load: () => import("@/app/[locale]/app/rwa-pairs/layout") },
+  { path: "/", load: () => english(import("@/app/[locale]/page")) },
+  { path: "/pools", load: () => english(import("@/app/[locale]/app/rwa-pairs/layout")) },
   { path: "/faq", load: () => english(import("@/app/[locale]/faq/page")) },
   { path: "/docs", load: () => english(import("@/app/[locale]/docs/page")) },
   { path: "/docs/fee-apr", load: () => english(import("@/app/[locale]/docs/fee-apr/page")) },
@@ -81,7 +81,7 @@ describe("public page metadata", () => {
   });
 
   it("keeps /pools metadata neutral so SOL/hSOL is not called same-stock", async () => {
-    const { metadata } = await import("@/app/[locale]/app/rwa-pairs/layout");
+    const { metadata } = await english(import("@/app/[locale]/app/rwa-pairs/layout"));
     const title = titleText(metadata.title);
     expect(title).toContain("Liquidity pools");
     expect(title).not.toMatch(/same-stock/i);

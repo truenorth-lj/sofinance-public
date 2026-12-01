@@ -63,25 +63,25 @@ Ondo 于 2026年10月27日宣布，其代币可以跨链到 Robinhood Chain，�
 
 截至 2026年11月21日，SoFinance 列出了十一个 Robinhood Chain 同股票池：
 
-- [SPCX / SPCXon（英文）](/pools/spcx-spcxon)（SpaceX）
-- [NVDA / NVDAon（英文）](/pools/nvda-nvdaon)（Nvidia）
-- [SPY / SPYon（英文）](/pools/spy-spyon)（S&P 500 ETF）
-- [META / METAon（英文）](/pools/meta-metaon)（Meta）
-- [GOOGL / GOOGLon（英文）](/pools/googl-googlon)（Alphabet）
-- [AAPL / AAPLon（英文）](/pools/aapl-aaplon)（Apple）
-- [MSTR / MSTRon（英文）](/pools/mstr-mstron)（Strategy）
-- [CRCL / CRCLon（英文）](/pools/crcl-crclon)（Circle）
-- [TSLA / TSLAon（英文）](/pools/tsla-tslaon)（Tesla）
-- [QQQ / QQQon（英文）](/pools/qqq-qqqon)（Nasdaq-100 ETF）
-- [GME / GMEon（英文）](/pools/gme-gmeon)（GameStop）
+- [SPCX / SPCXon](/zh-hans/pools/spcx-spcxon)（SpaceX）
+- [NVDA / NVDAon](/zh-hans/pools/nvda-nvdaon)（Nvidia）
+- [SPY / SPYon](/zh-hans/pools/spy-spyon)（S&P 500 ETF）
+- [META / METAon](/zh-hans/pools/meta-metaon)（Meta）
+- [GOOGL / GOOGLon](/zh-hans/pools/googl-googlon)（Alphabet）
+- [AAPL / AAPLon](/zh-hans/pools/aapl-aaplon)（Apple）
+- [MSTR / MSTRon](/zh-hans/pools/mstr-mstron)（Strategy）
+- [CRCL / CRCLon](/zh-hans/pools/crcl-crclon)（Circle）
+- [TSLA / TSLAon](/zh-hans/pools/tsla-tslaon)（Tesla）
+- [QQQ / QQQon](/zh-hans/pools/qqq-qqqon)（Nasdaq-100 ETF）
+- [GME / GMEon](/zh-hans/pools/gme-gmeon)（GameStop）
 
-当天约 15:20 UTC，在我们的[流动性池页面（英文）](/pools)上，每个池子持有大约 $27k 到 $49k 的流动性，但 24 小时交易量很小，从 $0 到约 $480。交易如此之少，7 天估算手续费 APR（在最佳区间存入 $1,000）接近于零，最高 0.03%。这就是一个新交易场所的真实情况：流动性已经到位，交易还没有跟上。非价格预测。手续费不保证。
+当天约 15:20 UTC，在我们的[流动性池页面](/zh-hans/pools)上，每个池子持有大约 $27k 到 $49k 的流动性，但 24 小时交易量很小，从 $0 到约 $480。交易如此之少，7 天估算手续费 APR（在最佳区间存入 $1,000）接近于零，最高 0.03%。这就是一个新交易场所的真实情况：流动性已经到位，交易还没有跟上。非价格预测。手续费不保证。
 
 ## 如何开仓
 
 你需要一个 EVM 浏览器钱包，其中有你在 Robinhood Chain 上持有的股票代币，以及少量用于 gas 的 ETH。
 
-1. 打开[流动性池页面（英文）](/pools)，选择一个 Robinhood Chain 池子，例如 [NVDA / NVDAon（英文）](/pools/nvda-nvdaon)。
+1. 打开[流动性池页面](/zh-hans/pools)，选择一个 Robinhood Chain 池子，例如 [NVDA / NVDAon](/zh-hans/pools/nvda-nvdaon)。
 2. 连接你的 EVM 钱包。SoFinance 会查找主动声明自己的钱包（MetaMask 排在第一位），并请你的钱包切换到或添加 Robinhood Chain。
 3. 输入你想存入的金额。如果你只持有两种代币中的一种，会把其中一部分兑换成另一种。兑换有 0.05% 的价格保护限制；如果价格变动超过这个幅度，兑换会失败，而不是以更差的价格成交。
 4. 查看预览，包括按兑换返回代币收取的 0.10% SoFinance 费用（仅在发生兑换时），然后在钱包中签名。
@@ -144,7 +144,7 @@ Robinhood Chain 是一条无需许可、兼容以太坊的 Layer 2，基于 Arbi
 - Robinhood newsroom：[Robinhood Chain mainnet, Stock Tokens](https://robinhood.com/newsroom/robinhood-accelerates-global-expansion-robinhood-chain-mainnet-stock-tokens-agentic-trading/)（2026年7月1日）
 - Robinhood support：[Robinhood Chain](https://robinhood.com/us/en/support/articles/robinhood-chain-mainnet/) 和 [Robinhood Chain docs](https://docs.robinhood.com/chain/)
 - Ondo Finance：[Ondo Stocks are live on Robinhood Chain with Uniswap StablePair pools](https://ondo.finance/blog/ondo-stocks-live-on-robinhood-chain-and-uniswap)（2026年10月27日）和 [Ondo Stocks](https://ondo.finance/ondo-stocks)
-- [SoFinance 流动性池页面（英文）](/pools)，读取于 2026年11月21日约 15:20 UTC；[定价（英文）](/fees)；[风险说明](/zh-hans/docs/risks)
+- [SoFinance 流动性池页面](/zh-hans/pools)，读取于 2026年11月21日约 15:20 UTC；[定价（英文）](/fees)；[风险说明](/zh-hans/docs/risks)
 
 ---
 

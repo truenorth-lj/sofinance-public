@@ -4,7 +4,7 @@ import { sanitizePublicError } from "../public-error";
 import { createCronGeckoGate } from "../pool-metrics/gecko";
 import { isRhcApr7dEnabled } from "../protocol-flags";
 import { dexRegistry, type DailyTvlStats, type DexId, type PreparedAprPool, type PoolCronLaneStats } from "@/lib/dex";
-import { FEED_KEY, FEED_KEY_METEORA, type Lease, type RwaStore } from "../rwa-store-types";
+import { FEED_KEY, type Lease, type RwaStore } from "../rwa-store-types";
 import type { Options } from "./job";
 import { refreshSolanaPool } from "./solana-pool";
 import { APR_SAVE_RESERVE_MS, activePoolRefreshedAt, orderAprQueue } from "./queue-policy";
@@ -70,9 +70,14 @@ export async function refreshAprPools(input: {
   const throttled = () => gate.hit429;
   const issues: string[] = [];
   // Finalizes earlier days' history rows and seeds today's (idempotent).
-  const meteoraOn = options.meteoraScan ?? true;
+  // Registry pool-cron feeds (Meteora, Orca): all get daily history rows; a feed without its own lane (Orca) has its
+  // pools in the shared GeckoTerminal queue below, a feed with one (Meteora) is refreshed by that lane.
+  const poolCronsOn = options.meteoraScan ?? true;
+  const feeds = poolCronsOn ? dexRegistry.poolCronFeeds() : [];
+  const lanes = feeds.filter((feed) => feed.ownLane);
+  const sharedFeedKeys = feeds.filter((feed) => !feed.ownLane).map((feed) => feed.feedKey);
   await store.request({ op: "prepareDaily", lease, includeRhc: isRhcApr7dEnabled(),
-    ...(meteoraOn ? { feedKeys: [FEED_KEY, FEED_KEY_METEORA] } : {}) });
+    ...(feeds.length ? { feedKeys: [FEED_KEY, ...feeds.map((feed) => feed.feedKey)] } : {}) });
   // A 429 or an error anywhere in the run (not a time-budget stop, not a degraded / stale estimate).
   let failed = false;
   const prepared = await prepareRhcAprLane({ store, lease, fetcher, clock, signal, gate });
@@ -82,7 +87,7 @@ export async function refreshAprPools(input: {
   // Renewed here and before every pool, so the lease (120 s) only has to outlive one pool or the prepare phase,
   // never the whole APR job timeout (`aprJobTimeoutMs`, up to 240 s).
   await store.request({ op: "renew", lease });
-  const pools = await store.request({ op: "activePools" });
+  const pools = await store.request({ op: "activePools", ...(sharedFeedKeys.length ? { feedKeys: [FEED_KEY, ...sharedFeedKeys] } : {}) });
   const all = orderAprQueue<QueueItem>([
     ...pools.map((pool) => ({ poolId: pool.pair.poolAddress, refreshedAt: activePoolRefreshedAt(pool),
       refresh: () => refreshSolanaPool({ store, lease, pool, fetcher, clock, signal, gate, throttled }),
@@ -96,20 +101,23 @@ export async function refreshAprPools(input: {
   // lane first runs the registry's daily TVL record (Meteora: datapi, first run of the UTC day; later runs only fill gaps),
   // then refreshes.
   let dailyTvl: Partial<Record<DexId, DailyTvlStats>> | undefined;
-  const meteoraLane = meteoraOn
+  const laneRuns = lanes.length
     ? dexRegistry.recordDailyTvl({ store, lease, fetcher, clock, signal })
       .then((result) => {
         if (Object.keys(result.stats).length) dailyTvl = result.stats;
         issues.push(...result.issues, ...result.failures.map(({ displayName, error }) =>
           `${displayName} TVL: ${sanitizePublicError(error, "daily TVL not saved").slice(0, 200)}`));
+      }, (error) => {
+        issues.push(`Daily TVL: ${sanitizePublicError(error, "daily TVL not saved").slice(0, 200)}`);
       })
-      .then(() => dexRegistry.refreshPoolCron("meteora-dlmm", { store, lease, fetcher, clock, signal, gate, jobDeadline,
-        poolTimeoutMs: options.meteoraPoolTimeoutMs }))
-      .catch((error) => {
-        issues.push(`Meteora: ${sanitizePublicError(error, "Meteora APR lane failed").slice(0, 200)}`);
-        return undefined;
-      })
-    : undefined;
+      .then(() => Promise.all(lanes.map((lane) => dexRegistry.refreshPoolCron(lane.id, { store, lease, fetcher, clock, signal, gate,
+        jobDeadline, poolTimeoutMs: options.meteoraPoolTimeoutMs })
+        .then((result) => ({ id: lane.id, result }))
+        .catch((error) => {
+          issues.push(`${lane.displayName}: ${sanitizePublicError(error, `${lane.displayName} APR lane failed`).slice(0, 200)}`);
+          return { id: lane.id, result: undefined };
+        }))))
+    : Promise.resolve([]);
   // The RHC pools/multi call already hit a 429: end the run before any pool.
   if (throttled()) queue.stoppedBy = "429";
   for (const item of queue.stoppedBy ? [] : selected) {
@@ -139,11 +147,15 @@ export async function refreshAprPools(input: {
   }
   if (queue.stoppedBy === "429" || throttled()) failed = true;
   if (degradedIsSystemic(degraded, queue.done)) failed = true;
-  // Meteora lane outcomes are issues (the run is "partial"), not failures of the job (like its discovery).
-  const meteora = await meteoraLane;
-  if (meteora) {
-    processed += meteora.processed;
-    issues.push(...meteora.issues);
+  // Own-lane outcomes (Meteora) are issues (the run is "partial"), not failures of the job (like their discovery).
+  const laneStats: Partial<Record<DexId, PoolCronLaneStats>> = {};
+  for (const { id, result } of await laneRuns) {
+    if (!result) continue;
+    processed += result.processed;
+    issues.push(...result.issues);
+    laneStats[id] = result.stats;
   }
-  return { processed, issues, rhcStats, queue, failed, ...(meteora ? { meteoraQueue: meteora.stats } : {}), ...(dailyTvl ? { dailyTvl } : {}) };
+  // Wire field kept as before: the Meteora lane's stats.
+  const meteoraQueue = laneStats["meteora-dlmm"];
+  return { processed, issues, rhcStats, queue, failed, ...(meteoraQueue ? { meteoraQueue } : {}), ...(dailyTvl ? { dailyTvl } : {}) };
 }

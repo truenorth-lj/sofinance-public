@@ -32,5 +32,15 @@ describe("usePathnameWithoutLocale (which page is this)", () => {
     for (const raw of ["/learn", "/en/learn", "/zh-hans/learn"]) expect(render(usePathnameWithoutLocale, raw), raw).toBe("/learn");
     expect(render(usePathnameWithoutLocale, "/zh-hans")).toBe("/");
   });
+
+  it("maps the internal /app/rwa-pairs (server prerender of /pools) to /pools, so server and browser agree", () => {
+    for (const raw of ["/en/app/rwa-pairs", "/zh-hans/app/rwa-pairs", "/app/rwa-pairs", "/pools", "/zh-hans/pools"]) {
+      expect(render(usePathnameWithoutLocale, raw), raw).toBe("/pools");
+    }
+    // Only the list page: pool detail pages and other app routes keep their own path.
+    expect(render(usePathnameWithoutLocale, "/en/pools/tsla-tslax-meteora")).toBe("/pools/tsla-tslax-meteora");
+    expect(render(usePathnameWithoutLocale, "/en/app/rwa-pairs/x")).toBe("/app/rwa-pairs/x");
+    expect(render(usePathnameWithoutLocale, "/en/app/portfolio")).toBe("/app/portfolio");
+  });
 });
 

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { GuideArticle } from "@/components/guides/guide-article";
 import { isLocale, type Locale } from "@/i18n/config";
 import { guideBySlug, guidesOfKind, type GuidePage } from "@/lib/guides";
-import { ZH_HANS_GUIDES, zhHansGuideBySlug } from "@/lib/guides-zh-hans";
+import { zhHansGuideBySlug, zhHansGuidesOfKind } from "@/lib/guides-zh-hans";
 import { pageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-static";
@@ -12,12 +12,12 @@ type Params = { locale: string; slug: string };
 
 /** English: every learn guide. Chinese: only the translated ones (the proxy 404s the rest before they get here). */
 export function generateStaticParams({ params }: { params: { locale: string } }) {
-  const pages = params.locale === "zh-hans" ? ZH_HANS_GUIDES : guidesOfKind("learn");
+  const pages = params.locale === "zh-hans" ? zhHansGuidesOfKind("learn") : guidesOfKind("learn");
   return pages.map((page) => ({ slug: page.slug }));
 }
 
 function guideFor(locale: Locale, slug: string): GuidePage | undefined {
-  return locale === "zh-hans" ? zhHansGuideBySlug(slug) : guideBySlug("learn", slug);
+  return locale === "zh-hans" ? zhHansGuideBySlug("learn", slug) : guideBySlug("learn", slug);
 }
 
 async function resolve(params: Promise<Params>) {

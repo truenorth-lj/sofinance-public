@@ -20,11 +20,12 @@ import type { RhcPoolView } from "../rhc-univ4-open-panel";
 import type { OpenPositionPair } from "../use-open-position-controller";
 import { useWalletConnection } from "../wallet-connection";
 import { usePoolsApr7d } from "./use-pools-apr7d";
-import { COLUMNS, type OpenAction } from "./pool-list";
+import { poolColumns, type OpenAction } from "./pool-list";
 import { PoolResults } from "./pool-results";
 import { rankGroupLookup } from "@/lib/unified-pools/apr7d";
 import { usePoolSources, type UnifiedPoolFlags } from "./use-pool-sources";
 import { resolveOpenDispatch } from "./open-dispatch";
+import { usePoolsCopy } from "@/lib/use-pools-copy";
 
 export type { UnifiedPoolFlags };
 
@@ -59,21 +60,22 @@ type TvlChoice = "any" | "custom" | `${number}`;
 function TvlFilter({ onChange }: { onChange: (minTvl: number | null) => void }) {
   const [choice, setChoice] = useState<TvlChoice>("any");
   const [custom, setCustom] = useState("");
+  const { toolbar: t } = usePoolsCopy();
   const customValue = (text: string) => {
     const value = Number(text.replace(/[$,\s]/g, ""));
     return text.trim() && Number.isFinite(value) && value >= 0 ? value : null;
   };
   return <div className="flex items-center gap-2">
-    <PillSelect<TvlChoice> label="Min TVL" value={choice} testId="tvl-filter" active={choice !== "any"} onChange={(next) => {
+    <PillSelect<TvlChoice> label={t.minTvl} value={choice} testId="tvl-filter" active={choice !== "any"} onChange={(next) => {
       setChoice(next);
       onChange(next === "any" ? null : next === "custom" ? customValue(custom) : Number(next));
     }} options={[
-      { value: "any", label: "TVL" },
-      ...TVL_FILTER_PRESETS.map((usd) => ({ value: `${usd}` as TvlChoice, label: `TVL ≥ ${tvlPresetLabel(usd)}` })),
-      { value: "custom", label: "Custom TVL…" },
+      { value: "any", label: t.tvlAny },
+      ...TVL_FILTER_PRESETS.map((usd) => ({ value: `${usd}` as TvlChoice, label: t.tvlAtLeast(tvlPresetLabel(usd)) })),
+      { value: "custom", label: t.tvlCustom },
     ]} />
     {choice === "custom" && <label className="relative inline-flex">
-      <span className="sr-only">Custom minimum TVL in USD</span>
+      <span className="sr-only">{t.tvlCustomSr}</span>
       <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[13px] text-smoke" aria-hidden="true">≥ $</span>
       <input type="number" inputMode="numeric" min={0} step={1000} value={custom} placeholder="25000" data-testid="tvl-filter-custom"
         onChange={(event) => { setCustom(event.target.value); onChange(customValue(event.target.value)); }}
@@ -196,41 +198,43 @@ export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLin
   const chains = [...new Set(pools.map((pool) => pool.chain))];
   const protocols = [...new Set(pools.map((pool) => pool.protocol))];
   const errorList = Object.values(errors);
+  const copy = usePoolsCopy();
+  const t = copy.toolbar;
 
   return <section id="pools" className="mt-3 scroll-mt-4" aria-labelledby="pools-heading">
     <div className="rounded-[28px] border border-white/12 bg-char p-4 sm:p-5">
-      <h2 id="pools-heading" className="sr-only">Pool list</h2>
+      <h2 id="pools-heading" className="sr-only">{t.listHeading}</h2>
       {header}
       {/* 11/4 redesign: one row of pill filters (left) with sort, view and refresh (right), then a full-width search. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <PillSelect label="Chain" value={filters.chain} active={filters.chain !== "all"} onChange={(value) => setFilter("chain", value)}
-            options={[{ value: "all", label: "Chain" }, ...chains.map((chain) => ({ value: chain, label: CHAIN_LABELS[chain] }))] as { value: PoolChain | "all"; label: string }[]} />
-          <PillSelect label="Protocol" value={filters.protocol} active={filters.protocol !== "all"} onChange={(value) => setFilter("protocol", value)}
-            options={[{ value: "all", label: "Protocol" }, ...protocols.map((protocol) => ({ value: protocol, label: PROTOCOL_LABELS[protocol] }))] as { value: UnifiedProtocol | "all"; label: string }[]} />
+          <PillSelect label={t.chain} value={filters.chain} active={filters.chain !== "all"} onChange={(value) => setFilter("chain", value)}
+            options={[{ value: "all", label: t.chain }, ...chains.map((chain) => ({ value: chain, label: CHAIN_LABELS[chain] }))] as { value: PoolChain | "all"; label: string }[]} />
+          <PillSelect label={t.protocol} value={filters.protocol} active={filters.protocol !== "all"} onChange={(value) => setFilter("protocol", value)}
+            options={[{ value: "all", label: t.protocol }, ...protocols.map((protocol) => ({ value: protocol, label: PROTOCOL_LABELS[protocol] }))] as { value: UnifiedProtocol | "all"; label: string }[]} />
           <TvlFilter onChange={(minTvl) => setFilter("minTvl", minTvl)} />
           {(showAll || selected.hiddenDuplicates > 0) && (
             <button type="button" aria-pressed={showAll} onClick={() => setShowAll((value) => !value)} data-testid="show-all-pools"
-              title="When one protocol on one chain has several pools for the same two tokens, only the one with the highest estimated 7-day APR is shown."
+              title={t.duplicatesTitle}
               className={cn(pillBase, "px-5", showAll ? "border-cream bg-cream text-ink" : pillIdle)}>
-              {showAll ? "Showing duplicates" : `Show duplicates (${selected.hiddenDuplicates})`}
+              {showAll ? t.showingDuplicates : t.showDuplicates(selected.hiddenDuplicates)}
             </button>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <PillSelect<SortKey> label="Sort by" value={sort.key} icon={<ArrowDownUp className="h-4 w-4" />}
+          <PillSelect<SortKey> label={t.sortBy} value={sort.key} icon={<ArrowDownUp className="h-4 w-4" />}
             onChange={(key) => setSort({ key, dir: FIRST_CLICK_DIR[key] })}
-            options={COLUMNS.map((column) => ({ value: column.key, label: column.label }))} />
-          <div role="group" aria-label="View" className="inline-flex h-10 items-center rounded-full border border-white/12 bg-white/[0.06] p-0.5">
-            {([["cards", "Cards", LayoutGrid], ["list", "List", List]] as const).map(([value, label, Icon]) => (
-              <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)} title={`${label} view`}
+            options={poolColumns(copy).map((column) => ({ value: column.key, label: column.label }))} />
+          <div role="group" aria-label={t.view} className="inline-flex h-10 items-center rounded-full border border-white/12 bg-white/[0.06] p-0.5">
+            {([["cards", t.cards, LayoutGrid], ["list", t.list, List]] as const).map(([value, label, Icon]) => (
+              <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)} title={t.viewTitle(label)}
                 className={cn("flex h-9 w-9 items-center justify-center rounded-full outline-none transition-colors focus-visible:shadow-[0_0_0_2px_var(--color-lemon)]",
                   view === value ? "bg-lilac text-ink" : "text-cream/70 hover:text-cream")}>
                 <Icon className="h-4 w-4" aria-hidden="true" /><span className="sr-only">{label}</span>
               </button>
             ))}
           </div>
-          <button type="button" onClick={refresh} disabled={loading} aria-label="Refresh" title="Refresh"
+          <button type="button" onClick={refresh} disabled={loading} aria-label={t.refresh} title={t.refresh}
             className={cn(pillBase, pillIdle, "flex w-10 items-center justify-center disabled:cursor-not-allowed disabled:opacity-40")}>
             {loading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
           </button>
@@ -238,18 +242,18 @@ export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLin
       </div>
 
       <label className="relative mt-3 block">
-        <span className="sr-only">Search token</span>
+        <span className="sr-only">{t.searchLabel}</span>
         <Search className="pointer-events-none absolute left-5 top-1/2 h-4 w-4 -translate-y-1/2 text-smoke" aria-hidden="true" />
-        <input type="search" value={filters.query} onChange={(event) => setFilter("query", event.target.value)} placeholder="Search tokens, e.g. SPCX or Tesla"
+        <input type="search" value={filters.query} onChange={(event) => setFilter("query", event.target.value)} placeholder={t.searchPlaceholder}
           className="h-12 w-full rounded-full border border-white/12 bg-white/[0.03] pl-12 pr-5 text-base text-cream outline-none placeholder:text-smoke/70 focus:border-white/40 sm:text-sm" />
       </label>
 
       {errorList.length > 0 && <div role="alert" className="mt-4 space-y-1 rounded-2xl border border-white/20 bg-white/[0.04] p-3 text-sm text-cream/80">
         {errorList.map((message) => <p key={message}>{message}</p>)}
       </div>}
-      {loading && !pools.length && <p role="status" className="mt-6 inline-flex items-center gap-2 text-sm text-smoke"><LoaderCircle className="h-4 w-4 animate-spin" />Loading pools…</p>}
-      {!loading && pools.length > 0 && selected.pools.length === 0 && <p className="mt-6 text-sm text-smoke">No pools match these filters.</p>}
-      <p className="sr-only" role="status">{selected.pools.length} pools shown</p>
+      {loading && !pools.length && <p role="status" className="mt-6 inline-flex items-center gap-2 text-sm text-smoke"><LoaderCircle className="h-4 w-4 animate-spin" />{t.loading}</p>}
+      {!loading && pools.length > 0 && selected.pools.length === 0 && <p className="mt-6 text-sm text-smoke">{t.noMatch}</p>}
+      <p className="sr-only" role="status">{t.shown(selected.pools.length)}</p>
     </div>
 
     {selected.pools.length > 0 && (

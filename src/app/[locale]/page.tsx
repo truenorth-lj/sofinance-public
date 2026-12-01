@@ -1,4 +1,6 @@
 import { LandingPage } from "@/components/landing-page";
+import { paramsLocale } from "@/i18n/params";
+import { homepageCopy } from "@/lib/homepage-copy";
 import { loadHomepagePoolsSnapshot } from "@/lib/homepage-pools-snapshot";
 import { loadHomepageStocks } from "@/lib/stock-market/homepage";
 import { homeJsonLd, serializeJsonLd } from "@/lib/json-ld";
@@ -11,20 +13,21 @@ import { pageMetadata } from "@/lib/seo";
  */
 export const revalidate = 900; // keep equal to HOMEPAGE_POOLS_REVALIDATE_SECONDS
 
-export const metadata = pageMetadata({
-  title: "SoFinance: collect trading fees on your tokenized stocks",
-  absoluteTitle: true,
-  description:
-    "Pair two tokens of the same stock, like SPCX/SPCXx, and collect trading fees while price stays in your range. Compare Tight, Standard and Wide ranges. Self-custodial.",
-  path: "/",
-});
+type Params = Promise<{ locale: string }>;
 
-export default async function Home() {
+export async function generateMetadata({ params }: { params: Params }) {
+  const locale = await paramsLocale(params);
+  const copy = homepageCopy(locale);
+  return pageMetadata({ title: copy.meta.title, absoluteTitle: true, description: copy.meta.description, path: "/", locale });
+}
+
+export default async function Home({ params }: { params: Params }) {
+  const locale = await paramsLocale(params);
   const [initialPools, initialStocks] = await Promise.all([loadHomepagePoolsSnapshot(), loadHomepageStocks()]);
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(homeJsonLd()) }} />
-      <LandingPage initialPools={initialPools} initialStocks={initialStocks} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(homeJsonLd(locale)) }} />
+      <LandingPage locale={locale} initialPools={initialPools} initialStocks={initialStocks} />
     </>
   );
 }

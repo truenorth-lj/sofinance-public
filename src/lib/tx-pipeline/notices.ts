@@ -88,7 +88,13 @@ export function showTxCheckingNotice(flow: TxFlow) {
  */
 export function reportTxFailure(input: { flow: TxFlow; error: unknown; id?: string; signature?: string; retry?: () => void; context?: TxReportContext;
   /** The caller shows the failure inline: no failure toast (a "checking" toast under `id` is cleared). */
-  silent?: boolean }) {
+  silent?: boolean;
+  /**
+   * Compound all (Phase A): the row shows the 20 s check itself and other positions continue, so do not show the
+   * global "cancelled / retry in about a minute" toast. `watchCancelledSend` still replaces a late landing with
+   * the usual success toast.
+   */
+  silentCancel?: boolean }) {
   const kind = txFailureKind(input.error);
   const message = plainTxError(input.error, kind);
   captureTxClientFailure(input.flow, kind, message, input.context);
@@ -97,7 +103,7 @@ export function reportTxFailure(input: { flow: TxFlow; error: unknown; id?: stri
     if (input.id) dismissTxNotice(input.id);
     // Cancelled after a sign-and-send request: say so now (the form unlocks). Not "nothing was sent": a background
     // lookup still checks Solana and replaces this toast with the success toast if the wallet broadcast anyway.
-    if (input.error instanceof TxWalletCancelledError) {
+    if (input.error instanceof TxWalletCancelledError && !input.silentCancel) {
       showTxNotice({ id: cancelNoticeIdFor(input.error), flow: input.flow, state: "failure", kind: "rejected",
         title: input.error.walletRejected ? `${FLOW_LABEL[input.flow]} cancelled` : COULDNT_SEND_TITLE,
         detail: input.error.walletRejected ? message : withoutCouldntSendPrefix(message) });

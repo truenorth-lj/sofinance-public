@@ -7,7 +7,7 @@ import { DEFAULT_LOCALE, isLocale, type Locale } from "@/i18n/config";
 import { localizedHref } from "@/i18n/links";
 import { GUIDE_PAGES, LEARN_INDEX, type GuideKind, type GuidePage } from "@/lib/guides";
 import { learnIndexJsonLd } from "@/lib/guides-json-ld";
-import { ZH_HANS_GUIDES, ZH_HANS_LEARN_INDEX } from "@/lib/guides-zh-hans";
+import { ZH_HANS_GUIDES, ZH_HANS_LEARN_INDEX, zhHansGuidesOfKind } from "@/lib/guides-zh-hans";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { pageMetadata } from "@/lib/seo";
 
@@ -32,7 +32,10 @@ function learnIndex(locale: Locale) {
       metaDescription: index.metaDescription,
       title: index.title,
       subline: index.subline,
-      groups: [{ id: "learn", title: index.learnGroup, pages: ZH_HANS_GUIDES }] as Group[],
+      groups: [
+        { id: "learn", title: index.learnGroup, pages: zhHansGuidesOfKind("learn") },
+        { id: "use-case", title: index.useCaseGroup, pages: zhHansGuidesOfKind("use-case") },
+      ] as Group[],
       englishGroup: { title: index.englishGroup, links: index.englishLinks },
       listed: ZH_HANS_GUIDES,
     };

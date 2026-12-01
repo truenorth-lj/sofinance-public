@@ -68,6 +68,13 @@ export type RunTxOptions = {
   findLanded?: FindLanded;
   /** Test hook: the foreground "checking" window (default 20 s). */
   checkingWindowMs?: number;
+  /**
+   * Compound all: on a wallet error, start the on-chain lookup but do not hold this call for 20 s
+   * or show the global "Checking Solana… / retry in about a minute" notices. The caller continues
+   * other rows and watches `TxWalletCancelledError.landed`. Cancel-guard and `watchCancelledSend`
+   * still run.
+   */
+  detachChecking?: boolean;
   /** Test hook: the pre-wallet simulation (default `/api/tx-simulate`). Only used when the adapter has `preflight`. */
   simulate?: SimulatePrepared;
   /** Test hook: after a voided prompt, wait for the old transaction to land or expire (default `/api/tx-expiry`). */
@@ -181,6 +188,7 @@ export async function runTx<Input, Prepared extends PreparedTx>(
         cosign: prepared.cosign, presign: prepared.presign, sendPermit: prepared.sendPermit, landedPermit: prepared.landedPermit,
         sendRaw: options.sendRaw, stillWanted: options.isCurrent,
         lastValidBlockHeight: prepared.lastValidBlockHeight, findLanded: options.findLanded, checkingWindowMs: options.checkingWindowMs,
+        detachChecking: options.detachChecking,
         ...(voidPolicy ? {
           promptDeadlineAt: Math.min(Date.now() + voidPolicy.maxPromptMs, preparedAt + voidPolicy.blockhashSafeMs),
           // Voided, but this wallet broadcast it anyway: the expiry wait below checks this signature's status.
@@ -243,7 +251,8 @@ export async function runTx<Input, Prepared extends PreparedTx>(
     else if (error instanceof TxLandedUnknownError) context.landedCheck = "unknown";
     if (error instanceof TxWalletCancelledError) context.walletErrorCode = walletErrorInfo(error.cause).code;
     if (adapter.preflight) countWalletOutcome(adapter.flow, error);
-    const reported = reportTxFailure({ flow: adapter.flow, error, id: checkingId, retry: options.retry, context, silent: options.inlineFailure });
+    const reported = reportTxFailure({ flow: adapter.flow, error, id: checkingId, retry: options.retry, context, silent: options.inlineFailure,
+      silentCancel: options.detachChecking });
     if (error instanceof TxWalletCancelledError && prepared) {
       holdCancelCheck(guardKey, watchCancelledSend(error, { flow: adapter.flow, successTitle: adapter.successTitle, wallet: wallet.address,
         lastValidBlockHeight: prepared.lastValidBlockHeight, storage: options.storage, positionMint: prepared.positionMint,
@@ -291,9 +300,11 @@ export async function sendAndTrack(input: {
   scope?: string;
   /** Opt-in prompt void (see `RunTxOptions.voidPrompt`); absent for every existing caller, which stay unchanged. */
   voidPrompt?: RunTxOptions["voidPrompt"]; waitVoided?: WaitVoided; signal?: AbortSignal;
+  inlineFailure?: boolean; detachChecking?: boolean; checkingWindowMs?: number;
 }) {
   return runTx({ flow: input.flow, successTitle: input.successTitle, prepare: async () => input.prepared }, undefined,
     { wallet: input.wallet, storage: input.storage, sendRaw: input.sendRaw, retry: input.retry, isCurrent: input.isCurrent,
       onStage: input.onStage, findLanded: input.findLanded, scope: input.scope,
+      inlineFailure: input.inlineFailure, detachChecking: input.detachChecking, checkingWindowMs: input.checkingWindowMs,
       ...(input.voidPrompt ? { voidPrompt: input.voidPrompt, waitVoided: input.waitVoided, signal: input.signal } : {}) });
 }

@@ -2,7 +2,7 @@ import "server-only";
 import { getRwaConfig } from "./config/rwa-env";
 import { discoverRwaPairs, getCachedRwaPairs } from "./rwa-pairs";
 import { listablePairs } from "./rwa-listable";
-import { listedSolanaFeedKeys } from "./rwa-listed-feeds";
+import { feedKeysForPreviousGateway, listedSolanaFeedKeys } from "./rwa-listed-feeds";
 import { fetchPoolRangeApr } from "./pool-range-apr";
 import { NotRaydiumClmmPoolError, POOL_NOT_TRACKED_MESSAGE } from "./range-apr/not-clmm-pool";
 import { PostgresRwaStore } from "./rwa-postgres-store";
@@ -36,12 +36,22 @@ export async function getRwaPairs(input: PairOptions & {
     const live = await (getCachedRwaPairs(options.minTvl, options.maxPages, options.sortBy) ?? discoverRwaPairs(options));
     return { ...live, pairs: listablePairs(live.pairs) };
   }
-  const snapshot = await getRwaStore().request({
+  const read = (keys: readonly SolanaFeedKey[]) => getRwaStore().request({
     op: "pairs",
     ...options,
     // Only a second feed is sent: a Raydium-only read is the same request as before.
-    ...(feedKeys.length > 1 || feedKeys[0] !== FEED_KEY ? { feedKeys: [...feedKeys] } : {}),
+    ...(keys.length > 1 || keys[0] !== FEED_KEY ? { feedKeys: [...keys] } : {}),
   });
+  let snapshot: Awaited<ReturnType<typeof read>>;
+  try {
+    snapshot = await read(feedKeys);
+  } catch (error) {
+    // Rollout guard: a gateway still on the previous build rejects a feed key it does not know yet (400
+    // INVALID_REQUEST). Read the feeds it knows rather than failing the whole list.
+    const known = feedKeysForPreviousGateway(feedKeys);
+    if (!(error instanceof RwaStoreError && error.code === "INVALID_REQUEST" && known.length < feedKeys.length)) throw error;
+    snapshot = await read(known);
+  }
   // A gateway running an older store build returns no `tokenIcons`; keep the manual list in that case.
   return { ...snapshot, pairs: listablePairs(snapshot.pairs), tokenIcons: snapshot.tokenIcons ?? tokenIconMap([]) };
 }

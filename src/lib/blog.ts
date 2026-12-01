@@ -6,7 +6,7 @@ import { BLOG_ROUTES, blogArticlePath, CANONICAL_SITE_URL, getCanonicalSiteUrl }
 import { ORGANIZATION_ID, serializeJsonLd } from "@/lib/json-ld";
 import { OG_IMAGE, SITE_X_HANDLE, localizedAlternates } from "@/lib/seo";
 import { DEFAULT_LOCALE, LOCALE_HTML_LANG, LOCALE_OG, type Locale } from "@/i18n/config";
-import { localesFor } from "@/i18n/coverage";
+import { indexedLocalesFor } from "@/i18n/coverage";
 import { localizedPath } from "@/i18n/routing";
 import { getT } from "@/i18n/server";
 import { formatContentDate } from "@/lib/content-date";
@@ -213,7 +213,7 @@ export function blogArticleMetadata(article: BlogArticle, locale: Locale = DEFAU
   const path = articleCanonicalPath(article.slug);
   const canonical = absoluteUrl(localizedPath(path, locale));
   const { languages } = localizedAlternates(path, locale);
-  const alternateLocale = localesFor(path).filter((each) => each !== locale).map((each) => LOCALE_OG[each]);
+  const alternateLocale = indexedLocalesFor(path).filter((each) => each !== locale).map((each) => LOCALE_OG[each]);
   const image = absoluteUrl(article.hero.src);
   const size = getPublicPngSize(article.hero.src);
 
@@ -256,7 +256,7 @@ export function blogIndexMetadata(locale: Locale = DEFAULT_LOCALE): Metadata {
   const t = getT(locale, "guides");
   const canonical = absoluteUrl(localizedPath(BLOG_ROUTES.home, locale));
   const { languages } = localizedAlternates(BLOG_ROUTES.home, locale);
-  const alternateLocale = localesFor(BLOG_ROUTES.home).filter((each) => each !== locale).map((each) => LOCALE_OG[each]);
+  const alternateLocale = indexedLocalesFor(BLOG_ROUTES.home).filter((each) => each !== locale).map((each) => LOCALE_OG[each]);
   const title = t("blogIndexMetaTitle");
   const description = t("blogIndexMetaDescription");
   return {

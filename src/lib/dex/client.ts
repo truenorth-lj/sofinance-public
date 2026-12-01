@@ -11,6 +11,7 @@ export { uiFor, openCapabilityFor, type UiForDeps } from "./ui";
 
 export type * from "./types";
 export { DEX_IDS, isDexId, normalizeDexId, feeRuleBps } from "./types";
+export { SOLANA_SWAP_FEE_BPS } from "./fees";
 export type { DexDescriptorRegistry } from "./registry";
 export type { AddQuote, DepositMinimum, OpenQuote, OpenRangePreset, OpenRanges, PositionPerformance, RentQuote } from "./adapter";
 export { DEPOSIT_MINIMUM_UNAVAILABLE, DEPOSIT_TOO_SMALL_PREFIX, depositTooSmallMessage, minimumDisplay } from "./deposit-minimum";

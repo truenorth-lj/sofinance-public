@@ -161,3 +161,46 @@ for (const width of widths) {
     });
   });
 }
+
+// The language switch at fixed widths (whatever LAYOUT_WIDTHS is): 360 has it in the Menu, 375 and 1280 in the header.
+for (const width of [360, 375, 1280]) {
+  test.describe(`J9 language switch at ${width}px`, () => {
+    test("language switch: dropdown in the header from 375px, a list in the Menu below", async ({ browser, baseURL }) => {
+      test.setTimeout(120_000);
+      const { context, page, phone } = await setup(browser, baseURL, width);
+      const short = { English: "EN", "简体中文": "中文" } as const;
+      const check = checker(page, width, phone);
+      for (const [path, current, other, otherHref] of [["/learn", "English", "简体中文", "/zh-hans/learn"], ["/zh-hans/learn", "简体中文", "English", "/learn"]] as const) {
+        await page.goto(path, { waitUntil: "domcontentloaded" });
+        await page.locator("main, h1").first().waitFor();
+        await page.waitForLoadState("networkidle").catch(() => {}); // hydrated: the trigger is a client button
+        const name = path === "/learn" ? "lang-en" : "lang-zh";
+        const header = page.getByTestId("site-header");
+        if (width >= 375) {
+          const trigger = header.getByTestId("language-switch-trigger").filter({ visible: true });
+          await expect(trigger).toHaveText(width < 640 ? short[current] : current, { useInnerText: true });
+          await expect(trigger).toHaveAttribute("aria-expanded", "false");
+          await trigger.click();
+          const menu = header.getByRole("menu");
+          await expect(menu).toBeVisible();
+          await expect(menu.getByRole("menuitemradio", { name: current })).toHaveAttribute("aria-checked", "true");
+          await expect(menu.getByRole("menuitemradio", { name: current })).toBeFocused();
+          await expect(menu.getByRole("menuitemradio", { name: other })).toHaveAttribute("href", otherHref);
+          await check(`${name}-open`, { fullPage: false });
+          await page.keyboard.press("Escape");
+          await expect(menu).toBeHidden();
+          await expect(trigger).toBeFocused();
+        } else {
+          await expect(header.getByTestId("language-switch-trigger").filter({ visible: true })).toHaveCount(0);
+          await page.getByTestId("nav-menu").click();
+          const list = header.getByRole("group", { name: current });
+          await expect(list.getByRole("link", { name: current })).toHaveAttribute("aria-current", "true");
+          await expect(list.getByRole("link", { name: other })).toHaveAttribute("href", otherHref);
+          await check(`${name}-menu-open`, { fullPage: false });
+        }
+      }
+      await context.close();
+    });
+
+  });
+}

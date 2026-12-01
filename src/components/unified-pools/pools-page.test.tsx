@@ -23,6 +23,7 @@ vi.mock("../rhc-univ4-open-panel", () => ({ RhcUniv4OpenPanel: (props: Record<st
 } }));
 
 import { PoolsPage, POOLS_PAGE_SUBLINE, POOLS_PAGE_TITLE } from "./pools-page";
+import { POOLS_COPY } from "@/lib/pools-copy";
 import { EvmWalletProvider } from "../evm-wallet-connection";
 import { createEvmSession } from "@/lib/rhc-wallet/evm-session";
 
@@ -48,6 +49,7 @@ describe("PoolsPage (/pools)", () => {
     expect(POOLS_PAGE_TITLE).toBe("Pools");
     expect(container.textContent).toContain(POOLS_PAGE_SUBLINE);
     expect(POOLS_PAGE_SUBLINE).toBe("Liquidity pools on Solana and Robinhood Chain");
+    expect([POOLS_COPY.en.h1, POOLS_COPY.en.heading]).toEqual([POOLS_PAGE_TITLE, POOLS_PAGE_SUBLINE]);
     expect(container.textContent).not.toMatch(/same-stock/i);
     expect(container.textContent).not.toContain("RWA pairs on Solana and Robinhood Chain");
     expect(container.querySelector(".bg-cream")).toBeNull();

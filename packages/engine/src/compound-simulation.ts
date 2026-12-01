@@ -152,5 +152,5 @@ export async function simulateAndVerifyCompound(input: CompoundSimulationInput) 
   return { unitsConsumed: result.value.unitsConsumed, endingLiquidity: position.liquidity.toString(),
     sqrtPriceX64: pool.sqrtPriceX64.toString(),
     endingA: afterAmount(isolated[0]!).toString(), endingB: afterAmount(isolated[1]!).toString(),
-    solDebitLamports: solDebit.toString(), rewards };
+    solDebitLamports: solDebit.toString(), walletLamports: solBefore.toString(), rewards };
 }

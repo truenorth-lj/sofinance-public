@@ -8,12 +8,14 @@ import { formatAprPct2dp } from "@/lib/format/apr";
 import { formatPoolUsd } from "@/lib/format/usd";
 import type { TokenIconMap } from "@/lib/token-icons/map";
 import type { Apr7dState } from "@/lib/unified-pools/apr7d";
-import { CHAIN_LABELS, isLowTvl, LOW_TVL_LABEL, LOW_TVL_USD, NOT_SUPPORTED_LABEL, PROTOCOL_LABELS, type PoolChain, type SortDir, type SortKey, type UnifiedPool } from "@/lib/unified-pools/model";
+import { CHAIN_LABELS, isLowTvl, LOW_TVL_LABEL, LOW_TVL_USD, PROTOCOL_LABELS, type PoolChain, type SortDir, type SortKey, type UnifiedPool } from "@/lib/unified-pools/model";
 import type { OpenAction } from "@/lib/unified-pools/open-action";
 import { InfoTip } from "../info-tip";
 import { PairTokenIcons } from "../pair-token-icons";
 import { basedOnDataDaysLabel, isShortAprWindow } from "@/lib/min-data-days";
 import { delayedSnapshotTitle } from "@/lib/snapshot-updated";
+import { POOLS_COPY, type PoolsCopy } from "@/lib/pools-copy";
+import { usePoolsCopy } from "@/lib/use-pools-copy";
 
 /* Pool list pieces shared by `/pools` and the homepage, so both render pools with the same component. */
 
@@ -26,11 +28,16 @@ export const APR7D_SHORT = "Est. APR · 7d";
  * Card headline label once the highest range is known: "Tight-range APR · 7d" for "Tight (±0.05%)", so the number reads
  * as that range's APR, not the whole pool's fee yield. Falls back to `APR7D_SHORT` without a range name.
  */
-export function rangeApr7dLabel(rangeLabel: string | null | undefined, days?: number): string {
+export function rangeApr7dLabel(rangeLabel: string | null | undefined, days?: number, copy: PoolsCopy = POOLS_COPY.en): string {
   const name = rangeLabel?.replace(/\s*\(.*\)\s*$/, "").trim();
-  const base = name ? `${name}-range APR` : "Est. APR";
-  if (days !== undefined && isShortAprWindow(days)) return `${base} · ${basedOnDataDaysLabel(days)}`;
-  return name ? `${name}-range APR · 7d` : APR7D_SHORT;
+  if (copy === POOLS_COPY.en) {
+    const base = name ? `${name}-range APR` : "Est. APR";
+    if (days !== undefined && isShortAprWindow(days)) return `${base} · ${basedOnDataDaysLabel(days)}`;
+    return name ? `${name}-range APR · 7d` : APR7D_SHORT;
+  }
+  const base = name ? copy.apr.rangeLabel(name) : copy.columns.apr7d.replace(/ · .*$/, "");
+  if (days !== undefined && isShortAprWindow(days)) return `${base} · ${copy.apr.basedOnDays(days)}`;
+  return name ? `${base} · 7 天` : copy.apr.short;
 }
 export const chip = "inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 font-data text-[10px] uppercase tracking-[0.12em]";
 
@@ -57,8 +64,10 @@ const LOW_TVL_TITLE = `Under $${LOW_TVL_USD / 1_000}k in the pool: a few trades 
 
 /** "Low TVL" tag for a pool under `LOW_TVL_USD` (its APR still shows; it ranks below every bigger pool). */
 export function LowTvlTag({ tone }: { tone: "light" | "dark" }) {
-  return <span data-testid="low-tvl-tag" title={LOW_TVL_TITLE} className={cn(chip, tone === "light" ? "border border-ink/40 text-ink" : "h-5 border border-white/30 px-2 text-[9px] text-cream/80")}>
-    {LOW_TVL_LABEL}<span className="sr-only">: {LOW_TVL_TITLE}</span></span>;
+  const copy = usePoolsCopy();
+  const title = copy === POOLS_COPY.en ? LOW_TVL_TITLE : copy.apr.lowTvlTitle;
+  return <span data-testid="low-tvl-tag" title={title} className={cn(chip, tone === "light" ? "border border-ink/40 text-ink" : "h-5 border border-white/30 px-2 text-[9px] text-cream/80")}>
+    {copy === POOLS_COPY.en ? LOW_TVL_LABEL : copy.apr.lowTvl}<span className="sr-only">: {title}</span></span>;
 }
 
 export function Apr7dValue({ state, size = "lg", lowTvl = false }: {
@@ -66,26 +75,27 @@ export function Apr7dValue({ state, size = "lg", lowTvl = false }: {
   /** Table rows (`sm`) only: add the "Low TVL" tag under the value (cards show it beside the chain badge). */
   lowTvl?: boolean;
 }) {
-  const text = state?.status === "ready" ? pct(state.aprPct) : state?.status === "new" ? NEW_POOL_LABEL
+  const copy = usePoolsCopy();
+  const text = state?.status === "ready" ? pct(state.aprPct) : state?.status === "new" ? copy.apr.tooNew
     : state?.status === "missing" ? "—" : "…";
-  const value = <Apr7dPill state={state} size={size} text={text} />;
+  const value = <Apr7dPill state={state} size={size} text={text} newTitle={copy.apr.tooNewTitle} />;
   if (size !== "sm") return value;
   // Below 768px a note may wrap ("Data / delayed") so the APR column stays narrow enough for a 360 px screen.
   const line = "whitespace-nowrap font-data text-[10px] uppercase tracking-[0.08em] text-cream/60 max-md:whitespace-normal max-md:text-right max-md:text-[9px] max-md:leading-tight";
   // Table rows have no label line under the value, so a new pool's day count, "Data delayed" and "Low TVL" go here.
   const notes = [
-    state?.status === "new" && <span key="new" data-testid="apr7d-new-days" className={line}>{NEW_POOL_LABEL}</span>,
-    state?.status === "ready" && isShortAprWindow(state.days) && <span key="short" data-testid="apr7d-short-days" className={line}>{basedOnDataDaysLabel(state.days)}</span>,
+    state?.status === "new" && <span key="new" data-testid="apr7d-new-days" className={line}>{copy.apr.tooNew}</span>,
+    state?.status === "ready" && isShortAprWindow(state.days) && <span key="short" data-testid="apr7d-short-days" className={line}>{copy.apr.basedOnDays(state.days)}</span>,
     state?.status === "ready" && state.freshness?.delayed && <span key="delayed" data-testid="apr7d-delayed" className={line}
-      title={delayedSnapshotTitle(state.freshness.snapshotAt)}>Data delayed</span>,
+      title={delayedSnapshotTitle(state.freshness.snapshotAt)}>{copy.apr.delayed}</span>,
     lowTvl && state?.status !== "new" && <LowTvlTag key="low" tone="dark" />,
   ].filter(Boolean);
   if (!notes.length) return value;
   return <span className="inline-flex flex-col items-end gap-0.5">{value}{notes}</span>;
 }
 
-function Apr7dPill({ state, size, text }: { state: Apr7dState | undefined; size: "lg" | "sm"; text: string }) {
-  return <span data-testid="apr7d" data-apr-status={state?.status ?? "loading"} title={state?.status === "missing" ? state.reason : state?.status === "new" ? newPoolTitle() : undefined}
+function Apr7dPill({ state, size, text, newTitle }: { state: Apr7dState | undefined; size: "lg" | "sm"; text: string; newTitle: string }) {
+  return <span data-testid="apr7d" data-apr-status={state?.status ?? "loading"} title={state?.status === "missing" ? state.reason : state?.status === "new" ? newTitle : undefined}
     className={cn("inline-flex items-center justify-center whitespace-nowrap rounded-full font-semibold tabular-nums",
       size === "lg" ? "h-10 px-4 text-xl max-sm:h-8 max-sm:px-3 max-sm:text-base" : "h-7 min-w-[3.5rem] px-2.5 text-sm max-md:min-w-0 max-md:px-2 max-md:text-[13px]",
       state?.status === "ready" ? "bg-lemon text-ink" : size === "lg" ? "bg-ink/10 text-ink/70" : "bg-white/[0.06] text-cream/70")}>{text}</span>;
@@ -98,37 +108,38 @@ export function OpenButton({ action, label, compact, iconOnlyBelowMd }: {
   /** Below 768px show only the arrow (the text stays for screen readers); unchanged from 768px up. */
   iconOnlyBelowMd?: boolean;
 }) {
+  const { open: t } = usePoolsCopy();
   const cls = cn("group inline-flex shrink-0 items-center whitespace-nowrap justify-between gap-3 rounded-full bg-ink pl-4 pr-1.5 text-sm font-semibold text-cream outline-none transition-transform hover:-translate-y-px focus-visible:shadow-[0_0_0_3px_var(--color-lilac)]",
     compact ? "h-9 bg-lemon text-ink" : "h-11", iconOnlyBelowMd && "max-md:gap-0 max-md:px-1");
   const text = (value: string) => iconOnlyBelowMd ? <span className="max-md:sr-only">{value}</span> : value;
   const icon = <span className={cn("flex items-center justify-center rounded-full transition-transform group-hover:rotate-45", compact ? "h-6 w-6 bg-ink text-lemon" : "h-8 w-8 bg-lemon text-ink")}>
     <ArrowUpRight className="h-4 w-4" aria-hidden="true" /></span>;
-  if (action.kind === "open") return <button type="button" className={cls} onClick={action.onOpen} aria-label={`Open position in ${label}`}>{text(compact ? "Open" : "Open position")}{icon}</button>;
-  if (action.kind === "link") return <Link href={action.href} className={cls} aria-label={`Open position in ${label}`}>{text(compact ? "Open" : "Open position")}{icon}</Link>;
+  if (action.kind === "open") return <button type="button" className={cls} onClick={action.onOpen} aria-label={t.openPositionIn(label)}>{text(compact ? t.open : t.openPosition)}{icon}</button>;
+  if (action.kind === "link") return <Link href={action.href} className={cls} aria-label={t.openPositionIn(label)}>{text(compact ? t.open : t.openPosition)}{icon}</Link>;
   // Below 768px an icon-only Open that cannot be used is a greyed arrow plus an ⓘ with the reason (as the homepage stock
   // cards do), so the four narrow columns still fit a 360 px screen; from 768px up the reason / pill shows as before.
   const narrowInfo = (tip: string) => iconOnlyBelowMd && <span className="md:hidden">
     <InfoTip label={tip} tone="dark" placement="below">{action.kind === "disabled" || action.kind === "unsupported" ? action.reason : ""}</InfoTip></span>;
   if (action.kind === "disabled") return <span className={cn("inline-flex gap-1.5", compact ? "flex-col items-end" : "flex-wrap items-center gap-x-3",
     iconOnlyBelowMd && "max-md:items-center max-md:gap-0.5")} data-testid="open-disabled">
-    <button type="button" disabled aria-disabled="true" title={action.reason} aria-label={`Open position in ${label}: ${action.reason}`}
-      className={cn(cls, "cursor-not-allowed opacity-45 hover:translate-y-0")}>{text(compact ? "Open" : "Open position")}{icon}</button>
+    <button type="button" disabled aria-disabled="true" title={action.reason} aria-label={`${t.openPositionIn(label)}: ${action.reason}`}
+      className={cn(cls, "cursor-not-allowed opacity-45 hover:translate-y-0")}>{text(compact ? t.open : t.openPosition)}{icon}</button>
     <span className={cn("text-xs", compact ? "max-w-[11rem] text-right text-[11px] leading-tight text-smoke max-md:max-w-[6.5rem] max-md:text-[10px]" : "text-ink/65",
       iconOnlyBelowMd && "max-md:hidden")}>{action.reason}</span>
-    {narrowInfo(`Why ${label} cannot be opened here`)}
+    {narrowInfo(t.whyDisabled(label))}
   </span>;
   if (action.kind === "unsupported") return <span data-testid="open-unsupported" aria-disabled="true" title={action.reason} className="inline-flex shrink-0 items-center">
     {iconOnlyBelowMd && <span className="inline-flex flex-col items-center gap-0.5 md:hidden" data-testid="open-unsupported-narrow">
       {/* Not an Open action: it says so, like the pill it stands in for. */}
-      <button type="button" disabled aria-label={`${label}: ${NOT_SUPPORTED_LABEL}. ${action.reason}`}
-        className={cn(cls, "cursor-not-allowed opacity-45 hover:translate-y-0")}>{text("Open")}{icon}</button>
-      {narrowInfo(`Why ${label} is not supported yet`)}
+      <button type="button" disabled aria-label={`${label}: ${t.notSupported}. ${action.reason}`}
+        className={cn(cls, "cursor-not-allowed opacity-45 hover:translate-y-0")}>{text(t.open)}{icon}</button>
+      {narrowInfo(t.whyUnsupported(label))}
     </span>}
     <span className={cn("inline-flex shrink-0 cursor-not-allowed items-center gap-1.5 rounded-full border text-sm font-semibold",
       compact ? "min-h-9 whitespace-nowrap border-white/20 px-3 text-cream/60 max-md:px-2 max-md:text-[11px] max-md:leading-tight" : "h-11 border-ink/20 px-4 text-ink/45",
       iconOnlyBelowMd && "max-md:hidden")}>
-      <span>{NOT_SUPPORTED_LABEL}</span>
-      <InfoTip label={`Why ${label} is not supported yet`} tone={compact ? "dark" : "light"} placement={compact ? "below" : "above"}>{action.reason}</InfoTip>
+      <span>{t.notSupported}</span>
+      <InfoTip label={t.whyUnsupported(label)} tone={compact ? "dark" : "light"} placement={compact ? "below" : "above"}>{action.reason}</InfoTip>
     </span>
   </span>;
   return <span className={cn("text-xs", compact ? "text-smoke" : "text-ink/60")}>{action.reason}</span>;
@@ -151,14 +162,22 @@ const pairWithBreak = (label: string) => {
   return slash < 0 ? label : <><span className="max-md:inline-block">{label.slice(0, slash + 1)}</span><span className="max-md:inline-block">{label.slice(slash + 1)}</span></>;
 };
 
-export const COLUMNS: { key: SortKey; label: string; short?: string; help?: string; numeric?: boolean; wide?: boolean }[] = [
-  { key: "name", label: "Pool" },
-  { key: "chain", label: "Chain" },
-  { key: "protocol", label: "Protocol", wide: true },
-  { key: "apr7d", label: APR7D_SHORT, short: "Est. APR 7d", help: HIGHEST_RANGE_APR_7D_HELP, numeric: true },
-  { key: "tvl", label: "TVL", numeric: true, wide: true },
-  { key: "volume", label: "24h vol", numeric: true, wide: true },
-];
+export type PoolColumn = { key: SortKey; label: string; short?: string; help?: string; numeric?: boolean; wide?: boolean };
+
+/** The list columns in one locale (English: the labels as before). */
+export function poolColumns(copy: PoolsCopy): PoolColumn[] {
+  const { columns: c } = copy;
+  return [
+    { key: "name", label: c.name },
+    { key: "chain", label: c.chain },
+    { key: "protocol", label: c.protocol, wide: true },
+    { key: "apr7d", label: c.apr7d, short: c.apr7dShort, help: copy === POOLS_COPY.en ? HIGHEST_RANGE_APR_7D_HELP : copy.apr.aprHelp, numeric: true },
+    { key: "tvl", label: c.tvl, numeric: true, wide: true },
+    { key: "volume", label: c.volume, numeric: true, wide: true },
+  ];
+}
+
+export const COLUMNS: PoolColumn[] = poolColumns(POOLS_COPY.en);
 /** Cell classes below 768px: tighter padding; `wide` columns hidden. From 768px up the classes are unchanged. */
 const narrow = "max-md:px-1.5";
 const wideOnly = "max-md:hidden";
@@ -176,6 +195,7 @@ export function PoolTableRow({ pool, apr, action, icons, highlight = false, deta
   /** When set, the pair name links to the public pool page. */
   detailHref?: string;
 }) {
+  const copy = usePoolsCopy();
   return <tr data-pool={pool.key} data-chain={pool.chain} data-highlighted={highlight ? "true" : undefined}
     className={cn("border-b border-white/[0.06] last:border-0", highlight && "bg-white/[0.04]")}>
     <td className={cn("sticky left-0 z-10 bg-char px-3 py-3 max-md:static", narrow)}>
@@ -187,7 +207,7 @@ export function PoolTableRow({ pool, apr, action, icons, highlight = false, deta
             ? <Link href={detailHref} className="whitespace-nowrap font-medium text-cream underline decoration-white/25 underline-offset-2 hover:decoration-cream max-md:whitespace-normal max-md:leading-tight">{pairWithBreak(pool.pairLabel)}</Link>
             : <p className="whitespace-nowrap font-medium text-cream max-md:whitespace-normal max-md:leading-tight">{pairWithBreak(pool.pairLabel)}</p>}
           <p className="hidden max-w-[8rem] truncate text-xs text-smoke sm:block max-md:hidden" title={`${pool.nameA} / ${pool.nameB}`}>{pool.nameA} / {pool.nameB}</p>
-          <p className="mt-0.5 whitespace-nowrap text-xs tabular-nums text-smoke md:hidden" data-testid="tvl-narrow">TVL {money(pool.tvlUsd)}</p>
+          <p className="mt-0.5 whitespace-nowrap text-xs tabular-nums text-smoke md:hidden" data-testid="tvl-narrow">{copy.columns.tvl} {money(pool.tvlUsd)}</p>
           {/* Below 768px the Protocol column is hidden: the badge tells the same pair on two protocols apart. */}
           <span className="mt-1 inline-flex h-5 items-center whitespace-nowrap rounded-full border border-white/25 px-1.5 font-data text-[9px] uppercase tracking-[0.04em] text-cream/80 md:hidden" data-testid="protocol-badge-narrow">{PROTOCOL_LABELS[pool.protocol]}</span>
         </div>
@@ -214,11 +234,13 @@ export function PoolTable({ pools, apr, actionFor, sort, onSort, icons, highligh
   /** Server-built `pool.key → /pools/<slug>` map; missing keys stay unlinked. */
   detailHrefs?: Readonly<Record<string, string>>;
 }) {
+  const copy = usePoolsCopy();
+  const columns = poolColumns(copy);
   // `relative` keeps the absolutely positioned sr-only labels inside this scroller (else they widen the page on phones).
   return <div className="relative mt-3 overflow-x-auto rounded-surface border border-white/12 bg-char">
     <table className="w-full min-w-[980px] text-left text-sm max-md:min-w-0" data-testid={testId}>
       <thead><tr className="border-b border-white/10">
-        {COLUMNS.map((column) => {
+        {columns.map((column) => {
           const active = sort.key === column.key;
           const Icon = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
           return <th key={column.key} scope="col" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
@@ -231,11 +253,11 @@ export function PoolTable({ pools, apr, actionFor, sort, onSort, icons, highligh
                   {column.short ?? column.label}<Icon className="h-3 w-3" aria-hidden="true" />
                 </button>
                 : <span title={column.label} className={cn(active && "text-cream")}>{column.short ?? column.label}</span>}
-              {column.help && <InfoTip label={`About ${column.label}`}>{column.help}</InfoTip>}
+              {column.help && <InfoTip label={copy.columns.about(column.label)}>{column.help}</InfoTip>}
             </span>
           </th>;
         })}
-        <th scope="col" className={cn("px-3 py-3", narrow)}><span className="sr-only">Open</span></th>
+        <th scope="col" className={cn("px-3 py-3", narrow)}><span className="sr-only">{copy.columns.open}</span></th>
       </tr></thead>
       <tbody>{pools.map((pool) => (
         <PoolTableRow key={pool.key} pool={pool} apr={apr[pool.key]} action={actionFor(pool)} icons={icons} highlight={pool.key === highlightKey} detailHref={detailHrefs?.[pool.key]} />

@@ -104,11 +104,23 @@ export type FetchOrcaPoolsOptions = {
   /** Defaults to every allowlisted pool. */
   poolAddresses?: readonly string[];
   apiBase?: string;
+  /**
+   * Fail closed (the RWA scan): a pool whose request fails (network, non-2xx, unreadable body) throws, so a partial
+   * list is never published. A pool that answers but fails the gate (warning, mint or config mismatch) is still skipped.
+   */
+  strict?: boolean;
 };
+
+export class OrcaPoolFetchError extends Error {
+  constructor(readonly poolAddress: string, readonly status: number | null) {
+    super(`Orca API v2 pool ${poolAddress} could not be read${status === null ? "" : ` (HTTP ${status})`}`);
+    this.name = "OrcaPoolFetchError";
+  }
+}
 
 /**
  * Fetch allowlisted Orca pools one by one (the allowlist is tiny). A pool whose
- * request fails or that fails the gate is skipped, never guessed.
+ * request fails or that fails the gate is skipped, never guessed (`strict`: a failed request throws instead).
  */
 export async function fetchOrcaPools(options: FetchOrcaPoolsOptions = {}): Promise<OrcaPoolSummary[]> {
   const fetcher = options.fetcher ?? fetch;
@@ -117,12 +129,16 @@ export async function fetchOrcaPools(options: FetchOrcaPoolsOptions = {}): Promi
   const results = await Promise.all(ids.map(async id => {
     try {
       const response = await fetcher(`${base}/pools/${encodeURIComponent(id)}`, { headers: { accept: "application/json" }, signal: options.signal });
-      if (!response.ok) return null;
+      if (!response.ok) {
+        if (options.strict) throw new OrcaPoolFetchError(id, response.status);
+        return null;
+      }
       const body = record(await response.json());
       const summary = parseOrcaPool(body?.data);
       return summary?.poolAddress === id ? summary : null;
     } catch (error) {
-      if (options.signal?.aborted) throw error;
+      if (options.signal?.aborted || error instanceof OrcaPoolFetchError) throw error;
+      if (options.strict) throw new OrcaPoolFetchError(id, null);
       return null;
     }
   }));

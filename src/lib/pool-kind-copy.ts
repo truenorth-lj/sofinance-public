@@ -1,3 +1,4 @@
+import { isSolHsolMintPair } from "@sofinance/engine/hsol-rate";
 import { isBtcPool, isCuratedCryptoPool, isLstPool } from "@/lib/pool-metrics/same-stock-pair";
 
 /** Same-stock pools: the open-range checkbox still recenters on the ScaledUi fair price. */
@@ -22,7 +23,7 @@ function hasMints(pool: MintPair): pool is { mintA: string; mintB: string } {
 }
 
 /**
- * Wording for BTC wraps and SOL/hSOL is neutral; everything else (same-stock, stables, unknown mints)
+ * Wording for BTC wraps and SOL LSTs (SOL/hSOL, SOL/JupSOL) is neutral; everything else (same-stock, stables, unknown mints)
  * keeps the existing stock phrasing. Derived from the curated-crypto mint predicates, not a new flag.
  */
 export function isNeutralAssetCopyPool(pool: MintPair): boolean {
@@ -30,8 +31,9 @@ export function isNeutralAssetCopyPool(pool: MintPair): boolean {
 }
 
 export function centerRangeLabel(pool: MintPair): string {
-  if (hasMints(pool) && isLstPool(pool)) return CENTER_ON_STAKE_RATE_LABEL;
-  if (hasMints(pool) && isBtcPool(pool)) return CENTER_ON_CURRENT_PRICE_LABEL;
+  // Only SOL/hSOL has an official stake-rate reader; other curated LSTs (SOL/JupSOL) center on the pool price.
+  if (hasMints(pool) && isSolHsolMintPair(pool.mintA, pool.mintB)) return CENTER_ON_STAKE_RATE_LABEL;
+  if (hasMints(pool) && (isLstPool(pool) || isBtcPool(pool))) return CENTER_ON_CURRENT_PRICE_LABEL;
   return CENTER_ON_FAIR_LABEL;
 }
 

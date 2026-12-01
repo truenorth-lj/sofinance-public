@@ -143,6 +143,52 @@ describe("blog content", () => {
     expect(blogTimeProps("2026-10-23")).toEqual({ datetime: "2026-10-23" });
   });
 
+  it("publishes the 23/5 tokenized-stocks article with crawlable metadata, sources, and the X Article link", () => {
+    const article = getBlogArticle("us-stocks-23-5-trading-tokenized-stocks-weekend");
+    expect(article).not.toBeNull();
+    expect(article?.title).toBe(
+      "Stocks Go 23/5 on Dec 6. For Tokenized Stocks, the Weekend Is What's Left",
+    );
+    expect(article?.description).toMatch(/23\/5 US stock trading on 6 Dec 2026/);
+    expect(article?.datePublished).toBe("2026-11-30");
+    expect(article?.dateModified).toBe("2026-11-30");
+    expect(article?.hero.src).toBe("/blog/us-stocks-23-5-trading-tokenized-stocks-weekend/hero.png");
+    expect(article?.hero.alt).toMatch(/49-hour weekend close/);
+    expect(article?.body).toContain("collect trading fees");
+    expect(article?.body).toContain("Fees not guaranteed");
+    expect(article?.body).toContain("/blog/us-stocks-23-5-trading-tokenized-stocks-weekend/card_mint_hours.png");
+    expect(article?.body).toContain("https://x.com/SoFinancelab/status/2127097323784429999");
+    expect(article?.body).toContain("https://www.nasdaq.com/economic-institute/the-print/all-about-how-235-trading-will-work");
+    expect(article?.body).toContain("https://www.tokenpost.com/news/investing/54562");
+    expect(article?.body).toContain("https://sofinancelab.xyz/pools");
+    expect(article?.body).not.toMatch(/\b(earn|yield|apy|apr|backtest|risk-free|auto-rebalance|re-center)\b/i);
+    expect(getPublicPngSize(article!.hero.src)).toEqual({ width: 2000, height: 800 });
+    expect(getPublicPngSize("/blog/us-stocks-23-5-trading-tokenized-stocks-weekend/card_mint_hours.png")).toEqual({
+      width: 1600,
+      height: 900,
+    });
+    const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
+    expect(html).toContain("<figure");
+    expect(html).toContain("card_mint_hours.png");
+    expect(html).toContain('href="https://x.com/SoFinancelab/status/2127097323784429999"');
+    expect(html).toContain('href="https://www.nyse.com/publicdocs/nyse/markets/nyse-arca/rule-interpretations/2026/Extended_Hours_Trading_(Arca_Equities)_(11.10.2026).pdf"');
+    expect(articles.map((item) => item.slug)).toContain("us-stocks-23-5-trading-tokenized-stocks-weekend");
+    const metadata = blogArticleMetadata(article!);
+    expect(metadata.alternates).toEqual({
+      canonical: "https://sofinancelab.xyz/blog/us-stocks-23-5-trading-tokenized-stocks-weekend",
+    });
+    expect(metadata.openGraph).toMatchObject({
+      type: "article",
+      url: "https://sofinancelab.xyz/blog/us-stocks-23-5-trading-tokenized-stocks-weekend",
+      images: [
+        {
+          url: "https://sofinancelab.xyz/blog/us-stocks-23-5-trading-tokenized-stocks-weekend/hero.png",
+          alt: article!.hero.alt,
+        },
+      ],
+    });
+  });
+
   it("keeps the article body on the same full-width column as the title and hero image", () => {
     const src = readFileSync(resolve("src/components/blog/blog-article-view.tsx"), "utf8");
     expect(src).not.toMatch(/mx-auto\s+mt-3\s+max-w-3xl/);
