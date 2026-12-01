@@ -8,6 +8,10 @@ import { aprSnapshotExpired, aprSnapshotLate } from "@/lib/rwa-freshness";
 import { poolRankGroupOf, type RankGroupLookup, type UnifiedProtocol } from "./model";
 import { hasTooFewDataDays } from "@/lib/min-data-days";
 
+/** English `missing` reasons (the UI words them per locale from `degraded`). */
+export const APR7D_MISSING_DEGRADED = "Not enough recent trading data for a 7-day estimate.";
+export const APR7D_MISSING = "No 7-day estimate right now.";
+
 /** When the pool's APR snapshot was taken, and whether its refresh is late or failed ("Data delayed"). */
 export type AprFreshness = { snapshotAt: string; delayed: boolean };
 export type Apr7dState =
@@ -76,7 +80,7 @@ export function summarizeApr7d(payload: PoolRangeAprPayload, protocol: UnifiedPr
   if (!summary) {
     return {
       status: "missing", freshness, degraded: payload.sample.degraded,
-      reason: payload.sample.degraded ? "Not enough recent trading data for a 7-day estimate." : "No 7-day estimate right now.",
+      reason: payload.sample.degraded ? APR7D_MISSING_DEGRADED : APR7D_MISSING,
     };
   }
   const aprPct = summary.aprPct;

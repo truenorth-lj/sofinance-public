@@ -8,6 +8,8 @@
  * Every send goes through the shared tx pipeline (`useTxPipeline` + `dexTxAdapter`): wallet signAndSend, loading →
  * success / failure with a Solscan link, balances refresh; the pipeline's success notice stays until dismissed.
  */
+import { englishFeeLine, OPEN_COPY } from "@/lib/open-copy";
+import { useLocale } from "@/i18n/locale-context";
 import { CircleAlert, LoaderCircle } from "lucide-react";
 import { CompoundTokenBurst, useCompoundCelebration } from "../compound-celebration";
 import { coinSymbol } from "@/lib/compound-celebration/coins";
@@ -76,12 +78,7 @@ function ExitPreviewUnavailable({ capabilities }: { capabilities: DexCapabilitie
 
 /** "0.1% fee on the part we swap" etc., from the descriptor's fee rule (no DEX knowledge). */
 export function feeLine(rule: FeeRule, swapNoun: string): string {
-  if (rule.kind === "none") return "No platform fee.";
-  const percent = `${rule.bps / 100}%`;
-  const swapped = swapNoun ? `the part we swap ${swapNoun}` : "the part we swap";
-  if (rule.kind === "swap-input-bps") return `A ${percent} platform fee applies only to ${swapped}; nothing is charged on the rest.`;
-  if (rule.kind === "swap-output-bps") return `A ${percent} platform fee applies only to the swapped output.`;
-  return `A ${percent} platform fee applies to the harvested fees.`;
+  return englishFeeLine(rule, swapNoun);
 }
 
 /** The descriptor's own fee copy for an op when it declares one (`meta.feeCopy`), else the generic `feeLine`. */
@@ -200,24 +197,25 @@ function LockNote({ lock }: { lock: PositionLock }) {
 }
 
 export function TxStatus({ tx, successText, walletNote }: { tx: PositionTx; successText: string; walletNote?: string | null }) {
-  const stage = tx.status === "preparing" ? "Preparing the transaction…"
-    : tx.status === "wallet" ? "Confirm in your wallet…"
-    : tx.status === "checking" ? CHECKING_SOLANA_COPY
+  const copy = OPEN_COPY[useLocale()];
+  const stage = tx.status === "preparing" ? copy.tx.preparing
+    : tx.status === "wallet" ? copy.tx.wallet
+    : tx.status === "checking" ? copy.reason(CHECKING_SOLANA_COPY)
     // A voided prompt's transaction could still land: no Try again until it has expired (or it landed: step done).
-    : tx.status === "expiring" ? `${TX_WAITING_PREVIOUS_EXPIRY_COPY}${tx.secondsLeft ? ` About ${tx.secondsLeft} s left.` : ""}`
-    : tx.status === "confirming" ? "Confirming on Solana…" : null;
+    : tx.status === "expiring" ? `${copy.reason(TX_WAITING_PREVIOUS_EXPIRY_COPY)}${tx.secondsLeft ? copy.tx.secondsLeft(tx.secondsLeft) : ""}`
+    : tx.status === "confirming" ? copy.tx.confirming : null;
   if (stage) return <>
     <p role="status" className="mt-3 flex items-center gap-2 text-sm text-cream/80"><LoaderCircle aria-hidden="true" className="size-4 animate-spin" />{stage}</p>
     {tx.status === "wallet" && walletNote ? <p data-testid="registry-wallet-note" className="mt-2 rounded-inset border border-white/20 bg-white/[0.04] p-3 text-sm text-cream/80">{walletNote}</p> : null}
   </>;
   if (tx.status === "success") return <p role="status" className="mt-3 text-sm text-cream/80">
-    {successText}{tx.signature ? <> · <a href={solscanTxUrl(tx.signature)} target="_blank" rel="noreferrer" className="underline">View on Solscan</a></> : null}
+    {successText}{tx.signature ? <> · <a href={solscanTxUrl(tx.signature)} target="_blank" rel="noreferrer" className="underline">{copy.tx.solscan}</a></> : null}
   </p>;
   if (tx.status === "failed") return <div role="alert" className="mt-3 flex gap-2 rounded-inset border border-white/20 bg-white/[0.04] p-3 text-sm text-cream/80">
     <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-    <div><p>{tx.error}</p>
-      {tx.signature ? <a href={solscanTxUrl(tx.signature)} target="_blank" rel="noreferrer" className="mt-1 inline-block underline">View on Solscan</a> : null}
-      {tx.retryable ? <button type="button" onClick={tx.retry} className="mt-2 block text-xs font-semibold underline">Try again</button> : null}
+    <div><p>{tx.error ? copy.reason(tx.error) : tx.error}</p>
+      {tx.signature ? <a href={solscanTxUrl(tx.signature)} target="_blank" rel="noreferrer" className="mt-1 inline-block underline">{copy.tx.solscan}</a> : null}
+      {tx.retryable ? <button type="button" onClick={tx.retry} className="mt-2 block text-xs font-semibold underline">{copy.tx.tryAgain}</button> : null}
     </div>
   </div>;
   if (tx.interrupted) return <InterruptedNote entry={tx.interrupted} onDismiss={tx.dismissInterrupted} />;
@@ -226,11 +224,12 @@ export function TxStatus({ tx, successText, walletNote }: { tx: PositionTx; succ
 
 /** PR10 marker: an earlier multi-step run of this panel stopped half-way (the panel went away between steps). */
 function InterruptedNote({ entry, onDismiss }: { entry: TxInterruption; onDismiss?: () => void }) {
+  const copy = OPEN_COPY[useLocale()];
   return <div role="status" data-testid="tx-interrupted" className="mt-3 flex gap-2 rounded-inset border border-white/20 bg-white/[0.04] p-3 text-sm text-cream/80">
     <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-    <div><p>{txInterruptionMessage(entry)}</p>
-      {entry.signatures.map((signature, index) => <a key={signature} href={solscanTxUrl(signature)} target="_blank" rel="noreferrer" className="mt-1 mr-3 inline-block underline">Step {index + 1} on Solscan</a>)}
-      {onDismiss ? <button type="button" onClick={onDismiss} className="mt-2 block text-xs font-semibold underline">Dismiss</button> : null}
+    <div><p>{copy.reason(txInterruptionMessage(entry))}</p>
+      {entry.signatures.map((signature, index) => <a key={signature} href={solscanTxUrl(signature)} target="_blank" rel="noreferrer" className="mt-1 mr-3 inline-block underline">{copy.tx.stepOnSolscan(index + 1)}</a>)}
+      {onDismiss ? <button type="button" onClick={onDismiss} className="mt-2 block text-xs font-semibold underline">{copy.tx.dismiss}</button> : null}
     </div>
   </div>;
 }

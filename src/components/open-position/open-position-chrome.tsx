@@ -4,14 +4,17 @@ import { useEffect, type ReactNode } from "react";
 import { X } from "lucide-react";
 import Link from "next/link";
 import { DOCS_ROUTES } from "@/lib/public-urls";
+import { OPEN_COPY } from "@/lib/open-copy";
+import { useLocale } from "@/i18n/locale-context";
+import { localizedHref } from "@/i18n/links";
 
 /** Shared Create-position sheet. Visual contract is Raydium's OpenPositionModal. */
 export function OpenPositionChrome({
-  title = "Create position",
+  title,
   subtitle,
   explainer,
   labelledBy,
-  closeAriaLabel = "Close create position",
+  closeAriaLabel,
   closeLocked = false,
   onClose,
   wide = false,
@@ -29,6 +32,8 @@ export function OpenPositionChrome({
   showRisksLink?: boolean;
   children: ReactNode;
 }) {
+  const locale = useLocale();
+  const copy = OPEN_COPY[locale].chrome;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented && !closeLocked) onClose(); };
     document.addEventListener("keydown", onKey);
@@ -37,23 +42,23 @@ export function OpenPositionChrome({
   const requestClose = () => { if (!closeLocked) onClose(); };
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
-      <button type="button" className="absolute inset-0 bg-black/70" aria-label={closeAriaLabel} onClick={requestClose} disabled={closeLocked} />
+      <button type="button" className="absolute inset-0 bg-black/70" aria-label={closeAriaLabel ?? copy.closeCreate} onClick={requestClose} disabled={closeLocked} />
       <div className={`relative z-10 max-h-[92vh] w-full overflow-y-auto rounded-t-[20px] border border-white/12 bg-char p-5 text-cream sm:rounded-[28px] sm:p-6 ${wide ? "max-w-2xl" : "max-w-lg"}`}>
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h2 id={labelledBy} className="text-base font-semibold text-cream">{title}</h2>
+            <h2 id={labelledBy} className="text-base font-semibold text-cream">{title ?? copy.title}</h2>
             {subtitle ? <p className="mt-1 text-xs leading-5 text-smoke">{subtitle}</p> : null}
             {explainer ? <p className="mt-2 text-xs leading-5 text-smoke">{explainer}</p> : null}
           </div>
-          <button type="button" onClick={requestClose} disabled={closeLocked} title={closeLocked ? "Wait until the transaction is sent" : undefined}
-            className="rounded-lg p-1 text-smoke hover:text-cream/90 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Close">
+          <button type="button" onClick={requestClose} disabled={closeLocked} title={closeLocked ? copy.waitUntilSent : undefined}
+            className="rounded-lg p-1 text-smoke hover:text-cream/90 disabled:cursor-not-allowed disabled:opacity-40" aria-label={copy.close}>
             <X className="h-4 w-4" />
           </button>
         </div>
         {showRisksLink ? (
           <div className="mb-4 flex flex-wrap items-center gap-1">
-            <Link href={DOCS_ROUTES.risks} className="text-[11px] text-lemon underline underline-offset-2 hover:text-[#fff27f]">
-              Read risks before you confirm
+            <Link href={localizedHref(DOCS_ROUTES.risks, locale)} className="text-[11px] text-lemon underline underline-offset-2 hover:text-[#fff27f]">
+              {copy.risks}
             </Link>
           </div>
         ) : null}

@@ -30,6 +30,7 @@ function OpenPositionControl({ model, copy }: { model: PublicPoolPageModel; copy
   const t = copy.open;
   const action = openAction(model.pool);
   const label = model.pairLabel;
+  const reason = action.kind === "disabled" || action.kind === "unsupported" || action.kind === "none" ? t.reason(action.reason) : "";
   if (action.kind === "link") {
     return (
       <Link href={action.href} className={openPill} aria-label={t.openPositionIn(label)}>
@@ -40,25 +41,25 @@ function OpenPositionControl({ model, copy }: { model: PublicPoolPageModel; copy
   if (action.kind === "disabled") {
     return (
       <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="open-disabled">
-        <button type="button" disabled aria-disabled="true" title={action.reason}
-          aria-label={`${t.openPositionIn(label)}: ${action.reason}`}
+        <button type="button" disabled aria-disabled="true" title={reason}
+          aria-label={`${t.openPositionIn(label)}: ${reason}`}
           className={cn(openPill, "cursor-not-allowed opacity-45 hover:bg-lemon")}>
           {t.openPosition}
         </button>
-        <span className="text-xs text-cream/70">{action.reason}</span>
+        <span className="text-xs text-cream/70">{reason}</span>
       </span>
     );
   }
   if (action.kind === "unsupported") {
     return (
-      <span data-testid="open-unsupported" aria-disabled="true" title={action.reason}
+      <span data-testid="open-unsupported" aria-disabled="true" title={reason}
         className="inline-flex h-11 cursor-not-allowed items-center gap-1.5 rounded-full border border-white/20 px-4 text-sm font-semibold text-cream/60">
         <span>{t.notSupported}</span>
-        <span className="sr-only">: {action.reason}</span>
+        <span className="sr-only">: {reason}</span>
       </span>
     );
   }
-  if (action.kind === "none") return <span className="text-xs text-cream/70">{action.reason}</span>;
+  if (action.kind === "none") return <span className="text-xs text-cream/70">{reason}</span>;
   return null;
 }
 

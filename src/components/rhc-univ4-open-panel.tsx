@@ -5,7 +5,8 @@ import { evmClientFor, type OpenFlowResult, type PermitJson, type WalletBalances
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { formatUnits, parseUnits } from "viem";
 import { rhcDefaultOpenTicks, rhcRangeSide } from "@/lib/rhc-open-range";
-import { formatRangeStatus } from "@/lib/position-label";
+import { OPEN_COPY } from "@/lib/open-copy";
+import { useLocale } from "@/i18n/locale-context";
 import {
   connectEvmWallet, discoverEvmWallets, ensureRobinhoodChain, guardedWalletRequest, SIGNING_DISABLED_MESSAGE, WalletRequestError,
 } from "@/lib/rhc-wallet/eip1193";
@@ -43,38 +44,41 @@ const fmt = (raw: string | bigint, decimals: number, digits = 6) => {
 export function StepList({ needsApproval, current, signingEnabled, onStep }: {
   needsApproval: boolean; current: OpenStepId | null; signingEnabled: boolean; onStep?: (id: OpenStepId) => void;
 }) {
-  return <ol className="mt-3 space-y-2" aria-label="Wallet steps">
-    {openSteps(needsApproval).map(step => <li key={step.id} className="rounded-xl border border-white/12 p-3" data-step={step.id} aria-current={current === step.id ? "step" : undefined}>
-      <p className="text-xs text-smoke">{stepProgressLabel(step)}</p>
-      <p className="text-sm font-semibold text-cream">{step.label}</p>
-      <p className="text-xs leading-5 text-cream/70">{step.detail}</p>
+  const locale = useLocale();
+  const copy = OPEN_COPY[locale].rhc;
+  return <ol className="mt-3 space-y-2" aria-label={copy.stepsAria}>
+    {openSteps(needsApproval).map(step => { const [label, detail] = copy.stepLabel(step.id, [step.label, step.detail]); return <li key={step.id} className="rounded-xl border border-white/12 p-3" data-step={step.id} aria-current={current === step.id ? "step" : undefined}>
+      <p className="text-xs text-smoke">{locale === "en" ? stepProgressLabel(step) : copy.stepProgress(step.index, step.total)}</p>
+      <p className="text-sm font-semibold text-cream">{label}</p>
+      <p className="text-xs leading-5 text-cream/70">{detail}</p>
       <button type="button" disabled={!signingEnabled || current !== step.id} onClick={() => onStep?.(step.id)}
         className="mt-2 rounded-lg border border-white/25 px-3 py-1.5 text-xs font-semibold text-cream disabled:cursor-not-allowed disabled:opacity-40">
-        {step.id === "sign" ? "Sign in wallet" : "Confirm in wallet"}
+        {step.id === "sign" ? copy.signInWallet : copy.confirmInWallet}
       </button>
-    </li>)}
-    {!signingEnabled ? <li className="text-xs text-amber-200/80" data-testid="signing-disabled">{SIGNING_DISABLED_MESSAGE}</li> : null}
+    </li>; })}
+    {!signingEnabled ? <li className="text-xs text-amber-200/80" data-testid="signing-disabled">{OPEN_COPY[locale].reason(SIGNING_DISABLED_MESSAGE)}</li> : null}
   </ol>;
 }
 
 export function OpenPreview({ result, pool }: { result: OpenFlowResult; pool: RhcPoolView }) {
-  if (result.state === "failed") return <div role="alert" className="mt-4 rounded-xl border border-red-400/40 p-3 text-sm text-red-200">{result.message}</div>;
+  const locale = useLocale();
+  const copy = OPEN_COPY[locale].rhc;
+  if (result.state === "failed") return <div role="alert" className="mt-4 rounded-xl border border-red-400/40 p-3 text-sm text-red-200">{OPEN_COPY[locale].reason(result.message)}</div>;
   const plan = result.plan;
   const z = plan.depositToken.toLowerCase() === pool.token0.address.toLowerCase();
   const tin = z ? pool.token0 : pool.token1, tout = z ? pool.token1 : pool.token0;
   const gas = "gas" in result ? result.gas.limit : result.simulation.gasUsed;
   return <div className="mt-4 space-y-2 rounded-xl border border-white/12 p-3 text-sm text-cream/90" data-testid="open-preview">
     {result.state === "confirm_again"
-      ? <p role="status" className="rounded-lg border border-amber-300/40 p-2 text-amber-100" data-testid="retry-notice">{RETRY_CONFIRM_TEXT.zh}<br />{RETRY_CONFIRM_TEXT.en}</p>
+      ? <p role="status" className="rounded-lg border border-amber-300/40 p-2 text-amber-100" data-testid="retry-notice">{OPEN_COPY[locale].reason(RETRY_CONFIRM_TEXT.zh)}{copy.bilingual ? <><br />{RETRY_CONFIRM_TEXT.en}</> : null}</p>
       : null}
-    <p>Deposit {fmt(plan.amountIn, tin.decimals)} {tin.symbol}</p>
+    <p>{copy.deposit(fmt(plan.amountIn, tin.decimals), tin.symbol)}</p>
     {plan.kind === "swap"
-      ? <p>Swap {fmt(plan.swapIn, tin.decimals)} {tin.symbol} → ≈{fmt(plan.quoteOut, tout.decimals)} {tout.symbol} (min {fmt(plan.minOut, tout.decimals)}, slippage {plan.slippageBps} bps)
-          {plan.ticksCrossed.length ? `, crosses ${plan.ticksCrossed.length} tick(s)` : ""}</p>
-      : <p>No swap needed: the range is on the {tin.symbol} side, so no fee.</p>}
-    {plan.kind === "swap" ? <p>SoFinance fee 0.10% of the swap output: {fmt(plan.fee, tout.decimals)} {tout.symbol}</p> : null}
-    <p data-testid="leftover-note">{result.leftover.message.zh}<br /><span className="text-cream/70">{result.leftover.message.en}</span></p>
-    <p className="text-xs text-smoke">Simulated on Robinhood Chain at block {plan.blockNumber}; gas {"gas" in result ? "limit" : "used"} {Number(gas).toLocaleString("en-US")}.</p>
+      ? <p>{copy.swap(fmt(plan.swapIn, tin.decimals), tin.symbol, fmt(plan.quoteOut, tout.decimals), tout.symbol, fmt(plan.minOut, tout.decimals), plan.slippageBps, plan.ticksCrossed.length)}</p>
+      : <p>{copy.noSwap(tin.symbol)}</p>}
+    {plan.kind === "swap" ? <p>{copy.fee(fmt(plan.fee, tout.decimals), tout.symbol)}</p> : null}
+    <p data-testid="leftover-note">{OPEN_COPY[locale].reason(result.leftover.message.zh)}{copy.bilingual ? <><br /><span className="text-cream/70">{result.leftover.message.en}</span></> : null}</p>
+    <p className="text-xs text-smoke">{copy.simulated(String(plan.blockNumber), !("gas" in result), Number(gas).toLocaleString("en-US"))}</p>
   </div>;
 }
 
@@ -88,12 +92,13 @@ type Sent = { kind: "approve" | "execute"; hash: string; status: "pending" | "su
 type ExecResult = Extract<OpenFlowResult, { state: "ready" | "confirm_again" }>;
 
 export function TxStatus({ sent }: { sent: Sent }) {
-  const label = sent.kind === "approve" ? "Approval" : "Open transaction";
-  const status = { pending: "waiting for confirmation…", success: "confirmed", reverted: "reverted", timeout: "not confirmed after 2 minutes; check the explorer" }[sent.status];
+  const copy = OPEN_COPY[useLocale()].rhc;
+  const label = copy.txLabel(sent.kind);
+  const status = copy.txStatus(sent.status);
   return <p role="status" className="mt-3 text-sm text-cream/90" data-testid={`tx-${sent.kind}`}>
     {label} {status}:{" "}
     <a href={explorerTxUrl(sent.hash)} target="_blank" rel="noopener noreferrer" className="underline">{sent.hash.slice(0, 10)}…{sent.hash.slice(-6)}</a>
-    {sent.positionId ? <span> · Position NFT #{sent.positionId}</span> : null}
+    {sent.positionId ? <span>{copy.positionNft(sent.positionId)}</span> : null}
   </p>;
 }
 
@@ -129,6 +134,8 @@ export function RhcUniv4OpenPanel({ pool, signingEnabled, receiptPoll, initialWa
   /** Called after an open transaction confirms and its position NFT is tracked. */
   onOpened?: (positionId: string) => void;
 }) {
+  const locale = useLocale();
+  const copy = OPEN_COPY[locale].rhc;
   const [wallet, setWallet] = useState<Wallet | null>(initialWallet);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -428,7 +435,7 @@ export function RhcUniv4OpenPanel({ pool, signingEnabled, receiptPoll, initialWa
   const token0Bal = balances ? fmtBalance(balances.tokens[pool.token0.address.toLowerCase()] ?? 0n, pool.token0.decimals) : null;
   const token1Bal = balances ? fmtBalance(balances.tokens[pool.token1.address.toLowerCase()] ?? 0n, pool.token1.decimals) : null;
 
-  return <div aria-label="Open a Robinhood Chain position">
+  return <div aria-label={copy.panelAria}>
     <OpenPositionFormFields
       assets={[
         { id: "0", label: token0Bal ? `${pool.token0.symbol} · ${token0Bal}` : pool.token0.symbol },
@@ -454,28 +461,28 @@ export function RhcUniv4OpenPanel({ pool, signingEnabled, receiptPoll, initialWa
             </p> : null}
           </div>
         ) : null}
-        {pool.status !== "listed" ? <p role="alert" className="mt-3 text-sm text-red-200">This pool is delisted; opening is disabled.</p> : null}
+        {pool.status !== "listed" ? <p role="alert" className="mt-3 text-sm text-red-200">{copy.delisted}</p> : null}
         {hasPending ? <div className="mt-3 rounded-xl border border-amber-300/40 p-3 text-sm" role="status">
-          <p>{history.invalid ? RHC_HISTORY_ERROR : history.attempt?.hash ? "Check the original Robinhood Chain transaction before opening again." : RHC_UNKNOWN_SEND}</p>
+          <p>{history.invalid ? OPEN_COPY[locale].reason(RHC_HISTORY_ERROR) : history.attempt?.hash ? copy.checkOriginal : OPEN_COPY[locale].reason(RHC_UNKNOWN_SEND)}</p>
           {history.attempt?.hash ? <>
             <TxStatus sent={{ kind: history.attempt.kind, hash: history.attempt.hash, status: "pending" }} />
-            <button type="button" disabled={busy} onClick={() => void recheck()} className="mt-2 underline disabled:opacity-40">Check original transaction</button>
+            <button type="button" disabled={busy} onClick={() => void recheck()} className="mt-2 underline disabled:opacity-40">{copy.checkOriginalButton}</button>
           </> : null}
         </div> : null}
         {rangeChanged ? (
           <div className="mt-3 rounded-xl border border-amber-300/40 p-3 text-sm" role="status" data-testid="rhc-range-changed">
-            <p>The on-chain tick moved to {rangeChanged.toTick}. The range is now {rangeChanged.next.tickLower} to {rangeChanged.next.tickUpper} (was {rangeChanged.previous.tickLower}–{rangeChanged.previous.tickUpper}). Confirm to preview this range.</p>
-            <button type="button" disabled={busy} data-testid="rhc-confirm-new-range" onClick={() => { setTickOverride(rangeChanged.toTick); setRangeChanged(null); }} className="mt-2 underline disabled:opacity-40">Confirm new range</button>
+            <p>{copy.rangeMoved(rangeChanged.toTick, rangeChanged.next.tickLower, rangeChanged.next.tickUpper, rangeChanged.previous.tickLower, rangeChanged.previous.tickUpper)}</p>
+            <button type="button" disabled={busy} data-testid="rhc-confirm-new-range" onClick={() => { setTickOverride(rangeChanged.toTick); setRangeChanged(null); }} className="mt-2 underline disabled:opacity-40">{copy.confirmRange}</button>
           </div>
         ) : null}
         {(() => {
           const ticks = rangeChanged?.next ?? rhcDefaultOpenTicks({ ...pool, tick: tickOverride ?? pool.tick }, halfWidth);
           const currentTick = rangeChanged?.toTick ?? (result && "plan" in result && typeof result.plan.tick === "number" ? result.plan.tick : (tickOverride ?? pool.tick));
           if (!ticks || currentTick === null) return null;
-          const status = formatRangeStatus(rhcRangeSide(currentTick, ticks.tickLower, ticks.tickUpper));
-          return status ? <p className="mt-3 text-xs text-smoke" data-testid="rhc-open-range-status" title="In range means the current pool price is within your selected range and the position can collect trading fees. It stops collecting trading fees while the price is outside the range.">Status: {status}</p> : null;
+          const status = OPEN_COPY[locale].modal.status(rhcRangeSide(currentTick, ticks.tickLower, ticks.tickUpper));
+          return status ? <p className="mt-3 text-xs text-smoke" data-testid="rhc-open-range-status" title={OPEN_COPY[locale].modal.statusTitle}>{status}</p> : null;
         })()}
-        {error ? <p role="alert" className="mt-3 text-sm text-red-200">{error}</p> : null}
+        {error ? <p role="alert" className="mt-3 text-sm text-red-200">{OPEN_COPY[locale].reason(error)}</p> : null}
         {result ? <OpenPreview result={exec ?? result} pool={pool} /> : null}
         {result && result.state !== "failed" ? <StepList needsApproval={needsApproval} current={current} signingEnabled={signingEnabled} onStep={runStep} /> : null}
         {sent && !history.attempt?.hash ? <TxStatus sent={sent} /> : null}
@@ -483,7 +490,7 @@ export function RhcUniv4OpenPanel({ pool, signingEnabled, receiptPoll, initialWa
       </>}
       connected={Boolean(wallet && !walletChanged)}
       onConnect={() => { void connect(); }}
-      submitLabel="Preview open (simulated)"
+      submitLabel={copy.preview}
       onSubmit={() => { void preview(); }}
       submitDisabled={!wallet || busy || hasPending || walletChanged || pool.status !== "listed" || pool.tick === null || rangeChanged !== null}
       submitBusy={busy}

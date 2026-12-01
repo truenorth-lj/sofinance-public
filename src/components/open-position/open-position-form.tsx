@@ -7,7 +7,8 @@ import type { TickRange } from "@/lib/range-apr/selection";
 import { RangePresetPicker } from "../range-apr/range-preset-picker";
 import type { PoolRangeAprState } from "../range-apr/use-pool-range-apr";
 import { OpenPositionChrome, OPEN_POSITION_SUBMIT } from "./open-position-chrome";
-import { centerRangeLabel } from "@/lib/open-range-center";
+import { OPEN_COPY } from "@/lib/open-copy";
+import { useLocale } from "@/i18n/locale-context";
 
 /** Shared subtitle: pair first, then the venue name. */
 export function venueSubtitle(pairLabel: string, venueName: string): string {
@@ -45,7 +46,7 @@ export function OpenPositionFormFields({
   assetId,
   onAssetChange,
   assetSelectId = "open-input-asset",
-  assetPlaceholder = "Select a token",
+  assetPlaceholder,
   assetDisabled = false,
   assetNote,
   amount,
@@ -101,9 +102,10 @@ export function OpenPositionFormFields({
   submitTestId?: string;
   hideSubmit?: boolean;
 }) {
+  const copy = OPEN_COPY[useLocale()].form;
   return (
     <>
-      <label className="block text-xs text-smoke" htmlFor={assetSelectId}>Input asset</label>
+      <label className="block text-xs text-smoke" htmlFor={assetSelectId}>{copy.inputAsset}</label>
       <div className="relative mt-1">
         <select
           id={assetSelectId}
@@ -112,7 +114,7 @@ export function OpenPositionFormFields({
           disabled={assetDisabled}
           onChange={(event) => onAssetChange(event.target.value)}
         >
-          {!assetId ? <option value="">{assetPlaceholder}</option> : null}
+          {!assetId ? <option value="">{assetPlaceholder ?? copy.selectToken}</option> : null}
           {assets.map((asset) => (
             <option key={asset.id} value={asset.id} disabled={asset.disabled}>{asset.label}</option>
           ))}
@@ -123,7 +125,7 @@ export function OpenPositionFormFields({
 
       <div className="mt-3 flex items-end gap-2">
         <div className="flex-1">
-          <label className="block text-xs text-smoke" htmlFor={amountInputId}>Amount</label>
+          <label className="block text-xs text-smoke" htmlFor={amountInputId}>{copy.amount}</label>
           <input
             id={amountInputId}
             className="mt-1 w-full rounded-2xl border border-white/20 bg-white/[0.06] px-3 py-2 text-base sm:text-sm text-cream disabled:opacity-60"
@@ -140,7 +142,7 @@ export function OpenPositionFormFields({
           type="button"
           disabled={maxDisabled}
         >
-          Max
+          {copy.max}
         </button>
       </div>
       {amountProblem}
@@ -165,14 +167,14 @@ export function OpenPositionFormFields({
       {parityCenter ? <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-xs text-cream/80">
         <input type="checkbox" checked={parityCenter.checked} disabled={parityCenter.disabled}
           onChange={(event) => parityCenter.onChange(event.target.checked)} className="size-4 accent-lemon" />
-        {centerRangeLabel(parityCenter)}
+        {copy.center(parityCenter)}
       </label> : null}
       {rangeHint}
       {notes}
 
       {hideSubmit ? null : !connected ? (
         <button type="button" onClick={onConnect} className={OPEN_POSITION_SUBMIT}>
-          Connect wallet
+          {copy.connectWallet}
         </button>
       ) : (
         <button
@@ -247,12 +249,13 @@ export function RhcRangeButtons({
   onChange: (ticks: number) => void;
   disabled?: boolean;
 }) {
+  const copy = OPEN_COPY[useLocale()];
   return (
     <>
       <div className="mt-4 flex items-center gap-1.5 text-xs text-smoke">
-        <span>Price range (minimum ±10 ticks)</span>
+        <span>{copy.rhc.rangeLabel}</span>
       </div>
-      <div className="mt-2 grid auto-cols-fr grid-flow-col gap-1.5 sm:gap-2" role="group" aria-label="Price range presets">
+      <div className="mt-2 grid auto-cols-fr grid-flow-col gap-1.5 sm:gap-2" role="group" aria-label={copy.picker.presetsAria}>
         {RHC_TICK_PRESETS.map((ticks) => {
           const active = halfWidth === ticks;
           return (
@@ -267,16 +270,16 @@ export function RhcRangeButtons({
                 : "border-white/20 text-smoke hover:border-white/40 hover:text-cream/90"} disabled:cursor-not-allowed disabled:opacity-50`}
               data-testid={`rhc-preset-${ticks}`}
             >
-              <span className="max-w-full truncate text-xs font-semibold leading-4">±{ticks} ticks</span>
+              <span className="max-w-full truncate text-xs font-semibold leading-4">{copy.rhc.ticks(ticks)}</span>
               <span className={RANGE_BAND}>≈±{((1.0001 ** ticks - 1) * 100).toFixed(2)}%</span>
             </button>
           );
         })}
       </div>
       <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-xs" aria-live="polite">
-        <p className="text-smoke">Est. fee APR · not a prediction</p>
+        <p className="text-smoke">{copy.picker.aprLabel}</p>
         <p className="mt-2 flex h-7 items-center text-[1.75rem] font-medium leading-none tracking-[-0.035em] text-smoke" data-testid="range-apr-headline">—</p>
-        <p className="mt-2 text-[11px] leading-5 text-smoke">7-day estimate is shown on the pool card.</p>
+        <p className="mt-2 text-[11px] leading-5 text-smoke">{copy.rhc.estimate7d}</p>
       </div>
     </>
   );

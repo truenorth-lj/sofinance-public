@@ -5,23 +5,19 @@ import { ArrowUpRight, X } from "lucide-react";
 import Decimal from "decimal.js";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_PLAN_DAYS } from "@/lib/lp-plan-intent";
-import { aprWindowAvgLabel } from "@/lib/lp-plan-best-apr";
 import { lowPlanApr, parsePlanAssetAmount, planAssetAmounts, planAssetPresetLabel } from "@/lib/lp-plan-shares";
-import { PLAN_HIDDEN_RISK_LINE } from "@/lib/lp-plan-notice";
-import { planCutCopy } from "@/lib/lp-plan-pool-terms";
-import { shareCalcPriceMoveNote } from "@/lib/pool-kind-copy";
+import { CALC_COPY, type CalcCopy } from "@/lib/calc-copy";
+import { useLocale } from "@/i18n/locale-context";
 import { cn } from "@/lib/cn";
-import { CALCULATE_LABEL } from "@/lib/unified-pools/calculate-label";
 import { HodlVsPool } from "../plan/hodl-vs-pool";
 import { approxUsd, formatCostInUnit, formatInUnit, formatPct, formatSignedInUnit, formatSignedPct } from "../plan/format";
-import { usePoolYield } from "../plan/use-pool-yield";
-import { planAprLabel, poolPlanBasis, projectOnBasis, type PlanWindow, type PoolPlanBasis } from "../plan/pool-plan-basis";
+import { POOL_YIELD_NO_DAYS, usePoolYield } from "../plan/use-pool-yield";
+import { poolPlanBasis, projectOnBasis, type PlanWindow, type PoolPlanBasis } from "../plan/pool-plan-basis";
 import type { OpenAction } from "./pool-list";
 import { ProjectionChart } from "./projection-chart";
 
 /** Horizons offered in the dialog, as the chart's range switch. */
 const SHARE_CALC_DAYS = [30, 90, 180, 365] as const;
-const rangeLabel = (days: number) => (days === 365 ? "1Y" : `${days}D`);
 
 const panel = "rounded-xl border border-white/10 bg-white/[0.03]";
 
@@ -45,15 +41,15 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Full-width open button for the side panel; it follows the pool card's open action. */
-function OpenCta({ action, label }: { action: OpenAction; label: string }) {
+function OpenCta({ action, label, copy }: { action: OpenAction; label: string; copy: CalcCopy }) {
   const cls = "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-lemon text-sm font-semibold text-ink outline-none transition-colors hover:bg-lemon/90 focus-visible:shadow-[0_0_0_3px_var(--color-cream)]";
-  const content = <>Open position<ArrowUpRight className="h-4 w-4" aria-hidden="true" /></>;
-  if (action.kind === "open") return <button type="button" onClick={action.onOpen} className={cls} aria-label={`Open position in ${label}`}>{content}</button>;
-  if (action.kind === "link") return <Link href={action.href} className={cls} aria-label={`Open position in ${label}`}>{content}</Link>;
+  const content = <>{copy.openPosition}<ArrowUpRight className="h-4 w-4" aria-hidden="true" /></>;
+  if (action.kind === "open") return <button type="button" onClick={action.onOpen} className={cls} aria-label={copy.openPositionIn(label)}>{content}</button>;
+  if (action.kind === "link") return <Link href={action.href} className={cls} aria-label={copy.openPositionIn(label)}>{content}</Link>;
   return <div>
-    <button type="button" disabled aria-disabled="true" aria-label={`Open position in ${label}: ${action.reason}`}
+    <button type="button" disabled aria-disabled="true" aria-label={`${copy.openPositionIn(label)}: ${copy.disabledReason(action.reason)}`}
       className={cn(cls, "cursor-not-allowed bg-white/10 text-cream/40 hover:bg-white/10")}>{content}</button>
-    <p className="mt-2 text-[12px] text-smoke">{action.reason}</p>
+    <p className="mt-2 text-[12px] text-smoke">{copy.disabledReason(action.reason)}</p>
   </div>;
 }
 
@@ -90,6 +86,8 @@ export function shareCalcProjection(basis: PoolPlanBasis, amount: string, days: 
  * (`projectPoolPlan`); read-only. No complete day of data hides the numbers; a short window or a small pool gets a note (`planDataNotice`).
  */
 export function ShareCalcDialog({ pool, open, onClose }: { pool: ShareCalcPool; open: OpenAction; onClose: () => void }) {
+  const copy = CALC_COPY[useLocale()];
+  const rangeLabel = copy.range;
   const poolYield = usePoolYield(pool.poolAddress);
   const basis = useMemo(() => poolPlanBasis(pool, poolYield), [pool, poolYield]);
   const { symbols, shareSymbol, assetSymbol, unit, notice, best, terms, exit } = basis;
@@ -110,22 +108,22 @@ export function ShareCalcDialog({ pool, open, onClose }: { pool: ShareCalcPool; 
   }, [onClose]);
 
   const waiting = !amount
-    ? `Enter an amount in ${assetSymbol} to see the projection.`
+    ? copy.enterAmount(assetSymbol)
     : notice?.kind === "hide"
-      ? notice.message
+      ? copy.notice(notice)
       : poolYield.status === "unavailable"
-      ? poolYield.reason
-      : "Reading this pool's past fees…";
+      ? copy.dataReason(poolYield.reason, poolYield.reason === POOL_YIELD_NO_DAYS)
+      : copy.reading;
   // Opening from here closes this dialog first, so the open flow is never stacked under it.
   const openFromHere: OpenAction = open.kind === "open" ? { kind: "open", onOpen: () => { onClose(); open.onOpen(); } } : open;
   const plan = projection?.best ?? null;
   const ahead = plan ? new Decimal(plan.vsHold).gte(0) : true;
 
   return <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" data-testid="share-calc-dialog">
-    <button type="button" tabIndex={-1} aria-label="Close share calculator" onClick={onClose} className="absolute inset-0 bg-black/70" />
-    <section role="dialog" aria-modal="true" aria-label={`${CALCULATE_LABEL} for ${pool.pairLabel}`}
+    <button type="button" tabIndex={-1} aria-label={copy.closeCalculator} onClick={onClose} className="absolute inset-0 bg-black/70" />
+    <section role="dialog" aria-modal="true" aria-label={copy.dialog(pool.pairLabel)}
       className="relative max-h-[100dvh] w-full overflow-y-auto rounded-t-2xl border border-white/10 bg-char p-4 text-cream sm:max-w-5xl sm:rounded-2xl sm:p-6">
-      <button ref={closeRef} type="button" aria-label="Close" onClick={onClose}
+      <button ref={closeRef} type="button" aria-label={copy.close} onClick={onClose}
         className="absolute right-3 top-3 z-10 rounded-lg p-2 text-cream/70 outline-none hover:bg-white/5 hover:text-cream focus-visible:shadow-[0_0_0_2px_var(--color-cream)]">
         <X className="size-5" aria-hidden="true" />
       </button>
@@ -135,12 +133,12 @@ export function ShareCalcDialog({ pool, open, onClose }: { pool: ShareCalcPool; 
         <aside className="flex min-w-0 flex-col gap-3 pt-9 lg:order-2">
           <div className={cn(panel, "bg-white/[0.05] p-4")}>
             <div className="flex items-center justify-between text-[12px] text-smoke">
-              <span>You put in</span>
+              <span>{copy.youPutIn}</span>
               {amount && approxUsd(amount, unit) ? <span className="tabular-nums" data-testid="share-calc-input-usd">{approxUsd(amount, unit)}</span> : null}
             </div>
             <div className="mt-2 flex items-center justify-between gap-3">
               <span className="rounded-lg bg-white/[0.06] px-2.5 py-1 text-sm font-semibold">{assetSymbol}</span>
-              <input value={amountText} onChange={(event) => setAmountText(event.target.value)} inputMode="decimal" aria-label={`Amount in ${assetSymbol}`}
+              <input value={amountText} onChange={(event) => setAmountText(event.target.value)} inputMode="decimal" aria-label={copy.amountIn(assetSymbol)}
                 aria-invalid={!amount}
                 className={cn("w-0 min-w-0 flex-1 bg-transparent text-right text-2xl font-medium tabular-nums text-cream outline-none",
                   !amount && "text-coral")} />
@@ -157,47 +155,47 @@ export function ShareCalcDialog({ pool, open, onClose }: { pool: ShareCalcPool; 
 
           <div className={cn(panel, "p-4")}>
             <div className="flex items-center justify-between text-[12px] text-smoke">
-              <span>After {rangeLabel(days)}, HODL + {shareSymbol ? "more shares" : "fees"}</span>
+              <span>{copy.after(rangeLabel(days), Boolean(shareSymbol))}</span>
             </div>
             <p className={cn("mt-1 text-2xl font-medium tabular-nums", plan ? (ahead ? "text-mint" : "text-coral") : "text-cream/40")}>
               {plan ? formatInUnit(plan.exitValue, unit) : "—"}
             </p>
             {plan && approxUsd(plan.exitValue, unit) ? <p className="text-[11px] tabular-nums text-smoke/80">{approxUsd(plan.exitValue, unit)}</p> : null}
-            <p className="text-[12px] text-smoke">{holdLabel}{shareSymbol ? ` + more ${shareSymbol}` : ""}</p>
+            <p className="text-[12px] text-smoke">{holdLabel}{shareSymbol ? copy.plusMore(shareSymbol) : ""}</p>
           </div>
 
-          <OpenCta action={openFromHere} label={pool.pairLabel} />
+          <OpenCta action={openFromHere} label={pool.pairLabel} copy={copy} />
 
           {plan && (notice?.kind === "warn" || notice?.kind === "info") ? <p role="note" data-testid={notice.kind === "warn" ? "share-calc-warning" : "share-calc-info"}
-            className="rounded-xl border border-lemon/30 bg-lemon/10 px-4 py-3 text-[12px] leading-relaxed text-cream">{notice.message}</p> : null}
+            className="rounded-xl border border-lemon/30 bg-lemon/10 px-4 py-3 text-[12px] leading-relaxed text-cream">{copy.notice(notice)}</p> : null}
 
           {plan && projection && best ? <dl className={cn(panel, "px-4 py-2.5")} data-testid="share-calc-assumptions">
-            <InfoRow label={planAprLabel(best)}>{formatPct(plan.cappedAprPct)}</InfoRow>
-            <InfoRow label="Fees collected">{formatInUnit(plan.feesEarned, unit)}</InfoRow>
-            <InfoRow label={planCutCopy(terms, best).cutRowLabel}>{`${Math.round((1 - terms.lpFeeShare) * 100)}%`}</InfoRow>
-            <InfoRow label={`Opening cost (${assetSymbol} deposit)`}>{formatCostInUnit(plan.entryCost, unit)}</InfoRow>
-            <InfoRow label={exit === "usdc" ? "Closing cost (to USDC)" : "Closing cost (keep tokens)"}>{formatCostInUnit(plan.exitCost, unit)}</InfoRow>
+            <InfoRow label={copy.aprLabel(best)}>{formatPct(plan.cappedAprPct)}</InfoRow>
+            <InfoRow label={copy.feesCollected}>{formatInUnit(plan.feesEarned, unit)}</InfoRow>
+            <InfoRow label={copy.protocolCut(terms, best)}>{`${Math.round((1 - terms.lpFeeShare) * 100)}%`}</InfoRow>
+            <InfoRow label={copy.openingCost(assetSymbol)}>{formatCostInUnit(plan.entryCost, unit)}</InfoRow>
+            <InfoRow label={copy.closingCost(exit)}>{formatCostInUnit(plan.exitCost, unit)}</InfoRow>
             {projection.low && projection.lowWindow ? (
-              <InfoRow label={`At the ${aprWindowAvgLabel(projection.lowWindow, "pool avg")}`}>{`${formatSignedInUnit(projection.low.vsHold, unit)} vs HODL`}</InfoRow>
+              <InfoRow label={copy.atLow(projection.lowWindow)}>{copy.tiles.vsHodl(formatSignedInUnit(projection.low.vsHold, unit))}</InfoRow>
             ) : null}
           </dl> : null}
           {notice?.kind === "hide" ? <p className="px-1 text-[11px] leading-relaxed text-smoke" data-testid="share-calc-risk">
-            {PLAN_HIDDEN_RISK_LINE}
+            {copy.hiddenRisk}
           </p> : <p className="px-1 text-[11px] leading-relaxed text-smoke" data-testid="share-calc-footnote">
-            {`Best case from the pool's past fees, the same fees every day (not compounded), counted in ${assetSymbol}: fees ${planCutCopy(terms, best).lpShareLabel}, ${terms.openCost.rowLabel} to open, ${terms.exitCost[exit].label}.${projection?.capped ? " Fees are capped at what the pool actually paid, shared with your deposit." : best?.poolFeesPerDayUsd !== undefined ? ` This pool's ${assetSymbol} price is unknown right now, so fees are not capped at what the pool paid and no dollar value is shown.` : ""} ${shareCalcPriceMoveNote(pool)} Network fees are ignored. Not a forecast.`}
+            {copy.footnote({ asset: assetSymbol, terms, exit, capped: Boolean(projection?.capped), priceUnknown: best?.poolFeesPerDayUsd !== undefined, pool, window: best })}
           </p>}
         </aside>
 
         {/* Main column: tiles, then the chart. */}
         <div className="flex min-w-0 flex-col gap-4 lg:order-1">
           {plan ? <div className="pr-10">
-            <HodlVsPool comparison={plan} poolLabel={pool.pairLabel} shareSymbol={shareSymbol} holdLabel={holdLabel} unit={unit} />
+            <HodlVsPool comparison={plan} poolLabel={pool.pairLabel} shareSymbol={shareSymbol} holdLabel={holdLabel} unit={unit} copy={copy.tiles} />
           </div> : <p role="status" className="pr-10 pt-2 text-sm text-smoke">{waiting}</p>}
 
           <div className={cn(panel, "p-4")}>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
-              <span className="border-b-2 border-cream pb-2.5 -mb-[13px] text-sm font-medium">Projected value</span>
-              <div role="group" aria-label="Horizon" className="flex gap-1">
+              <span className="border-b-2 border-cream pb-2.5 -mb-[13px] text-sm font-medium">{copy.projected}</span>
+              <div role="group" aria-label={copy.horizon} className="flex gap-1">
                 {SHARE_CALC_DAYS.map((option) => (
                   <button key={option} type="button" aria-pressed={days === option} onClick={() => setDays(option)}
                     className={cn("h-7 rounded-md px-2.5 text-[12px] font-semibold outline-none transition-colors focus-visible:shadow-[0_0_0_2px_var(--color-lilac)]",
@@ -209,7 +207,7 @@ export function ShareCalcDialog({ pool, open, onClose }: { pool: ShareCalcPool; 
             </div>
             <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
               <p className="text-2xl font-medium tabular-nums">{plan ? formatInUnit(plan.exitValue, unit) : "—"}</p>
-              {projection ? <dl className="flex gap-4 text-right" aria-label="Difference vs HODL by horizon">
+              {projection ? <dl className="flex gap-4 text-right" aria-label={copy.differenceByHorizon}>
                 {projection.byHorizon.map((item) => (
                   <div key={item.days}>
                     <dt className="text-[11px] text-smoke">{rangeLabel(item.days)}</dt>
@@ -221,7 +219,7 @@ export function ShareCalcDialog({ pool, open, onClose }: { pool: ShareCalcPool; 
               </dl> : null}
             </div>
             <div className="mt-4">
-              {plan ? <ProjectionChart comparison={plan} low={projection?.low ?? null} now={now} unit={unit} />
+              {plan ? <ProjectionChart comparison={plan} low={projection?.low ?? null} now={now} unit={unit} copy={copy.chart} />
                 : <div className="h-56 sm:h-64" aria-hidden="true" />}
             </div>
           </div>

@@ -88,7 +88,7 @@ SoFinance 从不持有你的代币，仓位始终是标准的 Raydium 或 Meteor
 
 你也可以让 AI 助手通过我们的 [MCP 服务器（英文）](/app/ai)为 Raydium 仓位准备复投。它会准备一笔未签名、已模拟的交易；仍须由你的钱包签名。
 
-要找一个池子开始，请查看[流动性池页面](/zh-hans/pools)，例如 [Raydium CLMM 上的 SPCXx / SPCX（1 bps）](/zh-hans/pools/spcx-spcxx-raydium-1bps)、[Raydium CLMM 上的 MSTRx / MSTR](/zh-hans/pools/mstr-mstrx)或 [Meteora DLMM 上的 NVDAx / NVDA](/zh-hans/pools/nvda-nvdax-meteora)。每个池子页面都会显示在最佳区间存入 $1,000 时的 7 天估算手续费 APR。非价格预测。手续费不保证。
+要找一个池子开始，请查看[流动性池页面](/zh-hans/pools)，例如 [Raydium CLMM 上的 SPCXx / SPCX（1 bps）](/zh-hans/pools/spcx-spcxx-raydium-1bps)、[Raydium CLMM 上的 MSTRx / MSTR](/zh-hans/pools/mstr-mstrx)或 [Meteora DLMM 上的 NVDAx / NVDA](/zh-hans/pools/nvda-nvdax-meteora)。每个池子页面都会显示在最佳区间存入 $1,000 时的 7 天估算手续费 APR。不是预测。手续费不保证。
 
 ## 常见问题
 

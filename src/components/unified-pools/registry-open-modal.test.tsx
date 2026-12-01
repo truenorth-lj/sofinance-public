@@ -8,6 +8,7 @@ import { dexDescriptors, SOL_NEED_UNKNOWN_COPY, OPEN_RANGES_UNAVAILABLE, DEPOSIT
 import type { OpenRanges } from "@/lib/dex/client";
 import type { PoolRangeAprPayload } from "@/lib/range-apr/types";
 import type { UnifiedPool } from "@/lib/unified-pools/model";
+import { LocaleProvider } from "@/i18n/locale-context";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const WALLET = "EweT1111111111111111111111111111111111111111";
@@ -372,3 +373,29 @@ describe("RegistryOpenModal range-center copy", () => {
     expect(label).not.toContain("Center range on the official stake rate");
   });
 });
+
+describe("RegistryOpenModal in zh-hans", () => {
+  it("words the form, costs, fee line and cap reason in zh; English-only parts are names, symbols and numbers", async () => {
+    await act(async () => root.render(<LocaleProvider locale="zh-hans"><RegistryOpenModal pool={pool} descriptor={descriptor} ranges={ranges} apr={apr} onClose={vi.fn()} /></LocaleProvider>));
+    const select = container.querySelector<HTMLSelectElement>("#registry-open-token")!;
+    await act(async () => { select.value = USDC_MINT; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    await type("1");
+    const text = container.textContent!;
+    expect(text).toContain("开仓");
+    expect(text).toContain("存入资产");
+    expect(text).toContain("确认前请阅读风险说明");
+    expect(container.querySelector("a[href='/zh-hans/docs/risks']")!.textContent).toBe("确认前请阅读风险说明");
+    expect(text).toContain("暂时无法开仓：此区间跨 200 个 bin，一个仓位最多容纳 70 个。");
+    const costs = container.querySelector("[data-testid=registry-open-costs]")!.textContent!;
+    expect(costs).toContain("仓位账户租金：约 0.0419 SOL，平仓时退还。");
+    expect(costs).toContain("仅对我们兑换成池内代币的部分收取 0.1% 平台费，其余部分不收费。");
+    expect(costs).toContain("本次开仓约 0.001 USDC。");
+    expect(costs).toContain("网络费由你的钱包设定。");
+    expect(costs).toContain("你的钱包会依次请你批准 2 笔交易。");
+    // Leftover English words: only names (Meteora, Micro/Standard/Wide, SOL, USDC, TSLA…), APR and bin.
+    const words = text.replace(/Meteora|TSLAx|TSLA|USDC|SOL|APR|Micro|Tight|Standard|Wide|Best|bin|tick/g, " ").match(/[A-Za-z]{3,}/g) ?? [];
+    expect(words).toEqual([]);
+    expect(text).not.toMatch(/赚|收益|保本|免费|免手续费|零费用/);
+  });
+});
+

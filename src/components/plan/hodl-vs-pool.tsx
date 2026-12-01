@@ -3,7 +3,8 @@ import Decimal from "decimal.js";
 import { breakEvenInPeriod } from "@/lib/lp-plan-chart";
 import type { PlanYieldComparison } from "@/lib/lp-plan-yield";
 import { cn } from "@/lib/cn";
-import { approxUsd, daysWord, formatAmount, formatInUnit, formatSignedInUnit, formatSignedPct, USD_UNIT, type AmountUnit } from "./format";
+import { EN_CALC_TILES, type CalcCopy } from "@/lib/calc-copy";
+import { approxUsd, formatAmount, formatInUnit, formatSignedInUnit, formatSignedPct, USD_UNIT, type AmountUnit } from "./format";
 
 /** One stat tile: a small sentence-case label, the value, and an optional line under it. */
 function Tile({ label, value, sub, approx, tone = "plain", ariaLabel }: {
@@ -30,6 +31,7 @@ export function HodlVsPool({
   poolLabel,
   shareSymbol = null,
   unit = USD_UNIT,
+  copy = EN_CALC_TILES,
 }: {
   comparison: PlanYieldComparison;
   /** What the hold side holds, e.g. "SPCX" or "USDC + USDT". */
@@ -39,33 +41,33 @@ export function HodlVsPool({
   shareSymbol?: string | null;
   /** What amounts are counted in (SP-2: the pool's asset in the pools calculator); dollars by default. */
   unit?: AmountUnit;
+  /** Tile wording; English by default (the Plan page), the locale's on the pools calculator. */
+  copy?: CalcCopy["tiles"];
 }) {
   const capital = new Decimal(comparison.capital);
   const vsHold = new Decimal(comparison.vsHold);
   const tone = vsHold.gte(0) ? "up" : "down";
   const breakEven = breakEvenInPeriod(comparison.breakEvenDay, comparison.days);
-  const period = `${comparison.days} ${daysWord(comparison.days)}`;
   // Stock pools grow the share count; the stablecoin pool has no stock, so it just earns fees.
-  const earn = shareSymbol ? "more shares" : "fees";
+  const gain = copy.gain(Boolean(shareSymbol));
 
   return <div data-testid="hodl-vs-pool">
     <h2 id="hodl-vs-pool-heading" className="text-lg font-semibold tracking-[-0.01em] text-cream">
-      HODL vs. HODL <span className="text-lemon">+ {earn}</span>
+      {copy.heading} <span className="text-lemon">+ {gain}</span>
     </h2>
     <p className="mt-0.5 text-[13px] text-smoke">
-      {shareSymbol ? `Collect more ${shareSymbol} while you hold ${shareSymbol}` : `Collect swap fees while you hold ${holdLabel}`}
-      {` · ${unit.kind === "usd" ? `$${formatAmount(capital.toFixed())}` : formatInUnit(capital.toFixed(), unit)} for ${period}`}
+      {copy.collect(shareSymbol, holdLabel)}
+      {copy.forPeriod(unit.kind === "usd" ? `$${formatAmount(capital.toFixed())}` : formatInUnit(capital.toFixed(), unit), comparison.days)}
     </p>
 
     <div className="mt-3 grid grid-cols-2 gap-2.5">
-      <Tile label="HODL" value={formatInUnit(capital.toFixed(), unit)} approx={approxUsd(capital.toFixed(), unit)}
+      <Tile label={copy.hodl} value={formatInUnit(capital.toFixed(), unit)} approx={approxUsd(capital.toFixed(), unit)}
         sub={`${holdLabel} · ${formatSignedInUnit(0, unit)} (0%)`} />
-      <Tile label={`HODL + ${earn}`} value={formatInUnit(comparison.exitValue, unit)} approx={approxUsd(comparison.exitValue, unit)} tone={tone}
+      <Tile label={copy.hodlPlus(Boolean(shareSymbol))} value={formatInUnit(comparison.exitValue, unit)} approx={approxUsd(comparison.exitValue, unit)} tone={tone}
         sub={`${poolLabel} · ${formatSignedInUnit(comparison.endSofinance, unit)} (${formatSignedPct(comparison.endGainPct)})`} />
-      <Tile label="Difference" value={formatSignedInUnit(vsHold.toFixed(), unit)} tone={tone}
-        sub={`${formatSignedPct(vsHold.div(capital).mul(100).toFixed())} vs HODL`} />
-      <Tile label="Break-even" value={breakEven === null ? "Not in this period" : `Day ${breakEven}`}
-        sub="Fees cover opening and closing" />
+      <Tile label={copy.difference} value={formatSignedInUnit(vsHold.toFixed(), unit)} tone={tone}
+        sub={copy.vsHodl(formatSignedPct(vsHold.div(capital).mul(100).toFixed()))} />
+      <Tile label={copy.breakEven} value={copy.breakEvenDay(breakEven)} sub={copy.breakEvenSub} />
     </div>
   </div>;
 }

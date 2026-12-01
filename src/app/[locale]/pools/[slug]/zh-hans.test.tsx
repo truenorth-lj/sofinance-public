@@ -51,9 +51,52 @@ function strings(copy: PoolsCopy): string[] {
       if (fn.length === 3) out.push(String(fn("TSLAx / TSLA", "Solana", null)));
     } else if (value && typeof value === "object") Object.values(value).forEach(walk);
   };
-  walk(copy);
-  return out;
+  // `notes` take structured arguments; they are sampled in noteStrings.
+  const { notes, ...rest } = copy;
+  walk(rest);
+  return [...out, ...noteStrings(notes)];
 }
+
+const FAIR = { shares: [{ symbol: "AAPLx", multiplier: "1.0038" }, { symbol: "AAPL", multiplier: "1.0005" }], fair: { first: "AAPLx", amount: "1.0033", second: "AAPL" } };
+
+function noteStrings(notes: PoolsCopy["notes"]): string[] {
+  return [
+    notes.fair(FAIR), notes.fair({ shares: [], fair: FAIR.fair }),
+    ...["Micro", "Tight (±0.05%)", "Standard (±0.3%)", "Wide (±1%)", "Min (±10 ticks)"].map(notes.range),
+    notes.volume("2.4", "hot"), notes.volume("0.3", "cold"),
+    notes.missing(true), notes.missing(false), notes.degradedData, notes.dynamicFee,
+  ];
+}
+
+describe("zh pool notes", () => {
+  it("words the multiplier note, range chips, volume note and missing reasons in Chinese with the same numbers", () => {
+    const zh = POOLS_COPY["zh-hans"].notes;
+    expect(zh.fair(FAIR)).toBe("1 AAPLx = 1.0038 股。1 AAPL = 1.0005 股。合理价格：1 AAPLx ≈ 1.0033 AAPL");
+    expect(zh.fair({ shares: [], fair: FAIR.fair })).toBe("合理价格：1 AAPLx ≈ 1.0033 AAPL");
+    expect(["Micro", "Tight (±0.05%)", "Min (±10 ticks)"].map(zh.range)).toEqual(["Micro", "Tight（±0.05%）", "Min（±10 个 tick）"]);
+    expect(zh.volume("2.4", "hot")).toBe("今日交易量是 7 天平均的 2.4×，因此今日手续费高于这个 7 天估算。");
+  });
+
+  it("words every Open / Calculate reason the pools pages can show; an unknown reason stays English", async () => {
+    const { UNSUPPORTED_TOKEN_REASONS } = await import("@/lib/unified-pools/model");
+    const { NOT_AVAILABLE_MESSAGE } = await import("@/lib/unified-positions/model");
+    const zh = POOLS_COPY["zh-hans"].open.reason;
+    for (const english of [NOT_AVAILABLE_MESSAGE, ...Object.values(UNSUPPORTED_TOKEN_REASONS)]) {
+      expect(zh(english), english).toMatch(/[\u4e00-\u9fff]/);
+      expect(chineseCopyViolations(zh(english))).toEqual([]);
+      expect(POOLS_COPY.en.open.reason(english)).toBe(english);
+    }
+    expect(zh("Some new reason")).toBe("Some new reason");
+  });
+
+  it("English notes are the existing strings", () => {
+    const en = POOLS_COPY.en.notes;
+    expect(en.fair(FAIR)).toBe("1 AAPLx = 1.0038 shares. 1 AAPL = 1.0005 shares. Fair price: 1 AAPLx ≈ 1.0033 AAPL");
+    expect(en.range("Tight (±0.05%)")).toBe("Tight (±0.05%)");
+    expect(en.volume("2.4", "hot")).toBe("Today's volume is 2.4× the 7-day average, so today's fees run hot next to this 7-day estimate.");
+    expect([en.missing(true), en.missing(false), en.dynamicFee]).toEqual(["Not enough recent trading data for a 7-day estimate.", "No 7-day estimate right now.", "Dynamic"]);
+  });
+});
 
 describe("zh pools copy", () => {
   const en = strings(POOLS_COPY.en);
@@ -70,7 +113,7 @@ describe("zh pools copy", () => {
     zh.forEach((text, index) => {
       expect(chineseCopyViolations(text), text).toEqual([]);
       expect(digits(text), `${en[index]} → ${text}`).toEqual(digits(en[index]!));
-      expect(text.match(/非价格预测/g)?.length ?? 0, text).toBe(en[index]!.match(/not a prediction/gi)?.length ?? 0);
+      expect(text.match(/不是预测/g)?.length ?? 0, text).toBe(en[index]!.match(/not a prediction/gi)?.length ?? 0);
       expect(text.match(/手续费不保证/g)?.length ?? 0, text).toBe(en[index]!.match(/Fees not guaranteed/g)?.length ?? 0);
     });
   });

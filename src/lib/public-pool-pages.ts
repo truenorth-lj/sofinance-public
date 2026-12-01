@@ -14,7 +14,7 @@ import {
   publicPoolPath,
 } from "@/lib/public-urls";
 import { pageMetadata } from "@/lib/seo";
-import { scaledUiFairNote } from "@/lib/fair-price";
+import { scaledUiFairNote, scaledUiFairNoteParts } from "@/lib/fair-price";
 import { CHAIN_LABELS, type UnifiedPool } from "@/lib/unified-pools/model";
 import { DEFAULT_LOCALE, LOCALE_HTML_LANG, type Locale } from "@/i18n/config";
 import { isIndexed } from "@/i18n/coverage";
@@ -235,6 +235,7 @@ export function localizedPoolPageModel(model: PublicPoolPageModel, locale: Local
     metaTitle: copy.detail.metaTitle(title, model.chain, feeTier),
     metaDescription: copy.detail.metaDescription(model.pairLabel, model.dex, model.chain, isCuratedCryptoPool(model.pool)),
     aprHelp: copy.apr.aprHelp,
+    scaledUiFair: (() => { const parts = scaledUiFairNoteParts(model.pool); return parts ? copy.notes.fair(parts) : null; })(),
   };
 }
 

@@ -78,7 +78,8 @@ export function Apr7dValue({ state, size = "lg", lowTvl = false }: {
   const copy = usePoolsCopy();
   const text = state?.status === "ready" ? pct(state.aprPct) : state?.status === "new" ? copy.apr.tooNew
     : state?.status === "missing" ? "—" : "…";
-  const value = <Apr7dPill state={state} size={size} text={text} newTitle={copy.apr.tooNewTitle} />;
+  const value = <Apr7dPill state={state} size={size} text={text} newTitle={copy.apr.tooNewTitle}
+    missingTitle={state?.status === "missing" ? copy.notes.missing(Boolean(state.degraded)) : undefined} />;
   if (size !== "sm") return value;
   // Below 768px a note may wrap ("Data / delayed") so the APR column stays narrow enough for a 360 px screen.
   const line = "whitespace-nowrap font-data text-[10px] uppercase tracking-[0.08em] text-cream/60 max-md:whitespace-normal max-md:text-right max-md:text-[9px] max-md:leading-tight";
@@ -94,8 +95,8 @@ export function Apr7dValue({ state, size = "lg", lowTvl = false }: {
   return <span className="inline-flex flex-col items-end gap-0.5">{value}{notes}</span>;
 }
 
-function Apr7dPill({ state, size, text, newTitle }: { state: Apr7dState | undefined; size: "lg" | "sm"; text: string; newTitle: string }) {
-  return <span data-testid="apr7d" data-apr-status={state?.status ?? "loading"} title={state?.status === "missing" ? state.reason : state?.status === "new" ? newTitle : undefined}
+function Apr7dPill({ state, size, text, newTitle, missingTitle }: { state: Apr7dState | undefined; size: "lg" | "sm"; text: string; newTitle: string; missingTitle?: string }) {
+  return <span data-testid="apr7d" data-apr-status={state?.status ?? "loading"} title={state?.status === "missing" ? missingTitle : state?.status === "new" ? newTitle : undefined}
     className={cn("inline-flex items-center justify-center whitespace-nowrap rounded-full font-semibold tabular-nums",
       size === "lg" ? "h-10 px-4 text-xl max-sm:h-8 max-sm:px-3 max-sm:text-base" : "h-7 min-w-[3.5rem] px-2.5 text-sm max-md:min-w-0 max-md:px-2 max-md:text-[13px]",
       state?.status === "ready" ? "bg-lemon text-ink" : size === "lg" ? "bg-ink/10 text-ink/70" : "bg-white/[0.06] text-cream/70")}>{text}</span>;
@@ -109,6 +110,7 @@ export function OpenButton({ action, label, compact, iconOnlyBelowMd }: {
   iconOnlyBelowMd?: boolean;
 }) {
   const { open: t } = usePoolsCopy();
+  const reason = action.kind === "disabled" || action.kind === "unsupported" || action.kind === "none" ? t.reason(action.reason) : "";
   const cls = cn("group inline-flex shrink-0 items-center whitespace-nowrap justify-between gap-3 rounded-full bg-ink pl-4 pr-1.5 text-sm font-semibold text-cream outline-none transition-transform hover:-translate-y-px focus-visible:shadow-[0_0_0_3px_var(--color-lilac)]",
     compact ? "h-9 bg-lemon text-ink" : "h-11", iconOnlyBelowMd && "max-md:gap-0 max-md:px-1");
   const text = (value: string) => iconOnlyBelowMd ? <span className="max-md:sr-only">{value}</span> : value;
@@ -119,19 +121,19 @@ export function OpenButton({ action, label, compact, iconOnlyBelowMd }: {
   // Below 768px an icon-only Open that cannot be used is a greyed arrow plus an ⓘ with the reason (as the homepage stock
   // cards do), so the four narrow columns still fit a 360 px screen; from 768px up the reason / pill shows as before.
   const narrowInfo = (tip: string) => iconOnlyBelowMd && <span className="md:hidden">
-    <InfoTip label={tip} tone="dark" placement="below">{action.kind === "disabled" || action.kind === "unsupported" ? action.reason : ""}</InfoTip></span>;
+    <InfoTip label={tip} tone="dark" placement="below">{reason}</InfoTip></span>;
   if (action.kind === "disabled") return <span className={cn("inline-flex gap-1.5", compact ? "flex-col items-end" : "flex-wrap items-center gap-x-3",
     iconOnlyBelowMd && "max-md:items-center max-md:gap-0.5")} data-testid="open-disabled">
-    <button type="button" disabled aria-disabled="true" title={action.reason} aria-label={`${t.openPositionIn(label)}: ${action.reason}`}
+    <button type="button" disabled aria-disabled="true" title={reason} aria-label={`${t.openPositionIn(label)}: ${reason}`}
       className={cn(cls, "cursor-not-allowed opacity-45 hover:translate-y-0")}>{text(compact ? t.open : t.openPosition)}{icon}</button>
     <span className={cn("text-xs", compact ? "max-w-[11rem] text-right text-[11px] leading-tight text-smoke max-md:max-w-[6.5rem] max-md:text-[10px]" : "text-ink/65",
-      iconOnlyBelowMd && "max-md:hidden")}>{action.reason}</span>
+      iconOnlyBelowMd && "max-md:hidden")}>{reason}</span>
     {narrowInfo(t.whyDisabled(label))}
   </span>;
-  if (action.kind === "unsupported") return <span data-testid="open-unsupported" aria-disabled="true" title={action.reason} className="inline-flex shrink-0 items-center">
+  if (action.kind === "unsupported") return <span data-testid="open-unsupported" aria-disabled="true" title={reason} className="inline-flex shrink-0 items-center">
     {iconOnlyBelowMd && <span className="inline-flex flex-col items-center gap-0.5 md:hidden" data-testid="open-unsupported-narrow">
       {/* Not an Open action: it says so, like the pill it stands in for. */}
-      <button type="button" disabled aria-label={`${label}: ${t.notSupported}. ${action.reason}`}
+      <button type="button" disabled aria-label={`${label}: ${t.notSupported}. ${reason}`}
         className={cn(cls, "cursor-not-allowed opacity-45 hover:translate-y-0")}>{text(t.open)}{icon}</button>
       {narrowInfo(t.whyUnsupported(label))}
     </span>}
@@ -139,10 +141,10 @@ export function OpenButton({ action, label, compact, iconOnlyBelowMd }: {
       compact ? "min-h-9 whitespace-nowrap border-white/20 px-3 text-cream/60 max-md:px-2 max-md:text-[11px] max-md:leading-tight" : "h-11 border-ink/20 px-4 text-ink/45",
       iconOnlyBelowMd && "max-md:hidden")}>
       <span>{t.notSupported}</span>
-      <InfoTip label={t.whyUnsupported(label)} tone={compact ? "dark" : "light"} placement={compact ? "below" : "above"}>{action.reason}</InfoTip>
+      <InfoTip label={t.whyUnsupported(label)} tone={compact ? "dark" : "light"} placement={compact ? "below" : "above"}>{reason}</InfoTip>
     </span>
   </span>;
-  return <span className={cn("text-xs", compact ? "text-smoke" : "text-ink/60")}>{action.reason}</span>;
+  return <span className={cn("text-xs", compact ? "text-smoke" : "text-ink/60")}>{reason}</span>;
 }
 
 

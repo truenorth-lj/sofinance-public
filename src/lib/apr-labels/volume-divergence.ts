@@ -8,6 +8,19 @@ export function volumeRatio(volume24hUsd: number | null | undefined, avgDailyVol
   return volume24hUsd / avgDailyVolume7dUsd;
 }
 
+/** Ratio text and direction when today's volume diverges from the 7-day average by more than the threshold. */
+export function volumeDivergence(
+  volume24hUsd: number | null | undefined,
+  avgDailyVolume7dUsd: number | null | undefined,
+  threshold = VOLUME_DIVERGENCE_THRESHOLD,
+): { ratioText: string; direction: "hot" | "cold" } | null {
+  const ratio = volumeRatio(volume24hUsd, avgDailyVolume7dUsd);
+  if (ratio === null) return null;
+  if (ratio > threshold) return { ratioText: ratio.toFixed(1), direction: "hot" };
+  if (ratio < 1 / threshold) return { ratioText: ratio.toFixed(1), direction: "cold" };
+  return null;
+}
+
 /** Note to append to APR tooltips when today's volume diverges from the 7-day average by more than the threshold. */
 export function volumeDivergenceNote(
   volume24hUsd: number | null | undefined,

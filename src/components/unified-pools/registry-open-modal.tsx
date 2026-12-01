@@ -30,7 +30,8 @@ import { useTxPipeline } from "../transactions/use-tx-pipeline";
 import { feeCopyFor, openRentLines, TxStatus, tokenAccountRentLine } from "../unified-positions/registry-tools";
 import { useWalletConnection } from "../wallet-connection";
 import { useTxWallet } from "../use-tx-wallet";
-import { formatRangeStatus } from "@/lib/position-label";
+import { OPEN_COPY } from "@/lib/open-copy";
+import { useLocale } from "@/i18n/locale-context";
 import { unitCenterWithCurrentFallback } from "@/lib/open-range-center";
 
 /** Slippage for the swap legs of an open (code constant; PR10 rule: no new env flags). */
@@ -108,8 +109,7 @@ type Balances = { sol: bigint | null; byMint: Record<string, string> };
 type WalletAssets = { assets?: { mint: string; kind: string; balance: string }[] };
 const solText = (lamports: bigint) => (Number(lamports) / 1e9).toFixed(4);
 /** The SOL-short message: what the open needs (rent, network fees, temporary swap accounts, reserve), what the wallet has, and what is missing. */
-const solShortCopy = (need: bigint, have: bigint) =>
-  `Not enough SOL: this open needs about ${solText(need)} SOL (rent, network fees, temporary swap accounts and a small reserve), and your wallet has ${solText(have)} SOL. Add about ${solText(need - have)} SOL to open.`;
+const solShortCopy = (need: bigint, have: bigint, copy = OPEN_COPY.en) => copy.modal.solShort(solText(need), solText(have), solText(need - have));
 const price = (value: number) => (value >= 1 ? value.toPrecision(6) : value.toPrecision(4));
 
 function useWalletBalances(wallet: string | null): Balances | null {
@@ -148,6 +148,7 @@ export type RegistryOpenModalProps = {
 };
 
 export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClose }: RegistryOpenModalProps) {
+  const copy = OPEN_COPY[useLocale()];
   const { address: wallet, connected, connect } = useWalletConnection();
   const txWallet = useTxWallet();
   const adapter = useMemo(() => dexTxAdapter("open"), []);
@@ -183,10 +184,10 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
   let raw: bigint | null = null;
   let problem = "";
   if (token && amount.trim()) {
-    try { raw = parseTokenAmount(amount.trim(), token.decimals); } catch { problem = `Enter an amount with at most ${token.decimals} decimals.`; }
-    if (raw !== null && raw <= 0n) { problem = "Enter an amount above zero."; raw = null; }
+    try { raw = parseTokenAmount(amount.trim(), token.decimals); } catch { problem = copy.modal.decimals(token.decimals); }
+    if (raw !== null && raw <= 0n) { problem = copy.modal.aboveZero; raw = null; }
     const have = balances?.byMint[token.id];
-    if (raw !== null && have !== undefined && raw > BigInt(have)) { problem = `Not enough ${token.symbol}: your wallet has ${formatAmount(have, token.decimals)}.`; raw = null; }
+    if (raw !== null && have !== undefined && raw > BigInt(have)) { problem = copy.modal.notEnough(String(token.symbol), formatAmount(have, token.decimals)); raw = null; }
   }
 
   const usedCenter = canCenterOnParity && preset && centerOnParity
@@ -256,8 +257,9 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
   const tooSmall = blocked ? null : depositTooSmallMessage(quoted?.depositMinimum, token);
   const ready = Boolean(connected && request && quoted && !blocked && !tooSmall && !solUnknown && !solShort && !tx.locked && tx.status !== "success");
   const steps = quoted?.steps ?? descriptor.meta.openSteps.max;
-  const walletNote = tx.status === "wallet" && prepared ? tokenAccountRentLine(prepared.createsTokenAccounts, (mint) => tokens.find((item) => item.id === mint)?.symbol ?? "token") : null;
-  const stepText = tx.step?.of && tx.step.of > 1 && tx.locked ? `Step ${tx.step.step} of ${tx.step.of}` : null;
+  const walletNoteEn = tx.status === "wallet" && prepared ? tokenAccountRentLine(prepared.createsTokenAccounts, (mint) => tokens.find((item) => item.id === mint)?.symbol ?? "token") : null;
+  const walletNote = walletNoteEn ? copy.modal.rent(walletNoteEn) : null;
+  const stepText = tx.step?.of && tx.step.of > 1 && tx.locked ? copy.modal.step(tx.step.step, tx.step.of) : null;
 
   const assets = tokens.map((item) => {
     const have = balances?.byMint[item.id];
@@ -277,16 +279,15 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
       labelledBy="registry-open-heading"
       pairLabel={pool.pairLabel}
       venueName={descriptor.displayName}
-      explainer="Choose a wallet asset and price range. We swap into the pool tokens as needed, then create a new LP position."
+      explainer={copy.modal.explainer}
       closeLocked={tx.closeLocked}
       onClose={onClose}
       assets={assets}
       assetId={token?.id ?? ""}
       onAssetChange={(id) => { setTokenId(id); setAmount(""); }}
       assetSelectId="registry-open-token"
-      assetPlaceholder="Select a token"
       assetDisabled={tx.locked}
-      assetNote={solIsPoolToken ? <p data-testid="registry-open-sol" className="mt-2 text-xs text-smoke">{SOL_REFUSED_COPY}</p> : null}
+      assetNote={solIsPoolToken ? <p data-testid="registry-open-sol" className="mt-2 text-xs text-smoke">{copy.modal.solRefused}</p> : null}
       amount={amount}
       onAmountChange={setAmount}
       amountInputId="registry-open-amount"
@@ -314,34 +315,34 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
       }}
       parityCenter={canCenterOnParity ? { checked: centerOnParity, onChange: setCenterOnParity, disabled: tx.locked, mintA: pool.mintA, mintB: pool.mintB } : undefined}
       rangeHint={!rangesError && payload && presets.length > 0 && !presets.some((item) => item.available)
-        ? <p role="alert" className="mt-2 text-sm text-cream/80">{NO_RANGE_FITS_COPY}</p>
+        ? <p role="alert" className="mt-2 text-sm text-cream/80">{copy.modal.noRangeFits}</p>
         : null}
       notes={<>
-        {rangesError ? <p role="alert" data-testid="registry-open-ranges-error" className="mt-4 text-sm text-cream/80">{rangesError}</p> : null}
-        {!rangesError && !payload ? <p role="status" className="mt-4 flex items-center gap-2 text-sm text-cream/80"><LoaderCircle aria-hidden="true" className="size-4 animate-spin" />Loading this pool&apos;s ranges…</p> : null}
+        {rangesError ? <p role="alert" data-testid="registry-open-ranges-error" className="mt-4 text-sm text-cream/80">{copy.reason(rangesError)}</p> : null}
+        {!rangesError && !payload ? <p role="status" className="mt-4 flex items-center gap-2 text-sm text-cream/80"><LoaderCircle aria-hidden="true" className="size-4 animate-spin" />{copy.modal.loadingRanges}</p> : null}
         <div className="mt-5 space-y-2 rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-xs text-cream/80" data-testid="registry-open-costs">
-          {current && !current.value && !current.error ? <p role="status" className="flex items-center gap-2"><LoaderCircle aria-hidden="true" className="size-4 animate-spin" />Getting a quote…</p> : null}
-          {current?.error ? <p role="alert">{current.error}</p> : null}
-          {quoted ? <p>Range: {price(quoted.range.lowerPrice)} – {price(quoted.range.upperPrice)} ({quoted.range.units} {descriptor.meta.rangeUnit}s)</p> : null}
-          {quoted?.rangeSide ? <p data-testid="registry-open-range-status" title="In range means the current pool price is within your selected range and the position can collect trading fees. It stops collecting trading fees while the price is outside the range.">Status: {formatRangeStatus(quoted.rangeSide)}</p> : null}
-          {rent.lines.length ? rent.lines.map((line) => <p key={line}>{line}</p>) : descriptor.meta.rent ? <p>{descriptor.meta.rent.disclosure}</p> : null}
-          <p>{feeCopyFor(descriptor, "open", "into the pool tokens")}{quoted && token && /^\d+$/.test(quoted.platformFeeRaw) && quoted.platformFeeRaw !== "0" ? ` About ${formatAmount(quoted.platformFeeRaw, token.decimals)} ${token.symbol} on this open.` : ""}</p>
-          <p>{NETWORK_FEE_COPY} {SOL_RESERVE_COPY}</p>
-          {steps > 1 ? <p>Your wallet asks you to approve {steps} transactions, one after the other.</p> : null}
-          {solUnknown ? <p role="alert" data-testid="registry-open-sol-unknown">{solUnknown}</p> : null}
-          {solShort ? <p role="alert" data-testid="registry-open-sol-short">{solShortCopy(solNeed, balances!.sol!)}</p> : null}
-          {blocked ? <p role="alert" data-testid="registry-open-blocked">{blocked}</p> : null}
-          {tooSmall ? <p role="alert" data-testid="registry-open-too-small">{tooSmall}</p> : null}
+          {current && !current.value && !current.error ? <p role="status" className="flex items-center gap-2"><LoaderCircle aria-hidden="true" className="size-4 animate-spin" />{copy.modal.gettingQuote}</p> : null}
+          {current?.error ? <p role="alert">{copy.reason(current.error)}</p> : null}
+          {quoted ? <p>{copy.modal.range(price(quoted.range.lowerPrice), price(quoted.range.upperPrice), quoted.range.units, descriptor.meta.rangeUnit)}</p> : null}
+          {quoted?.rangeSide ? <p data-testid="registry-open-range-status" title={copy.modal.statusTitle}>{copy.modal.status(quoted.rangeSide)}</p> : null}
+          {rent.lines.length ? rent.lines.map((line) => <p key={line}>{copy.modal.rent(line)}</p>) : descriptor.meta.rent ? <p>{copy.modal.rent(descriptor.meta.rent.disclosure)}</p> : null}
+          <p>{copy === OPEN_COPY.en ? feeCopyFor(descriptor, "open", "into the pool tokens") : copy.modal.feeLine(descriptor.meta.feePolicy.open, "into the pool tokens")}{quoted && token && /^\d+$/.test(quoted.platformFeeRaw) && quoted.platformFeeRaw !== "0" ? copy.modal.feeAbout(formatAmount(quoted.platformFeeRaw, token.decimals), String(token.symbol)) : ""}</p>
+          <p>{copy === OPEN_COPY.en ? `${NETWORK_FEE_COPY} ${SOL_RESERVE_COPY}` : `${copy.modal.networkFee}${copy.modal.solReserve}`}</p>
+          {steps > 1 ? <p>{copy.modal.approveSteps(steps)}</p> : null}
+          {solUnknown ? <p role="alert" data-testid="registry-open-sol-unknown">{copy.reason(solUnknown)}</p> : null}
+          {solShort ? <p role="alert" data-testid="registry-open-sol-short">{solShortCopy(solNeed, balances!.sol!, copy)}</p> : null}
+          {blocked ? <p role="alert" data-testid="registry-open-blocked">{copy.reason(blocked)}</p> : null}
+          {tooSmall ? <p role="alert" data-testid="registry-open-too-small">{copy.reason(tooSmall)}</p> : null}
         </div>
-        <TxStatus tx={tx} walletNote={walletNote} successText="Position opened. It shows under My positions." />
+        <TxStatus tx={tx} walletNote={walletNote} successText={copy.modal.success} />
       </>}
       connected={connected}
       onConnect={connect}
-      submitLabel={stepText ? `${stepText}…` : "Create position"}
+      submitLabel={stepText ? `${stepText}…` : copy.modal.create}
       onSubmit={() => { void submit(); }}
       submitDisabled={!ready}
       submitBusy={tx.locked}
-      submitBusyLabel={stepText ? `${stepText}…` : "Create position"}
+      submitBusyLabel={stepText ? `${stepText}…` : copy.modal.create}
       submitTestId="registry-open-submit"
     />
   </div>;

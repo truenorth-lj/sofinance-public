@@ -39,7 +39,7 @@ Single source for every zh-hans string (catalogs, content, metadata, JSON-LD). M
 | multiplier | 乘数 | |
 | freeze (Token-2022) | 冻结 | |
 | Fees not guaranteed | 手续费不保证 | The only allowed 保证 |
-| Not a prediction | 非价格预测 | |
+| Not a prediction | 不是预测 | |
 | Not investment advice | 不构成投资建议 | |
 
 ## Mainland vocabulary (do / don't)

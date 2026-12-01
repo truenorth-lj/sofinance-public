@@ -96,12 +96,19 @@ export function isLowTvl(pool: Pick<UnifiedPool, "tvlUsd">): boolean {
 }
 
 /** Plain-language reason a pool's tokens cannot be opened yet (tooltip of "Not supported yet"), or null when they can. */
+/** The English "Not supported yet" reasons (the UI words them per locale, `poolsCopy().open.reason`). */
+export const UNSUPPORTED_TOKEN_REASONS = {
+  scaledUi: "This token uses a balance multiplier, which we don't support yet.",
+  transferHook: "This token runs extra checks on every transfer, which we don't support yet.",
+  other: "This token uses a setting we don't support yet.",
+} as const;
+
 export function unsupportedTokenReason(pool: Pick<UnifiedPool, "unsupportedIssues">): string | null {
   const issues = pool.unsupportedIssues ?? [];
   if (!issues.length) return null;
-  if (issues.some((issue) => issue.startsWith("ScaledUiAmount"))) return "This token uses a balance multiplier, which we don't support yet.";
-  if (issues.some((issue) => issue.startsWith("TransferHook"))) return "This token runs extra checks on every transfer, which we don't support yet.";
-  return "This token uses a setting we don't support yet.";
+  if (issues.some((issue) => issue.startsWith("ScaledUiAmount"))) return UNSUPPORTED_TOKEN_REASONS.scaledUi;
+  if (issues.some((issue) => issue.startsWith("TransferHook"))) return UNSUPPORTED_TOKEN_REASONS.transferHook;
+  return UNSUPPORTED_TOKEN_REASONS.other;
 }
 
 /**

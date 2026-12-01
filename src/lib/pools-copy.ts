@@ -3,17 +3,21 @@ import { adaptiveFeeTierLabel } from "@/lib/pool-names";
 import { cardRangeAprHelp, HIGHEST_RANGE_APR_7D_HELP, HOMEPAGE_APR_DOCS_LINK_LABEL } from "@/lib/apr-labels/copy";
 import { basedOnDataDaysLabel, MIN_APR_DATA_DAYS } from "@/lib/min-data-days";
 import { HIGHEST_RANGE_COLUMN_LABEL, HIGHEST_RANGE_HELP } from "@/lib/range-apr/copy";
+import { volumeDivergenceSentence } from "@/lib/apr-labels/copy";
+import { englishFairNote, type FairNoteParts } from "@/lib/fair-price";
+import { unavailableReasonText } from "@/lib/range-apr/format";
+import { APR7D_MISSING, APR7D_MISSING_DEGRADED } from "@/lib/unified-pools/apr7d";
 import { CALCULATE_LABEL } from "@/lib/unified-pools/calculate-label";
-import { LOW_TVL_LABEL, LOW_TVL_USD, NOT_SUPPORTED_LABEL } from "@/lib/unified-pools/model";
+import { LOW_TVL_LABEL, LOW_TVL_USD, NOT_SUPPORTED_LABEL, UNSUPPORTED_TOKEN_REASONS } from "@/lib/unified-pools/model";
+import { NOT_AVAILABLE_MESSAGE } from "@/lib/unified-positions/model";
 
 /**
  * Copy of the `/pools` list (page, crawler table, filter bar, cards and table) and the `/pools/[slug]` pages, per
  * locale. The English entries are the existing constants, so English output is unchanged. Plain TS rather than a
  * catalog because most strings take a pair label or a number; numbers stay en-US (`formatPoolUsd`, `formatAprPct`).
  *
- * Not here (still English on zh pages until C1, the `/app` PR): the open-position, share-calculator and Robinhood
- * Chain dialogs, server-side reasons (`action.reason`, APR "missing" reasons) and the per-pool notes
- * (issuer names, share multiplier, volume note).
+ * `notes` words the per-pool notes the pool data carries as values: the fair-price/multiplier note, the range chip,
+ * the volume note and the APR "missing" reasons. Issuer names stay as the issuers write them.
  */
 export type PoolsCopy = {
   meta: { title: string; description: string };
@@ -39,18 +43,39 @@ export type PoolsCopy = {
     lowConfidence: string; aboutCard: string; tooNew: string; tooNewTitle: string; tooNewNote: string; delayed: string;
     lowTvl: string; lowTvlTitle: string; highestRange: string; highestRangeHelp: string; aboutHighestRange: string;
   };
-  card: { tvl: string; volume: string; fee: string; calculate: string; calculateFor: (label: string) => string;
+  card: { tvl: string; volume: string; fee: string; calculate: string; calculateFor: (label: string) => string; externalPool: (address: string) => string;
     /** An adaptive-fee pool's tier ("4 bps") as its base fee. */
     adaptiveFeeTier: (tier: string) => string };
   open: {
     open: string; openPosition: string; openPositionIn: (label: string) => string; whyDisabled: (label: string) => string;
     notSupported: string; whyUnsupported: (label: string) => string;
+    /** A disabled / unsupported Open reason (an English value from the descriptors or token checks), worded per locale. */
+    reason: (english: string) => string;
+  };
+  notes: {
+    /** Fair-price note from `scaledUiFairNoteParts` (numbers already formatted). */
+    fair: (parts: FairNoteParts) => string;
+    /** Range chip / "Best" label, from the English preset label (preset names stay English, glossary). */
+    range: (label: string) => string;
+    volume: (ratioText: string, direction: "hot" | "cold") => string;
+    missing: (degraded: boolean) => string;
+    degradedData: string;
+    /** Fee cell for a pool without a fixed fee tier (Uniswap v4 dynamic fee). */
+    dynamicFee: string;
   };
   detail: {
     home: string; title: (pair: string, dex: string) => string; subline: (chain: string, dex: string, feeTier: string) => string;
     metaTitle: (title: string, chain: string, feeTier: string | null) => string; metaDescription: (pair: string, dex: string, chain: string, curated: boolean) => string;
     facts: string; pair: string; chain: string; dex: string; feeTier: string; tvl: string; volume24h: string; apr: string; multiplier: string; allPools: string;
   };
+};
+
+/** zh for the English Open reasons; an unknown reason stays English rather than disappearing. */
+const ZH_OPEN_REASONS: Readonly<Record<string, string>> = {
+  [NOT_AVAILABLE_MESSAGE]: "此流动性池暂不支持",
+  [UNSUPPORTED_TOKEN_REASONS.scaledUi]: "该代币使用余额乘数，我们暂不支持。",
+  [UNSUPPORTED_TOKEN_REASONS.transferHook]: "该代币在每次转账时都会运行额外检查，我们暂不支持。",
+  [UNSUPPORTED_TOKEN_REASONS.other]: "该代币使用了我们暂不支持的设置。",
 };
 
 const EN: PoolsCopy = {
@@ -94,11 +119,19 @@ const EN: PoolsCopy = {
     highestRangeHelp: HIGHEST_RANGE_HELP,
     aboutHighestRange: "About Highest range",
   },
-  card: { tvl: "TVL", volume: "24h vol", fee: "Fee", calculate: CALCULATE_LABEL, calculateFor: (label) => `${CALCULATE_LABEL} for ${label}`,
+  card: { tvl: "TVL", volume: "24h vol", fee: "Fee", calculate: CALCULATE_LABEL, calculateFor: (label) => `${CALCULATE_LABEL} for ${label}`, externalPool: (address) => `Open pool ${address} on Raydium`,
     adaptiveFeeTier: adaptiveFeeTierLabel },
   open: {
     open: "Open", openPosition: "Open position", openPositionIn: (label) => `Open position in ${label}`,
-    whyDisabled: (label) => `Why ${label} cannot be opened here`, notSupported: NOT_SUPPORTED_LABEL, whyUnsupported: (label) => `Why ${label} is not supported yet`,
+    whyDisabled: (label) => `Why ${label} cannot be opened here`, notSupported: NOT_SUPPORTED_LABEL, whyUnsupported: (label) => `Why ${label} is not supported yet`, reason: (english) => english,
+  },
+  notes: {
+    fair: englishFairNote,
+    range: (label) => label,
+    volume: volumeDivergenceSentence,
+    missing: (degraded) => (degraded ? APR7D_MISSING_DEGRADED : APR7D_MISSING),
+    degradedData: unavailableReasonText("degraded-data"),
+    dynamicFee: "Dynamic",
   },
   detail: {
     home: "Home",
@@ -121,7 +154,7 @@ const ZH_HANS: PoolsCopy = {
   h1: "流动性池",
   heading: "Solana 与 Robinhood Chain 上的流动性池",
   listName: "流动性池",
-  intro: "Solana 上的 Raydium CLMM 和 Meteora DLMM，以及 Robinhood Chain 上的 Uniswap v4。根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。非价格预测。手续费不保证。",
+  intro: "Solana 上的 Raydium CLMM 和 Meteora DLMM，以及 Robinhood Chain 上的 Uniswap v4。根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。不是预测。手续费不保证。",
   learn: "教程",
   docsLink: "估算方法",
   unavailable: "实时列表暂时无法加载。开启 JavaScript 后，下方的交互式列表会加载。",
@@ -140,10 +173,10 @@ const ZH_HANS: PoolsCopy = {
     short: "估算 APR · 7 天",
     rangeLabel: (range) => `${range} 区间 APR`,
     basedOnDays: (days) => `基于 ${days} 天的数据`,
-    aprHelp: "根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。非价格预测。手续费不保证。",
+    aprHelp: "根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。不是预测。手续费不保证。",
     cardHelp: (days) => days >= 1 && days < 7
-      ? `根据平均交易量和 LP 净手续费估算，基于 ${days} 天的数据，按在此区间存入 $1,000 计算。非价格预测。手续费不保证。`
-      : "根据过去 7 天的平均交易量和 LP 净手续费估算，按在此区间存入 $1,000 计算。非价格预测。手续费不保证。",
+      ? `根据平均交易量和 LP 净手续费估算，基于 ${days} 天的数据，按在此区间存入 $1,000 计算。不是预测。手续费不保证。`
+      : "根据过去 7 天的平均交易量和 LP 净手续费估算，按在此区间存入 $1,000 计算。不是预测。手续费不保证。",
     lowConfidence: " 此池可信度较低：近期交易稀少或不连续。",
     aboutCard: "关于估算最高区间 APR",
     tooNew: "太新",
@@ -156,11 +189,21 @@ const ZH_HANS: PoolsCopy = {
     highestRangeHelp: "在这个池子的候选区间（Micro、Tight、Standard 或 Wide）中，根据本次估算所用天数的数据，估算手续费 APR 最高的区间；并列时取更宽的区间。APR 越高，通常意味着超出区间的风险越高。",
     aboutHighestRange: "关于最高区间",
   },
-  card: { tvl: "TVL", volume: "24h 交易量", fee: "费率", calculate: "计算", calculateFor: (label) => `计算 ${label}`,
+  card: { tvl: "TVL", volume: "24h 交易量", fee: "费率", calculate: "计算", calculateFor: (label) => `计算 ${label}`, externalPool: (address) => `在 Raydium 上打开流动性池 ${address}`,
     adaptiveFeeTier: (tier) => `${tier} 基础费率（动态）` },
   open: {
     open: "开仓", openPosition: "开仓", openPositionIn: (label) => `在 ${label} 开仓`,
     whyDisabled: (label) => `为什么无法在此为 ${label} 开仓`, notSupported: "暂不支持", whyUnsupported: (label) => `为什么暂不支持 ${label}`,
+    reason: (english) => ZH_OPEN_REASONS[english] ?? english,
+  },
+  notes: {
+    fair: ({ shares, fair }) => [...shares.map((line) => `1 ${line.symbol} = ${line.multiplier} 股`), `合理价格：1 ${fair.first} ≈ ${fair.amount} ${fair.second}`].join("。"),
+    // "Tight (±0.05%)" → "Tight（±0.05%）", "Min (±10 ticks)" → "Min（±10 个 tick）"; the preset names stay English (glossary).
+    range: (label) => label.replace(/±(\d+) ticks/, "±$1 个 tick").replace(/\s*\((.*)\)\s*$/, "（$1）"),
+    volume: (ratioText, direction) => `今日交易量是 7 天平均的 ${ratioText}×，因此今日手续费${direction === "hot" ? "高于" : "低于"}这个 7 天估算。`,
+    missing: (degraded) => (degraded ? "近期交易数据不足，无法给出 7 天估算。" : "目前没有 7 天估算。"),
+    degradedData: "近期价格历史暂时不可用，因此不显示估算。请稍后再试",
+    dynamicFee: "动态",
   },
   detail: {
     home: "首页",
@@ -168,8 +211,8 @@ const ZH_HANS: PoolsCopy = {
     subline: (chain, dex, feeTier) => `${chain} · ${dex} · 费率档位 ${feeTier}`,
     metaTitle: (title, chain, feeTier) => feeTier ? `${title}，${feeTier}（${chain}）` : `${title}（${chain}）`,
     metaDescription: (pair, dex, chain, curated) => curated
-      ? `${dex}（${chain}）上的 ${pair} 流动性池：TVL、24h 交易量和估算的 7 天手续费 APR。非价格预测。手续费收入会变化。`
-      : `${dex}（${chain}）上的 ${pair} 同股票池：TVL、24h 交易量和估算的 7 天手续费 APR。非价格预测。手续费不保证。`,
+      ? `${dex}（${chain}）上的 ${pair} 流动性池：TVL、24h 交易量和估算的 7 天手续费 APR。不是预测。手续费收入会变化。`
+      : `${dex}（${chain}）上的 ${pair} 同股票池：TVL、24h 交易量和估算的 7 天手续费 APR。不是预测。手续费不保证。`,
     facts: "流动性池信息", pair: "交易对", chain: "链", dex: "DEX", feeTier: "费率档位", tvl: "TVL", volume24h: "24h 交易量", apr: "7 天 APR",
     multiplier: "股份乘数", allPools: "全部流动性池",
   },
