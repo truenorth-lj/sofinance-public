@@ -5,7 +5,6 @@ import {
   buildHomepagePools,
   homepageFullListCount,
   homepageRows,
-  updatedLabel,
   type HomepagePool,
   type HomepagePoolsSnapshot,
   type HomepageSolanaRow,
@@ -23,6 +22,9 @@ import { PoolResults } from "./unified-pools/pool-results";
 import { usePoolsApr7d } from "./unified-pools/use-pools-apr7d";
 import { rankGroupLookup } from "@/lib/unified-pools/apr7d";
 import type { TokenIconMap } from "@/lib/token-icons/map";
+import { formatUpdatedLabel } from "@/lib/homepage-copy";
+import { useHomepageCopy } from "@/lib/use-homepage-copy";
+import { useLocale } from "@/i18n/locale-context";
 
 type PairsResponse = {
   pairs?: HomepageSolanaRow[];
@@ -42,10 +44,10 @@ function splitByChain(pools: readonly HomepagePool[] | undefined): ChainPools {
   return out;
 }
 
-async function fetchRhcPools(signal?: AbortSignal): Promise<RhcResponse> {
+async function fetchRhcPools(signal: AbortSignal | undefined, fallback: string): Promise<RhcResponse> {
   const response = await fetch(RHC_POOLS_URL, { signal, headers: { Accept: "application/json" } });
   const body = (await response.json()) as RhcResponse & { error?: string };
-  if (!response.ok) throw new Error(body.error || "Failed to load Robinhood Chain pools");
+  if (!response.ok) throw new Error(body.error || fallback);
   return body;
 }
 
@@ -70,6 +72,8 @@ export type HomepagePoolsData = {
  * A chain whose refresh fails keeps its server rows. Without a snapshot `pools` stays null until a fetch returns.
  */
 export function useHomepagePools(initial?: HomepagePoolsSnapshot | null): HomepagePoolsData {
+  const copy = useHomepageCopy();
+  const locale = useLocale();
   const [byChain, setByChain] = useState<ChainPools | null>(() => (initial ? splitByChain(initial.pools) : null));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!initial);
@@ -80,7 +84,7 @@ export function useHomepagePools(initial?: HomepagePoolsSnapshot | null): Homepa
   const load = useCallback(async (signal?: AbortSignal) => {
     const [solana, rhc] = await Promise.allSettled([
       fetchRwaPairsList<PairsResponse>(signal),
-      isRhcUniv4DiscoveryEnabled() ? fetchRhcPools(signal) : Promise.reject(new Error("disabled")),
+      isRhcUniv4DiscoveryEnabled() ? fetchRhcPools(signal, copy.topPools.rhcLoadError) : Promise.reject(new Error("disabled")),
     ]);
     if (signal?.aborted) return;
     setLoading(false);
@@ -88,7 +92,7 @@ export function useHomepagePools(initial?: HomepagePoolsSnapshot | null): Homepa
       // Keep showing the server snapshot when the refresh fails; only an empty list shows the error.
       if (hasRows.current) return;
       const reason = solana.reason;
-      setError(reason instanceof Error ? reason.message : "Failed to load pools");
+      setError(reason instanceof Error ? reason.message : copy.topPools.loadError);
       return;
     }
     const fresh = splitByChain(buildHomepagePools({
@@ -112,7 +116,7 @@ export function useHomepagePools(initial?: HomepagePoolsSnapshot | null): Homepa
       return (["solana", "robinhood"] as const).flatMap((chain) => next.get(chain) ?? []);
     });
     setError(null);
-  }, []);
+  }, [copy]);
 
   useEffect(() => {
     const aborter = new AbortController();
@@ -148,7 +152,7 @@ export function useHomepagePools(initial?: HomepagePoolsSnapshot | null): Homepa
     setError(null);
     void load();
   }, [load]);
-  return { pools, apr, apr7d, group, icons, updatedText: updatedLabel(updated), loading, error, retry };
+  return { pools, apr, apr7d, group, icons, updatedText: formatUpdatedLabel(updated, locale), loading, error, retry };
 }
 
 

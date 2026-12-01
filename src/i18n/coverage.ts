@@ -13,6 +13,8 @@ export type Coverage = Readonly<Record<PrefixedLocale, readonly string[]>>;
 
 export const COVERAGE: Coverage = {
   "zh-hans": [
+    // Homepage: listed so the #566 switcher appears on `/` and `/zh-hans`. The zh page omits the fee trust line (LJ: 手续费不用额外写) and does not wait on #549.
+    "/",
     // B1: the /learn index, three core guides and one blog post.
     "/learn",
     "/learn/what-is-a-same-stock-lp-pool",

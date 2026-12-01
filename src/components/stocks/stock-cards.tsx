@@ -14,7 +14,8 @@ import { cn } from "@/lib/cn";
 import { TokenIcon } from "@/components/token-icon";
 import { homepageWallet } from "@/components/homepage-wallet";
 import { utcMinuteLabel } from "@/lib/snapshot-updated";
-import { formatChangePct, formatCompactUsd, formatStockPrice, STOCK_NOTICE_TEXT } from "@/lib/stock-market/format";
+import { formatChangePct, formatCompactUsd, formatStockPrice } from "@/lib/stock-market/format";
+import { useHomepageCopy } from "@/lib/use-homepage-copy";
 import type { HomepageStocks, StockBuyOption, StockGainerRow, StockMcapRow } from "@/lib/stock-market/public";
 
 const labelPill = "inline-flex min-h-6 shrink-0 items-center whitespace-nowrap rounded-full border border-white/25 px-3 py-1 font-data text-[10px] uppercase leading-4 tracking-[0.12em] text-cream/75";
@@ -27,6 +28,7 @@ function ChangeText({ value }: { value: number }) {
 
 /** One stock row. With a Buy option the whole row is a button that opens the Buy modal; without one it is a plain row. */
 function StockRow({ row, rank, option, onBuy, showMcap }: { row: Row; rank: number; option: StockBuyOption | undefined; onBuy: (option: StockBuyOption) => void; showMcap: boolean }) {
+  const copy = useHomepageCopy();
   const body = <>
     <span className="w-4 shrink-0 font-data text-xs text-smoke">{rank}</span>
     <TokenIcon symbol={row.underlying} icon={row.icon} className="h-8 w-8 text-xs" />
@@ -45,7 +47,7 @@ function StockRow({ row, rank, option, onBuy, showMcap }: { row: Row; rank: numb
   return <li data-testid={`stock-row-${row.underlying}`}>
     <button type="button" onClick={() => onBuy(option)} data-testid={`stock-buy-${row.underlying}`}
       className={cn(marketRow, "w-full cursor-pointer text-left outline-none transition-colors hover:bg-white/[0.05] focus-visible:shadow-[inset_0_0_0_2px_var(--color-lilac)]")}>
-      {body}<span className="sr-only">: buy {row.company} with USDC</span>
+      {body}<span className="sr-only">{copy.stocks.buySr(row.company)}</span>
     </button>
   </li>;
 }
@@ -97,11 +99,12 @@ export function MarketRowsSkeleton({ label }: { label: string }) {
 function StockCard({ testId, title, subtitle, pill, rows, buy, onBuy, showMcap }: {
   testId: string; title: string; subtitle: string; pill: string; rows: Row[] | null; buy: Record<string, StockBuyOption>; onBuy: (option: StockBuyOption) => void; showMcap: boolean;
 }) {
+  const copy = useHomepageCopy();
   return <MarketCard testId={testId} title={title} subtitle={subtitle} pill={pill}>
-    {rows === null ? <MarketRowsSkeleton label="Loading stock data…" />
+    {rows === null ? <MarketRowsSkeleton label={copy.stocks.loading} />
       : rows.length ? <ol className={marketRowsPanel}>
         {rows.map((row, index) => <StockRow key={row.underlying} row={row} rank={index + 1} option={buy[row.underlying]} onBuy={onBuy} showMcap={showMcap} />)}
-      </ol> : <p className="mt-3 text-sm text-smoke">No stock token meets the liquidity and volume filters right now.</p>}
+      </ol> : <p className="mt-3 text-sm text-smoke">{copy.stocks.empty}</p>}
   </MarketCard>;
 }
 
@@ -110,16 +113,17 @@ function StockCard({ testId, title, subtitle, pill, rows, buy, onBuy, showMcap }
  * joins that grid (three columns from 1280px) if a caller passes one. Without data the two stock cards say they are loading.
  */
 export function StockCardsView({ stocks, onBuy, children }: { stocks: HomepageStocks | null; onBuy: (option: StockBuyOption) => void; children?: ReactNode }) {
+  const copy = useHomepageCopy();
   const snapshot = stocks ? utcMinuteLabel(stocks.snapshotAt) : null;
   const buy = stocks?.buy ?? {};
   return <div data-testid="stock-cards">
     <div className={cn("grid gap-3 md:grid-cols-2", children && "xl:grid-cols-3")}>
-      <StockCard testId="stock-card-gainers" title="Top Gainers" subtitle="Best 24h price performance." pill="24h" rows={stocks?.gainers ?? null} buy={buy} onBuy={onBuy} showMcap={false} />
-      <StockCard testId="stock-card-stocks" title="Top Stocks" subtitle="Largest by Solana onchain market cap." pill="Mkt cap" rows={stocks?.stocks ?? null} buy={buy} onBuy={onBuy} showMcap />
+      <StockCard testId="stock-card-gainers" title={copy.stocks.gainersTitle} subtitle={copy.stocks.gainersSubtitle} pill={copy.stocks.pill24h} rows={stocks?.gainers ?? null} buy={buy} onBuy={onBuy} showMcap={false} />
+      <StockCard testId="stock-card-stocks" title={copy.stocks.stocksTitle} subtitle={copy.stocks.stocksSubtitle} pill={copy.stocks.pillMcap} rows={stocks?.stocks ?? null} buy={buy} onBuy={onBuy} showMcap />
       {children}
     </div>
     <p data-testid="stock-cards-notice" className="mt-2 px-1 text-[11px] leading-5 text-smoke sm:text-right">
-      {STOCK_NOTICE_TEXT}{snapshot ? ` Stock data: Jupiter, snapshot ${snapshot}.` : ""}
+      {copy.stocks.notice}{snapshot ? copy.stocks.noticeSnapshot(snapshot) : ""}
     </p>
   </div>;
 }
