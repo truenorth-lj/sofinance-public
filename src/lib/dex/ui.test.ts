@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { meteoraDlmmDescriptor } from "./meteora-dlmm/descriptor";
-import { orcaWhirlpoolDescriptor } from "./orca-whirlpool/descriptor";
+import { orcaWhirlpoolDescriptor, orcaWhirlpoolDescriptorFor } from "./orca-whirlpool/descriptor";
 import { raydiumClmmDescriptor } from "./raydium-clmm/descriptor";
 import type { DexDescriptor, DexUi } from "./types";
 import { uiFor, openCapabilityFor, publicDexLabel } from "./ui";
@@ -11,8 +11,12 @@ const MATRIX: Record<string, Pick<DexUi, "openUi" | "useDescriptorPlanTerms">> =
   "meteora-dlmm": { openUi: "registry", useDescriptorPlanTerms: true },
   "raydium-clmm": { openUi: "native-modal", useDescriptorPlanTerms: false },
   "uniswap-v4-rhc": { openUi: "rhc-dialog", useDescriptorPlanTerms: false },
-  "orca-whirlpool": { openUi: "none", useDescriptorPlanTerms: false },
+  // Orca money ops are on in production (preview keeps the read-only "none" / legacy variant, tested below).
+  "orca-whirlpool": { openUi: "registry", useDescriptorPlanTerms: true },
 };
+
+// Descriptor plan terms: the same open-cost figure as Meteora's descriptor terms (see the Meteora assertion below).
+const ORCA_PLAN_OPEN_COST_BPS = 110;
 
 describe("uiFor (E-move registry UI)", () => {
   it("matches the §2.2 matrix for every shipped protocol", () => {
@@ -36,8 +40,8 @@ describe("uiFor (E-move registry UI)", () => {
   it("keeps the existing Plan restriction separate from the generic open capability", () => {
     expect(uiFor("meteora-dlmm").planOpenUnavailableReason).toBe("Opening Meteora positions isn't available yet");
     expect(meteoraDlmmDescriptor.capabilities.open.supported).toBe(true);
-    expect(uiFor("orca-whirlpool").planOpenUnavailableReason).toBe("Opening Orca positions isn't available yet");
-    for (const id of ["raydium-clmm", "uniswap-v4-rhc", "unknown", "rhc-uniswap-v4"]) {
+    expect(orcaWhirlpoolDescriptorFor(false).ui!.planOpenUnavailableReason).toBe("Opening Orca positions isn't available yet");
+    for (const id of ["orca-whirlpool", "raydium-clmm", "uniswap-v4-rhc", "unknown", "rhc-uniswap-v4"]) {
       expect(uiFor(id).planOpenUnavailableReason).toBeUndefined();
     }
   });
@@ -68,24 +72,34 @@ describe("uiFor (E-move registry UI)", () => {
     }).openCost.bps).toBe(110);
   });
 
-  it("Orca stays none / legacy plan terms, lists positions, reads listed rows' saved range APR, and declares Raydium's fee policy (LJ 11/30)", () => {
+  it("Orca in production opens through the registry with descriptor plan terms, reads listed rows' saved range APR, and declares Raydium's fee policy (LJ 11/30)", () => {
     expect(uiFor("orca-whirlpool")).toEqual({
       rangeApr: { route: "protocol", cacheScope: "protocol", rwaListRoute: "pool" },
-      openUi: "none",
-      useDescriptorPlanTerms: false,
-      planOpenUnavailableReason: "Opening Orca positions isn't available yet",
+      openUi: "registry",
+      useDescriptorPlanTerms: true,
     });
-    expect(orcaWhirlpoolDescriptor.ui).toEqual({
+    expect(orcaWhirlpoolDescriptor.ui).toEqual(uiFor("orca-whirlpool"));
+    // The same object as Raydium's: the 10 bps swap-input fee the live test charged (199 of 200,000 raw).
+    expect(orcaWhirlpoolDescriptor.meta.feePolicy).toBe(raydiumClmmDescriptor.meta.feePolicy);
+    expect(orcaWhirlpoolDescriptor.meta.feePolicy.open).toEqual({ kind: "swap-input-bps", bps: 10 });
+    const terms = planPoolTerms({ descriptor: orcaWhirlpoolDescriptor, useDescriptorPlanTerms: uiFor("orca-whirlpool").useDescriptorPlanTerms, listOpenReason: null });
+    expect(terms.open).toEqual({ supported: true });
+    expect(terms.openCost.bps).toBe(ORCA_PLAN_OPEN_COST_BPS);
+  });
+
+  it("Orca where money ops are off (preview) stays none / legacy plan terms with the unavailable reason", () => {
+    const readOnly = orcaWhirlpoolDescriptorFor(false);
+    expect(readOnly.ui).toEqual({
       rangeApr: { route: "protocol", cacheScope: "protocol", rwaListRoute: "pool" },
       openUi: "none",
       useDescriptorPlanTerms: false,
       planOpenUnavailableReason: "Opening Orca positions isn't available yet",
     });
-    // The same object as Raydium's, read-only or not (no money op can charge it until ops are on).
-    expect(orcaWhirlpoolDescriptor.meta.feePolicy).toBe(raydiumClmmDescriptor.meta.feePolicy);
+    // The same object as Raydium's, read-only or not (no money op can charge it while ops are off).
+    expect(readOnly.meta.feePolicy).toBe(raydiumClmmDescriptor.meta.feePolicy);
     const terms = planPoolTerms({
-      descriptor: orcaWhirlpoolDescriptor,
-      useDescriptorPlanTerms: uiFor("orca-whirlpool").useDescriptorPlanTerms,
+      descriptor: readOnly,
+      useDescriptorPlanTerms: readOnly.ui!.useDescriptorPlanTerms,
       listOpenReason: null,
     });
     expect(terms.openCost.bps).toBe(LEGACY_PLAN_TERMS.openCost.bps);

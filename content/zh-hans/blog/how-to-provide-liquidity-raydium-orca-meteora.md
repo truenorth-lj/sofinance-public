@@ -14,7 +14,7 @@ faq:
   - question: "Raydium CLMM、Orca Whirlpools 和 Meteora DLMM 有什么区别？"
     answer: "Raydium CLMM 和 Orca Whirlpools 使用 tick，并给你一个仓位 NFT。Meteora DLMM 使用价格 bin，允许你在区间内塑造流动性形状（Spot、Curve 或 Bid-Ask），并用程序账户而不是 NFT 记录你的仓位。手续费档位、协议从手续费中抽取的份额以及租金成本也各不相同。"
   - question: "Orca 有 xStocks 或同股票池吗？"
-    answer: "有。2026年11月20日（UTC），Orca 上至少有八只股票的同股票 Whirlpool 流动性超过 $1,000，包括 NVDA/NVDAx、MSTR/MSTRx、HOOD/HOODx、GOOGL/GOOGLx、AMZN/AMZNx 和 SPCX/SPCXx。SoFinance 目前还不支持 Orca，所以这些池子需要使用 Orca 自己的应用。"
+    answer: "有。2026年11月20日（UTC），Orca 上至少有八只股票的同股票 Whirlpool 流动性超过 $1,000，包括 NVDA/NVDAx、MSTR/MSTRx、HOOD/HOODx、GOOGL/GOOGLx、AMZN/AMZNx 和 SPCX/SPCXx。SoFinance 支持其中的 NVDA/NVDAx；其他池子需要使用 Orca 自己的应用。"
   - question: "开仓需要两种代币吗？"
     answer: "对于包含当前价格的区间，通常需要。如果价格位于区间的一侧边缘附近，你主要需要其中一种代币。完全高于或低于当前价格的区间只需要一种代币，但在价格进入区间之前不会收取手续费。"
   - question: "开仓需要多少 SOL？"
@@ -31,7 +31,7 @@ faq:
 
 本指南做两件事。第一，分步讲解如何开仓，并说明对同股票池重要的细节。第二，使用各项目自己的文档和实时池子数据，对三个交易场所进行并排比较。所有内容都在 2026年11月20日（UTC）核对。某个交易场所没有公布数字时，我们会明确说明。
 
-**披露**：我们打造了 SoFinance，这是一个在 Raydium 和 Meteora 上（以及 Robinhood Chain 上的 Uniswap v4）开设同股票仓位的工具。SoFinance 目前不支持 Orca。我们尽力让这个比较保持公平，本文的任何内容都不是建议使用或回避任何交易场所。
+**披露**：我们打造了 SoFinance，这是一个在 Raydium、Meteora 和部分 Orca Whirlpools 上（以及 Robinhood Chain 上的 Uniswap v4）开设同股票仓位的工具。我们尽力让这个比较保持公平，本文的任何内容都不是建议使用或回避任何交易场所。
 
 ## 一段话说明什么是同股票池
 
@@ -116,7 +116,7 @@ faq:
 | 额外奖励 | 每个池子最多 3 个奖励流，只发放给处于区间内的流动性 | 部分池子有代币奖励；在界面中标注 | 只在 “liquidity mining” 模式的池子中提供（limit-order 模式的池子没有） |
 | 仓位租金 | 仓位账户在关闭时退还；第一个 tick 数组的租金不予退还 | ~0.0088 SOL，可退还；如果开启新的 tick 数组，~0.07 SOL，不予退还 | ~0.059 SOL，可退还；每个新的 bin 数组 ~0.075 SOL，不予退还 |
 | TVL ≥ $1k 的同股票池（2026年11月20日 UTC） | 11 只股票共 13 个池子 | 8 只股票共 10 个池子 | 4 个池子（ANT、NVDA、SPCX、TSLA） |
-| SoFinance 是否支持 | 是 | **尚未支持** | 是 |
+| SoFinance 是否支持 | 是 | **部分池子** | 是 |
 
 活跃的奖励流：在我们的快照中，下表中的同股票池在任何交易场所都没有活跃的奖励流。Raydium 最大的 SPCX/SPCXx 池子显示有一个已于 2026年6月结束的 RAY 奖励流。
 
@@ -145,7 +145,7 @@ faq:
 ## 哪个交易场所适合哪类 LP？
 
 - **Raydium CLMM**：如果你想要最多的同股票配对选择和一个标准仓位 NFT，以及简单的下限/上限价格区间。
-- **Orca Whirlpools**：如果你的股票最深的池子在那里（例如我们快照中的 NVDA/NVDAx），并且你喜欢 Orca 的区间工具和 Harvest All。目前你需要使用 Orca 自己的应用；SoFinance 不开设 Orca 仓位。
+- **Orca Whirlpools**：如果你的股票最深的池子在那里（例如我们快照中的 NVDA/NVDAx），并且你喜欢 Orca 的区间工具和 Harvest All。SoFinance 只在其流动性池页面列出的 Whirlpool 中开设 Orca 仓位（同股票池中包括 NVDA/NVDAx）；其他 Orca 池子需要使用 Orca 自己的应用。
 - **Meteora DLMM**：如果你想在区间内塑造流动性形状（Spot、Curve、Bid-Ask），或在多个 bin 上放置单边流动性。
 
 你也可以把存入资金分散到多个交易场所。每个仓位单独管理。
@@ -172,7 +172,7 @@ Raydium CLMM 和 Orca Whirlpools 使用 tick，并给你一个仓位 NFT。Meteo
 
 ### Orca 有 xStocks 或同股票池吗？
 
-有。2026年11月20日（UTC），Orca 上至少有八只股票的同股票 Whirlpool 流动性超过 $1,000，包括 NVDA/NVDAx、MSTR/MSTRx、HOOD/HOODx、GOOGL/GOOGLx、AMZN/AMZNx 和 SPCX/SPCXx。SoFinance 目前还不支持 Orca，所以这些池子需要使用 Orca 自己的应用。
+有。2026年11月20日（UTC），Orca 上至少有八只股票的同股票 Whirlpool 流动性超过 $1,000，包括 NVDA/NVDAx、MSTR/MSTRx、HOOD/HOODx、GOOGL/GOOGLx、AMZN/AMZNx 和 SPCX/SPCXx。SoFinance 支持其中的 NVDA/NVDAx；其他池子需要使用 Orca 自己的应用。
 
 ### 开仓需要两种代币吗？
 
@@ -196,7 +196,7 @@ Raydium CLMM 和 Orca Whirlpools 使用 tick，并给你一个仓位 NFT。Meteo
 
 ## SoFinance 的位置
 
-SoFinance 是一个自托管工具，用于 Solana 上 Raydium CLMM 和 Meteora DLMM 以及 Robinhood Chain 上 Uniswap v4 的同股票仓位。你可以用单一代币开仓，查看基于近期手续费数据的建议区间，并在自己的钱包中签名。仓位始终是标准的 Raydium 或 Meteora 仓位，所以你也可以直接在该交易场所上管理它。我们只在替你兑换代币时收取 0.10%；参见[定价（英文）](/fees)。我们目前不支持 Orca。完整的池子列表在[流动性池页面](/zh-hans/pools)。
+SoFinance 是一个自托管工具，用于 Solana 上 Raydium CLMM、Meteora DLMM 和部分 Orca Whirlpools 以及 Robinhood Chain 上 Uniswap v4 的同股票仓位。你可以用单一代币开仓，查看基于近期手续费数据的建议区间，并在自己的钱包中签名。仓位始终是标准的 Raydium、Meteora 或 Orca 仓位，所以你也可以直接在该交易场所上管理它。我们只在替你兑换代币时收取 0.10%；参见[定价（英文）](/fees)。完整的池子列表在[流动性池页面](/zh-hans/pools)。
 
 相关阅读：[仓位超出区间时怎么办](/zh-hans/blog/lp-position-out-of-range)、[如何在 Raydium 和 Meteora 上复投 LP 交易手续费](/zh-hans/blog/compound-lp-trading-fees-raydium-meteora)、[同股票池与股票/USDC 池](/zh-hans/blog/same-stock-pool-vs-stock-usdc-pool)、[xStocks 乘数详解](/zh-hans/blog/xstocks-multiplier-explained)和 [Uniswap v4 上的 Robinhood Chain 股票 LP](/zh-hans/blog/robinhood-chain-stock-lp-uniswap-v4)。
 

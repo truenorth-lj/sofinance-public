@@ -489,7 +489,7 @@ describe("homepage pools: single top-5 block", () => {
     );
   });
 
-  it("keeps an Orca pool's Open disabled (openUi none) and an RHC pool a deep link", async () => {
+  it("opens an Orca pool in its /pools dialog (openUi registry, production flag on) and an RHC pool a deep link", async () => {
     mocks.aprFor.mockImplementation(() => ready({ micro: 5, tight: 22, standard: 8, wide: 2 }));
     jsonOk(
       { pairs: [pair({ poolAddress: "orca-pool", protocol: "orca-whirlpool" })] },
@@ -499,8 +499,8 @@ describe("homepage pools: single top-5 block", () => {
     const orca = rowsOf().find((row) => row.getAttribute("data-pool") === sol("orca-pool"));
     expect(orca).toBeTruthy();
     expect(orca!.textContent).toContain("Orca");
-    expect(orca!.querySelector("[data-testid=open-disabled]")).not.toBeNull();
-    expect(orca!.querySelector("a[aria-label^='Open position']")).toBeNull();
+    expect(orca!.querySelector("[data-testid=open-disabled]")).toBeNull();
+    expect(orca!.querySelector("a[aria-label^='Open position']")!.getAttribute("href")).toBe("/pools?openPool=orca-pool");
     const rhc = rowsOf().find((row) => row.getAttribute("data-pool") === rhcKey(0));
     expect(rhc).toBeTruthy();
     expect(rhc!.querySelector("a[href^='/pools']")!.getAttribute("href")).toBe(`/pools?openPool=${UNIV4_RHC_ALLOWLISTED_POOLS[0]!.poolId}`);

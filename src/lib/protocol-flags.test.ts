@@ -17,10 +17,10 @@ describe("ORCA_DISCOVERY_ENABLED", () => {
     expect(isOrcaPositionsEnabled("production")).toBe(false);
     expect(isOrcaPositionsEnabled("preview")).toBe(true);
   });
-  it("ORCA_MONEY_OPS_ENABLED is a frozen code constant, OFF in production and preview, on only in development", () => {
-    expect(ORCA_MONEY_OPS_ENABLED).toEqual({ production: false, preview: false, development: true });
+  it("ORCA_MONEY_OPS_ENABLED is a frozen code constant, ON in production and development, OFF in preview", () => {
+    expect(ORCA_MONEY_OPS_ENABLED).toEqual({ production: true, preview: false, development: true });
     expect(Object.isFrozen(ORCA_MONEY_OPS_ENABLED)).toBe(true);
-    expect(isOrcaMoneyOpsEnabled("production")).toBe(false);
+    expect(isOrcaMoneyOpsEnabled("production")).toBe(true);
     expect(isOrcaMoneyOpsEnabled("preview")).toBe(false);
     expect(isOrcaMoneyOpsEnabled("development")).toBe(true);
   });

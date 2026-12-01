@@ -7,7 +7,7 @@ import { orcaWhirlpoolDescriptor } from "./descriptor";
 /** Generic `/api/dex/[dex]/[op]` ops Orca serves: the read-only positions list and the Performance tab. */
 export const ORCA_READ_OPS: ReadonlySet<string> = new Set(["positions", "performance"]);
 /**
- * Money ops, served only where `isOrcaMoneyOpsEnabled()` (off in production until LJ signs off). `quote-add` is the
+ * Money ops, served only where `isOrcaMoneyOpsEnabled()` (production and development; preview 404s). `quote-add` is the
  * Add panel's pre-check: without it the route 404s and Add can never enable (Orca live test 12/01).
  */
 export const ORCA_MONEY_OPS: ReadonlySet<string> = new Set(["quote-open", "open-ranges", "open", "quote-add", "add", "withdraw", "claim", "compound", "recovery"]);

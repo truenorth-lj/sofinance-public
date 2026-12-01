@@ -236,7 +236,8 @@ describe("executors", () => {
       cleanupBatch: async () => ({ status: "done" }) });
     const base = { selected: true, status: "preparing" as const, attempts: 1, partToWallet: false };
     for (const row of [{ ...base, key: "meteora-dlmm:m" as const, dex: "meteora-dlmm" as const, flow: "native-harvest" as const, positionId: "m" },
-      { ...base, key: "orca-whirlpool:o" as const, dex: "orca-whirlpool" as const, flow: "registry" as const, positionId: "o" }]) {
+      { ...base, key: "orca-whirlpool:o" as const, dex: "orca-whirlpool" as const, flow: "native-harvest" as const, positionId: "o" },
+      { ...base, key: "uniswap-v4-rhc:u" as const, dex: "uniswap-v4-rhc" as const, flow: "registry" as const, positionId: "u" }]) {
       expect(await deps.runRow(row, context())).toMatchObject({ status: "failed", retryable: false, notSigned: true });
     }
     expect(requests).toEqual([]);

@@ -17,12 +17,18 @@ vi.mock("@/lib/orca-positions", async (importOriginal) => {
 
 import { describeDexContract } from "../__contract__/dex-contract";
 import { orcaFakeConnection, orcaWhirlpoolFixtures } from "./orca-whirlpool.fixtures";
+import type { DexModule } from "../registry";
+import { createOrcaWhirlpoolAdapter } from "./adapter.server";
+import { orcaWhirlpoolDescriptorFor } from "./descriptor";
 import { orcaWhirlpoolModule } from "./module";
 
 /**
  * Orca Whirlpool against the shared DEX contract, offline: the RPC is a fake chain over the recorded cbBTC/WBTC
- * whirlpool capture. Read-only: the owner's one position is listed and its performance read; every money op is
- * unsupported. fetch is blocked by the vitest setup file; these fixtures answer no HTTP.
+ * whirlpool capture. Read-only, as where the money-ops flag is off (preview): the owner's one position is listed and its
+ * performance read; every money op is unsupported. The money ops (production and development) run the same contract in
+ * `orca-whirlpool.money.contract.test.ts`. fetch is blocked by the vitest setup file; these fixtures answer no HTTP.
  */
+const descriptor = orcaWhirlpoolDescriptorFor(false);
+const readOnlyModule: DexModule = Object.freeze({ ...orcaWhirlpoolModule, descriptor, adapter: async () => createOrcaWhirlpoolAdapter({ descriptor }) });
 chain.connection = orcaFakeConnection();
-describeDexContract(orcaWhirlpoolModule, orcaWhirlpoolFixtures);
+describeDexContract(readOnlyModule, orcaWhirlpoolFixtures);

@@ -41,10 +41,8 @@ describe("openAction", () => {
     });
   });
 
-  it("disables an Orca pool whose open capability is unsupported", () => {
-    const action = openAction(pool({ protocol: "orca-whirlpool", poolAddress: "orca-pool" }));
-    expect(action.kind).toBe("disabled");
-    if (action.kind === "disabled") expect(action.reason.length).toBeGreaterThan(0);
+  it("opens an Orca pool in its /pools dialog now that Orca open is supported (production flag on)", () => {
+    expect(openAction(pool({ protocol: "orca-whirlpool", poolAddress: "orca-pool" }))).toEqual({ kind: "link", href: "/pools?openPool=orca-pool" });
   });
 
   it("marks a pool with unsupported token settings as not supported yet", () => {

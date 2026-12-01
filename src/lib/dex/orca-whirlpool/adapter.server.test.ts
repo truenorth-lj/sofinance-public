@@ -4,6 +4,7 @@ vi.mock("server-only", () => ({}));
 
 import { DexError, DexUnsupportedError } from "../errors";
 import { createOrcaWhirlpoolAdapter } from "./adapter.server";
+import { orcaWhirlpoolDescriptorFor } from "./descriptor";
 import { orcaFakeConnection, orcaWhirlpoolFixtures } from "./orca-whirlpool.fixtures";
 
 const POOL = "4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72";
@@ -50,8 +51,8 @@ describe("Orca Whirlpool adapter (read-only)", () => {
     await expect(missing.performance(orcaWhirlpoolFixtures.positionKey)).rejects.toMatchObject({ code: "POSITION_NOT_FOUND" });
   });
 
-  it("quotes, builds and signs nothing: every money op is unsupported", async () => {
-    const orca = adapter();
+  it("read-only where the money-ops flag is off (preview): quotes, builds and signs nothing, every money op is unsupported", async () => {
+    const orca = createOrcaWhirlpoolAdapter({ connection: () => orcaFakeConnection() as never, descriptor: orcaWhirlpoolDescriptorFor(false) });
     const key = orcaWhirlpoolFixtures.positionKey, owner = orcaWhirlpoolFixtures.owner;
     for (const run of [
       () => orca.quoteOpen({} as never), () => orca.previewWithdraw(key, {} as never), () => orca.prepareOpen({} as never, { step: 1, priorSignatures: [] }),
@@ -59,6 +60,13 @@ describe("Orca Whirlpool adapter (read-only)", () => {
       () => orca.prepareClaim(key, owner, { step: 1, priorSignatures: [] }), () => orca.prepareCompound(key, owner, { step: 1, priorSignatures: [] }),
     ]) await expect(run()).rejects.toBeInstanceOf(DexUnsupportedError);
     // The policy is declared (Raydium's, LJ 11/30) but read-only has no op that could charge it.
+    expect(orca.descriptor.meta.feePolicy.open).toEqual({ kind: "swap-input-bps", bps: 10 });
+  });
+
+  it("the default adapter (production flag on) supports the money ops at the same 10 bps policy", () => {
+    const orca = adapter();
+    expect(orca.descriptor.capabilities.open.supported).toBe(true);
+    expect(orca.descriptor.capabilities.withdraw.supported).toBe(true);
     expect(orca.descriptor.meta.feePolicy.open).toEqual({ kind: "swap-input-bps", bps: 10 });
   });
 });

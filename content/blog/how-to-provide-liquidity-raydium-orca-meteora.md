@@ -12,7 +12,7 @@ faq:
   - question: "What is the difference between Raydium CLMM, Orca Whirlpools and Meteora DLMM?"
     answer: "Raydium CLMM and Orca Whirlpools use ticks and give you a position NFT. Meteora DLMM uses price bins, lets you shape liquidity inside your range (Spot, Curve or Bid-Ask), and records your position in a program account instead of an NFT. Fee tiers, the protocol's share of fees, and rent costs also differ."
   - question: "Does Orca have xStocks or same-stock pools?"
-    answer: "Yes. On 20 November 2026 (UTC), Orca had same-stock Whirlpools for at least eight stocks with more than $1,000 of liquidity, including NVDA/NVDAx, MSTR/MSTRx, HOOD/HOODx, GOOGL/GOOGLx, AMZN/AMZNx and SPCX/SPCXx. SoFinance does not support Orca yet, so you would use Orca's own app for these pools."
+    answer: "Yes. On 20 November 2026 (UTC), Orca had same-stock Whirlpools for at least eight stocks with more than $1,000 of liquidity, including NVDA/NVDAx, MSTR/MSTRx, HOOD/HOODx, GOOGL/GOOGLx, AMZN/AMZNx and SPCX/SPCXx. SoFinance supports one of them, NVDA/NVDAx; for the others you would use Orca's own app."
   - question: "Do I need both tokens to open a position?"
     answer: "Usually yes, for a range that contains the current price. If the price sits near one edge of your range, you need mostly one token. A range entirely above or below the current price takes only one token, but collects no fees until the price enters it."
   - question: "How much SOL do I need to open a position?"
@@ -30,7 +30,7 @@ A liquidity position lets you collect trading fees from swaps that pass through 
 
 This guide does two things. First, it walks through opening a position step by step, with the details that matter for same-stock pools. Second, it compares the three venues side by side, using each project's own docs and live pool data. We checked everything on 20 November 2026 (UTC). Where a venue does not publish a number, we say so.
 
-**Disclosure:** we build SoFinance, a tool that opens same-stock positions on Raydium and Meteora (and Uniswap v4 on Robinhood Chain). SoFinance does not support Orca today. We have tried to keep this comparison fair, and nothing here is a recommendation to use or avoid any venue.
+**Disclosure:** we build SoFinance, a tool that opens same-stock positions on Raydium, Meteora and selected Orca Whirlpools (and Uniswap v4 on Robinhood Chain). We have tried to keep this comparison fair, and nothing here is a recommendation to use or avoid any venue.
 
 ## What a same-stock pool is, in one paragraph
 
@@ -115,7 +115,7 @@ Sources for every row are listed under the table. "LP share" is the part of each
 | Extra rewards | Up to 3 reward streams per pool, only to in-range liquidity | Some pools have token rewards; marked in the UI | Only in "liquidity mining" mode pools (not limit-order mode pools) |
 | Position rent | Position accounts refundable on close; first tick-array rent not refundable | ~0.0088 SOL, refundable; ~0.07 SOL if you open a new tick array, not refundable | ~0.059 SOL, refundable; ~0.075 SOL per new bin array, not refundable |
 | Same-stock pools with ≥ $1k TVL (20 Nov 2026 UTC) | 13 pools across 11 stocks | 10 pools across 8 stocks | 4 pools (ANT, NVDA, SPCX, TSLA) |
-| Supported in SoFinance | Yes | **Not yet** | Yes |
+| Supported in SoFinance | Yes | **Selected pools** | Yes |
 
 Active reward streams: at our snapshot none of the same-stock pools in the table below had an active reward stream on any venue. Raydium's largest SPCX/SPCXx pool shows a RAY stream that ended in June 2026.
 
@@ -144,7 +144,7 @@ What the snapshot shows: no venue is "best" across the board. Volume for the sam
 ## Which venue fits which LP?
 
 - **Raydium CLMM** if you want the widest choice of same-stock pairs and a standard position NFT, with a simple lower/upper price range.
-- **Orca Whirlpools** if the deepest pool for your stock is there (for example NVDA/NVDAx at our snapshot), and you like Orca's range tools and Harvest All. Today you would use Orca's own app for this; SoFinance does not open Orca positions.
+- **Orca Whirlpools** if the deepest pool for your stock is there (for example NVDA/NVDAx at our snapshot), and you like Orca's range tools and Harvest All. SoFinance opens Orca positions only in the Whirlpools on its pools page (NVDA/NVDAx among the same-stock pools); for any other Orca pool you would use Orca's own app.
 - **Meteora DLMM** if you want to shape liquidity inside the range (Spot, Curve, Bid-Ask) or place one-sided liquidity across bins.
 
 You can also split a deposit across venues. Each position is managed separately.
@@ -171,7 +171,7 @@ Raydium CLMM and Orca Whirlpools use ticks and give you a position NFT. Meteora 
 
 ### Does Orca have xStocks or same-stock pools?
 
-Yes. On 20 November 2026 (UTC), Orca had same-stock Whirlpools for at least eight stocks with more than $1,000 of liquidity, including NVDA/NVDAx, MSTR/MSTRx, HOOD/HOODx, GOOGL/GOOGLx, AMZN/AMZNx and SPCX/SPCXx. SoFinance does not support Orca yet, so you would use Orca's own app for these pools.
+Yes. On 20 November 2026 (UTC), Orca had same-stock Whirlpools for at least eight stocks with more than $1,000 of liquidity, including NVDA/NVDAx, MSTR/MSTRx, HOOD/HOODx, GOOGL/GOOGLx, AMZN/AMZNx and SPCX/SPCXx. SoFinance supports one of them, NVDA/NVDAx; for the others you would use Orca's own app.
 
 ### Do I need both tokens to open a position?
 
@@ -195,7 +195,7 @@ Yes. The two tokens can drift apart in price, the issuers can freeze or restrict
 
 ## Where SoFinance fits
 
-SoFinance is a self-custodial tool for same-stock positions on Raydium CLMM and Meteora DLMM on Solana, and Uniswap v4 on Robinhood Chain. You can open a position from a single token, see a suggested range based on recent fee data, and sign in your own wallet. The position stays a standard Raydium or Meteora position, so you can also manage it directly on that venue. We charge 0.10% only when we swap tokens for you; see [Pricing](/fees). We do not support Orca today. The full pool list is on the [pools page](/pools).
+SoFinance is a self-custodial tool for same-stock positions on Raydium CLMM, Meteora DLMM and selected Orca Whirlpools on Solana, and Uniswap v4 on Robinhood Chain. You can open a position from a single token, see a suggested range based on recent fee data, and sign in your own wallet. The position stays a standard Raydium, Meteora or Orca position, so you can also manage it directly on that venue. We charge 0.10% only when we swap tokens for you; see [Pricing](/fees). The full pool list is on the [pools page](/pools).
 
 Related reading: [what to do when a position goes out of range](/blog/lp-position-out-of-range), [how to compound LP trading fees on Raydium and Meteora](/blog/compound-lp-trading-fees-raydium-meteora), [same-stock pool vs stock/USDC pool](/blog/same-stock-pool-vs-stock-usdc-pool), [the xStocks multiplier, explained](/blog/xstocks-multiplier-explained) and [Robinhood Chain stock LP on Uniswap v4](/blog/robinhood-chain-stock-lp-uniswap-v4).
 
