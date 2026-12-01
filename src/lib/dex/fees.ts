@@ -9,6 +9,23 @@ export const NO_FEE_POLICY: FeePolicy = Object.freeze({
   open: NO_FEE, add: NO_FEE, compound: NO_FEE, claim: NO_FEE, withdrawPoolTokens: NO_FEE, withdrawUsdc: NO_FEE,
 });
 
+/** SoFinance's Solana swap fee: the engine default (`DEFAULT_SWAP_FEE_BPS` in packages/engine/src/swap/fee.ts). */
+export const SOLANA_SWAP_FEE_BPS = 10;
+
+/**
+ * The Solana swap-fee policy Raydium CLMM ships, shared by every Solana DEX with the same rules (Orca, LJ 2026-11-30):
+ * the rate only on the swapped legs of open / add / compound (inside the Jupiter swap), withdrawing to USDC charges the
+ * rate on each converted leg (Jupiter platform fee on that leg's USDC output, engine `withdraw/build.ts`), and claiming
+ * or withdrawing the original pool tokens is free.
+ */
+export const SOLANA_SWAP_FEE_POLICY: FeePolicy = Object.freeze({
+  ...NO_FEE_POLICY,
+  open: Object.freeze({ kind: "swap-input-bps", bps: SOLANA_SWAP_FEE_BPS }),
+  add: Object.freeze({ kind: "swap-input-bps", bps: SOLANA_SWAP_FEE_BPS }),
+  compound: Object.freeze({ kind: "swap-input-bps", bps: SOLANA_SWAP_FEE_BPS }),
+  withdrawUsdc: Object.freeze({ kind: "swap-input-bps", bps: SOLANA_SWAP_FEE_BPS }),
+});
+
 /** Problems with a declared policy; empty when it is valid. */
 export function feePolicyProblems(policy: FeePolicy): string[] {
   const problems: string[] = [];

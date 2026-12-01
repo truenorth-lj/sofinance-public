@@ -17,6 +17,8 @@ export type DatedAprSample = {
   tvlUsd?: number | null;
   /** That day's USD volume, when known (the day counts only with both, `isDataDay`). */
   volumeUsd?: number | null;
+  /** True when that day's fees are already net of the DEX's protocol cut (see `DailyAprPoint.feesNetOfProtocol`). */
+  feesNetOfProtocol?: boolean;
 };
 
 export type AprWindowAverage = {
@@ -29,10 +31,16 @@ export type AprWindowAverage = {
   coversAllData: boolean;
   /**
    * USD fees the whole pool took per finite day of the window (each day's APR × that day's TVL ÷ 36,500), before any
-   * protocol cut. Set only when every finite day has a TVL. This is the real money behind `aprPct`: a launch day of
+   * protocol cut when the days are gross (already net when `feesNetOfProtocol`). Set only when every finite day has a TVL. This is the real money behind `aprPct`: a launch day of
    * $8k volume on a $248 pool averages to a huge APR but only ~$21 of fees, and projections are capped by it.
    */
   poolFeesPerDayUsd?: string;
+  /**
+   * Set (true) only when every finite day in the window is known to be net of the DEX's protocol cut; then Plan uses the
+   * APR as is. Absent: at least one day is gross or unknown, so Plan applies the DEX's usual cut to the whole window
+   * (a mixed window is understated, never overstated).
+   */
+  feesNetOfProtocol?: true;
 };
 
 export type BestPlanApr = AprWindowAverage & {
@@ -71,9 +79,12 @@ export function trailingWindowAverage(
   // history goes back further than the window.
   const coversAllData = !complete.some((point) => point.time < oldest);
   const poolFeesPerDayUsd = poolFeesPerDay(finite);
-  return poolFeesPerDayUsd === null
-    ? { windowDays, aprPct, sampleDays, coversAllData }
-    : { windowDays, aprPct, sampleDays, coversAllData, poolFeesPerDayUsd };
+  const net = finite.every((point) => point.feesNetOfProtocol === true);
+  return {
+    windowDays, aprPct, sampleDays, coversAllData,
+    ...(poolFeesPerDayUsd === null ? {} : { poolFeesPerDayUsd }),
+    ...(net ? { feesNetOfProtocol: true as const } : {}),
+  };
 }
 
 function hasData(point: DatedAprSample): boolean {

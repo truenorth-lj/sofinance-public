@@ -8,15 +8,16 @@ const nav = vi.hoisted(() => ({ pathname: "/docs" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 
 import { SiteHeader } from "./site-header";
+import { chromeMessages } from "@/i18n/chrome";
 import { BlogShell } from "./blog/blog-shell";
 import { DocsShell } from "./docs/docs-shell";
 import { PublicPoolPage } from "./public-pool-page";
 import { publicPoolPageModel } from "@/lib/public-pool-pages";
 import type { HomepagePool } from "@/lib/homepage-pools";
-import FaqPage from "@/app/faq/page";
-import TermsPage from "@/app/terms/page";
-import NotFound from "@/app/not-found";
-import LearnPage from "@/app/learn/page";
+import FaqPage from "@/app/[locale]/faq/page";
+import TermsPage from "@/app/[locale]/terms/page";
+import NotFound from "@/app/[locale]/not-found";
+import LearnPage from "@/app/[locale]/learn/page";
 
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
 const labels = (html: string) => [...html.matchAll(/href="[^"]*"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
@@ -26,16 +27,19 @@ function header(pathname: string): string {
   return renderToStaticMarkup(createElement(SiteHeader));
 }
 
+/** The nav links without the Menu-panel language list (its own tests are in site-header.language.test.tsx). */
+const withoutLanguageList = (nav: string) => nav.replace(/<div data-testid="language-switch"[\s\S]*?<\/div>/, "");
+
 function appNav(html: string): string {
   const match = html.match(/<nav[^>]*aria-label="App"[\s\S]*?<\/nav>/);
   if (!match) throw new Error("missing App nav");
-  return match[0];
+  return withoutLanguageList(match[0]);
 }
 
 function marketingNav(html: string): string {
   const match = html.match(/<nav[^>]*aria-label="Sections"[\s\S]*?<\/nav>/);
   if (!match) throw new Error("missing Sections nav");
-  return match[0];
+  return withoutLanguageList(match[0]);
 }
 
 function walletSlot(html: string): string {
@@ -90,6 +94,13 @@ describe("SiteHeader", () => {
     expect(app).not.toContain('data-testid="home-wallet"');
   });
 
+  it("marks Pools active on the pools list the same way on the server (internal /en/app/rwa-pairs) and in the browser (/pools)", () => {
+    const server = header("/en/app/rwa-pairs");
+    const browser = header("/pools");
+    expect(server).toBe(browser);
+    expect(appNav(server)).toMatch(/<a aria-current="page"[^>]*href="\/pools">Pools<\/a>/);
+  });
+
   it("uses the same InkNav wallet slot on every page; the cream Connect wallet button is gone", () => {
     const marketing = header("/learn");
     const app = header("/app/portfolio");
@@ -132,14 +143,14 @@ describe("SiteHeader", () => {
     }
   });
 
-  it("is the marketing header on the blog, docs, FAQ, terms, learn and 404 pages", () => {
+  it("is the marketing header on the blog, docs, FAQ, terms, learn and 404 pages", async () => {
     nav.pathname = "/docs";
     const pages: Record<string, string> = {
       blog: renderToStaticMarkup(createElement(BlogShell, null, "x")),
       docs: renderToStaticMarkup(createElement(DocsShell, null, "x")),
-      faq: renderToStaticMarkup(createElement(FaqPage)),
+      faq: renderToStaticMarkup(await FaqPage({ params: Promise.resolve({ locale: "en" }) })),
       terms: renderToStaticMarkup(createElement(TermsPage)),
-      learn: renderToStaticMarkup(createElement(LearnPage)),
+      learn: renderToStaticMarkup(await LearnPage({ params: Promise.resolve({ locale: "en" }) })),
       notFound: renderToStaticMarkup(createElement(NotFound)),
     };
     for (const [name, html] of Object.entries(pages)) {
@@ -193,7 +204,7 @@ describe("SiteHeader", () => {
   });
 
   it("keeps the site header on /app/sign/[token] and does not render a footer", () => {
-    const sign = readFileSync(resolve("src/app/app/sign/[token]/page.tsx"), "utf8");
+    const sign = readFileSync(resolve("src/app/[locale]/app/sign/[token]/page.tsx"), "utf8");
     expect(sign).toContain("<SiteHeader wallet=");
     expect(sign).not.toContain("variant=");
     expect(sign).not.toContain("SiteFooter");
@@ -206,7 +217,8 @@ describe("SiteHeader", () => {
     expect(headerSrc).not.toContain("variant=");
     expect(headerSrc).not.toContain('variant ===');
     expect(headerSrc).toContain("BLOG_ROUTES.home");
-    expect(headerSrc).toContain('label: "AI agents"');
+    expect(headerSrc).toContain('label: "aiAgents"');
+    expect(chromeMessages("en").header.aiAgents).toBe("AI agents");
     expect(headerSrc).not.toContain('label: "Use AI"');
     expect(headerSrc).not.toContain("#pools");
     expect(headerSrc).toContain("HomepageWalletIsland");
@@ -216,14 +228,14 @@ describe("SiteHeader", () => {
     expect(ink).not.toContain("BLOG_ROUTES");
   });
 
-  it("puts a skip link to #main at the top of the header, and shells expose that landmark", () => {
+  it("puts a skip link to #main at the top of the header, and shells expose that landmark", async () => {
     const html = header("/docs");
     expect(html).toMatch(/<a[^>]*href="#main"[^>]*>Skip to content<\/a>/);
     nav.pathname = "/docs";
     const pages = {
       blog: createElement(BlogShell, null, "x"),
       docs: createElement(DocsShell, null, "x"),
-      faq: createElement(FaqPage),
+      faq: await FaqPage({ params: Promise.resolve({ locale: "en" }) }),
       terms: createElement(TermsPage),
       notFound: createElement(NotFound),
     };

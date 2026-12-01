@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { docsPageBySlug, type DocsSlug } from "@/lib/docs-nav";
+import { docsPageCopy } from "@/lib/docs-nav-zh-hans";
 import { getCanonicalSiteUrl } from "@/lib/public-urls";
+import { DEFAULT_LOCALE, LOCALE_HTML_LANG, LOCALE_OG, type Locale } from "@/i18n/config";
+import { COVERAGE, indexedLocalesFor, type Coverage } from "@/i18n/coverage";
+import { localizedPath } from "@/i18n/routing";
 
 export const SITE_NAME = "SoFinance";
 export const SITE_X_HANDLE = "@SoFinancelab";
@@ -34,20 +38,40 @@ type PageSeo = {
   path: string;
   /** Skip the template: use the title as-is. */
   absoluteTitle?: boolean;
+  /** Language of this page (default English); `path` stays the locale-free path. */
+  locale?: Locale;
 };
 
+/**
+ * Canonical (self-referencing, per locale) plus hreflang alternates for a locale-free `path`. Alternates exist only
+ * when the page has a translated pair in `coverage.ts`: `en`, `zh-Hans` and `x-default` (English), the same on both
+ * pages. An untranslated page gets exactly `{ canonical }`, as before.
+ */
+export function localizedAlternates(path: string, locale: Locale = DEFAULT_LOCALE, coverage: Coverage = COVERAGE): NonNullable<Metadata["alternates"]> {
+  const canonical = localizedPath(path, locale);
+  const locales = indexedLocalesFor(path, coverage);
+  if (locales.length < 2) return { canonical };
+  const languages = Object.fromEntries(locales.map((each) => [LOCALE_HTML_LANG[each], localizedPath(path, each)]));
+  return { canonical, languages: { ...languages, "x-default": path } };
+}
+
 /** Title, description, canonical, Open Graph and Twitter card for one public page. */
-export function pageMetadata({ title, description, path, absoluteTitle }: PageSeo): Metadata {
+export function pageMetadata({ title, description, path, absoluteTitle, locale = DEFAULT_LOCALE }: PageSeo): Metadata {
   const shareTitle = absoluteTitle ? title : `${title} · ${SITE_NAME}`;
+  const alternates = localizedAlternates(path, locale);
+  // A noindex page (coverage NOINDEX) names no other-language version, like its hreflang.
+  const indexed = indexedLocalesFor(path);
+  const alternateLocale = indexed.includes(locale) ? indexed.filter((each) => each !== locale).map((each) => LOCALE_OG[each]) : [];
   return {
     title: absoluteTitle ? { absolute: title } : title,
     description,
-    alternates: { canonical: path },
+    alternates,
     openGraph: {
       type: "website",
       siteName: SITE_NAME,
-      locale: "en_US",
-      url: path,
+      locale: LOCALE_OG[locale],
+      ...(alternateLocale.length ? { alternateLocale } : {}),
+      url: alternates.canonical as string,
       title: shareTitle,
       description,
       images: [{ ...OG_IMAGE }],
@@ -62,7 +86,8 @@ export function pageMetadata({ title, description, path, absoluteTitle }: PageSe
   };
 }
 
-export function docsPageMetadata(slug: DocsSlug): Metadata {
+export function docsPageMetadata(slug: DocsSlug, locale: Locale = DEFAULT_LOCALE): Metadata {
   const page = docsPageBySlug(slug);
-  return pageMetadata({ title: page.metaTitle, description: page.metaDescription, path: page.href });
+  const copy = docsPageCopy(page, locale);
+  return pageMetadata({ title: copy.metaTitle, description: copy.metaDescription, path: page.href, locale });
 }

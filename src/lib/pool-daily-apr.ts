@@ -1,13 +1,14 @@
 import "server-only";
 
 import { RAYDIUM_API_V3 } from "./rwa-pairs";
+import { lpFeeFraction } from "./range-apr/build-model";
 import {
-  POOL_DAILY_APR_ASSUMPTIONS,
   POOL_DAILY_APR_LABEL,
   buildPoolDailyAprPoints,
   parseGeckoDailyVolumes,
   parseRaydiumLiquidityLine,
   parseRaydiumPoolSnapshot,
+  poolDailyAprAssumptions,
   type RaydiumPoolSnapshot,
 } from "./pool-daily-apr-math";
 import type { DailyAprPoint } from "./apr-series";
@@ -202,17 +203,19 @@ export async function fetchPoolDailyApr(
         throw new Error("Pool daily APR upstreams failed");
       }
 
+      const fraction = lpFeeFraction(snapshot.protocolFeeRate ?? null, snapshot.fundFeeRate ?? null);
       const points = buildPoolDailyAprPoints({
         volumes,
         tvl,
         snapshot,
         nowSeconds,
+        lpFeeFraction: fraction,
       });
 
       const result: PoolDailyAprResult = {
         poolId,
         label: POOL_DAILY_APR_LABEL,
-        assumptions: POOL_DAILY_APR_ASSUMPTIONS,
+        assumptions: poolDailyAprAssumptions({ feesNetted: true }),
         feeRate: snapshot.feeRate,
         published: {
           dayFeeApr: snapshot.dayFeeApr,

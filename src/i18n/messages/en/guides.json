@@ -1,0 +1,22 @@
+{
+  "updated": "Updated {date}",
+  "relatedHeading": "Related",
+  "relatedLabel": "Related pages",
+  "riskLine": "Liquidity providing can lose money. Fee APR and volume figures come from recent windows and change daily. Fees not guaranteed. Not investment advice.",
+  "readRisks": "Read the <risks>risks</risks> before you open a position.",
+  "breadcrumbHome": "Home",
+  "breadcrumbLearn": "Learn",
+  "breadcrumbPricing": "Pricing",
+  "breadcrumbBlog": "Blog",
+  "blogEyebrow": "Blog",
+  "appCtaTitle": "Open the app",
+  "appCtaBody": "Browse same-stock pools on Solana and Robinhood Chain, compare ranges (on Solana, picked from the past 7 days of fee data), and open a position from your own wallet.",
+  "appCtaButton": "Go to the app",
+  "blogIndexMetaTitle": "Blog",
+  "blogIndexMetaDescription": "Long-form notes from SoFinance on on-chain market making, concentrated liquidity, and tokenized-stock pools.",
+  "blogIndexTitle": "Notes on on-chain market making",
+  "blogIndexSubline": "Long-form writing from SoFinance. How AMMs evolved, what negative gamma costs an LP, and how same-stock pools fit on that map.",
+  "blogName": "SoFinance Blog",
+  "readArticle": "Read article",
+  "blogEnglishGroup": "More articles (English)"
+}

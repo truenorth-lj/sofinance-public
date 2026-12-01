@@ -18,6 +18,14 @@ updates:
       # src/db/migrations.ts and hangs the transaction-timeout abort/reconnect
       # integration test. Revisit before unpinning (see #303).
       - dependency-name: "postgres"
+      # next-intl is pinned at exactly 4.4.0 (PM, 11/29): newer 4.x pulls in the
+      # extractor/SWC tree. Keeps #556 (4.4.0 -> 4.9.2) from reopening once closed.
+      - dependency-name: "next-intl"
+        versions:
+          - ">4.4.0"
+      # posthog-js held (decisions.md, since 11/24: PostHog changes paused until LJ
+      # lifts it). Remove this ignore when LJ unpauses PostHog work.
+      - dependency-name: "posthog-js"
     groups:
       npm-minor-and-patch:
         patterns:

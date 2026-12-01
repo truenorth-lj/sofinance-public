@@ -1,4 +1,5 @@
 import bs58 from "bs58";
+import { safeLocalStorage } from "@/lib/safe-storage";
 /**
  * Pending Meteora open, saved in localStorage (public keys and signatures only, never a secret) so retry 2/2 and
  * close-and-refund keep working after a reload. Same-tab writes notify subscribers through a custom event.
@@ -54,7 +55,7 @@ export function parseMeteoraPending(raw: string | null): MeteoraPending | null {
   }
 }
 
-export function readMeteoraPendingRaw(wallet: string, storage: StorageLike = window.localStorage): string | null {
+export function readMeteoraPendingRaw(wallet: string, storage: StorageLike = safeLocalStorage()): string | null {
   const raw = storage.getItem(meteoraPendingKey(wallet));
   const legacy = storage.getItem(METEORA_PENDING_KEY);
   const parsed = parseMeteoraPending(legacy);
@@ -66,7 +67,7 @@ export function readMeteoraPendingRaw(wallet: string, storage: StorageLike = win
   return legacy !== null && (!parsed || parsed.wallet === wallet) ? legacy : null;
 }
 
-export function assertMeteoraPending(wallet: string, expected: MeteoraPending | null, storage: StorageLike = window.localStorage) {
+export function assertMeteoraPending(wallet: string, expected: MeteoraPending | null, storage: StorageLike = safeLocalStorage()) {
   try {
     if (readMeteoraPendingRaw(wallet, storage) !== (expected ? JSON.stringify(expected) : null)) throw new Error();
   } catch { throw new Error(METEORA_HISTORY_ERROR); }
@@ -74,7 +75,7 @@ export function assertMeteoraPending(wallet: string, expected: MeteoraPending | 
 
 /** Compare/write/readback, then remove only this wallet's legacy record. No clock expiry. */
 export function writeMeteoraPending(wallet: string, value: MeteoraPending | null, expected: MeteoraPending | null,
-  storage: StorageLike = window.localStorage) {
+  storage: StorageLike = safeLocalStorage()) {
   try {
     assertMeteoraPending(wallet, expected, storage);
     if (value && (value.wallet !== wallet || !parseMeteoraPending(JSON.stringify(value)))) throw new Error();

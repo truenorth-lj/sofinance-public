@@ -14,6 +14,8 @@ import { assertWithdrawHistory, readWithdrawHistory, writeWithdrawHistory, withd
 import { CANCEL_CHECK_PENDING_COPY, CHECKING_SOLANA_COPY, sendAndTrack, solscanTxUrl, TxRunError, useCancelCheckPending } from "@/lib/tx-pipeline";
 import { WITHDRAW_OUTPUTS, type WithdrawOutput } from "@/lib/unified-positions/model";
 import { shortAddress } from "@/lib/format/address";
+import { safeLocalStorage } from "@/lib/safe-storage";
+import { conversionFeeLine } from "@/lib/solana-fee-copy";
 
 export const WITHDRAW_EXPIRED_MESSAGE = "This withdrawal expired before Solana included it, so nothing moved. Tap Try again to sign a fresh one.";
 
@@ -210,7 +212,7 @@ export function WithdrawPanel({wallet,positionMint,mintA,mintB,label,onClose,onB
   const isSwap=prepared.summary.stage==="swap";
   try{
    const {signature}=await sendAndTrack({flow:"withdraw",wallet:{address:wallet,signTransaction:currentConnection.current.signTransaction,signAndSendTransaction:currentConnection.current.signAndSendTransaction},
-    successTitle:isSwap?"Conversion confirmed":"Withdrawal confirmed",storage:window.localStorage,
+    successTitle:isSwap?"Conversion confirmed":"Withdrawal confirmed",storage:safeLocalStorage(),
     prepared:{transaction:unsigned,lastValidBlockHeight:prepared.summary.lastValidBlockHeight,positionMint:prepared.summary.positionMint,sendPermit,landedPermit},
     scope:prepared.summary.positionMint,
     // Inline text follows the pipeline: "checking Solana" after a wallet error, then submitting.
@@ -297,7 +299,7 @@ export function WithdrawPanel({wallet,positionMint,mintA,mintB,label,onClose,onB
   {preview && <div className="mt-4 text-sm">
    {preview.outputs.map(o=><p key={o.mint}>Minimum received: {formatAmount(o.minimum,o.decimals)} {o.mint===NATIVE_SOL_MINT && preview.receive==="token"?WRAPPED_SOL_BALANCE_LABEL:label(o.mint)}</p>)}
    <p>Price impact: {(preview.priceImpactBps/100).toFixed(2)}% · Slippage: {(preview.slippageBps/100).toFixed(2)}%</p>
-   <p>Conversion fee: {(preview.protocolFee.bps/100).toFixed(2)}% on converted tokens only</p>
+   <p>{conversionFeeLine(preview.protocolFee.bps)}</p>
    {preview.protocolFee.legs.map((fee,i)=>{
     const mint=fee.collectedMint??fee.mint;
     const decimals=preview.assets.find(a=>a.mint===mint)?.decimals??6;

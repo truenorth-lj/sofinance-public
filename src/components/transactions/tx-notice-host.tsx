@@ -7,6 +7,7 @@ import {
   useTxNotices, watchTxNotice, type TxNotice,
 } from "@/lib/tx-pipeline";
 import { shortAddress } from "@/lib/format/address";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 const short = shortAddress;
 
@@ -20,7 +21,7 @@ function NoticeIcon({ state }: { state: TxNotice["state"] }) {
 export function useResumeTxAttempts(wallet: string | undefined) {
   useEffect(() => {
     if (!wallet || typeof window === "undefined") return;
-    for (const attempt of loadTxAttempts(window.localStorage, wallet)) {
+    for (const attempt of loadTxAttempts(safeLocalStorage(), wallet)) {
       const id = noticeIdFor(attempt.signature);
       if (findTxNotice(id)) continue;
       showTxNotice({ id, flow: attempt.flow, state: "loading", title: "Checking a previous transaction…",
@@ -45,7 +46,7 @@ export function TxNoticeHost({ wallet }: { wallet?: string }) {
     for (const notice of notices) {
       if (notice.state === "loading" && notice.watch && notice.signature && !watched.current.has(notice.id)) {
         watched.current.add(notice.id);
-        void watchTxNotice(notice.id, { storage: window.localStorage, isCancelled: () => unmounted.current })
+        void watchTxNotice(notice.id, { storage: safeLocalStorage(), isCancelled: () => unmounted.current })
           .finally(() => watched.current.delete(notice.id));
       }
       // Success notices stay until the user closes them (X), so the Solscan link is always reachable.

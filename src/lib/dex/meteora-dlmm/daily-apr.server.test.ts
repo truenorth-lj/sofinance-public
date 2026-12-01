@@ -27,7 +27,7 @@ describe("meteoraPoolDailyApr", () => {
   });
   it("passes today's TVL through the listing's known multipliers; an unread mint keeps the published figure (X3-8)", async () => {
     const nvdax = { multiplier: 1.000918, newMultiplier: 1.001701196801074, newMultiplierEffectiveTimestamp: 1_789_000_200 };
-    const snapshot = { tvlUsd: 39_347.15, baseFeeRate: null, dayFeeAprPct: null, createdAtSeconds: null,
+    const snapshot = { tvlUsd: 39_347.15, baseFeeRate: null, protocolFeeShare: null, dayFeeAprPct: null, createdAtSeconds: null,
       tvlSides: { amountX: 90.63, amountY: 218.23, priceUsdX: 127.41, priceUsdY: 127.61 } };
     const todayTvl = async (tvlMints: MeteoraTvlMints) => {
       let tvl: number | null | undefined;

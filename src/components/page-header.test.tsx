@@ -21,12 +21,12 @@ vi.mock("@/components/wallet-connection", () => ({
 }));
 
 import { PageHeader, PAGE_HEADER_TITLE_CLASS, PAGE_HEADER_SUBLINE_CLASS } from "./page-header";
-import LearnIndexPage from "@/app/learn/page";
-import FaqPage from "@/app/faq/page";
-import TermsPage from "@/app/terms/page";
-import NotFound from "@/app/not-found";
-import BlogIndexPage from "@/app/blog/page";
-import AIManagementPage from "@/app/app/ai/page";
+import LearnIndexPage from "@/app/[locale]/learn/page";
+import FaqPage from "@/app/[locale]/faq/page";
+import TermsPage from "@/app/[locale]/terms/page";
+import NotFound from "@/app/[locale]/not-found";
+import BlogIndexPage from "@/app/[locale]/blog/page";
+import AIManagementPage from "@/app/[locale]/app/ai/page";
 import { BlogArticleView } from "@/components/blog/blog-article-view";
 import { DocsArticle } from "@/components/docs/docs-article";
 import { GuideArticle } from "@/components/guides/guide-article";
@@ -103,10 +103,10 @@ describe("PageHeader", () => {
 });
 
 describe("converted page headers", () => {
-  it("uses exactly one h1 and the existing title/subline wording on /learn, /faq, /terms and 404", () => {
+  it("uses exactly one h1 and the existing title/subline wording on /learn, /faq, /terms and 404", async () => {
     const pages = [
-      { name: "learn", html: renderToStaticMarkup(createElement(LearnIndexPage)), title: "Same-stock LP, explained", subline: "Short guides that answer the common questions first: what a same-stock pool is, how to open a position, impermanent loss, pricing, and worked use cases." },
-      { name: "faq", html: renderToStaticMarkup(createElement(FaqPage)), title: "Questions about same-stock LP", subline: "How liquidity providers collect trading fees, what tokenized stocks are, and where SoFinance fits." },
+      { name: "learn", html: renderToStaticMarkup(await LearnIndexPage({ params: Promise.resolve({ locale: "en" }) })), title: "Same-stock LP, explained", subline: "Short guides that answer the common questions first: what a same-stock pool is, how to open a position, impermanent loss, pricing, and worked use cases." },
+      { name: "faq", html: renderToStaticMarkup(await FaqPage({ params: Promise.resolve({ locale: "en" }) })), title: "Questions about same-stock LP", subline: "How liquidity providers collect trading fees, what tokenized stocks are, and where SoFinance fits." },
       { name: "terms", html: renderToStaticMarkup(createElement(TermsPage)), title: "Terms of Service", subline: `Last updated ${TERMS_LAST_UPDATED}` },
       { name: "not-found", html: renderToStaticMarkup(createElement(NotFound)), title: "This page does not exist.", subline: "Try the homepage, or open the pool list." },
     ];
@@ -153,8 +153,8 @@ describe("converted page headers", () => {
     }
   });
 
-  it("uses exactly one h1 on the blog index and each article, keeping the existing wording", () => {
-    const index = renderToStaticMarkup(createElement(BlogIndexPage));
+  it("uses exactly one h1 on the blog index and each article, keeping the existing wording", async () => {
+    const index = renderToStaticMarkup(await BlogIndexPage({ params: Promise.resolve({ locale: "en" }) }));
     expect(h1s(index)).toEqual(["Notes on on-chain market making"]);
     expect(visible(index)).toContain(
       "Long-form writing from SoFinance. How AMMs evolved, what negative gamma costs an LP, and how same-stock pools fit on that map.",
@@ -183,28 +183,29 @@ describe("converted page headers", () => {
   });
 
   it("does not change SEO metadata exports on the converted pages", () => {
-    const learn = readFileSync(resolve("src/app/learn/page.tsx"), "utf8");
-    expect(learn).toContain("pageMetadata({ title: LEARN_INDEX.metaTitle, description: LEARN_INDEX.metaDescription, path: LEARN_INDEX.path })");
+    const learn = readFileSync(resolve("src/app/[locale]/learn/page.tsx"), "utf8");
+    expect(learn).toContain("pageMetadata({ title: index.metaTitle, description: index.metaDescription, path: LEARN_INDEX.path, locale })");
+    expect(learn).toContain("metaTitle: LEARN_INDEX.metaTitle,\n    metaDescription: LEARN_INDEX.metaDescription,");
 
-    const faq = readFileSync(resolve("src/app/faq/page.tsx"), "utf8");
-    expect(faq).toContain('title: "FAQ: LP fees, xStocks and tokenized stocks"');
+    const faq = readFileSync(resolve("src/app/[locale]/faq/page.tsx"), "utf8");
+    expect(faq).toContain('metaTitle: "FAQ: LP fees, xStocks and tokenized stocks"');
     expect(faq).toContain("Plain answers on how liquidity providers collect trading fees, what xStocks, Backpack and Robinhood stock tokens are, how to buy stocks onchain, and where SoFinance fits.");
 
-    const terms = readFileSync(resolve("src/app/terms/page.tsx"), "utf8");
+    const terms = readFileSync(resolve("src/app/[locale]/terms/page.tsx"), "utf8");
     expect(terms).toContain('title: "Terms of Service"');
     expect(terms).toContain("Terms of Service for SoFinance, a self-custodial software interface for Raydium CLMM positions on Solana.");
 
-    const fees = readFileSync(resolve("src/app/fees/page.tsx"), "utf8");
+    const fees = readFileSync(resolve("src/app/[locale]/fees/page.tsx"), "utf8");
     expect(fees).toContain("pageMetadata({ title: page.metaTitle, description: page.metaDescription, path: page.path })");
     expect(fees).toContain('guideBySlug("pricing", "fees")');
 
-    const docs = readFileSync(resolve("src/app/docs/page.tsx"), "utf8");
-    expect(docs).toContain('docsPageMetadata("getting-started")');
+    const docs = readFileSync(resolve("src/app/[locale]/docs/page.tsx"), "utf8");
+    expect(docs).toContain('docsPageMetadata("getting-started", await paramsLocale(params))');
 
-    const blog = readFileSync(resolve("src/app/blog/page.tsx"), "utf8");
-    expect(blog).toContain("export const metadata = blogIndexMetadata();");
+    const blog = readFileSync(resolve("src/app/[locale]/blog/page.tsx"), "utf8");
+    expect(blog).toContain("return blogIndexMetadata(await pageLocale(params));");
 
-    const sign = readFileSync(resolve("src/app/app/sign/[token]/page.tsx"), "utf8");
+    const sign = readFileSync(resolve("src/app/[locale]/app/sign/[token]/page.tsx"), "utf8");
     expect(sign).toContain('title="Sign transaction"');
     expect(sign).toContain('subline="Review and sign the prepared transaction"');
     expect(sign).not.toContain("InkHero");

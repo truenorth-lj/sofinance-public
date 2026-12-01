@@ -11,9 +11,13 @@ import {
 } from "@/lib/blog";
 import { BLOG_ROUTES } from "@/lib/public-urls";
 import { PageHeader } from "@/components/page-header";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
+import { getT } from "@/i18n/server";
 
-export function BlogArticleView({ article }: { article: BlogArticle }) {
+/** One article. `article` is already in `locale` (English, or its translation); the chrome around it follows `locale`. */
+export function BlogArticleView({ article, locale = DEFAULT_LOCALE }: { article: BlogArticle; locale?: Locale }) {
   const heroSize = getPublicPngSize(article.hero.src);
+  const t = getT(locale, "guides");
 
   return (
     <>
@@ -22,10 +26,10 @@ export function BlogArticleView({ article }: { article: BlogArticle }) {
           eyebrow={
             <p className="flex flex-wrap items-center gap-x-3 gap-y-2 font-data text-[10px] uppercase tracking-[0.14em] text-smoke">
               <Link href={BLOG_ROUTES.home} className="hover:text-cream">
-                Blog
+                {t("blogEyebrow")}
               </Link>
               <span aria-hidden="true">·</span>
-              <time {...blogTimeProps(article.datePublished)}>{formatBlogDate(article.datePublished)}</time>
+              <time {...blogTimeProps(article.datePublished)}>{formatBlogDate(article.datePublished, locale)}</time>
               <span aria-hidden="true">·</span>
               <span>{BLOG_ORGANIZATION}</span>
             </p>
@@ -53,7 +57,7 @@ export function BlogArticleView({ article }: { article: BlogArticle }) {
           <BlogMarkdown body={article.body} />
         </div>
       </article>
-      <BlogAppCta />
+      <BlogAppCta locale={locale} />
     </>
   );
 }

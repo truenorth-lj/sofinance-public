@@ -1,4 +1,5 @@
 import { currentChainId, type Eip1193Provider, RHC_CHAIN_ID, RHC_UNKNOWN_SEND } from "@/lib/rhc-wallet/eip1193";
+import { safeLocalStorage } from "@/lib/safe-storage";
 export { RHC_UNKNOWN_SEND } from "@/lib/rhc-wallet/eip1193";
 import { mintedPositionId, waitForReceipt } from "./open-execute";
 
@@ -14,7 +15,7 @@ const hashPattern = /^0x[0-9a-fA-F]{64}$/;
 export const isRhcTxHash = (hash: unknown): hash is string => typeof hash === "string" && hashPattern.test(hash);
 
 export function rhcOpenStorage(): StorageLike {
-  try { return window.localStorage; } catch { throw new Error(RHC_HISTORY_ERROR); }
+  try { return safeLocalStorage(); } catch { throw new Error(RHC_HISTORY_ERROR); }
 }
 export function parseRhcOpenAttempt(raw: string | null, wallet: string): RhcOpenAttempt | null {
   if (raw === null) return null;

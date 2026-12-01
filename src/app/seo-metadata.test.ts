@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { COVERAGE } from "@/i18n/coverage";
 import { articleCanonicalPath, listBlogArticles } from "@/lib/blog";
 import { DOCS_PAGES } from "@/lib/docs-nav";
 import { GUIDE_PAGES } from "@/lib/guides";
@@ -12,7 +13,7 @@ import { HSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@/lib/rwa-allo
 import { poolSitemapEntries } from "@/lib/public-pool-pages";
 import { PUBLIC_COPY_UPDATED, TERMS_UPDATED, publicSitemapEntries, publicSitemapPaths, revalidate as sitemapRevalidate, toSitemapUrls } from "./sitemap";
 
-function docsHrefsFromAppDir(root = resolve("src/app/docs")): string[] {
+function docsHrefsFromAppDir(root = resolve("src/app/[locale]/docs")): string[] {
   const hrefs: string[] = [];
   const walk = (dir: string, url: string) => {
     for (const name of readdirSync(dir)) {
@@ -61,7 +62,13 @@ describe("SEO metadata routes", () => {
     expect(blogPaths).toContain("/blog/xstocks-xpoints");
     expect(blogPaths).toContain("/blog/competitor-comparison");
 
-    const urls = toSitemapUrls(publicSitemapEntries()).map((entry) => entry.url);
+    const all = toSitemapUrls(publicSitemapEntries()).map((entry) => entry.url);
+    // Translated pages (coverage.ts) are listed again at their /zh-hans URL, right after the English one.
+    expect(all.filter((url) => url.includes("/zh-hans")).sort()).toEqual(COVERAGE["zh-hans"].filter((rule) => !rule.endsWith("/*")).map((path) => path === "/" ? `${CANONICAL_SITE_URL}/zh-hans` : `${CANONICAL_SITE_URL}/zh-hans${path}`).sort());
+    all.forEach((url, index) => {
+      if (url.includes("/zh-hans")) expect(all[index - 1], url).toBe(url.replace("/zh-hans", ""));
+    });
+    const urls = all.filter((url) => !url.includes("/zh-hans"));
     expect(urls).toEqual([
       CANONICAL_SITE_URL,
       `${CANONICAL_SITE_URL}/pools`,
@@ -209,7 +216,7 @@ describe("SEO metadata routes", () => {
     const snapshotSource = readFileSync(resolve("src/lib/homepage-pools-snapshot.ts"), "utf8");
     const snapshotWindow = snapshotSource.match(/export const HOMEPAGE_POOLS_REVALIDATE_SECONDS = (\d+)/);
     expect(Number(snapshotWindow?.[1])).toBe(sitemapRevalidate);
-    const poolPageSource = readFileSync(resolve("src/app/pools/[slug]/page.tsx"), "utf8");
+    const poolPageSource = readFileSync(resolve("src/app/[locale]/pools/[slug]/page.tsx"), "utf8");
     expect(poolPageSource).toMatch(/export const revalidate = 900\b/);
   });
 });

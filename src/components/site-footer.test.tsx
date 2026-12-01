@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ usePathname: () => "/terms" }));
 
 import { SITE_REGION_LINE, SITE_TAGLINE, SiteFooter } from "./site-footer";
-import TermsPage from "@/app/terms/page";
+import TermsPage from "@/app/[locale]/terms/page";
 
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
 

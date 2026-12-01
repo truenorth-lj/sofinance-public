@@ -4,12 +4,24 @@ import matter from "gray-matter";
 import type { Metadata } from "next";
 import { BLOG_ROUTES, blogArticlePath, CANONICAL_SITE_URL, getCanonicalSiteUrl } from "@/lib/public-urls";
 import { ORGANIZATION_ID, serializeJsonLd } from "@/lib/json-ld";
-import { OG_IMAGE, SITE_X_HANDLE } from "@/lib/seo";
+import { OG_IMAGE, SITE_X_HANDLE, localizedAlternates } from "@/lib/seo";
+import { DEFAULT_LOCALE, LOCALE_HTML_LANG, LOCALE_OG, type Locale } from "@/i18n/config";
+import { indexedLocalesFor } from "@/i18n/coverage";
+import { localizedPath } from "@/i18n/routing";
+import { getT } from "@/i18n/server";
+import { formatContentDate } from "@/lib/content-date";
 
 /** Publisher / author for every article. Never a person's name. */
 export const BLOG_ORGANIZATION = "SoFinance";
 
 const CONTENT_DIR = join(process.cwd(), "content/blog");
+/**
+ * Simplified Chinese translations (B1): a separate directory, so the English blog (index, RSS-like lists, sitemap,
+ * llms.txt) never picks them up. Each file names its English source (`sourceSlug`, `sourceDateModified`).
+ */
+export const ZH_HANS_BLOG_DIR = join(process.cwd(), "content/zh-hans/blog");
+/** Where each locale's articles live. English is the full blog; another locale has only its translated articles. */
+export const BLOG_CONTENT_DIRS: Readonly<Record<Locale, string>> = { en: CONTENT_DIR, "zh-hans": ZH_HANS_BLOG_DIR };
 const PUBLIC_DIR = join(process.cwd(), "public");
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -53,6 +65,8 @@ export type BlogArticle = {
   hero: BlogHero;
   faq: BlogFaqItem[];
   body: string;
+  /** Translations only: the English article this was translated from, and that article's dateModified at the time. */
+  source?: { slug: string; dateModified: string };
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -96,13 +110,13 @@ function parseFaq(value: unknown, file: string): BlogFaqItem[] {
   });
 }
 
-function parseArticleFile(filename: string): BlogArticle {
+function parseArticleFile(filename: string, dir: string = CONTENT_DIR): BlogArticle {
   const slug = filename.replace(/\.(md|mdx)$/, "");
   if (!SLUG.test(slug)) {
     throw new Error(`${filename}: slug must be lowercase kebab-case`);
   }
 
-  const raw = readFileSync(join(CONTENT_DIR, filename), "utf8");
+  const raw = readFileSync(join(dir, filename), "utf8");
   const { data, content } = matter(raw);
 
   if (!isRecord(data)) throw new Error(`${filename}: frontmatter is required`);
@@ -116,6 +130,9 @@ function parseArticleFile(filename: string): BlogArticle {
   const dateModified = requireDate(data.dateModified ?? data.datePublished, "dateModified", filename);
   const hero = parseHero(data.hero, filename);
   const faq = parseFaq(data.faq, filename);
+  const source = data.sourceSlug === undefined
+    ? undefined
+    : { slug: requireString(data.sourceSlug, "sourceSlug", filename), dateModified: requireDate(data.sourceDateModified, "sourceDateModified", filename) };
 
   return {
     slug,
@@ -126,26 +143,28 @@ function parseArticleFile(filename: string): BlogArticle {
     hero,
     faq,
     body: content.trim(),
+    ...(source ? { source } : {}),
   };
 }
 
-function listBlogFilenames(): string[] {
-  return readdirSync(CONTENT_DIR)
+function listBlogFilenames(dir: string): string[] {
+  return readdirSync(dir)
     .filter((name) => name.endsWith(".md") || name.endsWith(".mdx"))
     .sort();
 }
 
-export function listBlogArticles(): BlogArticle[] {
-  return listBlogFilenames()
-    .map(parseArticleFile)
+/** Articles in `dir` (default: the English blog), newest first. */
+export function listBlogArticles(dir: string = CONTENT_DIR): BlogArticle[] {
+  return listBlogFilenames(dir)
+    .map((filename) => parseArticleFile(filename, dir))
     .sort((a, b) => {
       const byDate = b.datePublished.localeCompare(a.datePublished);
       return byDate !== 0 ? byDate : a.slug.localeCompare(b.slug);
     });
 }
 
-export function getBlogArticle(slug: string): BlogArticle | null {
-  return listBlogArticles().find((article) => article.slug === slug) ?? null;
+export function getBlogArticle(slug: string, locale: Locale = DEFAULT_LOCALE): BlogArticle | null {
+  return listBlogArticles(BLOG_CONTENT_DIRS[locale]).find((article) => article.slug === slug) ?? null;
 }
 
 /** HTML time attributes are lowercase; React's dateTime prop can leak through RSC. */
@@ -153,7 +172,12 @@ export function blogTimeProps(isoDate: string): { datetime: string } {
   return { datetime: isoDate };
 }
 
-export function formatBlogDate(isoDate: string): string {
+/** An article date as shown in `locale`: "November 21, 2026" in English, 2026年11月21日 in Chinese. */
+export function formatBlogDate(isoDate: string, locale: Locale = DEFAULT_LOCALE): string {
+  return formatContentDate(isoDate, locale, formatEnglishBlogDate);
+}
+
+function formatEnglishBlogDate(isoDate: string): string {
   const [year, month, day] = isoDate.split("-").map(Number);
   const monthName = MONTHS[(month ?? 0) - 1];
   if (!year || !monthName || !day) {
@@ -184,22 +208,27 @@ export function articleCanonicalPath(slug: string): string {
   return blogArticlePath(slug);
 }
 
-export function blogArticleMetadata(article: BlogArticle): Metadata {
-  const canonical = absoluteUrl(articleCanonicalPath(article.slug));
+/** Canonical (self, per locale) plus hreflang alternates once the article has a translated pair (`coverage.ts`). */
+export function blogArticleMetadata(article: BlogArticle, locale: Locale = DEFAULT_LOCALE): Metadata {
+  const path = articleCanonicalPath(article.slug);
+  const canonical = absoluteUrl(localizedPath(path, locale));
+  const { languages } = localizedAlternates(path, locale);
+  const alternateLocale = indexedLocalesFor(path).filter((each) => each !== locale).map((each) => LOCALE_OG[each]);
   const image = absoluteUrl(article.hero.src);
   const size = getPublicPngSize(article.hero.src);
 
   return {
     title: article.title,
     description: article.description,
-    alternates: { canonical },
+    alternates: { canonical, ...(languages ? { languages } : {}) },
     openGraph: {
       type: "article",
       title: article.title,
       description: article.description,
       url: canonical,
       siteName: BLOG_ORGANIZATION,
-      locale: "en_US",
+      locale: LOCALE_OG[locale],
+      ...(alternateLocale.length ? { alternateLocale } : {}),
       images: [
         {
           url: image,
@@ -222,38 +251,43 @@ export function blogArticleMetadata(article: BlogArticle): Metadata {
   };
 }
 
-export function blogIndexMetadata(): Metadata {
-  const canonical = absoluteUrl(BLOG_ROUTES.home);
+/** Blog index: self canonical per locale, hreflang once the index has a translated pair (`coverage.ts`). */
+export function blogIndexMetadata(locale: Locale = DEFAULT_LOCALE): Metadata {
+  const t = getT(locale, "guides");
+  const canonical = absoluteUrl(localizedPath(BLOG_ROUTES.home, locale));
+  const { languages } = localizedAlternates(BLOG_ROUTES.home, locale);
+  const alternateLocale = indexedLocalesFor(BLOG_ROUTES.home).filter((each) => each !== locale).map((each) => LOCALE_OG[each]);
+  const title = t("blogIndexMetaTitle");
+  const description = t("blogIndexMetaDescription");
   return {
-    title: "Blog",
-    description:
-      "Long-form notes from SoFinance on on-chain market making, concentrated liquidity, and tokenized-stock pools.",
-    alternates: { canonical },
+    title,
+    description,
+    alternates: { canonical, ...(languages ? { languages } : {}) },
     openGraph: {
       type: "website",
-      title: "Blog · SoFinance",
-      description:
-        "Long-form notes from SoFinance on on-chain market making, concentrated liquidity, and tokenized-stock pools.",
+      title: `${title} · SoFinance`,
+      description,
       url: canonical,
       siteName: BLOG_ORGANIZATION,
-      locale: "en_US",
+      locale: LOCALE_OG[locale],
+      ...(alternateLocale.length ? { alternateLocale } : {}),
       images: [{ ...OG_IMAGE }],
     },
     twitter: {
       card: "summary_large_image",
       site: SITE_X_HANDLE,
       images: [OG_IMAGE.url],
-      title: "Blog · SoFinance",
-      description:
-        "Long-form notes from SoFinance on on-chain market making, concentrated liquidity, and tokenized-stock pools.",
+      title: `${title} · SoFinance`,
+      description,
     },
   };
 }
 
 type JsonLd = Record<string, unknown>;
 
-export function blogArticleJsonLd(article: BlogArticle): JsonLd {
-  const canonical = absoluteUrl(articleCanonicalPath(article.slug));
+export function blogArticleJsonLd(article: BlogArticle, locale: Locale = DEFAULT_LOCALE): JsonLd {
+  const t = getT(locale, "guides");
+  const canonical = absoluteUrl(localizedPath(articleCanonicalPath(article.slug), locale));
   const image = absoluteUrl(article.hero.src);
   const organization = {
     "@type": "Organization",
@@ -272,6 +306,7 @@ export function blogArticleJsonLd(article: BlogArticle): JsonLd {
         image,
         datePublished: article.datePublished,
         dateModified: article.dateModified,
+        ...(locale === DEFAULT_LOCALE ? {} : { inLanguage: LOCALE_HTML_LANG[locale] }),
         author: organization,
         publisher: organization,
         mainEntityOfPage: {
@@ -282,8 +317,8 @@ export function blogArticleJsonLd(article: BlogArticle): JsonLd {
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "Home", item: CANONICAL_SITE_URL },
-          { "@type": "ListItem", position: 2, name: "Blog", item: absoluteUrl(BLOG_ROUTES.home) },
+          { "@type": "ListItem", position: 1, name: t("breadcrumbHome"), item: CANONICAL_SITE_URL },
+          { "@type": "ListItem", position: 2, name: t("breadcrumbBlog"), item: absoluteUrl(BLOG_ROUTES.home) },
           { "@type": "ListItem", position: 3, name: article.title, item: canonical },
         ],
       },
@@ -304,12 +339,14 @@ export function blogArticleJsonLd(article: BlogArticle): JsonLd {
   };
 }
 
-export function blogIndexJsonLd(articles: BlogArticle[]): JsonLd {
+export function blogIndexJsonLd(articles: BlogArticle[], locale: Locale = DEFAULT_LOCALE): JsonLd {
+  const t = getT(locale, "guides");
   return {
     "@context": "https://schema.org",
     "@type": "Blog",
-    name: "SoFinance Blog",
-    url: absoluteUrl(BLOG_ROUTES.home),
+    name: t("blogName"),
+    url: absoluteUrl(localizedPath(BLOG_ROUTES.home, locale)),
+    ...(locale === DEFAULT_LOCALE ? {} : { inLanguage: LOCALE_HTML_LANG[locale] }),
     publisher: {
       "@type": "Organization",
       "@id": ORGANIZATION_ID,
@@ -321,7 +358,7 @@ export function blogIndexJsonLd(articles: BlogArticle[]): JsonLd {
       headline: article.title,
       description: article.description,
       datePublished: article.datePublished,
-      url: absoluteUrl(articleCanonicalPath(article.slug)),
+      url: absoluteUrl(localizedPath(articleCanonicalPath(article.slug), locale)),
     })),
   };
 }

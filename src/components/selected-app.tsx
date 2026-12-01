@@ -1,6 +1,7 @@
 "use client";
 import "@/lib/engine-host";
 import { notEnoughBalanceMessage } from "@sofinance/engine/balance-message";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -124,7 +125,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
       if (!wallet || !connected || walletConnection.address !== wallet) return null;
       return createCompoundAllExecutors({
         wallet: { address: wallet, signTransaction: walletConnection.signTransaction, signAndSendTransaction: walletConnection.signAndSendTransaction },
-        storage: window.localStorage,
+        storage: safeLocalStorage(),
         descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
         cleanupBatch: cleanupThroughHost({
           reloadSaved: () => compoundRef.current.reloadSaved(),
@@ -419,7 +420,8 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
         cumulativeFeesUnavailable={figureKeys.some((key) => figures[key]?.historyError && figures[key]?.figures.cumulativeFeesUsd === null)}
         compoundAll={{ count: compoundAllInputs.length, busy: !compoundAll.running && popupBusy, onOpen: () => compoundAll.openWith(compoundAllInputs) }} />}
       <CompoundAllDialog open={compoundAll.open} state={compoundAll.state} labelOf={compoundAllLabel}
-        dexName={(dex) => dexDescriptors.descriptorFor(dex)?.displayName ?? dex} actions={compoundAll.actions} onClose={compoundAll.close} />
+        dexName={(dex) => dexDescriptors.descriptorFor(dex)?.displayName ?? dex} actions={compoundAll.actions} onClose={compoundAll.close}
+        skipPref={compoundAll.skipPref} onSkipPrefChange={compoundAll.setSkipPref} />
       {allPositions.length > 0 && <PortfolioHistoryStatus rows={figureKeys.flatMap((key) => figures[key] ? [figures[key]!] : [])} />}
 
       <section aria-labelledby="all-positions-heading" className="mt-3 rounded-[28px] border border-white/12 bg-char p-5 sm:p-7">

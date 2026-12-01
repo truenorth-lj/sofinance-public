@@ -33,7 +33,7 @@ async function setup(page: Page, wallet: FakeWallet, reply: Reply, otherWalletRe
       liquidity: "100", startingLiquidity: "100", amountMaxA: "10", amountMaxB: "20", simulatedEndingLiquidity: "200",
       simulatedDustA: "0", simulatedDustB: "0", simulatedSolDebitLamports: "5000", maxSolDebitLamports: "5000000",
       simulatedHarvest: { a: "10", b: "20" }, simulatedRewards: [], feeLamports: 5000, rentLamports: 4078560, swaps: [], priorSources: [] } };
-  const attemptKey = `sofinance:compound:v1:${recordWallet}`, receiptsKey = `sofinance:compound-receipts:v1:${recordWallet}`;
+  const attemptKey = `sofinance:compound:position:v1:${recordWallet}:${oldMint}`, receiptsKey = `sofinance:compound-receipts:v1:${recordWallet}`;
   await page.addInitScript(({ attemptKey, receiptsKey, attempt }) => {
     if (localStorage.getItem(attemptKey) === null) {
       localStorage.setItem(attemptKey, JSON.stringify(attempt));
@@ -239,12 +239,17 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
   });
 }
 
-test("unknown compound history stays a warning across 30 seconds and NFT changes without automatic submission", async ({ page, wallet }) => {
+test("unknown compound history stays a warning on that position across 30 seconds and does not auto-submit when changing NFTs", async ({ page, wallet }) => {
   await page.clock.install();
   const flow = await setup(page, wallet, { status: "pending", chainStatus: "pending" });
   await expect(flow.add).toBeEnabled();
   await page.clock.fastForward(31000);
-  await showWarning(page, flow.first, /previous compound transaction is unresolved/i);
+  // The selected NFT is not the one with the pending attempt: it must not inherit that warning.
+  await closePopup(page);
+  const other = await openRowTool(page, flow.first, "activity");
+  await expect(other.getByText(/previous compound transaction is unresolved/i)).toHaveCount(0);
+  // showWarning starts by closing the open popup.
+  await showWarning(page, `raydium-clmm:${flow.oldMint}`, /previous compound transaction is unresolved/i);
   flow.setReply({ status: "manual-review", chainStatus: "unknown" });
   await closePopup(page);
   await selectPosition(page, `raydium-clmm:${flow.oldMint}`);

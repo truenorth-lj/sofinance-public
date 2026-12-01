@@ -6,6 +6,7 @@ import { createPooledConnection, createResilientConnection } from "./connection"
 import { setRpcLogger } from "./logger";
 import { resolveRpcPool, type RpcPoolMember } from "./pool";
 import { resolveDefaultRpcConfig, resolveRpcConfig } from "./providers";
+import { PUBLIC_SOLANA_RPC_URL, usableRpcEndpoint } from "./urls";
 import { resetRpcRateLimiters } from "./rate-limit";
 import { resetReadRotation } from "./select";
 import { setRpcRetryConfig, type RetryConfig } from "./retry";
@@ -18,6 +19,7 @@ export {
   RETIRED_RPC_HOSTS,
   RPC_PROVIDERS,
   isRetiredRpcEndpoint,
+  usableRpcEndpoint,
   redactRpcEndpoint,
   resolveDefaultRpcConfig,
   resolveProvider,
@@ -83,13 +85,15 @@ function mergeSignals(left?: AbortSignal | null, right?: AbortSignal | null): Ab
 }
 
 function createEndpointConnection(endpoint: string, init: RpcConnectionInit = {}): Connection {
+  // Last-resort guard: web3.js throws TypeError if the URL has no http(s) scheme.
+  const safe = usableRpcEndpoint(endpoint) ?? PUBLIC_SOLANA_RPC_URL;
   const fetchImpl = init.fetch || init.signal
     ? (url: RequestInfo | URL, fetchInit?: RequestInit) => {
         const signal = mergeSignals(init.signal, fetchInit?.signal);
         return (init.fetch ?? fetch)(url, { ...fetchInit, signal });
       }
     : undefined;
-  return new Connection(endpoint, {
+  return new Connection(safe, {
     commitment: init.commitment ?? "confirmed",
     disableRetryOnRateLimit: true,
     ...(fetchImpl ? { fetch: fetchImpl } : {}),

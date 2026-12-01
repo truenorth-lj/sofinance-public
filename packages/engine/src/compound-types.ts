@@ -37,6 +37,10 @@ export type CompoundSummary = {
   simulatedRewards: { mint: string; amount: string; compounded: boolean }[];
   simulatedEndingLiquidity: string; simulatedDustA: string; simulatedDustB: string;
   simulatedSolDebitLamports: string; maxSolDebitLamports: string;
+  /** Wallet SOL at simulation (before this transaction). Used to budget overlapping Compound all rows. */
+  walletLamports?: string;
+  /** User ATAs this transaction would create. Already-existing ATAs are omitted so overlapping rows do not reserve their rent. */
+  createdAtaAddresses?: string[];
   feeBps: number; feeAmount: string; feeWallet: string | null;
   feeLamports: number; rentLamports: number; sizeBytes: number; unitsConsumed?: number;
   nonRefundableRentLamports?: string;

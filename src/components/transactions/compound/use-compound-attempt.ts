@@ -6,6 +6,7 @@ import { loadCompoundReceipts, removeConsumedCompoundReceipts, removeRecoveredRe
   type CompoundAttempt, type CompoundReceipt } from "@sofinance/engine/compound-attempt";
 import type { CompoundChainStatus, CompoundPositionState } from "@sofinance/engine/compound-types";
 import { post } from "./compound-client";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 export type CompoundConfirmation = { status: AtomicStatus; signature: string; state: CompoundPositionState | null;
   chainStatus?: CompoundChainStatus;
@@ -59,16 +60,16 @@ export function useCompoundAttempt({ wallet, attempt, unresolved, ownership,
       onObservation(current, checked);
       if (checked.status === "success" || checked.status === "failed" || checked.status === "expired") {
         if ((checked.status === "failed" || checked.status === "expired") && current.kind === "compound") {
-          removeUnconfirmedCompoundReceipt(window.localStorage, current);
-          onReceipts(loadCompoundReceipts(window.localStorage, current.wallet).receipts);
+          removeUnconfirmedCompoundReceipt(safeLocalStorage(), current);
+          onReceipts(loadCompoundReceipts(safeLocalStorage(), current.wallet).receipts);
         }
         if (checked.status === "success" && current.kind === "recovery") {
-          removeRecoveredReceipt(window.localStorage, current);
-          onReceipts(loadCompoundReceipts(window.localStorage, current.wallet).receipts);
+          removeRecoveredReceipt(safeLocalStorage(), current);
+          onReceipts(loadCompoundReceipts(safeLocalStorage(), current.wallet).receipts);
         }
         if (checked.status === "success" && current.kind === "compound") {
-          removeConsumedCompoundReceipts(window.localStorage, current);
-          onReceipts(loadCompoundReceipts(window.localStorage, current.wallet).receipts);
+          removeConsumedCompoundReceipts(safeLocalStorage(), current);
+          onReceipts(loadCompoundReceipts(safeLocalStorage(), current.wallet).receipts);
         }
       }
       const executed = checked.chainStatus === "success" || checked.status === "success";

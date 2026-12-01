@@ -1,3 +1,4 @@
+import { safeLocalStorage } from "@/lib/safe-storage";
 export const FIRST_TOUCH_KEY = "sofinance:growth:first-touch:v1";
 
 const UTM_KEYS = [
@@ -81,7 +82,7 @@ export function readAndStoreFirstTouch(
 }
 
 export function getStoredAttribution(
-  storage: Pick<Storage, "getItem"> | undefined = typeof window === "undefined" ? undefined : window.localStorage,
+  storage: Pick<Storage, "getItem"> | undefined = typeof window === "undefined" ? undefined : safeLocalStorage(),
 ): Attribution | null {
   if (!storage) return null;
   return loadStoredAttribution(storage);

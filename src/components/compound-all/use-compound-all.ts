@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createCompoundAllRunner, type CleanupOutcome, type CompoundAllDeps, type CompoundAllRunner } from "@/lib/compound-all/runner";
 import type { CompoundAllRowInput, CompoundAllState, RowStage } from "@/lib/compound-all/state";
+import { loadCompoundAllSkipPref, persistCompoundAllSkipPref, selectedAfterSkipPrefChange,
+  withSkipThreshold, type CompoundAllSkipPref } from "@/lib/compound-all/skip-threshold";
+import { safeLocalStorage } from "@/lib/safe-storage";
 import type { CleanupBatchOutcome, CleanupBatchStage } from "../use-cleanup-batch-controller";
 import type { CompoundReceipt } from "@sofinance/engine/compound-attempt";
 import type { CompoundAllActions } from "./compound-all-dialog";
@@ -47,8 +50,9 @@ export function useCompoundAll({ wallet, createDeps, onEnded }: {
   const [runner, setRunner] = useState<CompoundAllRunner | null>(null);
   const [state, setState] = useState<CompoundAllState | null>(null);
   const [open, setOpen] = useState(false);
-  const latest = useRef({ createDeps, onEnded });
-  useEffect(() => { latest.current = { createDeps, onEnded }; });
+  const [skipPref, setSkipPrefState] = useState<CompoundAllSkipPref>(() => loadCompoundAllSkipPref(safeLocalStorage()));
+  const latest = useRef({ createDeps, onEnded, skipPref });
+  useEffect(() => { latest.current = { createDeps, onEnded, skipPref }; });
   const running = !!state && !["setup", "finished", "cancelled"].includes(state.phase);
 
   useEffect(() => {
@@ -65,7 +69,7 @@ export function useCompoundAll({ wallet, createDeps, onEnded }: {
     if (runner && state && !["finished", "cancelled", "setup"].includes(state.phase)) { setOpen(true); return; }
     const deps = latest.current.createDeps();
     if (!deps || !rows.length) return;
-    const next = createCompoundAllRunner(rows, deps);
+    const next = createCompoundAllRunner(withSkipThreshold(rows, latest.current.skipPref), deps);
     runWallet.current = wallet;
     setRunner(next); setState(next.state); setOpen(true);
   }, [runner, state, wallet]);
@@ -75,11 +79,21 @@ export function useCompoundAll({ wallet, createDeps, onEnded }: {
     if (state?.phase === "setup") runner?.cancel();
   }, [running, runner, state]);
 
+  const setSkipPref = useCallback((pref: CompoundAllSkipPref) => {
+    latest.current = { ...latest.current, skipPref: pref };
+    setSkipPrefState(pref);
+    persistCompoundAllSkipPref(safeLocalStorage(), pref);
+    const current = runner?.state;
+    if (!runner || !current || current.phase !== "setup") return;
+    for (const row of current.rows) {
+      runner.select(row.key, selectedAfterSkipPrefChange(row, pref), "pref");
+    }
+  }, [runner]);
   const actions: CompoundAllActions = {
     select: (key, selected) => runner?.select(key, selected),
     start: () => { if (!runner) return; void runner.start().then((ended) => latest.current.onEnded?.(ended)); },
     retry: () => runner?.retry(), skip: () => runner?.skip(), continue: () => runner?.continue(), cancel: () => runner?.cancel(),
     runCleanup: () => runner?.runCleanup(), skipCleanup: () => runner?.skipCleanup(),
   };
-  return { open, state, running, openWith, close, actions };
+  return { open, state, running, openWith, close, actions, skipPref, setSkipPref };
 }

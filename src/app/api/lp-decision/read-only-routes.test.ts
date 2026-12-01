@@ -7,6 +7,7 @@ const capture=vi.hoisted(()=>vi.fn());
 vi.mock("@/lib/sentry/capture",async(importOriginal)=>({...(await importOriginal<Record<string,unknown>>()),captureApiRouteError:capture}));
 import { GET as exitGET } from "./exit-preview/route";
 import { directUsdcExitPreview, EXIT_PREVIEW_DIRECT_USDC_MESSAGE } from "@sofinance/engine/exit-preview-support";
+import { PositionAccountInvalidError, POSITION_NOT_FOUND_CODE, POSITION_NOT_FOUND_MESSAGE } from "@sofinance/engine/lp-exit-errors";
 const nft="DemoPosition1111111111111111111111111111111";
 it("validates read-only exit input, forwards cancellation and preserves no-send failure",async()=>{
  const logged=vi.spyOn(console,"info").mockImplementation(()=>undefined);
@@ -42,4 +43,13 @@ it("still reports a real failure as 503 and to Sentry",async()=>{
  exit.mockRejectedValueOnce(new Error("Combined exit simulation failed: {}"));
  const failed=await exitGET(new Request(`http://local?positionId=${nft}`));
  expect(failed.status).toBe(503);expect(capture).toHaveBeenCalledTimes(1);
+});
+
+it("returns 404 with position_not_found and does not report to Sentry when the CLMM account is missing or closed",async()=>{
+ vi.spyOn(console,"info").mockImplementation(()=>undefined);capture.mockClear();
+ exit.mockRejectedValueOnce(new PositionAccountInvalidError("PersonalPositionState"));
+ const failed=await exitGET(new Request(`http://local?positionId=${nft}`));
+ expect(failed.status).toBe(404);
+ expect(await failed.json()).toEqual({status:"unavailable",netRecoveryUSDC:null,executable:false,sent:false,error:POSITION_NOT_FOUND_MESSAGE,errorCode:POSITION_NOT_FOUND_CODE});
+ expect(capture).not.toHaveBeenCalled();
 });

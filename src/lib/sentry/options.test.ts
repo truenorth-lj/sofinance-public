@@ -8,6 +8,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function keptEvent(event: ErrorEvent | null): ErrorEvent {
+  if (event === null) throw new Error("expected beforeSend to keep the event");
+  return event;
+}
+
+
 describe("sentryInitOptions", () => {
   it("disables the SDK and replay when DSN is unset", () => {
     vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "");
@@ -28,7 +34,7 @@ describe("sentryInitOptions", () => {
     expect(options.enabled).toBe(true);
     expect(options.dsn).toBe("https://key@o1.ingest.us.sentry.io/1");
     const wallet = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
-    const event = options.beforeSend({
+    const event = keptEvent(options.beforeSend({
       message: `failed for ${wallet}`,
       tags: { route: "/api/rwa-pairs" },
       request: {
@@ -39,7 +45,7 @@ describe("sentryInitOptions", () => {
         },
       },
       user: { ip_address: "198.51.100.10" },
-    } as unknown as ErrorEvent);
+    } as unknown as ErrorEvent));
     expect(event?.message).toContain("[redacted-address]");
     expect(event?.message).not.toContain(wallet);
     expect(event?.tags?.route).toBe("/api/wallet");
@@ -65,7 +71,7 @@ describe("sentryInitOptions", () => {
         return { enumerable: true, configurable: true, value: undefined };
       },
     });
-    const event = options.beforeSend({
+    const event = keptEvent(options.beforeSend({
       message: "Raydium CLMM pool account does not exist",
       exception: { values: [{ type: "Error", value: "Raydium CLMM pool account does not exist" }] },
       tags: { route: "/api/pool-range-apr", error_class: "Error" },
@@ -78,7 +84,7 @@ describe("sentryInitOptions", () => {
         cookies: { session: "abc" },
       },
       user: { ip_address: "198.51.100.10" },
-    } as unknown as ErrorEvent);
+    } as unknown as ErrorEvent));
 
     expect(event).toBeTruthy();
     expect(event?.exception?.values?.[0]?.type).toBe("Error");
@@ -102,14 +108,14 @@ describe("sentryInitOptions", () => {
       throw new Error("minimal boom");
     });
     const options = sentryInitOptions();
-    const event = options.beforeSend({
+    const event = keptEvent(options.beforeSend({
       message: "Raydium CLMM pool account does not exist",
       exception: {
         values: [{ type: "Error", value: "leak https://mainnet.helius-rpc.com/example-key" }],
       },
       tags: { route: "/api/pool-range-apr" },
       user: { geo: { city: "San Francisco" }, ip_address: "198.51.100.10" },
-    } as unknown as ErrorEvent);
+    } as unknown as ErrorEvent));
 
     expect(event).toBeTruthy();
     expect(event?.message).toBe(LAST_RESORT_SENTRY_MESSAGE);
@@ -163,7 +169,7 @@ describe("beforeSend route tag isolation", () => {
         const tags = Object.assign(Object.create(null), { route: "/api/existing", design: "retry", error_class: "TypeError" });
         Object.defineProperty(tags, key, { enumerable: true, get: getter });
         const before = Object.getOwnPropertyDescriptors(tags);
-        const output = sentryInitOptions().beforeSend({ type: undefined, ...structuredClone(fields), tags, message: "provider failed" });
+        const output = keptEvent(sentryInitOptions().beforeSend({ type: undefined, ...structuredClone(fields), tags, message: "provider failed" }));
 
         expect(getter).not.toHaveBeenCalled();
         expect(output.tags).toMatchObject({ route, design: "retry", error_class: "TypeError" });
@@ -182,7 +188,7 @@ describe("beforeSend route tag isolation", () => {
       const getter = vi.fn(() => "do not materialize");
       const tags = { route: "/api/existing", design: "retry" };
       Object.defineProperty(tags, "safeGetter", { enumerable: true, get: getter });
-      const output = sentryInitOptions().beforeSend({ type: undefined, ...structuredClone(fields), tags });
+      const output = keptEvent(sentryInitOptions().beforeSend({ type: undefined, ...structuredClone(fields), tags }));
       expect(getter).not.toHaveBeenCalled();
       expect(output.tags).toMatchObject({ route, design: "retry", safeGetter: "[unavailable]" });
     });
@@ -195,7 +201,7 @@ describe("beforeSend route tag isolation", () => {
       const tags = { design: "retry" };
       Object.defineProperty(tags, "route", { enumerable: true, get: getter });
       const before = Object.getOwnPropertyDescriptors(tags);
-      const output = sentryInitOptions().beforeSend({ type: undefined, ...structuredClone(fields), tags });
+      const output = keptEvent(sentryInitOptions().beforeSend({ type: undefined, ...structuredClone(fields), tags }));
       expect(getter).not.toHaveBeenCalled();
       expect(output.tags?.route).toBe(route === "/api/existing" ? "[unavailable]" : route);
       expect(Object.getOwnPropertyDescriptors(tags)).toEqual(before);
@@ -208,7 +214,7 @@ describe("beforeSend route tag isolation", () => {
     Object.defineProperty(tags, "%61pi-key", { enumerable: true, get: getter });
     tags.route = "/api/existing";
     const before = Object.getOwnPropertyDescriptors(tags);
-    const output = sentryInitOptions().beforeSend({ type: undefined, tags, request: { url: "https://local.invalid/api/request" }, transaction: "POST /api/transaction" });
+    const output = keptEvent(sentryInitOptions().beforeSend({ type: undefined, tags, request: { url: "https://local.invalid/api/request" }, transaction: "POST /api/transaction" }));
     expect(output.tags?.route).toBe("/api/request");
     expect(output.tags?.design0).toBe("retry");
     expect(output.tags?.truncated).toBe(true);
@@ -218,9 +224,9 @@ describe("beforeSend route tag isolation", () => {
   });
 
   it("handles absent routes and a tag enumeration failure without copying placeholder characters", () => {
-    expect(sentryInitOptions().beforeSend({ type: undefined, message: "ordinary" }).tags).toBeUndefined();
+    expect(keptEvent(sentryInitOptions().beforeSend({ type: undefined, message: "ordinary" })).tags).toBeUndefined();
     const tags = new Proxy({}, { ownKeys() { throw new Error("unavailable tags"); } });
-    const output = sentryInitOptions().beforeSend({ type: undefined, tags, request: { url: "https://local.invalid/api/request" } });
+    const output = keptEvent(sentryInitOptions().beforeSend({ type: undefined, tags, request: { url: "https://local.invalid/api/request" } }));
     expect(output.tags).toEqual({ route: "/api/request" });
   });
 
@@ -243,7 +249,7 @@ describe("beforeSend route tag isolation", () => {
       const value = Object.defineProperty({ type: "Error" }, "value", { get: valueGetter });
       const event: ErrorEvent = { type: undefined, tags, exception: { values: [value] }, message: `Authorization: Bearer ${marker}`, contexts: { diagnostic: { design: "drop" } }, extra: { design: "drop" } };
       if (fallback === "last resort") Object.defineProperty(event, "user", { value: {}, writable: false });
-      const output = sentryInitOptions().beforeSend(event);
+      const output = keptEvent(sentryInitOptions().beforeSend(event));
 
       expect(valueGetter).toHaveBeenCalled();
       expect(secretGetter).not.toHaveBeenCalled();
@@ -266,7 +272,7 @@ describe("beforeSend route tag isolation", () => {
     });
     const before = Object.getOwnPropertyDescriptors(tags);
     const value = Object.defineProperty({ type: "Error" }, "value", { get() { throw new Error("exception value unavailable"); } });
-    const output = sentryInitOptions().beforeSend({ type: undefined, ...structuredClone(fields), tags, exception: { values: [value] }, contexts: { diagnostic: { design: "drop" } } });
+    const output = keptEvent(sentryInitOptions().beforeSend({ type: undefined, ...structuredClone(fields), tags, exception: { values: [value] }, contexts: { diagnostic: { design: "drop" } } }));
     expect(getter).not.toHaveBeenCalled();
     expect(output.tags).toEqual({ route });
     expect(output.contexts).toBeUndefined();
@@ -278,7 +284,7 @@ describe("beforeSend route tag isolation", () => {
     const getter = vi.fn(() => { throw new Error("request URL unavailable"); });
     const tags = { route: "/api/existing", design: "retry" };
     const request = Object.defineProperty({}, "url", { get: getter });
-    const output = sentryInitOptions().beforeSend({ type: undefined, request, tags, message: "ordinary", contexts: { diagnostic: { design: "drop" } } });
+    const output = keptEvent(sentryInitOptions().beforeSend({ type: undefined, request, tags, message: "ordinary", contexts: { diagnostic: { design: "drop" } } }));
     expect(getter).toHaveBeenCalled();
     expect(output.tags).toEqual({ route: "/api/existing" });
     expect(output.contexts).toBeUndefined();
@@ -294,7 +300,7 @@ describe("beforeSend transaction, URL and route budget", () => {
     // path must sanitize its own retained fields, not rely on partial progress.
     if (mode !== "primary") event.breadcrumbs = [Object.freeze({ data: { design: "retry" } })];
     if (mode === "last resort") Object.defineProperty(event, "user", { value: {}, writable: false });
-    const output = sentryInitOptions().beforeSend(event);
+    const output = keptEvent(sentryInitOptions().beforeSend(event));
     if (mode !== "primary") expect(output.breadcrumbs).toBeUndefined();
     if (mode === "last resort") expect(output.message).toBe(LAST_RESORT_SENTRY_MESSAGE);
     else expect(output.message).toBe("ordinary failure");
@@ -310,7 +316,7 @@ describe("beforeSend transaction, URL and route budget", () => {
         request: Object.defineProperty({}, "url", { get() { throw new Error("route inference unavailable"); } }),
       };
       if (mode === "last resort") Object.defineProperty(event, "user", { value: {}, writable: false });
-      const output = sentryInitOptions().beforeSend(event);
+      const output = keptEvent(sentryInitOptions().beforeSend(event));
       expect(JSON.stringify(output)).not.toContain(marker);
       expect(output.transaction).toBe(mode === "last resort" ? undefined
         : credential ? "POST /api/test?[redacted-secret]" : transaction);
@@ -404,7 +410,7 @@ describe("canonical route collision policy", () => {
       event.request = Object.defineProperty({}, "url", { get() { throw new Error("inference failed"); } });
     }
     if (mode.endsWith("last")) Object.defineProperty(event, "user", { value: {}, writable: false });
-    const output = sentryInitOptions().beforeSend(event);
+    const output = keptEvent(sentryInitOptions().beforeSend(event));
     expect(output.message).toBe(mode.endsWith("last") ? LAST_RESORT_SENTRY_MESSAGE : "ordinary failure");
     if (mode !== "primary") expect(output.breadcrumbs).toBeUndefined();
     expect(JSON.stringify(output)).not.toContain(marker);
@@ -475,5 +481,49 @@ describe("canonical route collision policy", () => {
   it.each(["route", "%72oute", "%2572oute"])("keeps a sole route spelling %s", (key) => {
     const output = send({ [key]: `/api/sole?api-key=${marker}` }, "primary");
     expect(output.tags?.route).toBe("/api/sole?[redacted-secret]");
+  });
+});
+
+
+describe("beforeSend drops Web Storage SecurityError", () => {
+  it("drops a localStorage SecurityError (including HeadlessChrome probes)", () => {
+    const event = sentryInitOptions().beforeSend({
+      type: undefined,
+      exception: {
+        values: [{
+          type: "SecurityError",
+          value: "Failed to read the 'localStorage' property from 'Window': Access is denied for this document.",
+        }],
+      },
+      tags: { browser: "HeadlessChrome 155.0.0", route: "/app/portfolio" },
+      transaction: "/app/portfolio",
+    } as unknown as ErrorEvent);
+    expect(event).toBeNull();
+  });
+
+  it("keeps a non-storage SecurityError such as Firefox's generic 'The operation is insecure'", () => {
+    const options = sentryInitOptions();
+    const event = keptEvent(options.beforeSend({
+      type: undefined,
+      exception: {
+        values: [{
+          type: "SecurityError",
+          value: "The operation is insecure.",
+        }],
+      },
+    } as unknown as ErrorEvent));
+    expect(event.exception?.values?.[0]?.type).toBe("SecurityError");
+    expect(event.exception?.values?.[0]?.value).toBe("The operation is insecure.");
+  });
+
+  it("still reports an ordinary application error", () => {
+    const options = sentryInitOptions();
+    const event = keptEvent(options.beforeSend({
+      type: undefined,
+      message: "Wallet scan failed",
+      exception: { values: [{ type: "TypeError", value: "Wallet scan failed" }] },
+    } as unknown as ErrorEvent));
+    expect(event).not.toBeNull();
+    expect(event?.message).toBe("Wallet scan failed");
   });
 });

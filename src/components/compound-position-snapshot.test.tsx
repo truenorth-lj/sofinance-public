@@ -52,7 +52,7 @@ async function render(strict = false) {
   await act(async () => root.render(strict ? createElement(StrictMode, null, createElement(Probe)) : createElement(Probe)));
 }
 async function start(strict = false) { await render(strict); await advance(1); await advance(1); }
-function seedAttempt() { window.localStorage.setItem(compoundAttemptKey(fixture.wallet), JSON.stringify(fixture.attempt)); }
+function seedAttempt() { window.localStorage.setItem(compoundAttemptKey(fixture.wallet, fixture.attempt.positionMint), JSON.stringify(fixture.attempt)); }
 function settled(state: CompoundConfirmation["state"]) {
   return Response.json({ signature: fixture.attempt.signature, status: "success", chainStatus: "success", state });
 }

@@ -10,7 +10,7 @@ vi.mock("@/components/ink", async (importOriginal) => ({
 }));
 
 import { GuideArticle } from "./guide-article";
-import LearnIndexPage from "@/app/learn/page";
+import LearnIndexPage from "@/app/[locale]/learn/page";
 
 const decode = (html: string) =>
   html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -69,8 +69,8 @@ describe("guide pages", () => {
     });
   }
 
-  it("lists every guide on /learn and ships CollectionPage + BreadcrumbList JSON-LD", () => {
-    const html = renderToStaticMarkup(<LearnIndexPage />);
+  it("lists every guide on /learn and ships CollectionPage + BreadcrumbList JSON-LD", async () => {
+    const html = renderToStaticMarkup(await LearnIndexPage({ params: Promise.resolve({ locale: "en" }) }));
     for (const page of GUIDE_PAGES) expect(html).toContain(`href="${page.path}"`);
     const jsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!.replace(/\\u003c/g, "<"));
     const types = jsonLd["@graph"].map((node: { "@type": string }) => node["@type"]);

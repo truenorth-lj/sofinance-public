@@ -21,7 +21,8 @@ function listPageRoutes(): string[] {
         continue;
       }
       if (name !== "page.tsx" && name !== "page.ts") continue;
-      const rel = relative(APP_DIR, dir).replaceAll("\\", "/");
+      // `[locale]` is the root segment of every page; English URLs are unprefixed.
+      const rel = relative(APP_DIR, dir).replaceAll("\\", "/").replace(/^\[locale\](\/|$)/, "");
       routes.push(rel === "" ? "/" : `/${rel}`);
     }
   };

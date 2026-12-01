@@ -1,0 +1,43 @@
+{
+  "header": {
+    "skipToContent": "Skip to content",
+    "menu": "Menu",
+    "sectionsNav": "Sections",
+    "appNav": "App",
+    "pools": "Pools",
+    "portfolio": "Portfolio",
+    "learn": "Learn",
+    "aiAgents": "AI agents",
+    "blog": "Blog"
+  },
+  "footer": {
+    "tagline": "Self-custodial liquidity on Solana and Robinhood Chain",
+    "product": "Product",
+    "pools": "Pools",
+    "portfolio": "Portfolio",
+    "aiAgents": "AI agents",
+    "learnGroup": "Learn",
+    "learn": "Learn",
+    "docs": "Docs",
+    "faq": "FAQ",
+    "pricing": "Pricing",
+    "blog": "Blog",
+    "legal": "Legal",
+    "risks": "Risks",
+    "terms": "Terms",
+    "elsewhere": "Elsewhere",
+    "llmsTxtTitle": "Plain-text summary for AI assistants"
+  },
+  "notFound": {
+    "title": "This page does not exist.",
+    "subline": "Try the homepage, or open the pool list."
+  },
+  "docs": {
+    "nav": "Documentation",
+    "heading": "Docs",
+    "guides": "Guides",
+    "pagination": "Docs pagination",
+    "previous": "Previous",
+    "next": "Next"
+  }
+}

@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { usePublicPathname } from "@/i18n/navigation";
 import { useEffect, useRef } from "react";
 import { captureGrowthEvent, capturePageview, initGrowthAnalytics } from "@/lib/analytics/client";
 import { GROWTH_EVENTS } from "@/lib/analytics/events";
@@ -8,7 +9,7 @@ import { sanitizeAttrValue } from "@/lib/analytics/attribution";
 import { APP_ROUTES } from "@/lib/public-urls";
 
 export function AnalyticsRoot() {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const searchParams = useSearchParams();
   const search = searchParams.toString();
   const last = useRef<string | null>(null);

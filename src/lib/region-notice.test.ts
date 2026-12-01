@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { localeInternalPath } from "@/i18n/routing";
 import { proxy } from "../proxy";
 import {
   hasRegionNoticeCookie, REGION_NOTICE_COOKIE, REGION_NOTICE_COUNTRIES, REGION_NOTICE_TEXT, regionNoticeForCountry,
@@ -57,7 +58,8 @@ describe("Proxy never blocks notice countries", () => {
         const response = visit(path, code);
         expect(response.status).toBe(200);
         expect(response.headers.get("location")).toBe(null);
-        expect(response.headers.get("x-middleware-rewrite")).toBe(null);
+        // Only the locale step's internal rewrite (same page, English); never a block or a redirect.
+        expect(new URL(response.headers.get("x-middleware-rewrite")!).pathname).toBe(localeInternalPath("en", path));
         expect(response.cookies.get(REGION_NOTICE_COOKIE)?.value).toBe("1");
       }
     });

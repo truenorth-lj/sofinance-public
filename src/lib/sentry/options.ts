@@ -23,7 +23,38 @@ function lastResortSentryEvent(event: ErrorEvent): ErrorEvent {
   } as ErrorEvent;
 }
 
-function safeBeforeSend(event: ErrorEvent): ErrorEvent {
+/** Environmental: the document blocked Web Storage. Not a product bug; common in headless probes and cookie-blocking. */
+export function isStorageSecurityError(event: ErrorEvent): boolean {
+  try {
+    const pieces: string[] = [];
+    try {
+      if (typeof event.message === "string") pieces.push(event.message);
+    } catch { /* event.message may be an instrumented getter */ }
+    let values: Array<{ type?: string; value?: string }> = [];
+    try {
+      values = event.exception?.values ?? [];
+    } catch {
+      return false;
+    }
+    for (const value of values) {
+      try {
+        if (value.type) pieces.push(value.type);
+      } catch { /* ignore */ }
+      try {
+        if (value.value) pieces.push(value.value);
+      } catch { /* tests (and some SDKs) expose throwing exception values */ }
+    }
+    const text = pieces.join(" ");
+    if (!/SecurityError/i.test(text)) return false;
+    // Only when the message names Web Storage. Generic Firefox/Safari "The operation is insecure" is not storage-specific.
+    return /localStorage|sessionStorage/i.test(text);
+  } catch {
+    return false;
+  }
+}
+
+function safeBeforeSend(event: ErrorEvent): ErrorEvent | null {
+  if (isStorageSecurityError(event)) return null;
   try {
     return prepareSentryEvent(event);
   } catch {

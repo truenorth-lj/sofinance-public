@@ -43,6 +43,22 @@ export function isOrcaPositionsEnabled(target: DeployTarget = deployTarget()): b
 }
 
 /**
+ * Orca Whirlpools money ops (open / add / withdraw / claim / compound / recovery through `/api/dex/orca-whirlpool/*`,
+ * and the Open / Manage buttons that lead there). OFF in production until LJ signs off on the Orca fee policy and the
+ * live wallet test (PR "Open questions for LJ"). Preview is OFF too (PM 2026-11-30: preview must 404 like production);
+ * only local development serves them.
+ */
+export const ORCA_MONEY_OPS_ENABLED: Readonly<Record<DeployTarget, boolean>> = Object.freeze({
+  production: false,
+  preview: false,
+  development: true,
+});
+
+export function isOrcaMoneyOpsEnabled(target: DeployTarget = deployTarget()): boolean {
+  return ORCA_MONEY_OPS_ENABLED[target];
+}
+
+/**
  * Uniswap v4 on Robinhood Chain (4663): read-only discovery of the allowlisted
  * StablePairHook pools (`/api/protocol-pools?protocol=uniswap-v4-rhc`). Enabled in
  * production, preview and development. Nothing on this path signs or sends.

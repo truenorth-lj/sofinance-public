@@ -1,0 +1,117 @@
+{
+  "data": {
+    "address": "DtYKbQELgMZ3ihFUrCcCs9gy4djcUuhwgR7UpxVpP2Tg",
+    "whirlpoolsConfig": "2LecshUwdy9xi7meFgHtFJQNSKk4KdTrcpvaB56dP2NQ",
+    "whirlpoolBump": [
+      255
+    ],
+    "tickSpacing": 1,
+    "tickSpacingSeed": [
+      1,
+      0
+    ],
+    "feeRate": 100,
+    "protocolFeeRate": 1300,
+    "liquidity": "2398125777429183",
+    "sqrtPrice": "16689188716950843768",
+    "tickCurrentIndex": -2003,
+    "protocolFeeOwedA": "42484604",
+    "protocolFeeOwedB": "32858064",
+    "tokenMintA": "So11111111111111111111111111111111111111112",
+    "tokenVaultA": "3AfqjdDWMof5p2gEH4MRPZQyhDC36spx8GJk5LZJQRnP",
+    "feeGrowthGlobalA": "19099573525229657",
+    "tokenMintB": "jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v",
+    "tokenVaultB": "CdRr1RX5uFdJes33NiFiiG5TZNd6gvXWts9u9xjiCVRq",
+    "feeGrowthGlobalB": "16862659618813229",
+    "rewardLastUpdatedTimestamp": "2026-11-30T02:10:58Z",
+    "updatedAt": "2026-11-30T02:10:59.306380Z",
+    "updatedSlot": 475588885,
+    "writeVersion": 1202826469,
+    "hasWarning": false,
+    "poolType": "whirlpool",
+    "tokenA": {
+      "address": "So11111111111111111111111111111111111111112",
+      "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "imageUrl": "https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png",
+      "name": "Solana",
+      "symbol": "SOL",
+      "decimals": 9,
+      "tags": []
+    },
+    "tokenB": {
+      "address": "jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v",
+      "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "imageUrl": "https://static.jup.ag/jupSOL/icon.png",
+      "name": "Jupiter Staked SOL",
+      "symbol": "JupSOL",
+      "decimals": 9,
+      "tags": []
+    },
+    "price": "0.81852322396333000294",
+    "tvlUsdc": "92960.3147455747354100",
+    "yieldOverTvl": "0.00029032267925842300",
+    "tokenBalanceA": "865199861838",
+    "tokenBalanceB": "360635125728",
+    "stats": {
+      "24h": {
+        "volume": "269884.876416416000",
+        "fees": "26.985703398090588172178900",
+        "rewards": null,
+        "yieldOverTvl": "0.00029011271261923200",
+        "volumeDelta": "2.5640998417312000",
+        "feesDelta": "2.563909598834056629313600",
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": "2.513245537163007835932951",
+        "tvlDelta": "0.01379181060582336975",
+        "priceDelta": "-0.000892872562973342385818795126394364"
+      },
+      "7d": {
+        "volume": "2119043.81775340",
+        "fees": "211.823595530941147892976000",
+        "rewards": null,
+        "yieldOverTvl": "0.00227786587485145000",
+        "volumeDelta": "-0.1010830491050220",
+        "feesDelta": "-0.101020687331030996886700",
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": "-0.101328236661057606457300",
+        "tvlDelta": null,
+        "priceDelta": null
+      },
+      "30d": {
+        "volume": "11577629.48726490",
+        "fees": "1157.294184027108730962187000",
+        "rewards": null,
+        "yieldOverTvl": "0.0124453713036827",
+        "volumeDelta": null,
+        "feesDelta": null,
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": null,
+        "tvlDelta": null,
+        "priceDelta": null
+      }
+    },
+    "rewards": [],
+    "lockedLiquidityPercent": [],
+    "addressLookupTable": "GByYtz3PRV382MCa6C7GqhAYQYf4X4JHcczH5S5q5Fep",
+    "feeTierIndex": 1,
+    "adaptiveFeeEnabled": false,
+    "adaptiveFee": null,
+    "tradeEnableTimestamp": "1970-01-01T00:00:00Z",
+    "priceHistory7d": [
+      "0.81968747751233770109",
+      "0.81916722226521313355",
+      "0.81962017843743800219",
+      "0.81949470421777050715",
+      "0.81926665476419477777",
+      "0.81954772904872351357",
+      "0.81959583910013633362",
+      "0.81884074255124967344",
+      "0.81876971459084006033",
+      "0.81843115319620628803",
+      "0.81850581400839564495",
+      "0.81925471401956464428",
+      "0.81843822679286019798",
+      "0.81852322396333000294"
+    ]
+  }
+}

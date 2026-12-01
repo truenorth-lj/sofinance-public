@@ -16,6 +16,8 @@ export type SolanaPoolRow = {
   wrappedSymbol: string;
   plainSymbol: string;
   feeTierBps: number | null;
+  /** The fee tier is a base fee the DEX adjusts (`/api/rwa-pairs` rows). */
+  adaptiveFee?: boolean;
   tvlUsd: number | null;
   volume24hUsd: number | null;
   estimatedFeeAprPct: number | null;
@@ -50,6 +52,7 @@ export function solanaPool(row: SolanaPoolRow): UnifiedPool {
     mintA: row.mintA,
     mintB: row.mintB,
     feeTierBps: row.feeTierBps,
+    ...(row.adaptiveFee === true ? { adaptiveFee: true as const } : {}),
     tvlUsd: row.tvlUsd,
     volume24hUsd: row.volume24hUsd,
     poolFeeApr24hPct: row.estimatedFeeAprPct,

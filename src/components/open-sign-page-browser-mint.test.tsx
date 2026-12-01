@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import nacl from "tweetnacl";
 import { Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
-import SignPage from "@/app/app/sign/[token]/page";
+import SignPage from "@/app/[locale]/app/sign/[token]/page";
 import type { PendingSignPayload } from "@/lib/pending-sign-token";
 import { buildTransaction, openSummaryFixture, testKeypair, toBase64 } from "@/lib/test-support/send-fixtures";
 

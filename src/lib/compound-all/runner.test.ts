@@ -212,3 +212,67 @@ describe("compound-all runner", () => {
     expect((await finished).phase).toBe("finished");
   });
 });
+
+describe("compound-all runner: detached wallet-error check", () => {
+  it("moves on to the next row as soon as the wallet errors, without Skip, and settles the check in the background", async () => {
+    let resolveCheck: (outcome: RowOutcome) => void = () => {};
+    const h = harness([met(1), met(2)]);
+    const original = h.runner;
+    // Replace the first runRow answer with check-pending, then let the second proceed as usual.
+    const finished = original.start(); await flush();
+    expect(h.prepares).toEqual(["meteora-dlmm:met1"]);
+    const release = new Promise<RowOutcome>((resolve) => { resolveCheck = resolve; });
+    await h.answer({ status: "check-pending", release });
+    expect(h.runner.state.phase).toBe("running");
+    expect(h.runner.state.rows[0]!.status).toBe("checking");
+    expect(h.prepares).toEqual(["meteora-dlmm:met1", "meteora-dlmm:met2"]);
+    expect(h.runner.state.active).toBe("meteora-dlmm:met2");
+    await h.done("m2");
+    // The run must not finish until the detached check settles.
+    expect(h.runner.state.phase).toBe("running");
+    expect(h.runner.state.rowsComplete).toBe(false);
+    resolveCheck({ status: "failed", error: "still checking", retryable: false, outcomeUnconfirmed: true, couldntSend: true });
+    await flush();
+    const state = await finished;
+    expect(state.phase).toBe("finished");
+    expect(statuses(state)).toEqual(["failed", "done"]);
+    expect(state.rows[0]).toMatchObject({ couldntSend: true, outcomeUnconfirmed: true, retryable: false });
+  });
+
+  it("a detached check that lands in the window marks that row done and can feed the Raydium cleanup", async () => {
+    let resolveCheck: (outcome: RowOutcome) => void = () => {};
+    const h = harness([ray(1), met(1)]);
+    const finished = h.runner.start(); await flush();
+    const release = new Promise<RowOutcome>((resolve) => { resolveCheck = resolve; });
+    await h.answer({ status: "check-pending", release });
+    expect(h.prepares).toEqual(["raydium-clmm:ray1", "meteora-dlmm:met1"]);
+    resolveCheck({ status: "done", signature: "r1" });
+    await flush();
+    await h.done("m1");
+    const state = await finished;
+    expect(state.phase).toBe("finished");
+    expect(statuses(state)).toEqual(["done", "done"]);
+    expect(h.cleanups).toEqual([["r1"]]);
+  });
+});
+
+describe("compound-all runner: Phase B overlap confirm", () => {
+  it("starts the next row's prepare as soon as the previous row is sent, while confirm runs in the background", async () => {
+    const h = harness([ray(1), ray(2)]);
+    const finished = h.runner.start(); await flush();
+    expect(h.prepares).toEqual(["raydium-clmm:ray1"]);
+    let settle!: (outcome: RowOutcome) => void;
+    const release = new Promise<RowOutcome>((resolve) => { settle = resolve; });
+    await h.answer({ status: "confirm-pending", signature: "r1", release });
+    expect(h.prepares).toEqual(["raydium-clmm:ray1", "raydium-clmm:ray2"]);
+    expect(h.runner.state.rows[0]).toMatchObject({ status: "confirming", signature: "r1" });
+    expect(h.runner.state.active).toBe("raydium-clmm:ray2");
+    expect(h.cleanups).toEqual([]);
+    settle({ status: "done", signature: "r1" }); await flush();
+    await h.answer({ status: "confirm-pending", signature: "r2", release: Promise.resolve({ status: "done", signature: "r2" }) });
+    const state = await finished;
+    expect(h.cleanups).toEqual([["r1", "r2"]]);
+    expect(state.phase).toBe("finished");
+    expect(statuses(state)).toEqual(["done", "done"]);
+  });
+});

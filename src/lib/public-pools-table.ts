@@ -9,6 +9,10 @@ import { APP_ROUTES, CANONICAL_SITE_URL, publicPoolPath } from "@/lib/public-url
 import { publicDexLabel } from "@/lib/dex/ui";
 import { assignPublicPoolSlugs, seoPublicPools } from "@/lib/public-pool-pages";
 import { CHAIN_LABELS, type UnifiedPool } from "@/lib/unified-pools/model";
+import { DEFAULT_LOCALE, LOCALE_HTML_LANG, type Locale } from "@/i18n/config";
+import { localizedHref } from "@/i18n/links";
+import { localizedPath } from "@/i18n/routing";
+import { poolsCopy } from "@/lib/pools-copy";
 
 /** Breadcrumb, JSON-LD list name, and related /pools chrome. Neutral because the list includes LST pools such as SOL/hSOL. */
 export const PUBLIC_POOLS_H1 = "Liquidity pools";
@@ -46,7 +50,7 @@ export function toPublicPoolRow(pool: UnifiedPool, apr7dPct: number | null, href
     pairLabel: poolPairLabel(pool, " / "),
     chain: CHAIN_LABELS[pool.chain],
     dex: publicDexLabel(pool.protocol),
-    feeTier: poolFeeTierLabel(pool.feeTierBps) ?? dash,
+    feeTier: poolFeeTierLabel(pool.feeTierBps, pool.adaptiveFee === true) ?? dash,
     tvl: formatPoolUsd(pool.tvlUsd),
     volume24h: formatPoolUsd(pool.volume24hUsd),
     apr7d: formatAprPct(apr7dPct),
@@ -55,7 +59,8 @@ export function toPublicPoolRow(pool: UnifiedPool, apr7dPct: number | null, href
 }
 
 /** Default /pools order (hide duplicates, 7-day estimate high to low). Row links go to /pools/{slug}. */
-export function publicPoolRows(snapshot: HomepagePoolsSnapshot | null): PublicPoolRow[] {
+/** Rows in the default list order; `locale` prefixes each pool page link (`/zh-hans/pools/<slug>`). */
+export function publicPoolRows(snapshot: HomepagePoolsSnapshot | null, locale: Locale = DEFAULT_LOCALE): PublicPoolRow[] {
   if (!snapshot) return [];
   const pools = seoPublicPools(snapshot);
   if (pools.length === 0) return [];
@@ -64,19 +69,21 @@ export function publicPoolRows(snapshot: HomepagePoolsSnapshot | null): PublicPo
   return rwaPairsDefaultOrder(pools, lookup).map((pool) => {
     const slug = slugs.get(pool.key);
     if (!slug) throw new Error(`missing public slug for ${pool.key}`);
-    return toPublicPoolRow(pool, lookup(pool), publicPoolPath(slug));
+    return toPublicPoolRow(pool, lookup(pool), localizedHref(publicPoolPath(slug), locale));
   });
 }
 
-export function publicPoolsItemListJsonLd(snapshot: HomepagePoolsSnapshot | null): JsonLd | null {
-  const rows = publicPoolRows(snapshot);
+export function publicPoolsItemListJsonLd(snapshot: HomepagePoolsSnapshot | null, locale: Locale = DEFAULT_LOCALE): JsonLd | null {
+  const rows = publicPoolRows(snapshot, locale);
   if (rows.length === 0) return null;
+  const copy = poolsCopy(locale);
   return {
     "@context": "https://schema.org",
     "@type": "ItemList",
-    name: PUBLIC_POOLS_H1,
-    description: PUBLIC_POOLS_INTRO,
-    url: `${CANONICAL_SITE_URL}${APP_ROUTES.rwaPairs}`,
+    name: locale === DEFAULT_LOCALE ? PUBLIC_POOLS_H1 : copy.listName,
+    description: locale === DEFAULT_LOCALE ? PUBLIC_POOLS_INTRO : copy.intro,
+    url: `${CANONICAL_SITE_URL}${localizedPath(APP_ROUTES.rwaPairs, locale)}`,
+    ...(locale === DEFAULT_LOCALE ? {} : { inLanguage: LOCALE_HTML_LANG[locale] }),
     numberOfItems: rows.length,
     itemListElement: rows.map((row, index) => ({
       "@type": "ListItem",

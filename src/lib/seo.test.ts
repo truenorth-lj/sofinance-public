@@ -13,17 +13,24 @@ vi.mock("next/font/google", () => {
 });
 
 type Page = { path: string; load: () => Promise<{ metadata: Metadata }> };
+type PageModule = { metadata: Metadata } | { generateMetadata: (props: { params: Promise<{ locale: string }> }) => Promise<Metadata> };
+
+/** English metadata of a page module: its static `metadata`, or `generateMetadata` for the en locale. */
+const english = async (module: Promise<PageModule>) => {
+  const loaded = await module;
+  return { metadata: "metadata" in loaded ? loaded.metadata : await loaded.generateMetadata({ params: Promise.resolve({ locale: "en" }) }) };
+};
 
 const PAGES: Page[] = [
-  { path: "/", load: () => import("@/app/page") },
-  { path: "/pools", load: () => import("@/app/app/rwa-pairs/layout") },
-  { path: "/faq", load: () => import("@/app/faq/page") },
-  { path: "/docs", load: () => import("@/app/docs/page") },
-  { path: "/docs/fee-apr", load: () => import("@/app/docs/fee-apr/page") },
-  { path: "/docs/risks", load: () => import("@/app/docs/risks/page") },
-  { path: "/docs/fees", load: () => import("@/app/docs/fees/page") },
-  { path: "/docs/withdraw", load: () => import("@/app/docs/withdraw/page") },
-  { path: "/docs/security", load: () => import("@/app/docs/security/page") },
+  { path: "/", load: () => english(import("@/app/[locale]/page")) },
+  { path: "/pools", load: () => english(import("@/app/[locale]/app/rwa-pairs/layout")) },
+  { path: "/faq", load: () => english(import("@/app/[locale]/faq/page")) },
+  { path: "/docs", load: () => english(import("@/app/[locale]/docs/page")) },
+  { path: "/docs/fee-apr", load: () => english(import("@/app/[locale]/docs/fee-apr/page")) },
+  { path: "/docs/risks", load: () => english(import("@/app/[locale]/docs/risks/page")) },
+  { path: "/docs/fees", load: () => import("@/app/[locale]/docs/fees/page") },
+  { path: "/docs/withdraw", load: () => english(import("@/app/[locale]/docs/withdraw/page")) },
+  { path: "/docs/security", load: () => english(import("@/app/[locale]/docs/security/page")) },
 ];
 
 const titleText = (title: Metadata["title"]) =>
@@ -61,7 +68,7 @@ describe("public page metadata", () => {
   });
 
   it("keeps the title template for pages under /app", async () => {
-    const { metadata } = await import("@/app/app/layout");
+    const { metadata } = await import("@/app/[locale]/app/layout");
     expect(metadata.title).toEqual({ default: "App", template: SITE_TITLE_TEMPLATE });
   });
 
@@ -74,7 +81,7 @@ describe("public page metadata", () => {
   });
 
   it("keeps /pools metadata neutral so SOL/hSOL is not called same-stock", async () => {
-    const { metadata } = await import("@/app/app/rwa-pairs/layout");
+    const { metadata } = await english(import("@/app/[locale]/app/rwa-pairs/layout"));
     const title = titleText(metadata.title);
     expect(title).toContain("Liquidity pools");
     expect(title).not.toMatch(/same-stock/i);

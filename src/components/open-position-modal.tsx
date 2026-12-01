@@ -24,6 +24,8 @@ import { openPositionStatusCopy } from "@/lib/status-copy";
 import { shortAddress } from "@/lib/format/address";
 import { solscanTxUrl } from "@/lib/format/explorer";
 import { formatUtcTime } from "@/lib/format/datetime";
+import { SOLANA_SWAP_FEE_BPS } from "@/lib/dex/client";
+import { solanaDepositFeeHelp } from "@/lib/solana-fee-copy";
 
 const FIELD_HELP = {
   "Token A": "The conservative amount of token A available to open your LP position. The position may use less; any remaining tokens stay in your wallet.",
@@ -37,7 +39,7 @@ const FIELD_HELP = {
   "Non-refundable rent": "Estimated one-time cost to create shared protocol-position or tick-array accounts. These accounts remain after your position closes, so this cost is not returned to you.",
   "Network fee (est.)": "Estimated Solana transaction fee, confirmed during preparation. It is separate from your investment and account deposits.",
   "Wallet SOL": "Your wallet's total SOL balance. Keep enough SOL to cover account deposits and network fees in addition to your investment.",
-  "Protocol fee": "SoFinance takes 0.10% of the part of your deposit that is swapped, in the token you deposit, as the Jupiter platform fee inside that swap. Any part deposited without a swap is not charged. There is no separate transfer to the fee wallet. This is not a performance fee on LP fees.",
+  "Protocol fee": solanaDepositFeeHelp(SOLANA_SWAP_FEE_BPS),
 } as const;
 
 function FieldLabel({ label, help }: { label: keyof typeof FIELD_HELP; help?: string }) {
@@ -231,6 +233,8 @@ export function OpenPositionModal({
             <a className="block text-cream/90 underline" href={solscanTxUrl(c.signature)} target="_blank" rel="noreferrer">
               View on Solscan
             </a>
+            {/* Plain link on purpose (unchanged since before the [locale] move); the lint rule now sees /[locale]/app. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a className="block text-cream/90 underline" href="/app/portfolio">
               Open in Positions{c.positionMint ? ` (${shortAddress(c.positionMint)})` : ""}
             </a>

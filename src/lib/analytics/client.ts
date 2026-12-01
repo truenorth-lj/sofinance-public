@@ -6,6 +6,7 @@ import {
 } from "./attribution";
 import { GROWTH_EVENTS } from "./events";
 import { POSTHOG_RELAY_PATH, posthogUpstream } from "./relay";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 export type GrowthClient = {
   init?: (key: string, options: Record<string, unknown>) => void;
@@ -95,14 +96,14 @@ function flushQueue() {
 export async function initGrowthAnalytics(search?: string): Promise<boolean> {
   if (status === "on") {
     if (search && typeof window !== "undefined") {
-      applyAttribution(readAndStoreFirstTouch(search, window.localStorage));
+      applyAttribution(readAndStoreFirstTouch(search, safeLocalStorage()));
     }
     return true;
   }
   if (status === "off") return false;
   if (inflight) {
     const enabled = await inflight;
-    if (enabled && search && typeof window !== "undefined") applyAttribution(readAndStoreFirstTouch(search, window.localStorage));
+    if (enabled && search && typeof window !== "undefined") applyAttribution(readAndStoreFirstTouch(search, safeLocalStorage()));
     return enabled;
   }
   inflight = startGrowthAnalytics(search);
@@ -142,7 +143,7 @@ async function startGrowthAnalytics(search?: string): Promise<boolean> {
     client = posthog;
     status = "on";
     const query = search ?? window.location.search;
-    applyAttribution(readAndStoreFirstTouch(query, window.localStorage));
+    applyAttribution(readAndStoreFirstTouch(query, safeLocalStorage()));
     flushQueue();
     return true;
   } catch {
@@ -177,7 +178,7 @@ function resetIdentity(nextClient: GrowthClient) {
   nextClient.reset?.();
   identifiedWallet = null;
   // reset() drops super properties; keep first-touch attribution on the new anonymous id.
-  const stored = typeof window === "undefined" ? null : getStoredAttribution(window.localStorage);
+  const stored = typeof window === "undefined" ? null : getStoredAttribution(safeLocalStorage());
   if (stored) applyAttribution(stored);
 }
 

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ISR_REVALIDATE_ROUTE, ISR_WARMUP_PATHS, runIsrWarmup, type IsrWarmupDeps } from "./isr-warmup";
+import { ISR_REVALIDATE_ROUTE, ISR_REVALIDATE_TARGETS, ISR_WARMUP_PATHS, runIsrWarmup, type IsrWarmupDeps } from "./isr-warmup";
 
 const SECRET = "s".repeat(48);
 const BASE = "http://127.0.0.1:8080";
@@ -87,9 +87,13 @@ describe("runIsrWarmup", () => {
   });
 });
 
+/** App-dir segments that are not in the public URL: route groups and the `[locale]` root (English is unprefixed). */
+const publicSegments = (file: string) => relative(resolve("src/app"), file).split("/")
+  .filter((s) => !/^\(.*\)$/.test(s) && s !== "[locale]");
+
 /** `src/app/<segments>/(page.tsx|sitemap.ts|...)` → URL path, for static routes. */
 function routePath(file: string): string {
-  const rel = relative(resolve("src/app"), file).split("/").filter((s) => !/^\(.*\)$/.test(s));
+  const rel = publicSegments(file);
   const name = rel.pop()!;
   const base = `/${rel.join("/")}`.replace(/\/$/, "") || "/";
   if (name === "sitemap.ts") return base === "/" ? "/sitemap.xml" : `${base}/sitemap.xml`;
@@ -108,7 +112,7 @@ describe("ISR_WARMUP_PATHS", () => {
   it("lists exactly the app's static ISR routes (revalidate, no dynamic segment, no request-dependent input)", () => {
     const isr = appFiles(resolve("src/app")).filter((file) => {
       const source = readFileSync(file, "utf8");
-      return /^export const revalidate = \d+/m.test(source) && !file.includes("[")
+      return /^export const revalidate = \d+/m.test(source) && !publicSegments(file).join("/").includes("[")
         && !/searchParams|request\.url/.test(source);
     }).map(routePath).sort();
     expect([...ISR_WARMUP_PATHS].sort()).toEqual(isr);
@@ -116,5 +120,19 @@ describe("ISR_WARMUP_PATHS", () => {
 
   it("stays dependency-free for Node type stripping in the Railway entry", () => {
     expect(readFileSync(resolve("src/lib/isr-warmup.ts"), "utf8")).not.toMatch(/^\s*import\s/m);
+  });
+});
+
+describe("ISR_REVALIDATE_TARGETS", () => {
+  it("revalidates each warm-up path at the app-dir route that actually renders it", () => {
+    expect(Object.keys(ISR_REVALIDATE_TARGETS).sort()).toEqual([...ISR_WARMUP_PATHS].sort());
+    for (const path of ISR_WARMUP_PATHS) {
+      const target = ISR_REVALIDATE_TARGETS[path];
+      const file = target.type === "page"
+        ? resolve("src/app", `.${target.path}`, "page.tsx")
+        : resolve("src/app", `${target.path.replace(/^\//, "").replace(/\.xml$/, "")}.ts`);
+      expect(statSync(file).isFile(), file).toBe(true);
+      expect(readFileSync(file, "utf8")).toMatch(/^export const revalidate = \d+/m);
+    }
   });
 });

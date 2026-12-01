@@ -73,3 +73,7 @@ export type DocsSlug = DocsPage["slug"];
 export function docsPageBySlug(slug: DocsSlug): DocsPage {
   return DOCS_PAGES.find((page) => page.slug === slug)!;
 }
+
+/** The illustration transaction linked from Getting started and Security (both languages). */
+export const DOCS_EXAMPLE_TX =
+  "https://solscan.io/tx/3YkXwPpSotg8pJEv4XAFYWrU71kY8Wf8U7iHZunve8E7J5b26hbynwXV3tWm9X1WCh4m6FaeFhb1RXTXwQoTev3t";

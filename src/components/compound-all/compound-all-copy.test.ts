@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanupStatusLabel, rowResultUnconfirmed, rowStatusLabel, summaryItems } from "./compound-all-copy";
+import { COMPOUND_ALL_COPY, cleanupStatusLabel, rowResultUnconfirmed, rowStatusLabel, summaryItems } from "./compound-all-copy";
 import { createCompoundAllState, compoundAllReducer, type CompoundAllRowInput } from "@/lib/compound-all/state";
 
 describe("row flags, not message text, decide unconfirmed and Couldn't send", () => {
@@ -18,6 +18,7 @@ describe("row flags, not message text, decide unconfirmed and Couldn't send", ()
     expect(rowStatusLabel({ status: "failed", selected: true, outcomeUnconfirmed: true })).toBe("Unconfirmed");
     expect(rowStatusLabel({ status: "failed", selected: true, couldntSend: false })).toBe("Failed");
     expect(rowStatusLabel({ status: "failed", selected: true })).toBe("Failed");
+    expect(rowStatusLabel({ status: "checking", selected: true })).toBe("Checking Solana…");
   });
 });
 
@@ -37,5 +38,14 @@ describe("cleanup and summary labels", () => {
     expect(summaryItems(state)).toEqual([
       ["Compounded", 0], ["Skipped", 0], ["Not signed", 0], ["Unconfirmed", 1], ["Did not complete", 0],
     ]);
+  });
+});
+
+describe("skip-under copy", () => {
+  it("does not use banned words", () => {
+    const text = [COMPOUND_ALL_COPY.skipUnder, COMPOUND_ALL_COPY.skipUnderHint, COMPOUND_ALL_COPY.belowThreshold("$0.10"),
+      COMPOUND_ALL_COPY.unpricedFees, COMPOUND_ALL_COPY.unclaimedFees, COMPOUND_ALL_COPY.networkCost,
+      COMPOUND_ALL_COPY.networkCostTypically, COMPOUND_ALL_COPY.networkCostNote("$0.0018 (12,000 lamports)", "55,000 lamports"), COMPOUND_ALL_COPY.checkingHint].join(" ");
+    expect(text).not.toMatch(/backtest|earn|yield|apy|guarantee|open source/i);
   });
 });

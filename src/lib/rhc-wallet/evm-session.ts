@@ -1,6 +1,7 @@
 import {
   connectEvmWallet, currentChainId, discoverEvmWallets, type DiscoveredWallet, type Eip1193Provider, ensureRobinhoodChain, WalletRequestError,
 } from "./eip1193";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 /**
  * App-wide EVM wallet session (the nav "EVM wallet" button, the Robinhood Chain open dialog and My positions). Fully
@@ -31,7 +32,7 @@ export type EvmSessionDeps = {
 
 const ACCOUNT = /^0x[0-9a-fA-F]{40}$/;
 const IDLE: EvmSessionState = Object.freeze({ status: "idle", wallet: null, chainId: null, error: null });
-const defaultStorage = () => { try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; } };
+const defaultStorage = () => { try { return typeof window === "undefined" ? null : safeLocalStorage(); } catch { return null; } };
 
 export type EvmSession = ReturnType<typeof createEvmSession>;
 

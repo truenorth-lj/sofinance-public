@@ -36,6 +36,12 @@ describe("poolFeeTierLabel", () => {
     expect(poolFeeTierLabel(25)).toBe("25 bps");
   });
 
+  it("labels an adaptive-fee pool's tier as its base fee", () => {
+    expect(poolFeeTierLabel(4, true)).toBe("4 bps base (adaptive)");
+    expect(poolFeeTierLabel(4, false)).toBe("4 bps");
+    expect(poolFeeTierLabel(null, true)).toBeNull();
+  });
+
   it("returns null when the fee is missing", () => {
     expect(poolFeeTierLabel(null)).toBeNull();
     expect(poolFeeTierLabel(undefined)).toBeNull();

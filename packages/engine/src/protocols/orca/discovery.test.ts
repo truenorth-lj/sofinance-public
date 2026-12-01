@@ -1,16 +1,37 @@
 import { describe, expect, it, vi } from "vitest";
 import fixture from "../../fixtures/orca-pool-cbbtc-wbtc.json";
-import { CBBTC_MINT, ORCA_ALLOWLISTED_POOLS, ORCA_API_V2, ORCA_WHIRLPOOLS_CONFIG, WBTC_WORMHOLE_MINT } from "./constants";
-import { fetchOrcaPools, parseOrcaPool } from "./discovery";
+import solJupsol from "../../fixtures/orca-pool-sol-jupsol.json";
+import usdcUsdt from "../../fixtures/orca-pool-usdc-usdt.json";
+import nvdaNvdax from "../../fixtures/orca-pool-nvda-nvdax.json";
+import {
+  CBBTC_MINT, JUPSOL_MINT, NVDA_BACKPACK_MINT, NVDAX_MINT, ORCA_ALLOWLISTED_POOLS, ORCA_API_V2, ORCA_WHIRLPOOLS_CONFIG, USDC_MINT, USDT_MINT,
+  WBTC_WORMHOLE_MINT, WSOL_MINT,
+} from "./constants";
+import { fetchOrcaPools, OrcaPoolFetchError, parseOrcaPool } from "./discovery";
 
 const POOL = "4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72";
 const raw = () => structuredClone(fixture.data) as Record<string, unknown>;
 
 describe("Orca allowlist", () => {
-  it("is exactly cbBTC/WBTC 1 bp", () => {
-    expect(ORCA_ALLOWLISTED_POOLS).toEqual([{ poolAddress: POOL, mintA: CBBTC_MINT, mintB: WBTC_WORMHOLE_MINT,
-      baseSymbol: "BTC", wrappedSymbol: "cbBTC", plainSymbol: "WBTC" }]);
+  it("is exactly cbBTC/WBTC, SOL/JupSOL, USDC/USDT and NVDA/NVDAx (LJ 2026-11-30)", () => {
+    expect(ORCA_ALLOWLISTED_POOLS).toEqual([
+      { poolAddress: POOL, mintA: CBBTC_MINT, mintB: WBTC_WORMHOLE_MINT, baseSymbol: "BTC", wrappedSymbol: "cbBTC", plainSymbol: "WBTC", wrapKind: "same-asset" },
+      { poolAddress: "DtYKbQELgMZ3ihFUrCcCs9gy4djcUuhwgR7UpxVpP2Tg", mintA: WSOL_MINT, mintB: JUPSOL_MINT, baseSymbol: "SOL", wrappedSymbol: "SOL", plainSymbol: "JupSOL", wrapKind: "lst" },
+      { poolAddress: "4fuUiYxTQ6QCrdSq9ouBYcTM7bqSwYTSyLueGZLTy4T4", mintA: USDC_MINT, mintB: USDT_MINT, baseSymbol: "USD", wrappedSymbol: "USDC", plainSymbol: "USDT", wrapKind: "stable" },
+      { poolAddress: "45wDxVxFoN9zCtnQKpBN2eRbKSHb6oggRs84hMa4eTdW", mintA: NVDA_BACKPACK_MINT, mintB: NVDAX_MINT, baseSymbol: "NVDA", wrappedSymbol: "NVDAx", plainSymbol: "NVDA", wrapKind: "suffix-x" },
+    ]);
     expect(Object.isFrozen(ORCA_ALLOWLISTED_POOLS)).toBe(true);
+    expect(ORCA_ALLOWLISTED_POOLS.every((pool) => Object.isFrozen(pool))).toBe(true);
+  });
+
+  it.each([
+    ["SOL/JupSOL", solJupsol, WSOL_MINT, JUPSOL_MINT, 1, 0.0001, false],
+    ["USDC/USDT", usdcUsdt, USDC_MINT, USDT_MINT, 1, 0.0001, false],
+    ["NVDA/NVDAx", nvdaNvdax, NVDA_BACKPACK_MINT, NVDAX_MINT, 4, 0.0004, true],
+  ] as const)("parses the captured %s pool (Orca API v2, 2026-11-30)", (_name, body, mintA, mintB, tickSpacing, feeRate, adaptive) => {
+    const summary = parseOrcaPool(structuredClone(body.data));
+    expect(summary).toMatchObject({ mintA, mintB, tickSpacing, feeRate, protocolFeeShare: 0.13, adaptiveFeeEnabled: adaptive });
+    expect(summary!.tvlUsd).toBeGreaterThan(0);
   });
 });
 
@@ -57,15 +78,35 @@ describe("parseOrcaPool", () => {
 });
 
 describe("fetchOrcaPools", () => {
+  const byId: Record<string, unknown> = Object.fromEntries([fixture, solJupsol, usdcUsdt, nvdaNvdax].map((body) => [body.data.address, body]));
+  const served = () => vi.fn(async (url: string) => Response.json(byId[url.slice(url.lastIndexOf("/") + 1)]));
+
   it("GETs each allowlisted pool from Orca API v2 (read-only)", async () => {
-    const fetcher = vi.fn(async () => Response.json(fixture));
+    const fetcher = served();
     const pools = await fetchOrcaPools({ fetcher: fetcher as unknown as typeof fetch });
-    expect(pools.map(pool => pool.poolAddress)).toEqual([POOL]);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(`${ORCA_API_V2}/pools/${POOL}`);
-    expect(init.method ?? "GET").toBe("GET");
-    expect(init.body).toBeUndefined();
+    expect(pools.map(pool => pool.poolAddress)).toEqual(ORCA_ALLOWLISTED_POOLS.map((spec) => spec.poolAddress));
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    for (const [index, spec] of ORCA_ALLOWLISTED_POOLS.entries()) {
+      const [url, init] = fetcher.mock.calls[index] as unknown as [string, RequestInit];
+      expect(url).toBe(`${ORCA_API_V2}/pools/${spec.poolAddress}`);
+      expect(init.method ?? "GET").toBe("GET");
+      expect(init.body).toBeUndefined();
+    }
+  });
+
+  it("strict: a failed request throws (no partial list), a gated pool is still skipped", async () => {
+    await expect(fetchOrcaPools({ strict: true, fetcher: (async () => new Response("no", { status: 503 })) as typeof fetch }))
+      .rejects.toBeInstanceOf(OrcaPoolFetchError);
+    await expect(fetchOrcaPools({ strict: true, fetcher: (async () => { throw new Error("down"); }) as typeof fetch }))
+      .rejects.toThrow(/could not be read/);
+    const warned = vi.fn(async (url: string) => {
+      const body = structuredClone(byId[url.slice(url.lastIndexOf("/") + 1)]) as { data: Record<string, unknown> };
+      if (body.data.address === POOL) body.data.hasWarning = true;
+      return Response.json(body);
+    });
+    const pools = await fetchOrcaPools({ strict: true, fetcher: warned as unknown as typeof fetch });
+    expect(pools.map((pool) => pool.poolAddress)).not.toContain(POOL);
+    expect(pools).toHaveLength(3);
   });
 
   it("skips failed or gated pools and ignores non-allowlisted ids", async () => {

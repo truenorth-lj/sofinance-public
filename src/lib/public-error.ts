@@ -11,6 +11,7 @@ import {
 import { isJupiterNoRouteError, JupiterNoRouteError } from "@sofinance/engine/swap/jupiter";
 import { RPC_UNAVAILABLE_MESSAGE } from "@sofinance/engine/rpc/errors";
 import { RPC_BEHIND_CODE, RPC_BEHIND_MESSAGE } from "@sofinance/engine/rpc/context-slot";
+import { POSITION_NOT_FOUND_CODE, POSITION_NOT_FOUND_MESSAGE } from "@sofinance/engine/lp-exit-errors";
 import { formatSelectedNoRouteMessage, SelectedNoRouteError } from "./selected-no-route";
 import { scrubCredentialText, scrubSensitiveText } from "./sentry/scrub";
 import {
@@ -120,6 +121,9 @@ export function publicErrorCode(error: unknown): string | undefined {
   if (error instanceof SolInputDisabledError) return error.code;
   // Engine CompoundInsufficientSolError; matched by code so client bundles need not load the simulator.
   if (error instanceof Error && (error as { code?: unknown }).code === INSUFFICIENT_SOL_CODE) return INSUFFICIENT_SOL_CODE;
+  if (error instanceof Error && ((error as { code?: unknown }).code === POSITION_NOT_FOUND_CODE || error.name === "PositionAccountInvalidError")) {
+    return POSITION_NOT_FOUND_CODE;
+  }
   // Compound swap shape guard: named codes only, no RPC URLs or account dumps in the message.
   if (error instanceof Error && error.name === "CompoundSwapGuardError") {
     const code = (error as { code?: unknown }).code;
@@ -140,6 +144,9 @@ export function publicErrorCode(error: unknown): string | undefined {
 
 /** Short, client-safe reason. Never includes RPC URLs or API keys. */
 export function sanitizePublicError(error: unknown, fallback: string): string {
+  if (error instanceof Error && ((error as { code?: unknown }).code === POSITION_NOT_FOUND_CODE || error.name === "PositionAccountInvalidError")) {
+    return POSITION_NOT_FOUND_MESSAGE;
+  }
   if (error instanceof SelectedNoRouteError) return truncate(sanitizeDetail(error.message));
   if (error instanceof JupiterNoRouteError || isJupiterNoRouteError(error)) {
     return formatSelectedNoRouteMessage("this input asset", "the pool tokens");

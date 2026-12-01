@@ -5,6 +5,7 @@ import {
   clearTxInterruption, detachTxRetry, dismissTxNotice, noticeIdFor, pollSignature, readTxInterruption, recordTxInterruption, runTx, TxCancelCheckPendingError,
   TxRunError, TxTermsChangedError, useCancelCheckPending, useTxNotices, type PreparedTx, type TxInterruption, type RunTxResult, type TxAdapter, type TxChainStatus, type TxFailureKind, type TxStage, type TxWallet,
 } from "@/lib/tx-pipeline";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 export type TxPipelineStatus = "idle" | TxStage | "success" | "failed";
 /** Where a multi-step run is: `of` is known once a step has been prepared (the route reports it). */
@@ -124,7 +125,7 @@ export function useTxPipeline<Input, Prepared extends PreparedTx>(adapter: TxAda
         const startedAt = Date.now();
         try {
           result = await runTx(current.adapter, input, {
-            wallet: current.wallet, storage: typeof window === "undefined" ? undefined : window.localStorage,
+            wallet: current.wallet, storage: typeof window === "undefined" ? undefined : safeLocalStorage(),
             isCurrent: isOwner, retry, inlineFailure: latestInline.current, signal: aborter.current.signal,
             onPrepared: (prepared) => { of = plan.progress?.(prepared).of ?? of; },
             onStage: (status, detail) => { if (isOwner()) setState({ status, signature: detail?.signature, step: progress(),

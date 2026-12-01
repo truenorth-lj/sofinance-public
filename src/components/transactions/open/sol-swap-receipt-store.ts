@@ -5,6 +5,7 @@
 // user would hold the swapped tokens but lose the locked delivered amount and
 // the continue-open (2/2) flow.
 import type { SolSwapReceipt } from "./sol-swap-step-client";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 /** How long a landed step-1 receipt stays available so the user can continue to step 2/2. */
 export const SOL_SWAP_RECEIPT_TTL_MS = 30 * 60_000;
@@ -80,7 +81,7 @@ export function clearWalletSolSwapReceipts(storage: StorageLike, wallet: string)
   } catch { /* storage unavailable */ }
 }
 
-/** window.localStorage, or null where it is unavailable (SSR, privacy mode). */
+/** safeLocalStorage(), or null where it is unavailable (SSR, privacy mode). */
 export function receiptStorage(): StorageLike | null {
-  try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; }
+  try { return typeof window === "undefined" ? null : safeLocalStorage(); } catch { return null; }
 }

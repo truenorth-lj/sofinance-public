@@ -4,6 +4,7 @@ import { apiError } from "@/lib/api-response";
 import { dexRegistry, DexError } from "@/lib/dex";
 import { fetchPoolDailyApr, getCachedPoolDailyApr, NotRaydiumPoolError } from "@/lib/pool-daily-apr";
 import { tooLittleData } from "@/lib/pool-daily-apr-cache";
+import { POOL_DAILY_APR_CACHE_VERSION } from "@/lib/pool-daily-apr-math";
 
 export const revalidate = 3600;
 
@@ -90,10 +91,10 @@ function cachedDiscovery(poolId: string) {
       if (result.degraded) throw new DegradedAnswer(result);
       return result;
     },
-    [`pool-daily-apr-${poolId}`],
+    [`pool-daily-apr-${POOL_DAILY_APR_CACHE_VERSION}-${poolId}`],
     {
       revalidate: 3600,
-      tags: ["pool-daily-apr"],
+      tags: [`pool-daily-apr-v${POOL_DAILY_APR_CACHE_VERSION}`],
     },
   )();
 }

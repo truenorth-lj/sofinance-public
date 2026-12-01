@@ -3,6 +3,9 @@ import { articleCanonicalPath, listBlogArticles } from "@/lib/blog";
 import { DOCS_PAGES } from "@/lib/docs-nav";
 import { GUIDE_PAGES, GUIDES_UPDATED } from "@/lib/guides";
 import { poolSitemapEntries } from "@/lib/public-pool-pages";
+import { LOCALE_HTML_LANG } from "@/i18n/config";
+import { COVERAGE, indexedLocalesFor, type Coverage } from "@/i18n/coverage";
+import { localizedPath } from "@/i18n/routing";
 import { APP_ROUTES, BLOG_ROUTES, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES, getCanonicalSiteUrl } from "@/lib/public-urls";
 
 /**
@@ -55,13 +58,25 @@ export function publicSitemapPaths(): string[] {
   return publicSitemapEntries().map((entry) => entry.path);
 }
 
-export function toSitemapUrls(entries: SitemapEntry[]): MetadataRoute.Sitemap {
+/**
+ * Absolute sitemap URLs. A page with a translated pair (`coverage.ts`) is listed once per locale, each with the same
+ * `xhtml:link` alternates (`en`, `zh-Hans`, `x-default`); an untranslated page is one English URL with no alternates.
+ */
+export function toSitemapUrls(entries: SitemapEntry[], coverage: Coverage = COVERAGE): MetadataRoute.Sitemap {
   const base = getCanonicalSiteUrl();
-  return entries.map((entry) => ({
-    url: entry.path === "/" ? base : `${base}${entry.path}`,
-    lastModified: entry.lastModified,
-    changeFrequency: entry.changeFrequency,
-  }));
+  const absolute = (path: string) => (path === "/" ? base : `${base}${path}`);
+  return entries.flatMap((entry) => {
+    const locales = indexedLocalesFor(entry.path, coverage);
+    const alternates = locales.length > 1
+      ? { languages: { ...Object.fromEntries(locales.map((locale) => [LOCALE_HTML_LANG[locale], absolute(localizedPath(entry.path, locale))])), "x-default": absolute(entry.path) } }
+      : undefined;
+    return locales.map((locale) => ({
+      url: absolute(localizedPath(entry.path, locale)),
+      lastModified: entry.lastModified,
+      changeFrequency: entry.changeFrequency,
+      ...(alternates ? { alternates } : {}),
+    }));
+  });
 }
 
 /** Includes /pools/{slug} entries from the cached snapshot when it is available. */

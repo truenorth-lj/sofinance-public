@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathnameWithoutLocale } from "@/i18n/navigation";
 import type { ReactNode } from "react";
 import { InkShell } from "@/components/ink";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { DOCS_PAGES } from "@/lib/docs-nav";
-import { GUIDE_PAGES } from "@/lib/guides";
+import { chromeMessages } from "@/i18n/chrome";
+import { useLocale } from "@/i18n/locale-context";
+import { docsNav, guidesNav } from "@/lib/docs-nav-zh-hans";
 import { DOCS_ROUTES } from "@/lib/public-urls";
 import { cn } from "@/lib/cn";
 
@@ -19,7 +20,9 @@ function isActive(pathname: string, href: string) {
 }
 
 export function DocsShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname() || DOCS_ROUTES.gettingStarted;
+  const pathname = usePathnameWithoutLocale() || DOCS_ROUTES.gettingStarted;
+  const locale = useLocale();
+  const t = chromeMessages(locale).docs;
 
   return (
     <InkShell>
@@ -27,13 +30,13 @@ export function DocsShell({ children }: { children: ReactNode }) {
       <main id="main">
       <div className="mt-3 grid gap-3 lg:grid-cols-12">
         <nav
-          aria-label="Documentation"
+          aria-label={t.nav}
           className="rounded-[28px] border border-white/12 bg-char p-4 sm:p-5 lg:col-span-3"
         >
-          <p className="px-2 font-data text-[10px] uppercase tracking-[0.14em] text-smoke">Docs</p>
+          <p className="px-2 font-data text-[10px] uppercase tracking-[0.14em] text-smoke">{t.heading}</p>
           <ul className="mt-3 space-y-1">
-            {DOCS_PAGES.map((page) => {
-              const active = isActive(pathname, page.href);
+            {docsNav(locale).map((page) => {
+              const active = isActive(pathname, page.path);
               return (
                 <li key={page.href}>
                   <Link
@@ -52,12 +55,12 @@ export function DocsShell({ children }: { children: ReactNode }) {
               );
             })}
           </ul>
-          <p className="mt-5 px-2 font-data text-[10px] uppercase tracking-[0.14em] text-smoke">Guides</p>
+          <p className="mt-5 px-2 font-data text-[10px] uppercase tracking-[0.14em] text-smoke">{t.guides}</p>
           <ul className="mt-3 space-y-1">
-            {GUIDE_PAGES.map((page) => (
-              <li key={page.path}>
+            {guidesNav(locale).map((page) => (
+              <li key={page.href}>
                 <Link
-                  href={page.path}
+                  href={page.href}
                   className="block rounded-2xl px-3 py-2 text-sm text-cream/75 outline-none transition-colors hover:bg-white/[0.06] hover:text-cream focus-visible:bg-white/[0.06]"
                 >
                   {page.label}
@@ -69,7 +72,7 @@ export function DocsShell({ children }: { children: ReactNode }) {
         <div className="min-w-0 lg:col-span-9">{children}</div>
       </div>
       </main>
-      <SiteFooter variant="marketing" />
+      <SiteFooter variant="marketing" locale={locale} />
     </InkShell>
   );
 }
