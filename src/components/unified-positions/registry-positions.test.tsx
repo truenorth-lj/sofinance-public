@@ -312,6 +312,34 @@ describe("/app My positions with registry DEXes", () => {
     expect(getTxNotices().filter((notice) => notice.state === "failure")).toEqual([]);
   });
 
+  it("a confirmed full withdraw that closes the position closes its popup, instead of jumping to another row's \"Loading position…\"", async () => {
+    state.raydium = [raydiumRow];
+    await render(LISTED);
+    await openTool("withdraw");
+    const withdrawPopup = () => container.querySelector<HTMLDialogElement>('dialog[data-testid="withdraw-popup"]');
+    expect(withdrawPopup()?.getAttribute("data-open")).toBe("true");
+    expect(withdrawPopup()?.querySelector("[data-testid=registry-withdraw]")).not.toBeNull();
+    // The withdraw confirmed and closed the position: the refreshed registry list no longer has it.
+    state.dex = { status: 200, body: { positions: [] } };
+    await act(async () => toolProbe.onConfirmed!());
+    await settle();
+    expect(withdrawPopup()?.getAttribute("data-open") ?? "false").not.toBe("true");
+    expect(container.querySelector('dialog[data-open="true"]')).toBeNull();
+    // The Raydium row stays listed and usable; nothing re-targeted to it.
+    expect(groups()[0]![1]).toHaveLength(1);
+    await openTool("withdraw", `raydium-clmm:${RAYDIUM_MINT}`);
+    expect(withdrawPopup()?.getAttribute("data-open")).toBe("true");
+  });
+
+  it("the popup of a position that is still listed stays open after its op confirms", async () => {
+    state.raydium = [raydiumRow];
+    await render(LISTED);
+    await openTool("withdraw");
+    await act(async () => toolProbe.onConfirmed!());
+    await settle();
+    expect(container.querySelector('dialog[data-testid="withdraw-popup"]')?.getAttribute("data-open")).toBe("true");
+  });
+
   it("row Compound: the popup states the facts, Confirm posts to the generic route, and the server's plain refusal shows in the popup", async () => {
     let finish!: () => void;
     state.hold = new Promise<void>((resolve) => { finish = resolve; });
