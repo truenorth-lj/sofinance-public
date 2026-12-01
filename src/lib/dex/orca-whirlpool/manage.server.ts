@@ -13,6 +13,7 @@ import { feeSwapLeg } from "@sofinance/engine/swap/leg";
 import { swapRouteInstructions } from "@sofinance/engine/swap/instructions";
 import type { BuildRoute } from "@sofinance/engine/swap/jupiter";
 import { JUPITER_ROUTE_ATTEMPTS, isTxOversizeError } from "@sofinance/engine/jupiter-route-retry";
+import { withSwapLegSimulationRetry } from "../swap-sim-retry";
 import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader } from "@sofinance/engine/open-transaction";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import type { DexDepositInput, WithdrawRequest } from "../adapter";
@@ -159,11 +160,18 @@ export async function buildOrcaAdd(deps: OrcaOpenDeps, positionMint: string, own
     throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL to add: add about ${sol(allowance + SIGNATURE_LAMPORTS - state.walletLamports)} SOL for token accounts and network fees.`);
   }
   const latest = await deps.connection.getLatestBlockhash("confirmed");
-  const built = await compileOrcaDeposit(deps, plan, owner, ctx.accounts, latest.blockhash, true);
-  // The deposit's own ATA creates go first (increase needs both pool accounts even when one side is empty).
-  const withAtas = [built.instructions[0]!, ...createMissingAtas(ctx), ...built.instructions.slice(1)];
-  const compile = (instructions: TransactionInstruction[]) => compileCompactOpenTransaction({ payerKey: ctx.wallet, recentBlockhash: latest.blockhash, instructions }, built.tables).transaction;
-  const sim = await simulate(deps.connection, compile(withAtas), [ctx.owned.positionAddress, ctx.wallet, state.inputAta], ctx.owned.slot, "add");
+  // A swap leg that fails in simulation gets one fresh quote (without the failing AMM when the logs name it).
+  const { built: { withAtas, compile }, sim } = await withSwapLegSimulationRetry({
+    dex: "orca-whirlpool", op: "add",
+    build: async (excludeDexes) => {
+      const built = await compileOrcaDeposit(deps, plan, owner, ctx.accounts, latest.blockhash, true, excludeDexes);
+      // The deposit's own ATA creates go first (increase needs both pool accounts even when one side is empty).
+      const ixs = [built.instructions[0]!, ...createMissingAtas(ctx), ...built.instructions.slice(1)];
+      const compileWith = (instructions: TransactionInstruction[]) => compileCompactOpenTransaction({ payerKey: ctx.wallet, recentBlockhash: latest.blockhash, instructions }, built.tables).transaction;
+      return { built: { withAtas: ixs, compile: compileWith }, programIds: ixs.map((ix) => ix.programId.toBase58()) };
+    },
+    simulate: (next) => simulate(deps.connection, next.compile(next.withAtas), [ctx.owned.positionAddress, ctx.wallet, state.inputAta], ctx.owned.slot, "add"),
+  });
   const after = accountData(sim.accounts?.[0]);
   if (!after || !isOrcaPositionAccount(after) || decodeOrcaPosition(after).liquidity <= ctx.owned.position.liquidity) {
     throw new DexError("UPSTREAM", "The add simulation added no liquidity to the position, so nothing was sent.");

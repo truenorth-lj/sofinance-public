@@ -145,6 +145,96 @@ describe("Orca Whirlpool money ops specifics", () => {
     expect(fake.get(position)!.data.readBigUInt64LE(72)).toBeGreaterThan(0n);
   });
 
+  /** 1/2 landed; then the next `failures` deposit simulations fail on the swap leg (ix 1) inside BisonFi. */
+  async function openWithFailingLeg(failures: number) {
+    const quotes: (string | null)[] = [];
+    const restore = setFetchReplay(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (new URL(url).pathname.endsWith("/quote")) quotes.push(new URL(url).searchParams.get("excludeDexes"));
+      return orcaJupiterReplay(url, init)!;
+    });
+    const orca = adapter();
+    fake.land(decode((await orca.prepareOpen(request, ctx1)).prepared as never));
+    const connection = fake.connection as unknown as { simulateTransaction: (tx: VersionedTransaction, config?: unknown) => Promise<unknown> };
+    const real = connection.simulateTransaction.bind(connection);
+    let left = failures;
+    const legSimulations: number[] = [];
+    connection.simulateTransaction = async (tx, config) => {
+      const keys = tx.message.staticAccountKeys.map((key) => key.toBase58());
+      const swaps = tx.message.compiledInstructions.some((ix) => keys[ix.programIdIndex] === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
+      if (swaps) legSimulations.push(legSimulations.length + 1);
+      if (swaps && left > 0) {
+        left -= 1;
+        return { context: { slot: 1 }, value: { err: { InstructionError: [1, { Custom: 60 }] }, unitsConsumed: 0, accounts: null, logs: [
+          "Program JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4 invoke [1]", "Program BiSoNHVpsVZW2F7rx2eQ59yQwKxzU5NvBcmKshCSUypi invoke [2]",
+          "Program BiSoNHVpsVZW2F7rx2eQ59yQwKxzU5NvBcmKshCSUypi failed: custom program error: 0x3c",
+          "Program JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4 failed: custom program error: 0x3c"] } };
+      }
+      return real(tx, config);
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const quotesBefore = quotes.length;
+    const run = orca.prepareOpen(request, { step: 2, priorSignatures: ["sig"], planToken: NEW_POSITION_MINT });
+    return { run, quotes: () => quotes.slice(quotesBefore), legSimulations, warn, done: () => { warn.mockRestore(); restore(); } };
+  }
+
+  it("2/2: a swap leg failing in simulation gets one fresh quote without the failing AMM, then builds; fee and slippage unchanged", async () => {
+    const t = await openWithFailingLeg(1);
+    const second = await t.run;
+    expect(second).toMatchObject({ step: 2, of: 2, done: true });
+    // One leg (WBTC) per build: the first quote excludes nothing, the retry excludes BisonFi.
+    expect(t.quotes()).toEqual([null, "BisonFi"]);
+    expect(t.legSimulations).toEqual([1, 2]);
+    expect(t.warn).toHaveBeenCalledTimes(1);
+    const logged = JSON.parse(String(t.warn.mock.calls[0]![0]));
+    expect(logged).toMatchObject({ event: "dex_simulation_failed", dex: "orca-whirlpool", op: "open-2/2", step: "deposit", instruction: 1, swapLeg: true,
+      ammProgram: "BiSoNHVpsVZW2F7rx2eQ59yQwKxzU5NvBcmKshCSUypi", excludeDex: "BisonFi", retrying: true });
+    expect(JSON.stringify(logged)).not.toMatch(/https?:|fixture-key/);
+    // The landed deposit still pays exactly 10 bps on the swapped part, at the fixed slippage.
+    fake.land(decode(second.prepared as never));
+    expect(fake.simulations).toEqual(expect.arrayContaining(["jupiter_swap", "increase_liquidity_v2"]));
+    t.done();
+  });
+
+  it("2/2: a second swap-leg failure stops after the one retry with the plain simulation message", async () => {
+    const t = await openWithFailingLeg(2);
+    await expect(t.run).rejects.toMatchObject({ code: "UPSTREAM", message: expect.stringContaining("The deposit transaction failed in simulation, so nothing was sent: {\"InstructionError\":[1,{\"Custom\":60}]}") });
+    expect(t.quotes()).toEqual([null, "BisonFi"]);
+    expect(t.legSimulations).toEqual([1, 2]);
+    expect(t.warn).toHaveBeenCalledTimes(2);
+    t.done();
+  });
+
+  it("Add: a swap leg failing in simulation gets one fresh quote without the failing AMM, logged once", async () => {
+    const quotes: (string | null)[] = [];
+    const restore = setFetchReplay(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (new URL(url).pathname.endsWith("/quote")) quotes.push(new URL(url).searchParams.get("excludeDexes"));
+      return orcaJupiterReplay(url, init)!;
+    });
+    const connection = fake.connection as unknown as { simulateTransaction: (tx: VersionedTransaction, config?: unknown) => Promise<unknown> };
+    const real = connection.simulateTransaction.bind(connection);
+    let failed = false;
+    connection.simulateTransaction = async (tx, config) => {
+      const keys = tx.message.staticAccountKeys.map((key) => key.toBase58());
+      const legIndex = tx.message.compiledInstructions.findIndex((ix) => keys[ix.programIdIndex] === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
+      if (legIndex >= 0 && !failed) {
+        failed = true;
+        return { context: { slot: 1 }, value: { err: { InstructionError: [legIndex, { Custom: 60 }] }, unitsConsumed: 0, accounts: null, logs: [
+          "Program CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK failed: custom program error: 0x3c",
+          "Program JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4 failed: custom program error: 0x3c"] } };
+      }
+      return real(tx, config);
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const added = await adapter().prepareAdd(`orca-whirlpool:${HELD_MINT}`, OWNER, { token: CBBTC, amountRaw: DEPOSIT_RAW }, ctx1);
+    expect(added).toMatchObject({ done: true });
+    expect(quotes).toEqual([null, "Raydium CLMM"]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(warn.mock.calls[0]![0]))).toMatchObject({ op: "add", step: "add", excludeDex: "Raydium CLMM", retrying: true });
+    warn.mockRestore(); restore();
+  });
+
   it("closes a half-finished open and returns all three rents, but never a position with liquidity", async () => {
     const orca = adapter();
     const first = await orca.prepareOpen(request, ctx1);

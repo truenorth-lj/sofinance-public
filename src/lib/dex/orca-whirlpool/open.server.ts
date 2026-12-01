@@ -15,6 +15,7 @@ import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, SLIPPAGE_BPS, USDC_MINT } from "@sof
 import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
 import { swapRouteInstructions } from "@sofinance/engine/swap/instructions";
 import { JUPITER_ROUTE_ATTEMPTS, isTxOversizeError } from "@sofinance/engine/jupiter-route-retry";
+import { mergeExcludeDexes, withSwapLegSimulationRetry } from "../swap-sim-retry";
 import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader } from "@sofinance/engine/open-transaction";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import { padAmountMax, toleranceLiquidity } from "@sofinance/engine/quote-math";
@@ -354,11 +355,14 @@ export function orcaIncreaseFor(plan: Pick<OrcaOpenPlan, "pool" | "tickLower" | 
 }
 
 /** Assembles a deposit (open 2/2 and add): swap legs, then increase_liquidity_v2. Retries Jupiter route constraints on oversize. */
-export async function compileOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, owner: string, accounts: OrcaModifyLiquidityAccounts, blockhash: string, compactAtas: boolean) {
+export async function compileOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, owner: string, accounts: OrcaModifyLiquidityAccounts, blockhash: string, compactAtas: boolean,
+  excludeDexes?: string) {
   let lastError: unknown;
   const lookupTables = openLookupTableReader(deps.connection);
   const wallet = new PublicKey(owner);
-  for (const constraints of JUPITER_ROUTE_ATTEMPTS) {
+  // `excludeDexes`: the swap-leg retry's AMM to route around (routing only; slippage and the fee stay as built).
+  for (const attempt of JUPITER_ROUTE_ATTEMPTS) {
+    const constraints = excludeDexes ? { ...attempt, excludeDexes: mergeExcludeDexes(attempt.excludeDexes, excludeDexes) } : attempt;
     const legs = await depositSwapLegs({ sides: plan.sides, inputMint: plan.inputMint, owner, legBps: plan.legBps, constraints });
     const increase = orcaIncreaseFor(plan, accounts, legs.amountOf("a"), legs.amountOf("b"));
     const body = [...swapRouteInstructions(legs.routes, wallet), increase.instruction];
@@ -464,8 +468,15 @@ export async function buildOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, o
   const wallet = new PublicKey(owner);
   const latest = await connection.getLatestBlockhash("confirmed");
   const accounts = orcaModifyAccounts(plan.pool, wallet, new PublicKey(positionMint), owned.positionTokenAccount, plan, state);
-  const built = await compileOrcaDeposit(deps, plan, owner, accounts, latest.blockhash, true);
-  const sim = await simulate(connection, built.transaction, [owned.positionAddress, wallet, state.inputAta], state.slot, "deposit");
+  // A swap leg that fails in simulation gets one fresh quote (without the failing AMM when the logs name it).
+  const { built, sim } = await withSwapLegSimulationRetry({
+    dex: "orca-whirlpool", op: "open-2/2",
+    build: async (excludeDexes) => {
+      const next = await compileOrcaDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes);
+      return { built: next, programIds: next.instructions.map((ix) => ix.programId.toBase58()) };
+    },
+    simulate: (next) => simulate(connection, next.transaction, [owned.positionAddress, wallet, state.inputAta], state.slot, "deposit"),
+  });
   const after = accountData(sim.accounts?.[0]);
   if (!after || !isOrcaPositionAccount(after) || decodeOrcaPosition(after).liquidity <= 0n) {
     throw new DexError("UPSTREAM", "The deposit simulation added no liquidity to the position, so nothing was sent.");
