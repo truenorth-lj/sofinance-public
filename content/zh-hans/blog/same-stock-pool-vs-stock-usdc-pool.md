@@ -88,8 +88,8 @@ IL 是相对于持有相同代币来衡量的。它并不说明你以美元计�
 | 池子 | 来源 | 流动性 / TVL | 24h 交易量 |
 |---|---|---|---|
 | TSLAx / USDC，Raydium（列出的最大池子） | DexScreener | $2.15M | $1.97M |
-| TSLAx / TSLA，Meteora DLMM（1 bps） | [SoFinance 池子页面（英文）](/pools/tsla-tslax-meteora) | $43.8k | $399.5k |
-| TSLAx / TSLA，Raydium CLMM（5 bps） | [SoFinance 池子页面（英文）](/pools/tsla-tslax) | $1.0k | $2.4k |
+| TSLAx / TSLA，Meteora DLMM（1 bps） | [SoFinance 池子页面](/zh-hans/pools/tsla-tslax-meteora) | $43.8k | $399.5k |
+| TSLAx / TSLA，Raydium CLMM（5 bps） | [SoFinance 池子页面](/zh-hans/pools/tsla-tslax) | $1.0k | $2.4k |
 
 最大的 TSLAx/USDC 池子深度要大得多。Meteora 同股票池小得多，但当天的交易量约为其 TVL 的九倍。单日数据噪音很大，这就是我们的池子页面使用 7 天窗口的原因：在同一份快照中，流动性池页面显示，在 Meteora TSLAx/TSLA 池子的最佳区间存入 $1,000 时，7 天估算手续费 APR 为 28.80%。该数据来自过去 7 天的交易量和 LP 净手续费，每天变化，并且不考虑 IL 和成本。非价格预测。手续费不保证。
 
@@ -111,7 +111,7 @@ IL 是相对于持有相同代币来衡量的。它并不说明你以美元计�
 - 如果你希望仓位的一部分以美元持有，并接受股票变动带来的 IL，股票/USDC 池符合这个目标。
 - 两种情况下，手续费都取决于交易量和你的区间，仓位都可能亏损。请从小额开始。
 
-要查看我们支持的同股票池，以及每个池子的 TVL、24 小时交易量和 7 天估算手续费 APR，请打开[流动性池页面（英文）](/pools)。要从头了解同股票池如何运作，请阅读[什么是同股票 LP 池？](/zh-hans/learn/what-is-a-same-stock-lp-pool)。
+要查看我们支持的同股票池，以及每个池子的 TVL、24 小时交易量和 7 天估算手续费 APR，请打开[流动性池页面](/zh-hans/pools)。要从头了解同股票池如何运作，请阅读[什么是同股票 LP 池？](/zh-hans/learn/what-is-a-same-stock-lp-pool)。
 
 ## 常见问题
 
@@ -149,7 +149,7 @@ IL 是相对于持有相同代币来衡量的。它并不说明你以美元计�
 
 - Raydium 文档：[Impermanent loss](https://docs.raydium.io/algorithms/impermanent-loss)
 - [DexScreener](https://dexscreener.com/) 上对 TSLAx/USDC 的配对搜索，读取于 2026年11月21日 15:24 UTC
-- [SoFinance 流动性池页面（英文）](/pools)，读取于 2026年11月21日约 15:20 UTC
+- [SoFinance 流动性池页面](/zh-hans/pools)，读取于 2026年11月21日约 15:20 UTC
 - IL 表格：标准集中流动性公式，由我们针对以起始价格为中心的仓位计算
 
 ---

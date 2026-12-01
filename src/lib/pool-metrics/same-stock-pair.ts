@@ -7,7 +7,7 @@
  * interactive pool list is unchanged.
  */
 import { isSolHsolMintPair } from "@sofinance/engine/hsol-rate";
-import { CBBTC_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
+import { CBBTC_MINT, NATIVE_SOL_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
 import { matchWrapPairShape, STABLECOIN_BASES } from "@/lib/rwa-pairing";
 import { isSameAssetPair, type RegistryToken } from "./token-registry";
 import { solanaStaticToken } from "./solana-registry";
@@ -75,9 +75,15 @@ export function isSameStockPool(pool: SameStockPoolInput): boolean {
   return matchRhcStockWrap(pool.symbolA, pool.symbolB);
 }
 
-/** SOL/hSOL LST pair (either mint order). */
+/**
+ * Curated SOL LST pair (either mint order): native SOL with a curated liquid-staking token of the static registry
+ * (SOL/hSOL, SOL/JupSOL). Two LSTs together are not one.
+ */
 export function isLstPool(pool: Pick<SameStockPoolInput, "mintA" | "mintB">): boolean {
-  return isSolHsolMintPair(pool.mintA, pool.mintB);
+  if (isSolHsolMintPair(pool.mintA, pool.mintB)) return true;
+  const other = pool.mintA === NATIVE_SOL_MINT ? pool.mintB : pool.mintB === NATIVE_SOL_MINT ? pool.mintA : null;
+  const lst = other && other !== NATIVE_SOL_MINT ? solanaStaticToken(other) : undefined;
+  return lst?.underlying === "SOL";
 }
 
 /** Curated cbBTC/WBTC BTC pair (either mint order): Coinbase Wrapped BTC and the Wormhole (Portal) WBTC. */
@@ -86,14 +92,14 @@ export function isBtcPool(pool: Pick<SameStockPoolInput, "mintA" | "mintB">): bo
   return (mintA === CBBTC_MINT && mintB === WBTC_PORTAL_MINT) || (mintA === WBTC_PORTAL_MINT && mintB === CBBTC_MINT);
 }
 
-/** Curated non-stock pools with public pages and neutral copy: the SOL/hSOL LST pair and the cbBTC/WBTC BTC pair. */
+/** Curated non-stock pools with public pages and neutral copy: the SOL LST pairs (SOL/hSOL, SOL/JupSOL) and the cbBTC/WBTC BTC pair. */
 export function isCuratedCryptoPool(pool: Pick<SameStockPoolInput, "mintA" | "mintB">): boolean {
   return isLstPool(pool) || isBtcPool(pool);
 }
 
 /**
  * Pools that may appear on /pools/{slug}, the SSR table, the sitemap and public JSON-LD:
- * same-stock pairs, plus the curated SOL/hSOL LST pools and the curated cbBTC/WBTC pools. USDC/USDT stays off these pages.
+ * same-stock pairs, plus the curated SOL LST pools (SOL/hSOL, SOL/JupSOL) and the curated cbBTC/WBTC pools. USDC/USDT stays off these pages.
  */
 export function isPublicSeoPool(pool: SameStockPoolInput): boolean {
   return isSameStockPool(pool) || isCuratedCryptoPool(pool);

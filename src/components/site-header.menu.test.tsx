@@ -38,8 +38,10 @@ describe("SiteHeader mobile menu", () => {
     expect(nav.getAttribute("aria-label")).toBe("Sections");
     expect(nav.className).toContain("hidden");
     await act(async () => { menu.click(); });
-    const labels = [...nav.querySelectorAll("a")].map((a) => a.textContent);
+    const labels = [...nav.querySelectorAll(":scope > a")].map((a) => a.textContent);
     expect(labels).toEqual(["Pools", "Learn", "AI agents", "Blog"]);
+    // /learn has a zh pair: below 375px its language link sits in this panel (hidden from 375px up).
+    expect(nav.querySelector("[data-testid=language-switch]")?.className).toContain("min-[375px]:hidden");
     expect(nav.className).toContain("grid");
     expect([...nav.querySelectorAll("a")].every((a) => !a.className.includes("sm:flex") || !a.className.includes("hidden"))).toBe(true);
   });

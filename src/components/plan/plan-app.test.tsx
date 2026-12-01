@@ -10,6 +10,7 @@ const POOL = "DUzBLHZ5RZdftPuWVijsvjupndogRM1adGJpsR7YTJro";
 const OTHER = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const SPCX_B = "So11111111111111111111111111111111111111112";
 const METEORA = "8k2c9Kiavx5pbWc2dmzhL7vFp11sLgMcKFfSueq8haAh";
+const ORCA = "4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72";
 
 let search = "";
 vi.mock("next/navigation", () => ({
@@ -208,6 +209,18 @@ describe("PlanApp", () => {
     expect(text()).toContain("Network fees are ignored");
     expect(text()).not.toMatch(/bps|swap fee/i);
     expect(aprFetches()).toBe(1);
+  });
+
+  it("projects a series flagged net of the protocol fee as is, and says the cut is already out (#551)", async () => {
+    const payload = aprPayload();
+    mockApr({ ...payload, points: payload.points.map((point) => ({ ...point, feesNetOfProtocol: true })) });
+    await render(`pool=${POOL}&days=30`);
+    await waitForText("Est. best fee APR used (compounded daily) · not a prediction");
+    // 36.5% is already the LP share: 1,000 × (1 + 0.365/365)^30 = 1,030.44; minus 10.00 to open; minus 1% to close = 1,010.23.
+    expect(text()).toMatch(/Projected final value\s*1,010\.23 USDC/);
+    expect(text()).toContain("36.5% to LPs net of Raydium's 16% cut");
+    expect(text()).not.toContain("after Raydium's 16% cut");
+    expect(text()).toMatch(/Break-even\s*Day 20/);
   });
 
   it("uses the highest of the 7, 30 and 90-day averages and says which one", async () => {
@@ -419,6 +432,37 @@ describe("PlanApp", () => {
     await render(`pool=${METEORA}`);
     await waitForText("Est. best fee APR used (compounded daily) · not a prediction");
     expect(new URLSearchParams(window.location.search).get("protocol")).toBe("meteora-dlmm");
+  });
+
+  it("read-only Orca pool: no projection, no legacy ~1% cost and no Create link, even if a fee series answers", async () => {
+    fetcher.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/rwa-pairs")) {
+        const body = pairsPayload();
+        return { ok: true, json: async () => ({ ...body, pairs: [...body.pairs, { poolAddress: ORCA, wrappedSymbol: "cbBTC", plainSymbol: "WBTC", feeTierBps: 1, tvlUsd: 1_100_000, protocol: "orca-whirlpool" }] }) };
+      }
+      if (url.includes("/api/pool-daily-apr")) return { ok: true, json: async () => aprPayload() };
+      throw new Error(`unexpected ${url}`);
+    });
+    await render(`pool=${ORCA}`);
+    await waitForText("Planning isn't available for Orca pools yet, so there is no estimate.");
+    expect(text()).toContain("No average fee rate for this pool.");
+    expect(text()).not.toContain("Opening cost, day 0");
+    expect(text()).not.toMatch(/about 1%|around 1%|Raydium/);
+    expect([...node.querySelectorAll("a")].some((a) => a.textContent?.includes("Create a position in this pool"))).toBe(false);
+  });
+
+  it("Orca link while the pool list is still loading: blocked from `protocol` alone", async () => {
+    fetcher.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/rwa-pairs")) return new Promise(() => {});
+      if (url.includes("/api/pool-daily-apr")) return { ok: true, json: async () => aprPayload() };
+      throw new Error(`unexpected ${url}`);
+    });
+    await render(`pool=${ORCA}&protocol=orca-whirlpool`);
+    await waitForText("Planning isn't available for Orca pools yet, so there is no estimate.");
+    expect(text()).not.toContain("Opening cost, day 0");
+    expect(aprFetches()).toBe(0);
   });
 
   it("Raydium pool (no descriptor): the original ~1% cost, USDC exit and Create link", async () => {

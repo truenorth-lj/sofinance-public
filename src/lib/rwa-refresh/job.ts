@@ -19,7 +19,7 @@ import {
 } from "../rwa-store-types";
 import type { AprQueueStats } from "./apr-queue";
 import { refreshAprPools } from "./apr-queue";
-import { publishPoolCron, type PoolCronDiscoveryResult, type PoolCronLaneStats } from "@/lib/dex";
+import { poolCronFeeds, publishPoolCron, type PoolCronDiscoveryResult, type PoolCronLaneStats } from "@/lib/dex";
 import type { RhcAprRunStats, RhcDiscoveryResult } from "./rhc-lane";
 import { discoverRhcLane } from "./rhc-lane";
 
@@ -34,7 +34,7 @@ export type Options = {
   deadlineMs?: number;
   /** The run's shared GeckoTerminal gate (tests pass one with a fake clock). */
   geckoGate?: ThrottleGate;
-  /** Meteora scan: test override (default on). */
+  /** The registry's pool-cron feeds (Meteora scan, Orca allowlist) and their APR handling: test override (default on). */
   meteoraScan?: boolean;
   /** Per-pool limit of the Meteora APR lane (tests); default `METEORA_APR_POOL_TIMEOUT_MS`. */
   meteoraPoolTimeoutMs?: number;
@@ -64,8 +64,10 @@ export type JobResult = {
   meteoraQueue?: PoolCronLaneStats;
   /** rwa-apr-refresh: each DEX's daily TVL record, by DEX id (registry `recordDailyTvl`). */
   dailyTvl?: Partial<Record<DexId, DailyTvlStats>>;
-  /** rwa-discovery: the Meteora DLMM scan. */
+  /** rwa-discovery: the Meteora DLMM scan (same value as `poolFeeds["meteora-dlmm"]`; kept for existing readers). */
   meteora?: PoolCronDiscoveryResult | { error: string };
+  /** rwa-discovery: each registry pool-cron feed published after Raydium's (Meteora, Orca), by DEX id. */
+  poolFeeds?: Partial<Record<DexId, PoolCronDiscoveryResult | { error: string }>>;
 };
 
 export async function runJob(job: JobName, options: Options): Promise<JobResult> {
@@ -88,7 +90,7 @@ export async function runJob(job: JobName, options: Options): Promise<JobResult>
   let processed = 0,
     status: "ok" | "partial" | "error" = "ok",
     rhcDiscovery: JobResult["rhcDiscovery"],
-    meteora: JobResult["meteora"],
+    poolFeeds: JobResult["poolFeeds"],
     rhcStats: RhcAprRunStats | undefined,
     queue: AprQueueStats | undefined,
     meteoraQueue: PoolCronLaneStats | undefined,
@@ -116,12 +118,16 @@ export async function runJob(job: JobName, options: Options): Promise<JobResult>
       const data: DiscoveryWrite = { result, ...result.discovery };
       await store.request({ op: "publishDiscovery", lease, data });
       processed = result.pairs.length;
-      // Meteora DLMM (code flag): its own feed and generation, after Raydium's publish, so a Meteora failure keeps
-      // its last generation and never touches Raydium's. Reported as an issue, not counted as a job failure.
+      // Registry pool-cron feeds (Meteora DLMM, Orca): each its own feed and generation, after Raydium's publish, so
+      // one failing keeps its last generation and never touches another. Reported as an issue, not a job failure.
       if (options.meteoraScan ?? true) {
-        meteora = await publishPoolCron("meteora-dlmm", { store, lease, seedPairs: result.pairs, fetcher: options.fetcher, signal })
-          .catch((error) => ({ error: publicIssue(error, "Meteora scan failed", 200) }));
-        if ("error" in meteora) { issues.push(`Meteora: ${meteora.error}`); status = "partial"; }
+        poolFeeds = {};
+        for (const feed of poolCronFeeds()) {
+          const outcome = await publishPoolCron(feed.id, { store, lease, seedPairs: result.pairs, fetcher: options.fetcher, signal })
+            .catch((error) => ({ error: publicIssue(error, `${feed.displayName} scan failed`, 200) }));
+          poolFeeds[feed.id] = outcome;
+          if ("error" in outcome) { issues.push(`${feed.displayName}: ${outcome.error}`); status = "partial"; }
+        }
       }
       // Best effort: a missing table or an indexer outage leaves the snapshot published and the old icons in place.
       await refreshTokenIcons(store, lease, result.pairs, options.fetcher, signal).catch(() => {
@@ -140,7 +146,7 @@ export async function runJob(job: JobName, options: Options): Promise<JobResult>
       failure = result.failed;
       if (issues.length) status = "partial";
     }
-    // Discovery fails only when the Raydium scan or publish threw (the catch below); a Meteora issue leaves it "partial".
+    // Discovery fails only when the Raydium scan or publish threw (the catch below); a pool-cron feed issue leaves it "partial".
   } catch (error) {
     status = "error";
     failure = true;
@@ -165,7 +171,8 @@ export async function runJob(job: JobName, options: Options): Promise<JobResult>
   }
   return {
     job, status, processed, issues: issues.slice(0, 20), elapsedMs: clock() - startedAt,
-    ...(rhcDiscovery ? { rhcDiscovery } : {}), ...(meteora ? { meteora } : {}), ...(rhcStats ? { rhc: rhcStats } : {}), ...(queue ? { queue } : {}), ...(meteoraQueue ? { meteoraQueue } : {}),
+    ...(rhcDiscovery ? { rhcDiscovery } : {}), ...(poolFeeds?.["meteora-dlmm"] ? { meteora: poolFeeds["meteora-dlmm"] } : {}),
+    ...(poolFeeds ? { poolFeeds } : {}), ...(rhcStats ? { rhc: rhcStats } : {}), ...(queue ? { queue } : {}), ...(meteoraQueue ? { meteoraQueue } : {}),
     ...(dailyTvl ? { dailyTvl } : {}),
   };
 }

@@ -1,6 +1,6 @@
 import { METEORA_DLMM_DATAPI } from "@sofinance/engine/protocols/meteora/constants";
 import { SECONDS_PER_DAY, isIncompleteUtcDay, lastCompleteUtcDayStart, utcDate, utcDayStart, type DailyAprPoint } from "./apr-series";
-import { lpNetFees } from "./lp-net-fees";
+import { hasPublishedProtocolFees, lpNetFees } from "./lp-net-fees";
 import { POOL_DAILY_APR_LABEL } from "./pool-daily-apr-math";
 import type { PoolDailyAprResult } from "./pool-daily-apr";
 import { parseDatapiVolumeHistory } from "./range-apr/meteora-datapi-history";
@@ -125,7 +125,8 @@ export function buildMeteoraDailyAprPoints(input: {
     const tvlUsd = input.storedTvl?.get(date) ?? input.tvlUsd;
     const net = lpNetFees({ feesUsd, protocolFeesUsd, protocolFeeShare: input.protocolFeeShare });
     const aprPct = tvlUsd !== null ? estimateFeeAprPct(net.feesUsd, tvlUsd) : null;
-    points.push({ time, date, aprPct, volumeUsd, tvlUsd });
+    // Net of the protocol fee only on a published `protocol_fees`; a reported or inferred share may understate the cut.
+    points.push({ time, date, aprPct, volumeUsd, tvlUsd, feesNetOfProtocol: net.netted && hasPublishedProtocolFees(protocolFeesUsd) });
   }
   return points;
 }

@@ -1,8 +1,8 @@
 import {
   AccountState, ExtensionType, getDefaultAccountState, getExtensionTypes, getPausableConfig, getScaledUiAmountConfig,
-  getTransferFeeConfig, getTransferHook, type Mint,
+  getTransferFeeConfig, getTransferHook, unpackMint, type Mint,
 } from "@solana/spl-token";
-import { PublicKey } from "@solana/web3.js";
+import { PublicKey, type AccountInfo } from "@solana/web3.js";
 
 /**
  * Why a mint makes a pool unusable, shared by the open path and the RWA scan (SCAN_DESIGN.md §6.4, PM Q3):
@@ -85,4 +85,39 @@ export function poolMintIssues(mint: Mint): string[] {
   if (hook?.programId && !hook.programId.equals(PublicKey.default)) issues.push("TransferHook enabled");
   if (scaledUiAmountOutOfTolerance(mint)) issues.push("ScaledUiAmount multiplier not 1");
   return issues;
+}
+
+/**
+ * Why a pool mint blocks a DEX transaction (shared by every hand-built Solana DEX; DESIGN.md §7.7). Only these three; a
+ * permanent delegate or a freeze authority is not a block reason.
+ * - `transfer_hook`: TransferHook has a program id (its extra accounts are not supported).
+ * - `paused`: PausableConfig is paused (no transfers).
+ * - `transfer_fee`: TransferFeeConfig charges more than 0 bps (older or newer epoch).
+ */
+export type PoolMintRestriction = "transfer_hook" | "paused" | "transfer_fee";
+
+export function mintHasActiveTransferHook(mint: Mint): boolean {
+  const hook = getTransferHook(mint);
+  return !!hook && !hook.programId.equals(PublicKey.default);
+}
+
+/** Every transfer restriction of one pool mint in a fixed order (empty = transfers are unrestricted). */
+export function poolMintTransferRestrictions(mint: Mint): PoolMintRestriction[] {
+  const reasons: PoolMintRestriction[] = [];
+  if (mintHasActiveTransferHook(mint)) reasons.push("transfer_hook");
+  if (mintIsPaused(mint)) reasons.push("paused");
+  if (mintHasTransferFee(mint)) reasons.push("transfer_fee");
+  return reasons;
+}
+
+/**
+ * Decodes a pool mint read fresh from chain and checks it against the token program the pool declares.
+ * Throws if the account is missing or owned by a different program (messages start with `label`, e.g. "Meteora pool");
+ * returns the mint and its restrictions.
+ */
+export function checkPoolMint(address: string, info: AccountInfo<Buffer> | null, expectedProgram: string, label = "Pool") {
+  if (!info) throw new Error(`${label} token mint does not exist`);
+  if (info.owner.toBase58() !== expectedProgram) throw new Error(`${label} token mint program does not match the pool`);
+  const mint = unpackMint(new PublicKey(address), info, info.owner);
+  return { mint, restrictions: poolMintTransferRestrictions(mint) };
 }

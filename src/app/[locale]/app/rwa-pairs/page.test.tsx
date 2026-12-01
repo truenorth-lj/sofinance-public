@@ -56,7 +56,7 @@ describe("/app/rwa-pairs page", () => {
   it("uses a single Pools h1 and no InkHero; the crawler table is an h2", () => {
     const page = readFileSync(resolve("src/components/unified-pools/pools-page.tsx"), "utf8");
     expect(page).not.toContain("InkHero");
-    expect(page).toContain("POOLS_PAGE_TITLE");
+    expect(page).toContain("{copy.h1}</h1>");
     expect(page).toContain("<h1");
     const table = readFileSync(resolve("src/components/public-pools-table.tsx"), "utf8");
     expect(table).not.toMatch(/<h1\b/);

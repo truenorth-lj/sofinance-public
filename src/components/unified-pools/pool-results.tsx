@@ -2,14 +2,12 @@
 
 import Link from "next/link";
 import { LoaderCircle } from "lucide-react";
-import { HIGHEST_RANGE_APR_7D_HELP, HOMEPAGE_APR_DOCS_LINK_LABEL } from "@/lib/apr-labels/copy";
 import { APP_ROUTES, DOCS_ROUTES, buildCalculatePath } from "@/lib/public-urls";
-import {
-  TOP_POOLS_ANCHOR_ID,
-  TOP_POOLS_SUBTITLE,
-  TOP_POOLS_TITLE,
-  seeAllPoolsLabel,
-} from "@/lib/homepage-pools";
+import { TOP_POOLS_ANCHOR_ID } from "@/lib/homepage-pools";
+import { localizedHref } from "@/i18n/links";
+import { useLocale } from "@/i18n/locale-context";
+import { useHomepageCopy } from "@/lib/use-homepage-copy";
+import { usePoolsCopy } from "@/lib/use-pools-copy";
 import type { TokenIconMap } from "@/lib/token-icons/map";
 import type { Apr7dState } from "@/lib/unified-pools/apr7d";
 import type {
@@ -87,25 +85,28 @@ export function cardAprState(state: Apr7dState | undefined, saved: number | null
 function TopPoolResults({
   pools, apr, apr7d, actionFor, icons, totalCount, updatedText, loading, error, onRetry, detailHrefs,
 }: TopPoolResultsProps) {
+  const copy = useHomepageCopy();
+  const poolsCopy = usePoolsCopy();
+  const locale = useLocale();
   return (
     <section id={TOP_POOLS_ANCHOR_ID} className="scroll-mt-6 pt-14 sm:pt-20" aria-labelledby="top-pools-heading" data-testid="top-pools">
       <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 id="top-pools-heading" className="text-[clamp(1.6rem,2.8vw,2.25rem)] font-medium leading-[1.08] tracking-[-0.035em]">
-            {TOP_POOLS_TITLE}
+            {copy.topPools.title}
           </h2>
           <p className="mt-2 text-sm text-smoke">
-            {TOP_POOLS_SUBTITLE}
+            {copy.topPools.subtitle}
             {updatedText && <span data-testid="homepage-pools-updated" className="ml-2 font-data text-[11px] uppercase tracking-[0.12em]">{updatedText}</span>}
           </p>
         </div>
         {!loading && totalCount !== null && (
           <Link
-            href={APP_ROUTES.rwaPairs}
+            href={localizedHref(APP_ROUTES.rwaPairs, locale)}
             data-testid="homepage-view-all"
             className="shrink-0 text-sm font-semibold text-cream underline-offset-2 hover:underline"
           >
-            {seeAllPoolsLabel(totalCount)}
+            {copy.topPools.seeAll(totalCount)}
           </Link>
         )}
       </div>
@@ -113,7 +114,7 @@ function TopPoolResults({
       {loading && (
         <p role="status" className="inline-flex items-center gap-2 px-1 py-8 text-sm text-smoke">
           <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-          Loading pool data…
+          {copy.topPools.loading}
         </p>
       )}
 
@@ -126,14 +127,14 @@ function TopPoolResults({
               className="mt-3 inline-flex h-10 items-center rounded-full border border-white/30 px-4 text-sm font-semibold text-cream hover:border-cream"
               onClick={onRetry}
             >
-              Try again
+              {copy.topPools.tryAgain}
             </button>
           )}
         </div>
       )}
 
       {!loading && !error && pools.length === 0 && (
-        <p data-testid="top-pools-empty" className="px-1 py-8 text-sm text-smoke">No pools to show right now.</p>
+        <p data-testid="top-pools-empty" className="px-1 py-8 text-sm text-smoke">{copy.topPools.empty}</p>
       )}
 
       {pools.length > 0 && (
@@ -158,14 +159,14 @@ function TopPoolResults({
       {(pools.length > 0 || error) && (
         <div className="mt-4 flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between">
           <p className="max-w-2xl text-xs leading-5 text-smoke">
-            {HIGHEST_RANGE_APR_7D_HELP} Not LP return; ignores IL and rewards. A position out of its range collects no fees.
+            {poolsCopy.apr.aprHelp} {copy.topPools.footnoteExtra}
           </p>
           <div className="flex shrink-0 items-center gap-4">
-            <Link href={DOCS_ROUTES.feeApr} className="text-sm text-cream/70 underline underline-offset-2 hover:text-cream">
-              {HOMEPAGE_APR_DOCS_LINK_LABEL}
+            <Link href={localizedHref(DOCS_ROUTES.feeApr, locale)} className="text-sm text-cream/70 underline underline-offset-2 hover:text-cream">
+              {poolsCopy.docsLink}
             </Link>
-            <Link href={DOCS_ROUTES.risks} className="text-sm text-cream/70 underline underline-offset-2 hover:text-cream">
-              Risks
+            <Link href={localizedHref(DOCS_ROUTES.risks, locale)} className="text-sm text-cream/70 underline underline-offset-2 hover:text-cream">
+              {copy.topPools.risks}
             </Link>
           </div>
         </div>

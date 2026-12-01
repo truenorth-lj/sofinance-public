@@ -86,8 +86,9 @@ export type DexMeta = {
   addressCase: "exact" | "lowercase";
   feePolicy: FeePolicy;
   /**
-   * Share of a swap's gross fee the pool pays its LPs after the protocol's own cut (0–1), for planning only: the Plan
-   * page scales the pool fee APR by it. Omitted = the pool fee APR is already what LPs keep.
+   * Share of a swap's gross fee the pool pays its LPs after the protocol's own cut (0–1), for planning. The Plan page
+   * scales a fee APR window by it only when that window's data is not known to be net of the protocol fee
+   * (`feesNetOfProtocol`, #551); net data is used as is. Omitted = the pool fee APR is already what LPs keep.
    */
   planLpFeeShare?: number;
   /**
@@ -100,6 +101,12 @@ export type DexMeta = {
    * line the Compound panel shows before signing; omitted when the protocol has none.
    */
   inRangeDepositPoolFee?: string;
+  /**
+   * Fee lines the registry UI shows instead of the generic `feeLine` wording, per op, when this DEX charges exactly a
+   * policy that already has shipped copy elsewhere (Orca uses Raydium's Solana copy, `src/lib/solana-fee-copy.ts`).
+   * Omitted ops keep the generic line. Data only: the UI never branches on a DEX id.
+   */
+  feeCopy?: Readonly<Partial<Record<FeeOp, string>>>;
 };
 
 /** Unified-positions capabilities plus the two this contract adds. */

@@ -80,16 +80,36 @@ describe("saved RWA foreground reads", () => {
     const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toMatchObject({ op: "pairs" });
     expect(JSON.parse(String(init.body))).not.toHaveProperty("feedKeys");
-    // Listing the Meteora scan feed too asks for both feeds.
+    // The default listing asks for every listed feed (Raydium, the Meteora scan, the curated Orca pools).
     await getRwaPairs({ minTvl: 0, maxPages: 10, sortBy: "tvl" });
     const [, both] = fetcher.mock.calls[2] as unknown as [string, RequestInit];
-    expect(JSON.parse(String(both.body))).toMatchObject({ op: "pairs", feedKeys: ["raydium-clmm-rwa-v1", "meteora-dlmm-rwa-v1"] });
+    expect(JSON.parse(String(both.body))).toMatchObject({ op: "pairs", feedKeys: ["raydium-clmm-rwa-v1", "meteora-dlmm-rwa-v1", "orca-whirlpool-rwa-v1"] });
     expect(String(fetcher.mock.calls[0]?.[0])).toBe(
       "https://rwa.example.com/v1/rwa",
     );
     expect(upstream.discovery).not.toHaveBeenCalled();
     expect(upstream.apr).not.toHaveBeenCalled();
   });
+  it("rollout guard: a gateway on the previous build (400 INVALID_REQUEST for the new feed key) still serves the other feeds", async () => {
+    config();
+    const bodies: { feedKeys?: string[] }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { feedKeys?: string[] };
+      bodies.push(body);
+      if (body.feedKeys?.includes("orca-whirlpool-rwa-v1")) return Response.json({ code: "INVALID_REQUEST" }, { status: 400 });
+      return Response.json({ pairs: [{ poolAddress: "ok" }], tokenIcons: { solana: {}, robinhood: {} } });
+    }));
+    const pairs = await getRwaPairs({ minTvl: 0, maxPages: 10, sortBy: "tvl" });
+    expect(pairs.pairs).toEqual([{ poolAddress: "ok" }]);
+    expect(bodies.map((body) => body.feedKeys)).toEqual([
+      ["raydium-clmm-rwa-v1", "meteora-dlmm-rwa-v1", "orca-whirlpool-rwa-v1"],
+      ["raydium-clmm-rwa-v1", "meteora-dlmm-rwa-v1"],
+    ]);
+    // Any other failure (or a request without the new feed) is not retried.
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ code: "INVALID_REQUEST" }, { status: 400 })));
+    await expect(getRwaPairs({ minTvl: 0, maxPages: 10, sortBy: "tvl", feedKeys: ["raydium-clmm-rwa-v1"] })).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+  });
+
   it("fails closed when the gateway fails and returns no credential details", async () => {
     config();
     vi.stubGlobal(

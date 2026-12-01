@@ -4,7 +4,7 @@ import { DOCS_PAGES } from "@/lib/docs-nav";
 import { GUIDE_PAGES, GUIDES_UPDATED } from "@/lib/guides";
 import { poolSitemapEntries } from "@/lib/public-pool-pages";
 import { LOCALE_HTML_LANG } from "@/i18n/config";
-import { COVERAGE, localesFor, type Coverage } from "@/i18n/coverage";
+import { COVERAGE, indexedLocalesFor, type Coverage } from "@/i18n/coverage";
 import { localizedPath } from "@/i18n/routing";
 import { APP_ROUTES, BLOG_ROUTES, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES, getCanonicalSiteUrl } from "@/lib/public-urls";
 
@@ -66,7 +66,7 @@ export function toSitemapUrls(entries: SitemapEntry[], coverage: Coverage = COVE
   const base = getCanonicalSiteUrl();
   const absolute = (path: string) => (path === "/" ? base : `${base}${path}`);
   return entries.flatMap((entry) => {
-    const locales = localesFor(entry.path, coverage);
+    const locales = indexedLocalesFor(entry.path, coverage);
     const alternates = locales.length > 1
       ? { languages: { ...Object.fromEntries(locales.map((locale) => [LOCALE_HTML_LANG[locale], absolute(localizedPath(entry.path, locale))])), "x-default": absolute(entry.path) } }
       : undefined;

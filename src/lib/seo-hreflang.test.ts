@@ -9,6 +9,7 @@ vi.mock("@/i18n/coverage", async (importOriginal) => {
     ...actual,
     get COVERAGE() { return live(); },
     localesFor: (path: string, given = live()) => actual.localesFor(path, given),
+    indexedLocalesFor: (path: string, given = live(), noindex = actual.NOINDEX) => actual.indexedLocalesFor(path, given, noindex),
   };
 });
 
@@ -74,5 +75,19 @@ describe("sitemap alternates", () => {
     expect(urls.find((url) => url.url === `${base}/zh-hans/learn`)?.alternates).toEqual({ languages });
     expect(urls.find((url) => url.url === `${base}/zh-hans`)?.alternates?.languages).toMatchObject({ "zh-Hans": `${base}/zh-hans` });
     expect(urls.find((url) => url.url === `${base}/blog`)).not.toHaveProperty("alternates");
+  });
+
+  it("keeps a served but noindex zh page (NOINDEX: /pools/*) out of the sitemap and the hreflang set", () => {
+    const base = getCanonicalSiteUrl();
+    const pools: Coverage = { "zh-hans": ["/pools", "/pools/*"] };
+    const urls = toSitemapUrls([...entries, { path: "/pools/tsla-tslax", lastModified: "2026-11-29T00:00:00.000Z", changeFrequency: "daily" }], pools);
+    expect(urls.map((url) => url.url).filter((url) => url.includes("/zh-hans"))).toEqual([`${base}/zh-hans/pools`]);
+    expect(urls.find((url) => url.url === `${base}/pools/tsla-tslax`)).not.toHaveProperty("alternates");
+    expect(localizedAlternates("/pools/tsla-tslax", "zh-hans", pools)).toEqual({ canonical: "/zh-hans/pools/tsla-tslax" });
+    expect(localizedAlternates("/pools/tsla-tslax", "en", pools)).toEqual({ canonical: "/pools/tsla-tslax" });
+    expect(localizedAlternates("/pools", "zh-hans", pools)).toEqual({
+      canonical: "/zh-hans/pools",
+      languages: { en: "/pools", "zh-Hans": "/zh-hans/pools", "x-default": "/pools" },
+    });
   });
 });

@@ -153,3 +153,25 @@ describe("aprWindowAvgLabel", () => {
     }
   });
 });
+
+describe("feesNetOfProtocol on a window", () => {
+  const DAY_S = 86_400;
+  const T0 = 1_791_417_600;
+  const days = (flags: Array<boolean | undefined>) =>
+    flags.map((flag, i) => ({ time: T0 + i * DAY_S, aprPct: 10, tvlUsd: 1_000, ...(flag === undefined ? {} : { feesNetOfProtocol: flag }) }));
+  it("is set only when every finite day in the window is flagged net", () => {
+    expect(trailingWindowAverage(days([true, true, true]), 7)?.feesNetOfProtocol).toBe(true);
+    expect(trailingWindowAverage(days([true, false, true]), 7)).not.toHaveProperty("feesNetOfProtocol");
+    expect(trailingWindowAverage(days([true, undefined, true]), 7)).not.toHaveProperty("feesNetOfProtocol");
+    expect(trailingWindowAverage(days([undefined, undefined]), 7)).not.toHaveProperty("feesNetOfProtocol");
+  });
+  it("ignores gap days and days outside the window", () => {
+    const points = [...days([false, true, true]), { time: T0 + 3 * DAY_S, aprPct: null, feesNetOfProtocol: false }];
+    expect(trailingWindowAverage(points, 3)?.feesNetOfProtocol).toBe(true);
+    expect(trailingWindowAverage(points, 4)).not.toHaveProperty("feesNetOfProtocol");
+  });
+  it("carries through selectBestPlanApr", () => {
+    expect(selectBestPlanApr(days(Array.from({ length: 8 }, () => true)))?.feesNetOfProtocol).toBe(true);
+    expect(selectBestPlanApr(days(Array.from({ length: 8 }, () => undefined)))).not.toHaveProperty("feesNetOfProtocol");
+  });
+});

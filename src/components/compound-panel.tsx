@@ -124,14 +124,15 @@ const currentAttemptShown = (c: CompoundController) => c.attempt?.positionMint =
 
 function AttemptCard({ c, tokenLabel }: { c: CompoundController; tokenLabel: (mint: string) => string }) {
   const amount = (value: string, decimals: number) => formatAmount(value, decimals, Math.min(decimals, 9));
-  const attempt = c.attempt;
+  const attempt = c.attempt ?? c.historyAttempt;
+  const attemptError = c.attempt ? c.attemptError : c.historyAttemptError;
   if (!attempt) return null;
   return <div className="mt-5 rounded-2xl border border-white/10 p-4 text-xs leading-6">
       <p className="text-smoke">Transaction for NFT {short(attempt.positionMint)}</p>
       <div className="flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-cream/90">
         {c.receiptReviewRequired ? "Transaction finalized successfully; harvest details require verification. Add liquidity is available."
           : attempt.kind === "recovery" && c.attemptStatus === "success" ? "Balance and account rent recovered"
-          : c.attemptStatus === "pending" && c.attemptError ? "Last attempt did not confirm; see the error below"
+          : c.attemptStatus === "pending" && attemptError ? "Last attempt did not confirm; see the error below"
           : c.attemptStatus ? statusText[c.attemptStatus] : "Loading records"}
       </p><a className="text-cream/80 underline" href={solscanTxUrl(attempt.signature)} target="_blank" rel="noreferrer">View transaction {short(attempt.signature)}</a></div>
       {c.confirmation?.receipt && attempt.kind === "compound" && <p className="mt-2 text-cream/80">Actual input: {amount(c.confirmation.receipt.investedA, attempt.summary.state.decimalsA)} {tokenLabel(attempt.summary.state.mintA)}  +  {amount(c.confirmation.receipt.investedB, attempt.summary.state.decimalsB)} {tokenLabel(attempt.summary.state.mintB)}</p>}
@@ -210,10 +211,10 @@ export function HarvestAccountManagement({ controller: c, tokenLabel = short, st
       <p className="mt-2 text-xs leading-5 text-smoke">Verify the original transactions before retrieving remaining pool assets and closing these wallet-controlled accounts to refund rent.</p>
       <div className="mt-3 space-y-3">{positionReceipts.map((receipt) => <ReceiptCard key={receipt.sourceSignature} c={c} receipt={receipt} tokenLabel={tokenLabel} />)}</div>
     </div>}
-    {c.attempt && !showCurrentAttempt && <details className="mt-4">
-      <summary className="cursor-pointer font-semibold">{c.attempt.positionMint === c.positionMint ? "Previous on-chain transaction" : "Previous transaction for another position"} · NFT {short(c.attempt.positionMint)}</summary>
+    {(c.historyAttempt || (c.attempt && !showCurrentAttempt)) && <details className="mt-4">
+      <summary className="cursor-pointer font-semibold">{(c.attempt ?? c.historyAttempt)!.positionMint === c.positionMint ? "Previous on-chain transaction" : "Previous transaction for another position"} · NFT {short((c.attempt ?? c.historyAttempt)!.positionMint)}</summary>
       <AttemptCard c={c} tokenLabel={tokenLabel} />
-      {c.attemptError && c.attempt.positionMint !== c.positionMint && <p className="mt-2 text-cream/80">{c.attemptError}</p>}
+      {c.historyAttemptError && <p className="mt-2 text-cream/80">{c.historyAttemptError}</p>}
     </details>}
     {otherReceipts.length > 0 && <details className="mt-4 border-t border-white/10 pt-4">
       <summary className="cursor-pointer font-semibold">Other positions ({otherReceipts.length} records)</summary>

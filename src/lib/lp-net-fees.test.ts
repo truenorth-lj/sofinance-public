@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lpFeeFraction } from "./range-apr/build-model";
-import { lpNetFees } from "./lp-net-fees";
+import { hasPublishedProtocolFees, lpNetFees } from "./lp-net-fees";
 
 describe("lpNetFees", () => {
   it("Meteora: subtracts a published protocol_fees amount (0 is a real zero, not missing)", () => {
@@ -39,5 +39,16 @@ describe("lpNetFees", () => {
     expect(lpNetFees({ feesUsd: 10, protocolFeeShare: 1.2, lpFeeFraction: 0.84 }).feesUsd).toBeCloseTo(8.4, 12);
     expect(lpNetFees({ feesUsd: 10, protocolFeeShare: -0.1 })).toEqual({ feesUsd: 10, netted: false, lpShare: 1 });
     expect(lpNetFees({ feesUsd: Number.NaN, protocolFeesUsd: 1 })).toEqual({ feesUsd: 0, netted: true, lpShare: 1 });
+  });
+});
+
+describe("hasPublishedProtocolFees", () => {
+  it("is true only for a finite, non-negative published amount (0 is a real zero)", () => {
+    expect(hasPublishedProtocolFees(0.1)).toBe(true);
+    expect(hasPublishedProtocolFees(0)).toBe(true);
+    expect(hasPublishedProtocolFees(null)).toBe(false);
+    expect(hasPublishedProtocolFees(undefined)).toBe(false);
+    expect(hasPublishedProtocolFees(-1)).toBe(false);
+    expect(hasPublishedProtocolFees(Number.NaN)).toBe(false);
   });
 });

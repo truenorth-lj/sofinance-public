@@ -74,13 +74,12 @@ describe("fetchDexPerformance", () => {
 });
 
 describe("positionDescriptorsFor and Meteora client requests", () => {
-  it("still lists Meteora for Solana wallets and never lists Orca", () => {
+  it("lists Meteora and the read-only Orca positions for Solana wallets", () => {
     const listed = positionDescriptorsFor(dexDescriptors.descriptors, "solana-wallet").map((entry) => entry.id);
-    expect(listed).toContain("meteora-dlmm");
-    expect(listed).not.toContain("orca-whirlpool");
+    expect(listed).toEqual(["meteora-dlmm", "orca-whirlpool"]);
     expect(listed).not.toContain("uniswap-v4-rhc");
     expect(dexDescriptors.descriptorFor("meteora-dlmm")!.ui?.listPositions).not.toBe(false);
-    expect(dexDescriptors.descriptorFor("orca-whirlpool")!.ui?.listPositions).toBe(false);
+    expect(dexDescriptors.descriptorFor("orca-whirlpool")!.ui?.listPositions).not.toBe(false);
     expect(dexDescriptors.descriptorFor("uniswap-v4-rhc")!.ui?.listPositions).toBe(true);
     expect(positionDescriptorsFor(dexDescriptors.descriptors, "evm-wallet").map((entry) => entry.id)).toEqual(["uniswap-v4-rhc"]);
   });

@@ -84,6 +84,8 @@ export type RwaPairRow = {
   jupiterTagsB: string[];
   feeRate: number | null;
   feeTierBps: number | null;
+  /** `feeTierBps` is the pool's base fee: the DEX raises the charged fee with volatility (an adaptive-fee pool). */
+  adaptiveFee?: true;
   tvlUsd: number | null;
   volume24hUsd: number | null;
   fees24hUsd: number | null;

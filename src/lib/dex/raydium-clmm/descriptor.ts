@@ -1,6 +1,6 @@
 import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
 import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
-import { NO_FEE_POLICY } from "../fees";
+import { SOLANA_SWAP_FEE_POLICY } from "../fees";
 import type { DexDescriptor, FeePolicy } from "../types";
 
 /**
@@ -17,13 +17,7 @@ import type { DexDescriptor, FeePolicy } from "../types";
  * withdraw to USDC (Jupiter platform fee, `packages/engine/src/withdraw/build.ts`). It is not a second collector and
  * does not invent a rate.
  */
-const RAYDIUM_CLMM_FEE_POLICY: FeePolicy = Object.freeze({
-  ...NO_FEE_POLICY,
-  open: Object.freeze({ kind: "swap-input-bps", bps: 10 }),
-  add: Object.freeze({ kind: "swap-input-bps", bps: 10 }),
-  compound: Object.freeze({ kind: "swap-input-bps", bps: 10 }),
-  withdrawUsdc: Object.freeze({ kind: "swap-output-bps", bps: 10 }),
-});
+const RAYDIUM_CLMM_FEE_POLICY: FeePolicy = SOLANA_SWAP_FEE_POLICY;
 
 /** Single declaration of the tools already shipped in the native App and compatibility transports. */
 const NATIVE_POSITION_CAPABILITIES = Object.freeze({

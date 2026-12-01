@@ -8,20 +8,33 @@ import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import { localizedHref } from "@/i18n/links";
 import { getT } from "@/i18n/server";
 import { formatContentDate } from "@/lib/content-date";
-import { type GuideBlock, type GuidePage } from "@/lib/guides";
+import { type GuideBlock, type GuideInlineLink, type GuidePage } from "@/lib/guides";
 import { guideJsonLd } from "@/lib/guides-json-ld";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { DOCS_ROUTES } from "@/lib/public-urls";
 
 const card = "mt-3 rounded-[28px] border border-white/12 bg-char p-6 sm:p-8";
 
-function Block({ block }: { block: GuideBlock }) {
-  if (block.kind === "p") return <p className="mt-2 text-sm leading-7 text-cream/85">{block.text}</p>;
+function Block({ block, locale }: { block: GuideBlock; locale: Locale }) {
+  if (block.kind === "p") return <p className="mt-2 text-sm leading-7 text-cream/85">{block.link ? <Linked text={block.text} link={block.link} locale={locale} /> : block.text}</p>;
   const items = block.items.map((item) => <li key={item}>{item}</li>);
   return block.kind === "ol" ? (
     <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-7 text-cream/85">{items}</ol>
   ) : (
     <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-7 text-cream/85">{items}</ul>
+  );
+}
+
+/** The paragraph text with its first occurrence of `link.label` as a link to the page in `locale` (or English). */
+function Linked({ text, link, locale }: { text: string; link: GuideInlineLink; locale: Locale }) {
+  const at = text.indexOf(link.label);
+  if (at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <Link href={localizedHref(link.href, locale)} className="text-cream underline underline-offset-2">{link.label}</Link>
+      {text.slice(at + link.label.length)}
+    </>
   );
 }
 
@@ -54,7 +67,7 @@ export function GuideArticle({ page, locale = DEFAULT_LOCALE, children }: { page
                 {qa.question}
               </h2>
               {qa.blocks.map((block, index) => (
-                <Block key={index} block={block} />
+                <Block key={index} block={block} locale={locale} />
               ))}
             </section>
           ))}

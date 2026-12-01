@@ -129,8 +129,8 @@ describe("Token-2022 guard (DESIGN §7.7: transfer hook program, paused, transfe
   });
 
   it("refuses a missing mint or one owned by a different token program than the pool declares", () => {
-    expect(() => checkMeteoraPoolMint(mint, null, TOKEN_2022_PROGRAM_ID)).toThrow(/does not exist/);
-    expect(() => checkMeteoraPoolMint(mint, mintInfo(mint), SPL_TOKEN_PROGRAM_ID)).toThrow(/program does not match/);
+    expect(() => checkMeteoraPoolMint(mint, null, TOKEN_2022_PROGRAM_ID)).toThrow("Meteora pool token mint does not exist");
+    expect(() => checkMeteoraPoolMint(mint, mintInfo(mint), SPL_TOKEN_PROGRAM_ID)).toThrow("Meteora pool token mint program does not match the pool");
   });
 });
 

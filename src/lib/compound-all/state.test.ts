@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PositionKey } from "@/lib/unified-positions/model";
 import { dexDescriptors } from "@/lib/dex/client";
 import {
-  compoundAllApprovals, compoundAllFlowFor, compoundAllReducer, createCompoundAllState, nextQueuedRow, summarizeCompoundAll,
+  compoundAllApprovals, compoundAllFlowFor, compoundAllReducer, createCompoundAllState, hasBackgroundChecks, nextQueuedRow, summarizeCompoundAll,
   type CompoundAllEvent, type CompoundAllRowInput, type CompoundAllState,
 } from "./state";
 
@@ -89,7 +89,7 @@ describe("transitions", () => {
     let state = started([met(1), met(2)]);
     state = apply(state, { type: "row/stage", key: "meteora-dlmm:met1", stage: "preparing" });
     expect([row(state, "meteora-dlmm:met1").status, row(state, "meteora-dlmm:met1").attempts, state.active]).toEqual(["preparing", 1, "meteora-dlmm:met1"]);
-    // Another row cannot start while one is in flight (strictly sequential).
+    // Another row cannot start while this one is still the signing row (active).
     expect(compoundAllReducer(state, { type: "row/stage", key: "meteora-dlmm:met2", stage: "preparing" })).toBe(state);
     state = apply(state, { type: "row/stage", key: "meteora-dlmm:met1", stage: "awaiting-wallet" });
     expect(row(state, "meteora-dlmm:met1").status).toBe("awaiting-wallet");
@@ -252,6 +252,108 @@ describe("end-of-run summary", () => {
       signatures: ["r1", "m2"], cleanup: "offered", recoveryPath: "/app/portfolio/recovery" });
     const cleaned = apply(state, { type: "cleanup/run" }, { type: "cleanup/stage", stage: "preparing" }, { type: "cleanup/done" });
     expect(summarizeCompoundAll(cleaned).recoveryPath).toBeNull();
+  });
+});
+
+describe("detached wallet-error check (Phase A)", () => {
+  it("detach-check clears active and leaves the row checking, so the next row can start", () => {
+    let state = apply(started([met(1), met(2)]), { type: "row/stage", key: "meteora-dlmm:met1", stage: "awaiting-wallet" });
+    state = apply(state, { type: "row/detach-check", key: "meteora-dlmm:met1" });
+    expect(state).toMatchObject({ phase: "running", active: null });
+    expect(row(state, "meteora-dlmm:met1").status).toBe("checking");
+    expect(hasBackgroundChecks(state)).toBe(true);
+    state = apply(state, { type: "row/stage", key: "meteora-dlmm:met2", stage: "preparing" });
+    expect(state.active).toBe("meteora-dlmm:met2");
+    expect(row(state, "meteora-dlmm:met1").status).toBe("checking");
+    expect(row(state, "meteora-dlmm:met2").status).toBe("preparing");
+  });
+
+  it("an autoContinue failure does not pause; a later landing on that row becomes done without touching the active row", () => {
+    let state = apply(started([met(1), met(2)]), { type: "row/stage", key: "meteora-dlmm:met1", stage: "awaiting-wallet" },
+      { type: "row/detach-check", key: "meteora-dlmm:met1" }, { type: "row/stage", key: "meteora-dlmm:met2", stage: "preparing" });
+    state = apply(state, { type: "row/failed", key: "meteora-dlmm:met1", failure: "failed", error: "still checking", retryable: false,
+      outcomeUnconfirmed: true, couldntSend: true, autoContinue: true });
+    expect(state.phase).toBe("running");
+    expect(state.active).toBe("meteora-dlmm:met2");
+    expect(row(state, "meteora-dlmm:met1")).toMatchObject({ status: "failed", couldntSend: true, outcomeUnconfirmed: true, retryable: false });
+    expect(hasBackgroundChecks(state)).toBe(false);
+    const counted = state.sinceCheckpoint;
+    // A late landing upgrades the unconfirmed row without touching the active one or the checkpoint count.
+    state = apply(state, { type: "row/stage", key: "meteora-dlmm:met1", stage: "confirming", signature: "late" },
+      { type: "row/done", key: "meteora-dlmm:met1", signature: "late" });
+    expect(state.phase).toBe("running");
+    expect(state.active).toBe("meteora-dlmm:met2");
+    expect(state.sinceCheckpoint).toBe(counted);
+    expect(row(state, "meteora-dlmm:met1")).toMatchObject({ status: "done", signature: "late", couldntSend: undefined, outcomeUnconfirmed: undefined });
+  });
+
+  it("a detached check that lands marks the row done, adds Raydium cleanup sources, and does not pause or steal active", () => {
+    let state = apply(started([ray(1), ray(2)]), { type: "row/stage", key: "raydium-clmm:ray1", stage: "awaiting-wallet" },
+      { type: "row/detach-check", key: "raydium-clmm:ray1" }, { type: "row/stage", key: "raydium-clmm:ray2", stage: "preparing" });
+    state = apply(state, { type: "row/stage", key: "raydium-clmm:ray1", stage: "confirming", signature: "r1" },
+      { type: "row/done", key: "raydium-clmm:ray1", signature: "r1" });
+    expect(state.phase).toBe("running");
+    expect(state.active).toBe("raydium-clmm:ray2");
+    expect(row(state, "raydium-clmm:ray1")).toMatchObject({ status: "done", signature: "r1" });
+    expect(state.cleanup).toMatchObject({ status: "pending", sources: ["r1"] });
+  });
+
+  it("rows/complete waits while a checking row is still open", () => {
+    const state = apply(started([met(1), met(2)]), { type: "row/stage", key: "meteora-dlmm:met1", stage: "awaiting-wallet" },
+      { type: "row/detach-check", key: "meteora-dlmm:met1" }, ...sent("meteora-dlmm:met2", "m2"));
+    expect(hasBackgroundChecks(state)).toBe(true);
+    expect(compoundAllReducer(state, { type: "rows/complete" })).toBe(state);
+    const settled = apply(state, { type: "row/failed", key: "meteora-dlmm:met1", failure: "failed", error: "x", retryable: false,
+      outcomeUnconfirmed: true, couldntSend: true, autoContinue: true });
+    expect(hasBackgroundChecks(settled)).toBe(false);
+    expect(apply(settled, { type: "rows/complete" })).toMatchObject({ phase: "finished", rowsComplete: true });
+  });
+
+  it("cancel while a background check is open sets cancelRequested and waits", () => {
+    let state = apply(started([met(1), met(2)]), { type: "row/stage", key: "meteora-dlmm:met1", stage: "awaiting-wallet" },
+      { type: "row/detach-check", key: "meteora-dlmm:met1" });
+    state = apply(state, { type: "cancel" });
+    expect(state).toMatchObject({ phase: "running", cancelRequested: true, active: null });
+    expect(row(state, "meteora-dlmm:met1").status).toBe("checking");
+    state = apply(state, { type: "row/failed", key: "meteora-dlmm:met1", failure: "failed", error: "x", retryable: false,
+      outcomeUnconfirmed: true, couldntSend: true, autoContinue: true });
+    expect(state.phase).toBe("cancelled");
+    expect(row(state, "meteora-dlmm:met1")).toMatchObject({ status: "failed", couldntSend: true });
+    expect(row(state, "meteora-dlmm:met2").status).toBe("not-signed");
+  });
+});
+
+describe("Phase B overlap and late harvest recovery", () => {
+  it("row/sent clears active so the next row can prepare while this one confirms", () => {
+    let state = apply(started([met(1), met(2)]), { type: "row/stage", key: "meteora-dlmm:met1", stage: "awaiting-wallet" });
+    state = apply(state, { type: "row/sent", key: "meteora-dlmm:met1", signature: "m1" });
+    expect(state).toMatchObject({ phase: "running", active: null });
+    expect(row(state, "meteora-dlmm:met1")).toMatchObject({ status: "confirming", signature: "m1" });
+    expect(hasBackgroundChecks(state)).toBe(true);
+    state = apply(state, { type: "row/stage", key: "meteora-dlmm:met2", stage: "awaiting-wallet" });
+    expect(state.active).toBe("meteora-dlmm:met2");
+    expect(row(state, "meteora-dlmm:met1").status).toBe("confirming");
+  });
+
+  it("a late-landing Raydium row after cleanup has finished still offers the recovery path", () => {
+    let state = apply(started([ray(1), ray(2)]),
+      { type: "row/stage", key: "raydium-clmm:ray1", stage: "awaiting-wallet" },
+      { type: "row/sent", key: "raydium-clmm:ray1", signature: "r1" },
+      { type: "row/done", key: "raydium-clmm:ray1", signature: "r1" },
+      { type: "row/stage", key: "raydium-clmm:ray2", stage: "awaiting-wallet" },
+      { type: "row/detach-check", key: "raydium-clmm:ray2" },
+      { type: "row/failed", key: "raydium-clmm:ray2", failure: "failed", error: "x", retryable: false,
+        outcomeUnconfirmed: true, couldntSend: true, autoContinue: true },
+      { type: "rows/complete" },
+      { type: "cleanup/stage", stage: "preparing" },
+      { type: "cleanup/done" });
+    expect(summarizeCompoundAll(state).recoveryPath).toBeNull();
+    expect(state.cleanup.swept).toEqual(["r1"]);
+    state = apply(state, { type: "row/stage", key: "raydium-clmm:ray2", stage: "confirming", signature: "r2" },
+      { type: "row/done", key: "raydium-clmm:ray2", signature: "r2" });
+    expect(state.cleanup.sources).toEqual(["r1", "r2"]);
+    expect(state.cleanup.swept).toEqual(["r1"]);
+    expect(summarizeCompoundAll(state).recoveryPath).toBe("/app/portfolio/recovery");
   });
 });
 

@@ -10,7 +10,7 @@ import type { BestPlanApr } from "@/lib/lp-plan-best-apr";
 import { breakEvenInPeriod } from "@/lib/lp-plan-chart";
 import type { PlanSetup } from "@/lib/lp-plan-intent";
 import { isThinPlanSample, type PlanYieldComparison } from "@/lib/lp-plan-yield";
-import { LEGACY_PLAN_TERMS, type PlanPoolTerms } from "@/lib/lp-plan-pool-terms";
+import { LEGACY_PLAN_TERMS, planCutCopy, type PlanPoolTerms } from "@/lib/lp-plan-pool-terms";
 import { bestAprCopy, completeDaysCopy, daysWord, formatAmount, formatCents, formatCost, formatPct, formatSigned, formatSignedPct } from "./format";
 import type { ChartStatus } from "./comparison-chart";
 
@@ -136,7 +136,7 @@ export function OutcomePanel({
             </Row>
             <Row
               label="Est. best fee APR used (compounded daily) · not a prediction"
-              note={<>{bestAprCopy(best)}, {formatPct(comparison.aprPct)} to LPs {terms.lpShareLabel}, compounded daily, over {completeDaysCopy(best.sampleDays)}</>}
+              note={<>{bestAprCopy(best)}, {formatPct(comparison.aprPct)} to LPs {planCutCopy(terms, best).lpShareLabel}, compounded daily, over {completeDaysCopy(best.sampleDays)}</>}
               noteTestId="plan-apy-note"
             >
               {formatPct(comparison.apyPct)} est.

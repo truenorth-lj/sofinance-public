@@ -9,11 +9,14 @@ import type { Apr7dState } from "@/lib/unified-pools/apr7d";
 import { cn } from "@/lib/cn";
 import { approxUsd, formatInUnit, formatPct } from "./plan/format";
 import { usePoolYield } from "./plan/use-pool-yield";
-import { planAprLabel, poolPlanBasis, projectOnBasis } from "./plan/pool-plan-basis";
+import { poolPlanBasis, projectOnBasis } from "./plan/pool-plan-basis";
+import { homepageCopy } from "@/lib/homepage-copy";
+import { useHomepageCopy } from "@/lib/use-homepage-copy";
 
-export const ESTIMATOR_TITLE = "Estimated fees collected";
-export const ESTIMATOR_RISK_LINE = "Assumes price stays in range. Not a prediction. Fees not guaranteed.";
-export const ESTIMATOR_UNAVAILABLE = "Estimate unavailable right now";
+const EN = homepageCopy("en");
+export const ESTIMATOR_TITLE = EN.estimator.title;
+export const ESTIMATOR_RISK_LINE = EN.estimator.risk;
+export const ESTIMATOR_UNAVAILABLE = EN.estimator.unavailable;
 /**
  * Wait this long after the pool last changed before reading its fees, so stepping through the list (or the default
  * moving while the ranking settles) asks for the pool that stays, only.
@@ -57,6 +60,7 @@ export function HomepageFeeEstimator({ pools, apr, apr7d, group }: {
   apr7d: (pool: UnifiedPool) => number | null;
   group?: RankGroupLookup;
 }) {
+  const copy = useHomepageCopy();
   const { options, defaultPool } = useMemo(() => estimatorPools(pools ?? [], apr7d, group), [pools, apr7d, group]);
   const [chosenKey, setChosenKey] = useState<string | null>(null);
   const pool = options.find((option) => option.key === chosenKey) ?? defaultPool;
@@ -84,19 +88,19 @@ export function HomepageFeeEstimator({ pools, apr, apr7d, group }: {
 
   return <section aria-labelledby="fee-estimator-heading" data-testid="homepage-fee-estimator"
     className="mx-auto mt-6 w-full max-w-xl rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left sm:p-5">
-    <h2 id="fee-estimator-heading" className="text-base font-semibold tracking-[-0.01em] text-cream">{ESTIMATOR_TITLE}</h2>
+    <h2 id="fee-estimator-heading" className="text-base font-semibold tracking-[-0.01em] text-cream">{copy.estimator.title}</h2>
     <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <label className="flex min-w-0 flex-col gap-1 text-[12px] text-smoke">
-        Pool
-        <select value={pool.key} onChange={(event) => choose(event.target.value)} aria-label="Pool"
+        {copy.estimator.pool}
+        <select value={pool.key} onChange={(event) => choose(event.target.value)} aria-label={copy.estimator.pool}
           className="h-11 min-w-0 rounded-xl border border-white/15 bg-char px-3 text-base text-cream outline-none focus-visible:shadow-[0_0_0_2px_var(--color-lilac)] sm:text-sm">
           {options.map((option) => <option key={option.key} value={option.key}>{poolOptionLabel(option)}</option>)}
         </select>
       </label>
       <label className="flex min-w-0 flex-col gap-1 text-[12px] text-smoke">
-        <span className="flex justify-between gap-2"><span>Amount in {unit.kind === "asset" ? unit.symbol : "USD"}</span>
+        <span className="flex justify-between gap-2"><span>{copy.estimator.amountIn(unit.kind === "asset" ? unit.symbol : "USD")}</span>
           {amount && approxUsd(amount, unit) ? <span className="tabular-nums" data-testid="estimator-input-usd">{approxUsd(amount, unit)}</span> : null}</span>
-        <input value={text} onChange={(event) => setAmountText(event.target.value)} inputMode="decimal" aria-label={`Amount in ${basis.assetSymbol}`}
+        <input value={text} onChange={(event) => setAmountText(event.target.value)} inputMode="decimal" aria-label={copy.estimator.amountIn(basis.assetSymbol)}
           aria-invalid={!amount}
           className={cn("h-11 min-w-0 rounded-xl border border-white/15 bg-char px-3 text-right text-base tabular-nums text-cream outline-none focus-visible:shadow-[0_0_0_2px_var(--color-lilac)] sm:text-sm",
             !amount && "text-coral")} />
@@ -110,10 +114,10 @@ export function HomepageFeeEstimator({ pools, apr, apr7d, group }: {
         </button>
       ))}
     </div>
-    {unavailable ? <p role="status" className="mt-3 rounded-xl border border-white/10 px-3 py-4 text-center text-sm text-smoke" data-testid="estimator-unavailable">{ESTIMATOR_UNAVAILABLE}</p>
-      : !amount ? <p role="status" className="mt-3 text-sm text-smoke">Enter an amount in {basis.assetSymbol} to see the estimate.</p>
+    {unavailable ? <p role="status" className="mt-3 rounded-xl border border-white/10 px-3 py-4 text-center text-sm text-smoke" data-testid="estimator-unavailable">{copy.estimator.unavailable}</p>
+      : !amount ? <p role="status" className="mt-3 text-sm text-smoke">{copy.estimator.enterAmount(basis.assetSymbol)}</p>
       : day && week ? <dl className="mt-3 grid grid-cols-2 gap-2.5" data-testid="estimator-fees">
-        {([["Per day", day.feesEarned], ["Per week", week.feesEarned]] as const).map(([label, value]) => (
+        {([[copy.estimator.perDay, day.feesEarned], [copy.estimator.perWeek, week.feesEarned]] as const).map(([label, value]) => (
           <div key={label} className="rounded-xl border border-white/10 px-3 py-2.5">
             <dt className="text-[12px] text-smoke">{label}</dt>
             <dd className="mt-0.5 text-lg font-medium tabular-nums text-mint">{formatInUnit(value, unit)}</dd>
@@ -121,10 +125,10 @@ export function HomepageFeeEstimator({ pools, apr, apr7d, group }: {
           </div>
         ))}
       </dl>
-      : <p role="status" className="mt-3 text-sm text-smoke" data-testid="estimator-loading">Reading this pool&apos;s past fees…</p>}
+      : <p role="status" className="mt-3 text-sm text-smoke" data-testid="estimator-loading">{copy.estimator.loading}</p>}
     {best && day && !unavailable ? <p className="mt-3 text-[12px] leading-5 text-smoke" data-testid="estimator-basis">
-      {`${planAprLabel(best)} ${formatPct(day.cappedAprPct)}`}
+      {`${copy.estimator.feeAprLabel(copy.estimator.windowAvg(best))} ${formatPct(day.cappedAprPct)}`}
     </p> : null}
-    <p className="mt-1 text-[12px] leading-5 text-smoke" data-testid="estimator-risk">{ESTIMATOR_RISK_LINE}</p>
+    <p className="mt-1 text-[12px] leading-5 text-smoke" data-testid="estimator-risk">{copy.estimator.risk}</p>
   </section>;
 }

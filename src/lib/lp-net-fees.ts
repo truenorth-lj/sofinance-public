@@ -13,6 +13,15 @@ function nonNegative(value: number | null | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+/**
+ * True when the source published the protocol's cut for the day (a finite, non-negative `protocol_fees`). Only then is a
+ * Meteora day known net of the protocol fee: a share from `protocol_fee_pct` or inferred from other days can understate
+ * the real cut (53oy reports 5% while its published days take about 9–10%).
+ */
+export function hasPublishedProtocolFees(protocolFeesUsd: number | null | undefined): boolean {
+  return nonNegative(protocolFeesUsd) !== null;
+}
+
 export type LpNetFeesInput = {
   feesUsd: number;
   /** Protocol's cut in USD, when the source publishes it (e.g. Meteora `protocol_fees`). */

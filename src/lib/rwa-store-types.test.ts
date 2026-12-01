@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   FEED_KEY,
   FEED_KEY_METEORA,
+  FEED_KEY_ORCA,
   presetCountAllowed,
   SOLANA_FEED_KEYS,
   SOLANA_FEED_PROTOCOL,
@@ -24,7 +25,7 @@ function discovery(protocol: string | undefined, feedKey?: string) {
 describe("multi-feed store contract", () => {
   it("lists Raydium as the primary Solana feed and maps each feed to one protocol", () => {
     expect(SOLANA_FEED_KEYS[0]).toBe(FEED_KEY);
-    expect(SOLANA_FEED_PROTOCOL).toEqual({ [FEED_KEY]: "raydium-clmm", [FEED_KEY_METEORA]: "meteora-dlmm" });
+    expect(SOLANA_FEED_PROTOCOL).toEqual({ [FEED_KEY]: "raydium-clmm", [FEED_KEY_METEORA]: "meteora-dlmm", [FEED_KEY_ORCA]: "orca-whirlpool" });
   });
 
   it("accepts a discovery row only in its protocol's feed (no feedKey = Raydium, as before)", () => {
@@ -36,6 +37,9 @@ describe("multi-feed store contract", () => {
     expect(ok(discovery("raydium-clmm", FEED_KEY_METEORA))).toBe(false);
     expect(ok(discovery(undefined, FEED_KEY_METEORA))).toBe(false);
     expect(ok(discovery("raydium-clmm", "uniswap-v4-rhc-v1"))).toBe(false);
+    expect(ok(discovery("orca-whirlpool", FEED_KEY_ORCA))).toBe(true);
+    expect(ok(discovery("orca-whirlpool"))).toBe(false);
+    expect(ok(discovery("meteora-dlmm", FEED_KEY_ORCA))).toBe(false);
   });
 
   it("reads feeds Raydium first, without duplicates; omitting feedKeys keeps the one-feed read", () => {
@@ -47,6 +51,8 @@ describe("multi-feed store contract", () => {
     expect(pairs([FEED_KEY, FEED_KEY]).success).toBe(false);
     expect(pairs([]).success).toBe(false);
     expect(storeRequestSchema.safeParse({ op: "activePools", feedKeys: [FEED_KEY, FEED_KEY_METEORA] }).success).toBe(true);
+    expect(pairs([FEED_KEY, FEED_KEY_METEORA, FEED_KEY_ORCA]).success).toBe(true);
+    expect(storeRequestSchema.safeParse({ op: "activePools", feedKeys: [FEED_KEY, FEED_KEY_ORCA] }).success).toBe(true);
   });
 
   it("allows 4 Raydium presets, 3 RHC presets and 1-4 Meteora presets", () => {

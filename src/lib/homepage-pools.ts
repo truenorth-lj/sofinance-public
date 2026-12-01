@@ -1,4 +1,5 @@
 import type { TokenIconMap } from "@/lib/token-icons/map";
+import { homepageCopy } from "@/lib/homepage-copy";
 import { chainAddressKey } from "@/lib/dex/address-key";
 import type { SnapshotSourceTime as HomepageSourceTime } from "@/lib/snapshot-updated";
 import { DEFAULT_FILTERS, DEFAULT_SORT, LOW_TVL_USD, meetsMinTvl, selectPools, unsupportedTokenReason, type Apr7dLookup, type PoolChain, type RankGroupLookup, type UnifiedPool } from "@/lib/unified-pools/model";
@@ -10,15 +11,15 @@ export const HOMEPAGE_POOL_LIMIT = 5;
 export const HOMEPAGE_MIN_TVL_USD = LOW_TVL_USD;
 /** Homepage note for the TVL floor. */
 export const HOMEPAGE_MIN_TVL_NOTE = "Pools under $5k TVL are not shown.";
-/** Homepage top-5 heading (PR-c). */
-export const TOP_POOLS_TITLE = "Top pools";
+/** Homepage top-5 heading (PR-c). English values, re-exported from the copy module. */
+export const TOP_POOLS_TITLE = homepageCopy("en").topPools.title;
 /** Stable homepage anchor for the top-5 block (hero "See pools" and in-page #pools links). */
 export const TOP_POOLS_ANCHOR_ID = "pools";
 /** The only place the homepage names the 7d estimated APR (PR-c copy rule). */
-export const TOP_POOLS_SUBTITLE = "Pools over $5k TVL, ranked by 7d estimated APR.";
+export const TOP_POOLS_SUBTITLE = homepageCopy("en").topPools.subtitle;
 /** "See all N pools →" on the homepage, where N is the full /pools default-list count. */
 export function seeAllPoolsLabel(count: number): string {
-  return count === 1 ? "See all 1 pool →" : `See all ${count} pools →`;
+  return homepageCopy("en").topPools.seeAll(count);
 }
 
 /** A Solana row from `/api/rwa-pairs` (or its saved snapshot). */
