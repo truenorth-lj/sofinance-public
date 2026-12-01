@@ -211,6 +211,18 @@ describe("PlanApp", () => {
     expect(aprFetches()).toBe(1);
   });
 
+  it("projects a series flagged net of the protocol fee as is, and says the cut is already out (#551)", async () => {
+    const payload = aprPayload();
+    mockApr({ ...payload, points: payload.points.map((point) => ({ ...point, feesNetOfProtocol: true })) });
+    await render(`pool=${POOL}&days=30`);
+    await waitForText("Est. best fee APR used (compounded daily) · not a prediction");
+    // 36.5% is already the LP share: 1,000 × (1 + 0.365/365)^30 = 1,030.44; minus 10.00 to open; minus 1% to close = 1,010.23.
+    expect(text()).toMatch(/Projected final value\s*1,010\.23 USDC/);
+    expect(text()).toContain("36.5% to LPs net of Raydium's 16% cut");
+    expect(text()).not.toContain("after Raydium's 16% cut");
+    expect(text()).toMatch(/Break-even\s*Day 20/);
+  });
+
   it("uses the highest of the 7, 30 and 90-day averages and says which one", async () => {
     mockApr(aprPayload([...Array.from({ length: 33 }, () => 10), ...Array.from({ length: 7 }, () => 50)]));
     await render(`pool=${POOL}`);

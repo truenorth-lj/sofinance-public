@@ -37,10 +37,15 @@ export type PlanExitCost = {
 
 export type PlanPoolTerms = {
   openCost: PlanOpenCost;
-  /** Share of the pool's gross swap fees an LP keeps after the DEX's cut; the projection scales the pool fee APR by it. */
+  /**
+   * Share of the pool's gross swap fees an LP keeps after the DEX's cut. The projection scales a window by it only when
+   * the window is not known to be net (`planLpFeeShareFor`); a net window (`feesNetOfProtocol`, #551) is used as is.
+   */
   lpFeeShare: number;
-  /** "after Raydium's usual 16% cut" — what `lpFeeShare` takes out, for the copy. */
+  /** "after Raydium's 16% cut": the copy when the projection takes the cut out (gross or unknown data). */
   lpShareLabel: string;
+  /** "net of Raydium's 16% cut": the copy when the data already had the cut taken out. */
+  lpShareNetLabel: string;
   /** Closing cost per exit choice. */
   exitCost: Readonly<Record<ExitAsset, PlanExitCost>>;
   /** Exit choices this DEX can pay out, in display order. */
@@ -108,8 +113,28 @@ const LEGACY_EXIT_COST: Readonly<Record<ExitAsset, PlanExitCost>> = {
   tokens: { bps: 0, label: "no swap when you take the pool tokens" },
 };
 
-const cutLabel = (share: number, who: string) =>
-  share >= 1 ? "with no protocol cut" : `after ${who}'s ${planOpenCostPctLabel(Math.round((1 - share) * 10_000))}% cut`;
+const cutLabel = (share: number, who: string, net: boolean) =>
+  share >= 1 ? "with no protocol cut" : `${net ? "net of" : "after"} ${who}'s ${planOpenCostPctLabel(Math.round((1 - share) * 10_000))}% cut`;
+
+/** Whether a window's fees are already net of the DEX's protocol cut (only an explicit source flag counts). */
+type NetFlag = { feesNetOfProtocol?: boolean };
+
+/**
+ * Share the projection scales a window's APR and pool fees by: 1 when every day of it is known to be net of the DEX's
+ * protocol cut (#551), else the DEX's usual LP share, so gross or unknown data is never shown before the cut.
+ */
+export function planLpFeeShareFor(terms: Pick<PlanPoolTerms, "lpFeeShare">, window: NetFlag): number {
+  return window.feesNetOfProtocol === true ? 1 : terms.lpFeeShare;
+}
+
+/** The cut copy for a window: "net of X's N% cut" / "Protocol cut (already out of the fees)" on net data, else "after …". */
+export function planCutCopy(terms: Pick<PlanPoolTerms, "lpShareLabel" | "lpShareNetLabel">, window: NetFlag | null | undefined) {
+  const net = window?.feesNetOfProtocol === true;
+  return {
+    lpShareLabel: net ? terms.lpShareNetLabel : terms.lpShareLabel,
+    cutRowLabel: net ? "Protocol cut (already out of the fees)" : "Protocol cut of fees",
+  } as const;
+}
 
 /**
  * Registered DEX: the platform fee of each withdraw rule. Closing to USDC also swaps both tokens back, so it adds the
@@ -146,7 +171,8 @@ export function planPoolTerms(input: {
     return {
       openCost: LEGACY_COST,
       lpFeeShare: LEGACY_LP_FEE_SHARE,
-      lpShareLabel: cutLabel(LEGACY_LP_FEE_SHARE, "Raydium"),
+      lpShareLabel: cutLabel(LEGACY_LP_FEE_SHARE, "Raydium", false),
+      lpShareNetLabel: cutLabel(LEGACY_LP_FEE_SHARE, "Raydium", true),
       exitCost: LEGACY_EXIT_COST,
       exits: LEGACY_EXITS,
       tokensExitLabel: null,
@@ -160,7 +186,8 @@ export function planPoolTerms(input: {
   return {
     openCost: descriptorCost(descriptor),
     lpFeeShare,
-    lpShareLabel: cutLabel(lpFeeShare, descriptor.displayName),
+    lpShareLabel: cutLabel(lpFeeShare, descriptor.displayName, false),
+    lpShareNetLabel: cutLabel(lpFeeShare, descriptor.displayName, true),
     exitCost: descriptorExitCost(descriptor),
     exits: exits.length ? exits : ["tokens"],
     tokensExitLabel: symbols ? `${symbols[0]} and ${symbols[1]}, the pool tokens` : null,
@@ -169,8 +196,9 @@ export function planPoolTerms(input: {
 }
 
 /**
- * The plan for one pool and one exit: the window's pool fee APR scaled to the LP's share, the DEX's opening cost on day
- * 0 and its closing cost for that exit. The Plan page and the pools-page calculator both project through here.
+ * The plan for one pool and one exit: the window's fee APR as the LP share (as is when the window is known net of the
+ * DEX's cut, #551; scaled by the DEX's usual share otherwise, `planLpFeeShareFor`), the DEX's opening cost on day 0 and
+ * its closing cost for that exit. The Plan page and the pools-page calculator both project through here.
  *
  * When the window knows the pool's real fees (`poolFeesPerDayUsd`), each day's fees are capped at what the pool's LPs
  * actually took per day, split by your share of the pool once your deposit is in (`poolTvlUsd` is the TVL before it).
@@ -179,7 +207,7 @@ export function planPoolTerms(input: {
 export function projectPoolPlan(input: {
   capital: string;
   days: number;
-  window: { aprPct: string; sampleDays: number; windowDays: number; poolFeesPerDayUsd?: string };
+  window: { aprPct: string; sampleDays: number; windowDays: number; poolFeesPerDayUsd?: string; feesNetOfProtocol?: boolean };
   terms: PlanPoolTerms;
   exit: ExitAsset;
   /** Pool TVL in USD today; missing or unknown caps at the pool's whole fee income. */
@@ -189,16 +217,17 @@ export function projectPoolPlan(input: {
 }): PlanYieldComparison {
   const { capital, days, window, terms, exit, poolTvlUsd, growth } = input;
   const tvl = poolTvlUsd !== undefined && poolTvlUsd !== null && Number.isFinite(poolTvlUsd) && poolTvlUsd > 0 ? poolTvlUsd : 0;
+  const share = planLpFeeShareFor(terms, window);
   return buildPlanComparison({
     capital,
     days,
-    aprPct: new Decimal(window.aprPct).mul(terms.lpFeeShare).toFixed(),
+    aprPct: new Decimal(window.aprPct).mul(share).toFixed(),
     sampleDays: window.sampleDays,
     aprWindowDays: window.windowDays,
     entryCost: planEntryCost(capital, terms.openCost.bps),
     exitCostBps: terms.exitCost[exit].bps,
     feeCap: window.poolFeesPerDayUsd === undefined ? undefined : {
-      poolLpFeesPerDayUsd: new Decimal(window.poolFeesPerDayUsd).mul(terms.lpFeeShare).toFixed(),
+      poolLpFeesPerDayUsd: new Decimal(window.poolFeesPerDayUsd).mul(share).toFixed(),
       poolTvlUsd: new Decimal(tvl).toFixed(),
     },
     ...(growth ? { growth } : {}),
@@ -217,7 +246,7 @@ export function projectPoolPlanInAsset(input: {
   /** USD per one unit of the asset, or null when unknown. */
   usdPerUnit: number | null;
   days: number;
-  window: { aprPct: string; sampleDays: number; windowDays: number; poolFeesPerDayUsd?: string };
+  window: { aprPct: string; sampleDays: number; windowDays: number; poolFeesPerDayUsd?: string; feesNetOfProtocol?: boolean };
   terms: PlanPoolTerms;
   exit: ExitAsset;
   poolTvlUsd?: number | null;

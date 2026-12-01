@@ -86,8 +86,9 @@ export type DexMeta = {
   addressCase: "exact" | "lowercase";
   feePolicy: FeePolicy;
   /**
-   * Share of a swap's gross fee the pool pays its LPs after the protocol's own cut (0–1), for planning only: the Plan
-   * page scales the pool fee APR by it. Omitted = the pool fee APR is already what LPs keep.
+   * Share of a swap's gross fee the pool pays its LPs after the protocol's own cut (0–1), for planning. The Plan page
+   * scales a fee APR window by it only when that window's data is not known to be net of the protocol fee
+   * (`feesNetOfProtocol`, #551); net data is used as is. Omitted = the pool fee APR is already what LPs keep.
    */
   planLpFeeShare?: number;
   /**
