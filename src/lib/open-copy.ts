@@ -4,6 +4,8 @@ import { unavailableReasonText } from "@/lib/range-apr/format";
 import type { RangeAprUnavailableReason } from "@/lib/range-apr/range-apr";
 import { formatRangeStatus } from "@/lib/position-label";
 import { centerRangeLabel } from "@/lib/open-range-center";
+import { SOLANA_SWAP_FEE_BPS } from "@/lib/dex/fees";
+import { solanaDepositFeeHelp } from "@/lib/solana-fee-copy";
 
 /**
  * Copy of the Create-position dialogs (Meteora registry open, the shared form and chrome, the range picker, the
@@ -91,7 +93,7 @@ export const RAYDIUM_FIELD_HELP: Readonly<Record<string, string>> = {
   "Non-refundable rent": "Estimated one-time cost to create shared protocol-position or tick-array accounts. These accounts remain after your position closes, so this cost is not returned to you.",
   "Network fee (est.)": "Estimated Solana transaction fee, confirmed during preparation. It is separate from your investment and account deposits.",
   "Wallet SOL": "Your wallet's total SOL balance. Keep enough SOL to cover account deposits and network fees in addition to your investment.",
-  "Protocol fee": "SoFinance takes 0.10% of the part of your deposit that is swapped, in the token you deposit, as the Jupiter platform fee inside that swap. Any part deposited without a swap is not charged. There is no separate transfer to the fee wallet. This is not a performance fee on LP fees.",
+  "Protocol fee": solanaDepositFeeHelp(SOLANA_SWAP_FEE_BPS),
 };
 
 const ZH_FIELD: Record<string, [string, string]> = {

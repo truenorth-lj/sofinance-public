@@ -40,6 +40,8 @@ export type UnifiedPool = {
   mintA: string;
   mintB: string;
   feeTierBps: number | null;
+  /** `feeTierBps` is the pool's base fee; the DEX adjusts the charged fee with volatility. */
+  adaptiveFee?: true;
   tvlUsd: number | null;
   volume24hUsd: number | null;
   /** Raw UI price, token B per token A, when known. */

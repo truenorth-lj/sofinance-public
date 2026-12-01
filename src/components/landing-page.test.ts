@@ -22,6 +22,7 @@ const withoutAllowed = (text: string) => text.replace(ALLOWED_PHRASE, "");
 describe("landing page copy and routes", () => {
   const src = readFileSync(resolve("src/components/landing-page.tsx"), "utf8");
   const market = readFileSync(resolve("src/components/homepage-market.tsx"), "utf8");
+  const homeCopy = readFileSync(resolve("src/lib/homepage-copy.ts"), "utf8");
   const table = readFileSync(resolve("src/components/homepage-pools-table.tsx"), "utf8");
   const results = readFileSync(resolve("src/components/unified-pools/pool-results.tsx"), "utf8");
   const urls = readFileSync(resolve("src/lib/public-urls.ts"), "utf8");
@@ -29,6 +30,7 @@ describe("landing page copy and routes", () => {
   const copyFiles = [
     "src/components/landing-page.tsx",
     "src/components/homepage-market.tsx",
+    "src/lib/homepage-copy.ts",
     "src/components/homepage-pools-table.tsx",
     "src/components/homepage-fee-estimator.tsx",
     "src/components/unified-pools/pool-results.tsx",
@@ -42,19 +44,21 @@ describe("landing page copy and routes", () => {
   ];
 
   it("leads with the plan A hero: exact H1, subline, See pools, How it works, and three trust links", () => {
-    expect(market).toContain('Hold the stock. <span className="text-lemon">Collect the fees.</span>');
-    expect(market).toContain("Hold the stock. Collect the fees.");
-    expect(market).toContain("Put two tokens of the same stock, like TSLAx and TSLA, in one pool. Traders swap between them, and you collect a share of the swap fees.");
-    expect(market).toContain("See pools");
-    expect(market).toContain("How it works");
+    expect(homeCopy).toContain('h1Lead: "Hold the stock. "');
+    expect(homeCopy).toContain('h1Emphasis: "Collect the fees."');
+    expect(homeCopy).toContain("Hold the stock. Collect the fees.");
+    expect(homeCopy).toContain("Put two tokens of the same stock, like TSLAx and TSLA, in one pool. Traders swap between them, and you collect a share of the swap fees.");
+    expect(homeCopy).toContain("See pools");
+    expect(homeCopy).toContain("How it works");
     expect(market).toContain("GUIDE_ROUTES.whatIsSameStock");
     expect(market).toContain("TOP_POOLS_ANCHOR_ID");
-    expect(market).toContain("Self-custodial: we never hold your keys");
-    expect(market).toContain("DOCS_ROUTES.security");
-    expect(market).toContain("Zero performance fee. 0.10% only when we swap.");
-    expect(market).toContain("GUIDE_ROUTES.fees");
-    expect(market).toContain("Solana + Robinhood Chain");
-    expect(market).toContain("DOCS_ROUTES.home");
+    expect(market).toContain('className="text-lemon"');
+    expect(homeCopy).toContain("Self-custodial: we never hold your keys");
+    expect(homeCopy).toContain("DOCS_ROUTES.security");
+    expect(homeCopy).toContain("Zero performance fee. 0.10% only when we swap.");
+    expect(homeCopy).toContain("GUIDE_ROUTES.fees");
+    expect(homeCopy).toContain("Solana + Robinhood Chain");
+    expect(homeCopy).toContain("DOCS_ROUTES.home");
     // Hero search, pill and backdrop are gone; /pools ?q= support lives on that page, not here.
     expect(market).not.toContain("PoolSearchInput");
     expect(market).not.toContain("hero-search");
@@ -64,7 +68,7 @@ describe("landing page copy and routes", () => {
     expect(market).not.toMatch(/Hold your stocks|Collect fees\./);
     expect(market).not.toMatch(/audited|trustless|risk-free|fully automated|autonomous/i);
     // "trading" is allowed only as "trading fees", never as a trading product. "Traders" in the mandated subline is fine.
-    for (const text of [src, market, table, results]) expect(text.replace(/trading fees/g, "").replace(/\bTraders\b/g, "")).not.toMatch(/\btrading\b/i);
+    for (const text of [src, market, table, results, homeCopy]) expect(text.replace(/trading fees/g, "").replace(/collecting trading fees/g, "").replace(/\bTraders\b/g, "")).not.toMatch(/\btrading\b/i);
   });
 
   it("orders the page like a market page: hero, then the top-5 pools block, then stock cards", () => {
@@ -149,9 +153,9 @@ describe("landing page copy and routes", () => {
     const order = ["<h1", "<HomepageFeeEstimator", 'data-testid="hero-see-pools"', 'data-testid="hero-how-it-works"', "<HomepageTopPools"].map((tag) => market.indexOf(tag));
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(estimator).toContain('"Estimated fees collected"');
-    expect(estimator).toContain('"Assumes price stays in range. Not a prediction. Fees not guaranteed."');
-    expect(estimator).toContain('"Estimate unavailable right now"');
+    expect(homeCopy).toContain('"Estimated fees collected"');
+    expect(homeCopy).toContain('"Assumes price stays in range. Not a prediction. Fees not guaranteed."');
+    expect(homeCopy).toContain('"Estimate unavailable right now"');
     // No wallet; its one request is the dialog's own `usePoolYield`, for the selected pool only.
     expect(estimator).not.toMatch(/useWallet|fetch\(|useSWR|\/api\//);
     expect(estimator).toContain("usePoolYield(readKey, { delayMs: ESTIMATOR_SWITCH_DEBOUNCE_MS })");
@@ -164,7 +168,7 @@ describe("landing page copy and routes", () => {
     for (const file of files) {
       expect(copyOf(file).replace(/\b\w*Apr\w*\b|\b[A-Z_]*APR[A-Z_0-9]*\b/g, ""), file).not.toMatch(/APR|APY/);
     }
-    expect(copyOf("src/components/homepage-fee-estimator.tsx")).toContain("planAprLabel(best)");
+    expect(copyOf("src/components/homepage-fee-estimator.tsx")).toContain("copy.estimator.feeAprLabel(copy.estimator.windowAvg(best))");
     expect(copyOf("src/components/plan/pool-plan-basis.ts")).toContain("`Est. fee APR · ${aprWindowAvgLabel(window)}`");
     expect(copyOf("src/components/unified-pools/share-calc-dialog.tsx")).toContain("label={copy.aprLabel(best)}");
     expect(copyOf("src/lib/calc-copy.ts")).toContain("aprLabel: planAprLabel,");
@@ -219,7 +223,7 @@ describe("landing page copy and routes", () => {
   });
 
   it("keeps /app, agents, docs and risks reachable and deep-links Open position into the existing flow", () => {
-    expect(src).toContain("<SiteFooter variant=\"marketing\" />");
+    expect(src).toContain("<SiteFooter variant=\"marketing\" locale={locale} />");
     const footer = readFileSync(resolve("src/components/site-footer.tsx"), "utf8");
     expect(footer).toContain("APP_ROUTES.home");
     expect(footer).toContain("APP_ROUTES.ai");
@@ -245,8 +249,8 @@ describe("landing page copy and routes", () => {
     expect(results).toContain("<PoolCard");
     expect(results).toContain('data-testid="top-pools-cards"');
     expect(results).toContain("md:grid-cols-3");
-    expect(results).toContain("See all");
-    expect(results).toContain("TOP_POOLS_TITLE");
+    expect(results).toContain("copy.topPools.seeAll");
+    expect(results).toContain("copy.topPools.title");
     expect(results).not.toMatch(/same-stock/i);
     expect(src).not.toContain('href="/rwa-pairs"');
     expect(table).not.toMatch(/HMAC|v0 tx|signUrl|permit/i);
@@ -257,8 +261,8 @@ describe("landing page copy and routes", () => {
     expect(withoutAllowed(`${HIGHEST_RANGE_APR_7D_HELP} ${HOMEPAGE_APR_DOCS_LINK_LABEL}`)).not.toMatch(FORBIDDEN);
     expect(HIGHEST_RANGE_APR_7D_HELP).toContain("$1,000 deposit");
     expect(HIGHEST_RANGE_APR_7D_HELP).not.toMatch(/\$100\b|APR/);
-    expect(results).toContain("TOP_POOLS_SUBTITLE");
-    expect(results).toContain("HIGHEST_RANGE_APR_7D_HELP");
+    expect(results).toContain("copy.topPools.subtitle");
+    expect(results).toContain("poolsCopy.apr.aprHelp");
     expect(results).toContain("DOCS_ROUTES.feeApr");
     expect(table).toContain("usePoolsApr7d"); // the /pools APR state
     expect(table).not.toContain("All pools");
@@ -266,15 +270,16 @@ describe("landing page copy and routes", () => {
     expect(table).not.toContain("@/lib/range-apr/format"); // the rounding formatter that showed tiny APRs as 0%
     expect(table).not.toContain("POOL_FEE_APR_24H_HELP");
     // The phrase family appears once, in the mandated subtitle, not as a column header.
-    const pages = ["src/components/homepage-market.tsx", "src/components/homepage-pools-table.tsx", "src/components/unified-pools/pool-results.tsx", "src/components/landing-page.tsx", "src/lib/homepage-pools.ts"];
+    const pages = ["src/components/homepage-market.tsx", "src/components/homepage-pools-table.tsx", "src/components/unified-pools/pool-results.tsx", "src/components/landing-page.tsx", "src/lib/homepage-pools.ts", "src/lib/homepage-copy.ts"];
     const joined = pages.map((file) => copyOf(file)).join("\n");
     expect([...joined.matchAll(/7d estimated APR/g)]).toHaveLength(1);
     expect(joined).not.toMatch(/\b7d APR\b/);
   });
 
   it("keeps the risk lines next to the pools: not LP return, out of range, and a Risks link", () => {
-    expect(results).toContain("Not LP return; ignores IL and rewards.");
-    expect(results).toContain("A position out of its range collects no fees.");
+    expect(homeCopy).toContain("Not LP return; ignores IL and rewards.");
+    expect(homeCopy).toContain("A position out of its range collects no fees.");
+    expect(results).toContain("copy.topPools.footnoteExtra");
     expect(results).toContain("DOCS_ROUTES.risks");
     // "Fees not guaranteed" reaches the list only through the shared estimate help, never as a new claim.
     expect(HIGHEST_RANGE_APR_7D_HELP).toContain("Fees not guaranteed.");
@@ -285,6 +290,7 @@ describe("landing page copy and routes", () => {
     const files = [
       "src/components/landing-page.tsx",
       "src/components/homepage-market.tsx",
+    "src/lib/homepage-copy.ts",
       "src/components/homepage-pools-table.tsx",
       "src/components/unified-pools/pool-results.tsx",
       "src/app/[locale]/page.tsx",

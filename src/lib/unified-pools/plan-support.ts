@@ -11,7 +11,7 @@ import type { UnifiedPool } from "./model";
  * `useDescriptorPlanTerms: false`, so it still uses `planFallback` (unset → no Calculate button),
  * matching the pre-register screen. Meteora (plan terms on) and Orca (`openUi: "none"`) are unchanged.
  */
-export function poolPlanCapability(pool: Pick<UnifiedPool, "protocol">): Capability | null {
+export function poolPlanCapability(pool: Pick<UnifiedPool, "protocol"> | { protocol: string }): Capability | null {
   const ui = uiFor(pool.protocol);
   const useRegisteredPlan = ui.useDescriptorPlanTerms || ui.openUi === "registry" || ui.openUi === "none";
   return (useRegisteredPlan ? dexDescriptors.descriptorFor(pool.protocol)?.capabilities.plan : null)

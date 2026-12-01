@@ -172,7 +172,7 @@ export function ShareCalcDialog({ pool, open, onClose }: { pool: ShareCalcPool; 
           {plan && projection && best ? <dl className={cn(panel, "px-4 py-2.5")} data-testid="share-calc-assumptions">
             <InfoRow label={copy.aprLabel(best)}>{formatPct(plan.cappedAprPct)}</InfoRow>
             <InfoRow label={copy.feesCollected}>{formatInUnit(plan.feesEarned, unit)}</InfoRow>
-            <InfoRow label={copy.protocolCut}>{`${Math.round((1 - terms.lpFeeShare) * 100)}%`}</InfoRow>
+            <InfoRow label={copy.protocolCut(terms, best)}>{`${Math.round((1 - terms.lpFeeShare) * 100)}%`}</InfoRow>
             <InfoRow label={copy.openingCost(assetSymbol)}>{formatCostInUnit(plan.entryCost, unit)}</InfoRow>
             <InfoRow label={copy.closingCost(exit)}>{formatCostInUnit(plan.exitCost, unit)}</InfoRow>
             {projection.low && projection.lowWindow ? (
@@ -182,7 +182,7 @@ export function ShareCalcDialog({ pool, open, onClose }: { pool: ShareCalcPool; 
           {notice?.kind === "hide" ? <p className="px-1 text-[11px] leading-relaxed text-smoke" data-testid="share-calc-risk">
             {copy.hiddenRisk}
           </p> : <p className="px-1 text-[11px] leading-relaxed text-smoke" data-testid="share-calc-footnote">
-            {copy.footnote({ asset: assetSymbol, terms, exit, capped: Boolean(projection?.capped), priceUnknown: best?.poolFeesPerDayUsd !== undefined, pool })}
+            {copy.footnote({ asset: assetSymbol, terms, exit, capped: Boolean(projection?.capped), priceUnknown: best?.poolFeesPerDayUsd !== undefined, pool, window: best })}
           </p>}
         </aside>
 

@@ -37,7 +37,7 @@ describe("/terms page", () => {
   it("is linked from the shared site footer on marketing and docs pages", () => {
     expect(LEGAL_ROUTES.terms).toBe("/terms");
     expect(readFileSync(resolve("src/components/site-footer.tsx"), "utf8")).toContain("LEGAL_ROUTES.terms");
-    expect(readFileSync(resolve("src/components/landing-page.tsx"), "utf8")).toContain("<SiteFooter variant=\"marketing\" />");
+    expect(readFileSync(resolve("src/components/landing-page.tsx"), "utf8")).toContain("<SiteFooter variant=\"marketing\" locale={locale} />");
     expect(readFileSync(resolve("src/components/docs/docs-shell.tsx"), "utf8")).toContain("<SiteFooter variant=\"marketing\" locale={locale} />");
   });
 });

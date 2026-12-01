@@ -3,8 +3,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCompoundAllRunner, type CompoundAllDeps, type RowOutcome } from "@/lib/compound-all/runner";
-import type { CompoundAllRowInput, CompoundAllState } from "@/lib/compound-all/state";
-import { CompoundAllDialog, compoundAllDismissible, type CompoundAllActions } from "./compound-all-dialog";
+import { compoundAllReducer, createCompoundAllState, type CompoundAllRowInput, type CompoundAllState } from "@/lib/compound-all/state";
+import { CompoundAllDialog, compoundAllDismissible, compoundAllProgressText, type CompoundAllActions } from "./compound-all-dialog";
 import {
   COMPOUND_ALL_REVIEW_APPROVALS, COMPOUND_ALL_REVIEW_CHECKED, COMPOUND_ALL_REVIEW_ROWS,
   compoundAllReviewLabelOf,
@@ -349,6 +349,25 @@ describe("Compound all popup", () => {
     expect(q("compound-all-recovery")!.querySelector("a")!.getAttribute("href")).toBe("/app/portfolio/recovery");
   });
 
+  it("a wallet-error check stays on that row as Checking Solana…; the next position starts and there is no Skip pause", async () => {
+    let resolveCheck: (outcome: RowOutcome) => void = () => {};
+    const release = new Promise<RowOutcome>((resolve) => { resolveCheck = resolve; });
+    const { render } = harness([met(1), met(2)], { "meteora-dlmm:m1": [{ status: "check-pending", release }] });
+    await render();
+    await click("compound-all-start");
+    const rows = qa("compound-all-row");
+    expect(rows[0]!.getAttribute("data-status")).toBe("checking");
+    expect(rows[0]!.textContent).toContain("Checking Solana…");
+    expect(q("compound-all-failure")).toBeNull();
+    expect(q("compound-all-progress")!.textContent).toContain("The next positions continue");
+    // The second row is allowed to run (and may already have finished) while the first is still checking.
+    expect(rows[1]!.getAttribute("data-status")).not.toBe("queued");
+    resolveCheck({ status: "failed", error: "still checking", retryable: false, outcomeUnconfirmed: true, couldntSend: true });
+    await settle();
+    expect(qa("compound-all-row")[0]!.textContent).toContain("Couldn't send");
+    expect(q("compound-all-failure")).toBeNull();
+  });
+
   it("can't be dismissed mid-run", () => {
     const runner = createCompoundAllRunner([met(1)], { runRow: () => new Promise(() => {}), runCleanup: async () => ({ status: "done" }) });
     expect(compoundAllDismissible(runner.state)).toBe(true);
@@ -379,5 +398,36 @@ describe("cleanupThroughHost (the selected position's cleanup batch)", () => {
     expect(host.startCleanupBatch).not.toHaveBeenCalled();
     const refusing = { reloadSaved: () => {}, cleanupAdmission: () => true, startCleanupBatch: async () => ({ status: "refused" as const, error: "busy" }) };
     expect(await cleanupThroughHost(refusing)(receipts, () => {})).toEqual({ status: "failed", error: "busy" });
+  });
+});
+
+describe("compoundAllProgressText", () => {
+  const rows: CompoundAllRowInput[] = [
+    { key: "raydium-clmm:a" as CompoundAllRowInput["key"], dex: "raydium-clmm", flow: "native-harvest", positionId: "a" },
+    { key: "raydium-clmm:b" as CompoundAllRowInput["key"], dex: "raydium-clmm", flow: "native-harvest", positionId: "b" },
+    { key: "raydium-clmm:c" as CompoundAllRowInput["key"], dex: "raydium-clmm", flow: "native-harvest", positionId: "c" },
+  ];
+  const apply = (events: Parameters<typeof compoundAllReducer>[1][]) =>
+    events.reduce(compoundAllReducer, compoundAllReducer(createCompoundAllState(rows), { type: "start" }));
+
+  it("does not count unconfirmed or failed rows as done", () => {
+    const state = apply([
+      { type: "row/stage", key: rows[0]!.key, stage: "confirming", signature: "s1" },
+      { type: "row/done", key: rows[0]!.key, signature: "s1" },
+      { type: "row/stage", key: rows[1]!.key, stage: "confirming" },
+      { type: "row/failed", key: rows[1]!.key, failure: "failed", error: "x", retryable: false, outcomeUnconfirmed: true, couldntSend: true, autoContinue: true },
+    ]);
+    expect(compoundAllProgressText(state)).toBe("1 of 3 done, 1 unconfirmed");
+  });
+
+  it("notes a confirming background row without calling it done", () => {
+    const state = apply([
+      { type: "row/stage", key: rows[0]!.key, stage: "awaiting-wallet" },
+      { type: "row/sent", key: rows[0]!.key, signature: "s1" },
+      { type: "row/stage", key: rows[1]!.key, stage: "awaiting-wallet" },
+    ]);
+    expect(compoundAllProgressText(state)).toContain("0 of 3 done");
+    expect(compoundAllProgressText(state)).toContain("An earlier position is still being checked or confirmed on Solana");
+    expect(compoundAllProgressText(state)).not.toContain("unconfirmed");
   });
 });

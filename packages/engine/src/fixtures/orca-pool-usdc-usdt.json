@@ -1,0 +1,127 @@
+{
+  "data": {
+    "address": "4fuUiYxTQ6QCrdSq9ouBYcTM7bqSwYTSyLueGZLTy4T4",
+    "whirlpoolsConfig": "2LecshUwdy9xi7meFgHtFJQNSKk4KdTrcpvaB56dP2NQ",
+    "whirlpoolBump": [
+      254
+    ],
+    "tickSpacing": 1,
+    "tickSpacingSeed": [
+      1,
+      0
+    ],
+    "feeRate": 100,
+    "protocolFeeRate": 1300,
+    "liquidity": "2652961525624670",
+    "sqrtPrice": "18455471416415354193",
+    "tickCurrentIndex": 9,
+    "protocolFeeOwedA": "46562",
+    "protocolFeeOwedB": "1105915",
+    "tokenMintA": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "tokenVaultA": "4oY1eVHJrt7ywuFoQnAZwto4qcQip1QhYMAhD11PU4QL",
+    "feeGrowthGlobalA": "19808907756404219",
+    "tokenMintB": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+    "tokenVaultB": "4dSG9tKHZR4CAictyEnH9XuGZyKapodWXq5xyg7uFwE9",
+    "feeGrowthGlobalB": "19631833655468962",
+    "rewardLastUpdatedTimestamp": "2026-11-30T02:23:02Z",
+    "updatedAt": "2026-11-30T02:23:03.785898Z",
+    "updatedSlot": 475592276,
+    "writeVersion": 1210116693,
+    "hasWarning": false,
+    "poolType": "whirlpool",
+    "tokenA": {
+      "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "imageUrl": "https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/logo.png",
+      "name": "USD Coin",
+      "symbol": "USDC",
+      "decimals": 6,
+      "tags": []
+    },
+    "tokenB": {
+      "address": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "imageUrl": "https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB/logo.svg",
+      "name": "Tether",
+      "symbol": "USDT",
+      "decimals": 6,
+      "tags": []
+    },
+    "price": "1.0009464442254232",
+    "tvlUsdc": "612927.1427612519746971",
+    "yieldOverTvl": "0.00004155642931617300",
+    "tokenBalanceA": "155928026040",
+    "tokenBalanceB": "457560122036",
+    "stats": {
+      "24h": {
+        "volume": "254710.634841219000",
+        "fees": "25.47181360220428204832",
+        "rewards": "0",
+        "yieldOverTvl": "0.00004155616976608020",
+        "volumeDelta": "0.3018204714255240",
+        "feesDelta": "0.301865590370140685725000",
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": "0.302105928994905676746085725936824737",
+        "tvlDelta": "-0.00022026476173900170",
+        "priceDelta": "0.00022885729401104977096650860934"
+      },
+      "7d": {
+        "volume": "5940380.09411127",
+        "fees": "594.031093296132449295542000",
+        "rewards": "0",
+        "yieldOverTvl": "0.00096918932543729600",
+        "volumeDelta": "0.1888094049218100",
+        "feesDelta": "0.190382918285312064589000",
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": "0.190405664107533981246000",
+        "tvlDelta": null,
+        "priceDelta": null
+      },
+      "30d": {
+        "volume": "21262062.47067440",
+        "fees": "2126.117273923397414804858000",
+        "rewards": "0",
+        "yieldOverTvl": "0.00346896388057497000",
+        "volumeDelta": null,
+        "feesDelta": null,
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": null,
+        "tvlDelta": null,
+        "priceDelta": null
+      }
+    },
+    "rewards": [
+      {
+        "mint": "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE",
+        "vault": "6rbtUvpZeTC8XVAspmBBPGjA2TBJ5ECUqt6XykAAMXdB",
+        "authority": "DXnB9N9JLH5c9AYdKMGHQyspewSsvhFnwLK1tz1iPmZw",
+        "emissions_per_second_x64": "0",
+        "growth_global_x64": "192463430949755",
+        "active": false,
+        "emissionsPerSecond": "0"
+      }
+    ],
+    "lockedLiquidityPercent": [],
+    "addressLookupTable": "5ybnkzCV87HjBKtoFCBj6gA4beCHSMxndS2pchoS2y6e",
+    "feeTierIndex": 1,
+    "adaptiveFeeEnabled": false,
+    "adaptiveFee": null,
+    "tradeEnableTimestamp": "1970-01-01T00:00:00Z",
+    "priceHistory7d": [
+      "1.0009907167772144",
+      "1.0012046495978561",
+      "1.0010949372029847",
+      "1.0012667621544539",
+      "1.0011754478554552",
+      "1.0011492344304907",
+      "1.0011055609672430",
+      "1.0011156330582087",
+      "1.0010612456932599",
+      "1.0009177381843493",
+      "1.0007959928552224",
+      "1.0007174227439843",
+      "1.0007708709120895",
+      "1.0009051708587524"
+    ]
+  }
+}

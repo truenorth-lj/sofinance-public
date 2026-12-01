@@ -49,6 +49,7 @@ export type RaydiumSendOptions = {
   onStage?: RunTxOptions["onStage"];
   /** Compound all: void an unsigned prompt like the preflight flows (absent for the row's Compound, unchanged). */
   voidPrompt?: RunTxOptions["voidPrompt"]; waitVoided?: WaitVoided; signal?: AbortSignal;
+  inlineFailure?: boolean; detachChecking?: boolean;
   /**
    * Recovery: when we (not the wallet) relayed the signed bytes, the caller can send the same signature again
    * until it expires. A wallet that signs AND sends already rebroadcasts itself; this is not called then.
@@ -78,6 +79,8 @@ export async function sendRaydiumPrepared(target: RaydiumSendTarget, loaded: Ray
     onStage: options.onStage,
     isCurrent: options.isCurrent,
     ...(options.voidPrompt ? { voidPrompt: options.voidPrompt, waitVoided: options.waitVoided, signal: options.signal } : {}),
+    ...(options.inlineFailure ? { inlineFailure: true } : {}),
+    ...(options.detachChecking ? { detachChecking: true } : {}),
   });
   const base = { version: 1 as const, wallet: target.wallet, positionMint, signature, createdAt: Date.now() };
   return receipt

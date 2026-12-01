@@ -93,8 +93,8 @@ const ZH_HANS_DOCS_PATHS = DOCS_PAGES.filter((page) => ZH_HANS_DOCS_PAGES[page.s
 const renderZh = (node: ReactNode) => renderToStaticMarkup(<LocaleProvider locale="zh-hans">{node}</LocaleProvider>);
 
 describe("zh-hans coverage", () => {
-  it("lists exactly the translated pages: the /learn and /blog indexes, every zh guide and blog article, the FAQ, the docs except fees, and the pools list and pool pages", () => {
-    const content = ["/learn", "/blog", "/faq", "/pools", "/pools/*", ...ZH_HANS_DOCS_PATHS, ...ZH_HANS_GUIDES.map((page) => page.path), ...zhBlog.map((article) => articleCanonicalPath(article.slug))];
+  it("lists exactly the translated pages: the homepage, the /learn and /blog indexes, every zh guide and blog article, the FAQ, the docs except fees, and the pools list and pool pages", () => {
+    const content = ["/", "/learn", "/blog", "/faq", "/pools", "/pools/*", ...ZH_HANS_DOCS_PATHS, ...ZH_HANS_GUIDES.map((page) => page.path), ...zhBlog.map((article) => articleCanonicalPath(article.slug))];
     expect([...COVERAGE["zh-hans"]].sort()).toEqual(content.sort());
   });
 
@@ -315,7 +315,10 @@ describe("zh chrome", () => {
     const text = buildLlmsTxt();
     const section = text.slice(text.indexOf("## Simplified Chinese pages (简体中文页面)"));
     expect(section.length).toBeGreaterThan(40);
-    for (const path of COVERAGE["zh-hans"].filter((rule) => !rule.endsWith("/*"))) expect(section).toContain(`(https://sofinancelab.xyz/zh-hans${path})`);
+    for (const path of COVERAGE["zh-hans"].filter((rule) => !rule.endsWith("/*"))) {
+      const loc = path === "/" ? "https://sofinancelab.xyz/zh-hans" : `https://sofinancelab.xyz/zh-hans${path}`;
+      expect(section).toContain(`(${loc})`);
+    }
     expect(section).not.toContain("/zh-hans/pools/"); // the noindex pool pages are not listed
     expect(text.slice(0, text.indexOf("## Simplified Chinese pages"))).not.toContain("/zh-hans");
   });

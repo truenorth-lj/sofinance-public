@@ -191,6 +191,10 @@ describe("pool-daily-apr-math", () => {
     expect(orca[0]?.aprPct).toBeCloseTo(3.1755, 8);
     const gross = buildPoolDailyAprPoints({ ...base, lpFeeFraction: null });
     expect(gross[0]?.aprPct).toBeCloseTo(3.65, 8);
+    // Each row says whether the cut is already out: net with a known share, gross (false) when the split is unknown.
+    expect(netted[0]?.feesNetOfProtocol).toBe(true);
+    expect(orca[0]?.feesNetOfProtocol).toBe(true);
+    expect(gross[0]?.feesNetOfProtocol).toBe(false);
     expect(poolDailyAprAssumptions({ feesNetted: true })).toMatch(/LP share of the pool fee, net of protocol and fund fees/);
     expect(poolDailyAprAssumptions({ feesNetted: false })).toMatch(/split is not known for this pool/);
     expect(poolDailyAprAssumptions({ feesNetted: true })).not.toMatch(/APY|backtest|earn|yield|guaranteed|open source/i);

@@ -1,5 +1,5 @@
 import type { ReadCronTokenIcons, InspectCronPools, CronIconInput } from "./cron-discovery";
-import type { NativePoolCron, PoolCronPolicy, PoolCronDiscoveryInput, PoolCronLaneInput } from "./pool-cron";
+import type { NativePoolCron, PoolCronFeed, PoolCronPolicy, PoolCronDiscoveryInput, PoolCronLaneInput, PoolCronLaneResult } from "./pool-cron";
 import type { PoolDailyAprResult } from "@/lib/pool-daily-apr";
 import type { PoolSource } from "@/lib/pool-sources/types";
 import type { Lease, RwaStore } from "@/lib/rwa-store-types";
@@ -128,9 +128,11 @@ export type DexDescriptorRegistry = {
 export type DexRegistry = DexDescriptorRegistry & {
   readCronTokenIcons(id: string, input: CronIconInput): ReturnType<ReadCronTokenIcons>;
   inspectCronPools(id: string, ...args: Parameters<InspectCronPools>): ReturnType<InspectCronPools>;
+  /** Every module's pool cron feed, registry order (the cron publishes each after Raydium's feed). */
+  poolCronFeeds(): readonly PoolCronFeed[];
   poolCronPolicyFor(id: string): PoolCronPolicy;
   publishPoolCron(id: string, input: PoolCronDiscoveryInput): ReturnType<NativePoolCron["publish"]>;
-  refreshPoolCron(id: string, input: PoolCronLaneInput): ReturnType<NativePoolCron["refresh"]>;
+  refreshPoolCron(id: string, input: PoolCronLaneInput): Promise<PoolCronLaneResult>;
   prepareNativeAprRun(id: string, input: NativeAprRunInput): Promise<Awaited<ReturnType<NativeAprRefresh["prepare"]>> | null>;
   readLpObservations(id: string, ...args: Parameters<LpPlanReads["observations"]>): ReturnType<LpPlanReads["observations"]>;
   readLpExitPreview(id: string, ...args: Parameters<LpPlanReads["exitPreview"]>): ReturnType<LpPlanReads["exitPreview"]>;
@@ -256,6 +258,8 @@ export function createDexRegistry(modules: readonly DexModule[]): DexRegistry {
     if (source.id !== entry.descriptor.id) throw new Error(`${entry.descriptor.id}: pool source "${source.id}" has a different id`);
     return source;
   };
+  const poolCronFeeds: readonly PoolCronFeed[] = Object.freeze(modules.flatMap(({ descriptor, poolCron }) => poolCron
+    ? [Object.freeze({ id: descriptor.id, displayName: descriptor.displayName, feedKey: poolCron.feedKey, ownLane: Boolean(poolCron.refresh) })] : []));
   const positionReaders = Object.freeze(modules.flatMap(entry => entry.positionReads
     ? [Object.freeze({ ...entry.positionReads, id: entry.descriptor.id })] : []).sort((a, b) => a.order - b.order));
   return Object.freeze({
@@ -272,10 +276,11 @@ export function createDexRegistry(modules: readonly DexModule[]): DexRegistry {
       if (!binding) throw new DexUnsupportedError();
       return binding(...args);
     },
+    poolCronFeeds: () => poolCronFeeds,
     poolCronPolicyFor(id: string) {
       const canonical = normalizeDexId(id);
       const binding = canonical ? byId.get(canonical)?.poolCron : undefined;
-      if (!binding) throw new DexUnsupportedError();
+      if (!binding?.policy) throw new DexUnsupportedError();
       return { ...binding.policy };
     },
     async publishPoolCron(id: string, input: PoolCronDiscoveryInput) {
@@ -288,7 +293,7 @@ export function createDexRegistry(modules: readonly DexModule[]): DexRegistry {
     async refreshPoolCron(id: string, input: PoolCronLaneInput) {
       const canonical = normalizeDexId(id);
       const binding = canonical ? byId.get(canonical)?.poolCron : undefined;
-      if (!binding) throw new DexUnsupportedError();
+      if (!binding?.refresh) throw new DexUnsupportedError();
       return binding.refresh({ ...input, lease: { ...input.lease } });
     },
     async prepareNativeAprRun(id: string, input: NativeAprRunInput) {

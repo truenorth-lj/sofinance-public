@@ -25,6 +25,7 @@ exports[`parseOrcaPool > parses the captured Orca API v2 pool (golden) 1`] = `
     "mintB": "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
     "plainSymbol": "WBTC",
     "poolAddress": "4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72",
+    "wrapKind": "same-asset",
     "wrappedSymbol": "cbBTC",
   },
   "symbolA": "cbBTC",

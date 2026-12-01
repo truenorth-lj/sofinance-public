@@ -166,7 +166,8 @@ export function buildPoolDailyAprPoints(input: {
       volumeUsd !== null && feeRate !== null && feeRate >= 0 && Number.isFinite(feeRate)
         ? volumeUsd * feeRate
         : null;
-    const feesUsd = grossFeesUsd === null ? null : lpNetFees({ feesUsd: grossFeesUsd, lpFeeFraction: fraction }).feesUsd;
+    const net = lpNetFees({ feesUsd: grossFeesUsd ?? 0, lpFeeFraction: fraction });
+    const feesUsd = grossFeesUsd === null ? null : net.feesUsd;
     const aprPct =
       feesUsd !== null && tvlUsd !== null ? estimateFeeAprPct(feesUsd, tvlUsd) : null;
     points.push({
@@ -175,6 +176,7 @@ export function buildPoolDailyAprPoints(input: {
       aprPct,
       volumeUsd,
       tvlUsd,
+      feesNetOfProtocol: net.netted,
     });
   }
   return points;

@@ -54,7 +54,7 @@ describe("docs routes and copy guards", () => {
     expect(nav).not.toContain("BLOG_ROUTES.home");
     expect(header).toContain("BLOG_ROUTES.home");
     expect(footer).toContain("BLOG_ROUTES.home");
-    expect(landing).toContain("<SiteFooter variant=\"marketing\" />");
+    expect(landing).toContain("<SiteFooter variant=\"marketing\" locale={locale} />");
   });
 
   it("links APR explanations and open confirm to docs pages", () => {

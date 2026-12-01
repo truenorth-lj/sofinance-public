@@ -15,7 +15,7 @@ import { CompoundTokenBurst, useCompoundCelebration } from "../compound-celebrat
 import { coinSymbol } from "@/lib/compound-celebration/coins";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatAmount, parseTokenAmount } from "@sofinance/engine/amount";
-import { DEPOSIT_MINIMUM_UNAVAILABLE, depositTooSmallMessage, dexTxAdapter, fetchAddQuote, type AddQuote, type DexCapabilities, type DexPreparedStep, type DexDescriptor, type DexStepInput, type DexStepOp, type FeeRule, type RentQuote } from "@/lib/dex/client";
+import { DEPOSIT_MINIMUM_UNAVAILABLE, depositTooSmallMessage, dexTxAdapter, fetchAddQuote, type AddQuote, type DexCapabilities, type DexPreparedStep, type DexDescriptor, type DexStepInput, type DexStepOp, type FeeOp, type FeeRule, type RentQuote } from "@/lib/dex/client";
 import { createJupiterRelayStore } from "@/lib/jupiter/browser-relay";
 import { CANCEL_CHECK_PENDING_COPY, CHECKING_SOLANA_COPY, solscanTxUrl, TX_WAITING_PREVIOUS_EXPIRY_COPY, txInterruptionMessage, type TxInterruption } from "@/lib/tx-pipeline";
 import type { ToolId, TokenRef, UnifiedPosition, WithdrawOutput } from "@/lib/unified-positions/model";
@@ -79,6 +79,11 @@ function ExitPreviewUnavailable({ capabilities }: { capabilities: DexCapabilitie
 /** "0.1% fee on the part we swap" etc., from the descriptor's fee rule (no DEX knowledge). */
 export function feeLine(rule: FeeRule, swapNoun: string): string {
   return englishFeeLine(rule, swapNoun);
+}
+
+/** The descriptor's own fee copy for an op when it declares one (`meta.feeCopy`), else the generic `feeLine`. */
+export function feeCopyFor(descriptor: DexDescriptor, op: FeeOp, swapNoun: string): string {
+  return descriptor.meta.feeCopy?.[op] ?? feeLine(descriptor.meta.feePolicy[op], swapNoun);
 }
 
 /** The rent line shown before a full withdraw is signed. */
@@ -296,7 +301,7 @@ function RegistryAddPanel({ position, descriptor, balances, symbolOf, onConfirme
   };
   return <section className={CARD} data-testid="registry-add" aria-labelledby="registry-add-heading">
     <h2 id="registry-add-heading" className="text-lg font-semibold text-cream">Add to existing position</h2>
-    <p className="mt-2 text-xs leading-5 text-smoke">Adds liquidity to this position at its current price range. We swap part of your input into {pair} as needed. {feeLine(descriptor.meta.feePolicy.add, "into the pool tokens")}</p>
+    <p className="mt-2 text-xs leading-5 text-smoke">Adds liquidity to this position at its current price range. We swap part of your input into {pair} as needed. {feeCopyFor(descriptor, "add", "into the pool tokens")}</p>
     {!connected ? <NotConnected /> : <>
       <label htmlFor="registry-add-token" className={LABEL}>Token to add</label>
       <select id="registry-add-token" disabled={locked} value={token?.id ?? ""} onChange={(event) => { setTokenId(event.target.value); setAmount(""); }} className={`mt-2 ${FIELD}`}>
@@ -354,7 +359,7 @@ function RegistryWithdrawPanel({ position, descriptor, capabilities, symbolOf, o
           {outputs.map((item) => <option key={item} value={item}>{OUTPUT_LABEL[item](pair)}</option>)}
         </select>
       </> : <p className="mt-4 text-sm text-cream/80">You receive {output === "pool-tokens" ? pair : OUTPUT_LABEL[output](pair)} in your wallet.</p>}
-      {output !== "pool-tokens" ? <p className="mt-2 text-xs leading-5 text-smoke">{feeLine(descriptor.meta.feePolicy.withdrawUsdc, "")}</p> : null}
+      {output !== "pool-tokens" ? <p className="mt-2 text-xs leading-5 text-smoke">{feeCopyFor(descriptor, "withdrawUsdc", "")}</p> : null}
       {feesLine ? <p data-testid="registry-withdraw-fees" className="mt-4 text-sm text-cream/80">{feesLine}</p> : null}
       {rentLine ? <p data-testid="registry-withdraw-rent" className="mt-4 rounded-2xl border border-white/20 bg-white/[0.04] p-3 text-sm text-cream/80">{rentLine}</p> : null}
       <button type="button" disabled={locked} onClick={submit} className={BUTTON}>
@@ -375,7 +380,7 @@ function RegistryClaimPanel({ position, descriptor, symbolOf, onConfirmed }: Reg
   const submit = () => void send({ descriptor, positionKey: position.key });
   return <section className={CARD} data-testid="registry-claim" aria-labelledby="registry-claim-heading">
     <h2 id="registry-claim-heading" className="text-lg font-semibold text-cream">Claim fees</h2>
-    <p className="mt-2 text-xs leading-5 text-smoke">Sends the unclaimed swap fees to your wallet; your liquidity stays in the position. {feeLine(descriptor.meta.feePolicy.claim, "")}</p>
+    <p className="mt-2 text-xs leading-5 text-smoke">Sends the unclaimed swap fees to your wallet; your liquidity stays in the position. {feeCopyFor(descriptor, "claim", "")}</p>
     {fees ? <p className="mt-3 text-sm text-cream/80">Unclaimed: {formatAmount(fees.a, position.tokenA.decimals)} {symbolOf(position.tokenA)} · {formatAmount(fees.b, position.tokenB.decimals)} {symbolOf(position.tokenB)}</p> : null}
     {!connected ? <NotConnected /> : <>
       <button type="button" disabled={locked || nothing} onClick={submit} className={BUTTON}>

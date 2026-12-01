@@ -27,7 +27,7 @@ import type { TokenRef } from "@/lib/unified-positions/model";
 import type { PoolRangeAprState } from "../range-apr/use-pool-range-apr";
 import { OpenPositionForm } from "../open-position/open-position-form";
 import { useTxPipeline } from "../transactions/use-tx-pipeline";
-import { openRentLines, TxStatus, tokenAccountRentLine } from "../unified-positions/registry-tools";
+import { feeCopyFor, openRentLines, TxStatus, tokenAccountRentLine } from "../unified-positions/registry-tools";
 import { useWalletConnection } from "../wallet-connection";
 import { useTxWallet } from "../use-tx-wallet";
 import { OPEN_COPY } from "@/lib/open-copy";
@@ -326,7 +326,7 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
           {quoted ? <p>{copy.modal.range(price(quoted.range.lowerPrice), price(quoted.range.upperPrice), quoted.range.units, descriptor.meta.rangeUnit)}</p> : null}
           {quoted?.rangeSide ? <p data-testid="registry-open-range-status" title={copy.modal.statusTitle}>{copy.modal.status(quoted.rangeSide)}</p> : null}
           {rent.lines.length ? rent.lines.map((line) => <p key={line}>{copy.modal.rent(line)}</p>) : descriptor.meta.rent ? <p>{copy.modal.rent(descriptor.meta.rent.disclosure)}</p> : null}
-          <p>{copy.modal.feeLine(descriptor.meta.feePolicy.open, "into the pool tokens")}{quoted && token && /^\d+$/.test(quoted.platformFeeRaw) && quoted.platformFeeRaw !== "0" ? copy.modal.feeAbout(formatAmount(quoted.platformFeeRaw, token.decimals), String(token.symbol)) : ""}</p>
+          <p>{copy === OPEN_COPY.en ? feeCopyFor(descriptor, "open", "into the pool tokens") : copy.modal.feeLine(descriptor.meta.feePolicy.open, "into the pool tokens")}{quoted && token && /^\d+$/.test(quoted.platformFeeRaw) && quoted.platformFeeRaw !== "0" ? copy.modal.feeAbout(formatAmount(quoted.platformFeeRaw, token.decimals), String(token.symbol)) : ""}</p>
           <p>{copy === OPEN_COPY.en ? `${NETWORK_FEE_COPY} ${SOL_RESERVE_COPY}` : `${copy.modal.networkFee}${copy.modal.solReserve}`}</p>
           {steps > 1 ? <p>{copy.modal.approveSteps(steps)}</p> : null}
           {solUnknown ? <p role="alert" data-testid="registry-open-sol-unknown">{copy.reason(solUnknown)}</p> : null}

@@ -185,14 +185,15 @@ export function useCleanupBatchController(options: Options) {
     /** The exact signed bytes stay in memory only; a reload keeps the signature and confirms it, but cannot send it again. */
     const resenders = new Map<string, () => Promise<unknown>>();
     const selectedGeneration = generation.current;
-    const compoundRecord = safeLocalStorage().getItem(compoundAttemptKey(wallet));
+    const attemptMints = [...new Set(receipts.map((receipt) => receipt.positionMint))];
+    const compoundRecords = Object.fromEntries(attemptMints.map((mint) => [mint, safeLocalStorage().getItem(compoundAttemptKey(wallet, mint))]));
     let batchRecord = safeLocalStorage().getItem(cleanupBatchKey(wallet));
     const current = () => alive.current && generation.current === selectedGeneration && latest.current.wallet === wallet &&
       latest.current.identity === initial.identity && latest.current.connection.connected && latest.current.connection.address === wallet && !latest.current.blocked;
     const fence = () => {
       // Admission may be revoked by confirmation readback without a wallet/record change or React commit.
       if (!current() || !latest.current.canStart()) throw new Error("Wallet, position, or authorization changed; cleanup stopped");
-      if (safeLocalStorage().getItem(compoundAttemptKey(wallet)) !== compoundRecord ||
+      if (attemptMints.some((mint) => safeLocalStorage().getItem(compoundAttemptKey(wallet, mint)) !== compoundRecords[mint]) ||
         safeLocalStorage().getItem(cleanupBatchKey(wallet)) !== batchRecord) throw new Error(tabChanged);
     };
     running.current = true; setError(""); setStage("preparing");

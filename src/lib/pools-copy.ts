@@ -1,4 +1,5 @@
 import type { Locale } from "@/i18n/config";
+import { adaptiveFeeTierLabel } from "@/lib/pool-names";
 import { cardRangeAprHelp, HIGHEST_RANGE_APR_7D_HELP, HOMEPAGE_APR_DOCS_LINK_LABEL } from "@/lib/apr-labels/copy";
 import { basedOnDataDaysLabel, MIN_APR_DATA_DAYS } from "@/lib/min-data-days";
 import { HIGHEST_RANGE_COLUMN_LABEL, HIGHEST_RANGE_HELP } from "@/lib/range-apr/copy";
@@ -42,7 +43,9 @@ export type PoolsCopy = {
     lowConfidence: string; aboutCard: string; tooNew: string; tooNewTitle: string; tooNewNote: string; delayed: string;
     lowTvl: string; lowTvlTitle: string; highestRange: string; highestRangeHelp: string; aboutHighestRange: string;
   };
-  card: { tvl: string; volume: string; fee: string; calculate: string; calculateFor: (label: string) => string; externalPool: (address: string) => string };
+  card: { tvl: string; volume: string; fee: string; calculate: string; calculateFor: (label: string) => string; externalPool: (address: string) => string;
+    /** An adaptive-fee pool's tier ("4 bps") as its base fee. */
+    adaptiveFeeTier: (tier: string) => string };
   open: {
     open: string; openPosition: string; openPositionIn: (label: string) => string; whyDisabled: (label: string) => string;
     notSupported: string; whyUnsupported: (label: string) => string;
@@ -116,7 +119,8 @@ const EN: PoolsCopy = {
     highestRangeHelp: HIGHEST_RANGE_HELP,
     aboutHighestRange: "About Highest range",
   },
-  card: { tvl: "TVL", volume: "24h vol", fee: "Fee", calculate: CALCULATE_LABEL, calculateFor: (label) => `${CALCULATE_LABEL} for ${label}`, externalPool: (address) => `Open pool ${address} on Raydium` },
+  card: { tvl: "TVL", volume: "24h vol", fee: "Fee", calculate: CALCULATE_LABEL, calculateFor: (label) => `${CALCULATE_LABEL} for ${label}`, externalPool: (address) => `Open pool ${address} on Raydium`,
+    adaptiveFeeTier: adaptiveFeeTierLabel },
   open: {
     open: "Open", openPosition: "Open position", openPositionIn: (label) => `Open position in ${label}`,
     whyDisabled: (label) => `Why ${label} cannot be opened here`, notSupported: NOT_SUPPORTED_LABEL, whyUnsupported: (label) => `Why ${label} is not supported yet`, reason: (english) => english,
@@ -185,7 +189,8 @@ const ZH_HANS: PoolsCopy = {
     highestRangeHelp: "在这个池子的候选区间（Micro、Tight、Standard 或 Wide）中，根据本次估算所用天数的数据，估算手续费 APR 最高的区间；并列时取更宽的区间。APR 越高，通常意味着超出区间的风险越高。",
     aboutHighestRange: "关于最高区间",
   },
-  card: { tvl: "TVL", volume: "24h 交易量", fee: "费率", calculate: "计算", calculateFor: (label) => `计算 ${label}`, externalPool: (address) => `在 Raydium 上打开流动性池 ${address}` },
+  card: { tvl: "TVL", volume: "24h 交易量", fee: "费率", calculate: "计算", calculateFor: (label) => `计算 ${label}`, externalPool: (address) => `在 Raydium 上打开流动性池 ${address}`,
+    adaptiveFeeTier: (tier) => `${tier} 基础费率（动态）` },
   open: {
     open: "开仓", openPosition: "开仓", openPositionIn: (label) => `在 ${label} 开仓`,
     whyDisabled: (label) => `为什么无法在此为 ${label} 开仓`, notSupported: "暂不支持", whyUnsupported: (label) => `为什么暂不支持 ${label}`,
