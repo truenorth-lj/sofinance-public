@@ -5,9 +5,12 @@ import type { SolanaFeedKey } from "@/lib/rwa-store-types";
 import { orcaWhirlpoolDescriptor } from "./descriptor";
 
 /** Generic `/api/dex/[dex]/[op]` ops Orca serves: the read-only positions list and the Performance tab. */
-const ORCA_READ_OPS: ReadonlySet<string> = new Set(["positions", "performance"]);
-/** Money ops, served only where `isOrcaMoneyOpsEnabled()` (off in production until LJ signs off). */
-const ORCA_MONEY_OPS: ReadonlySet<string> = new Set(["quote-open", "open-ranges", "open", "add", "withdraw", "claim", "compound", "recovery"]);
+export const ORCA_READ_OPS: ReadonlySet<string> = new Set(["positions", "performance"]);
+/**
+ * Money ops, served only where `isOrcaMoneyOpsEnabled()` (off in production until LJ signs off). `quote-add` is the
+ * Add panel's pre-check: without it the route 404s and Add can never enable (Orca live test 12/01).
+ */
+export const ORCA_MONEY_OPS: ReadonlySet<string> = new Set(["quote-open", "open-ranges", "open", "quote-add", "add", "withdraw", "claim", "compound", "recovery"]);
 
 /**
  * Server registration of Orca Whirlpool (LJ 2026-11-30: list the curated pools; open PR behind a code flag).
@@ -15,7 +18,7 @@ const ORCA_MONEY_OPS: ReadonlySet<string> = new Set(["quote-open", "open-ranges"
  *   join the shared GeckoTerminal APR queue) and read through `poolSource`, like Meteora's feed. The live
  *   `/api/protocol-pools` path stays behind the production-off discovery flag.
  * - Positions: the generic route serves `ORCA_READ_OPS` everywhere and `ORCA_MONEY_OPS` (open, add, withdraw, claim,
- *   compound, recovery) only where the code flag `ORCA_MONEY_OPS_ENABLED` is on; elsewhere they 404 without loading the adapter.
+ *   compound, recovery and their quote-add / quote-open checks) only where the code flag `ORCA_MONEY_OPS_ENABLED` is on; elsewhere they 404 without loading the adapter.
  */
 export const orcaWhirlpoolModule: DexModule = Object.freeze({
   descriptor: orcaWhirlpoolDescriptor,

@@ -401,7 +401,10 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   const detailWithdraw = detailItem && !isClosed(detailItem) && detailRow?.actions.length === 0 ? capabilitiesOf(detailItem).withdraw : null;
   const detailNoActionReason = detailWithdraw && !detailWithdraw.supported ? detailWithdraw.reason : null;
   const detailRegistry = detailItem && registry.owns(detailItem) ? { descriptor: registry.descriptor(detailItem)!, capabilities: registry.capabilities(detailItem)! } : null;
-  const popupOpen = Boolean(popupIsPanel && popup.open);
+  // A full withdraw closes the position: once the lists have refreshed without it (and nothing is running), its popup
+  // closes instead of falling back to another row's "Loading position…" (Orca live test 12/01).
+  const popupGone = Boolean(popup?.open && !popupTarget && !loadingPositions && !registry.loading && !popupBusy && !withdrawBusy);
+  const popupOpen = Boolean(popupIsPanel && popup.open && !popupGone);
   return <div className="min-h-screen bg-canvas text-cream">
     <div className="relative mx-auto max-w-[1280px] px-3 pb-32 pt-3 max-sm:pb-[max(8rem,calc(var(--tx-notice-bottom-offset,0px)+2rem))] sm:px-5 sm:pt-5">
       <SiteHeader wallet={wallet} connected={connected} restoring={restoring} restoreStalled={restoreStalled} onConnect={connect} onDisconnect={disconnect} />
