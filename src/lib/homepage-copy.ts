@@ -9,7 +9,7 @@ import { DOCS_ROUTES, GUIDE_ROUTES } from "@/lib/public-urls";
  * English output is unchanged except for the header language switcher (coverage once `/` is listed). Plain TS rather
  * than a catalog because several strings take a symbol or a count; numbers stay en-US.
  *
- * The zh homepage omits the English trust-strip fee line ("Zero performance fee. 0.10% only when we swap.") per LJ
+ * The zh homepage omits the English trust-strip fee line ("Zero performance fee") per LJ
  * (11/30–12/1): 「手續費不用額外寫」, so this PR does not invent fee copy or wait on #549.
  *
  * Not here (still English until C1, the `/app` PR): the Buy modal opened from the stock cards.
@@ -80,7 +80,7 @@ const EN: HomepageCopy = {
   jsonLd: {
     websiteDescription:
       "Self-custodial tool for providing liquidity to same-stock pools of tokenized stocks and collecting trading fees, on Solana and Robinhood Chain.",
-    offerDescription: "Zero performance fee. 0.10% only when SoFinance swaps. Self-custodial.",
+    offerDescription: "Zero performance fee. Self-custodial.",
   },
   hero: {
     h1: "Hold the stock. Collect the fees.",
@@ -92,7 +92,7 @@ const EN: HomepageCopy = {
     howItWorks: "How it works",
     trust: [
       { id: "custody", text: "Self-custodial: we never hold your keys", href: DOCS_ROUTES.security },
-      { id: "fee", text: "Zero performance fee. 0.10% only when we swap.", href: GUIDE_ROUTES.fees },
+      { id: "fee", text: "Zero performance fee", href: GUIDE_ROUTES.fees },
       { id: "chains", text: "Solana + Robinhood Chain", href: DOCS_ROUTES.home },
     ],
   },

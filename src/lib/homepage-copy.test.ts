@@ -27,7 +27,7 @@ describe("homepageCopy", () => {
     expect(en.hero.howItWorks).toBe("How it works");
     expect(en.hero.trust.map((item) => item.text)).toEqual([
       "Self-custodial: we never hold your keys",
-      "Zero performance fee. 0.10% only when we swap.",
+      "Zero performance fee",
       "Solana + Robinhood Chain",
     ]);
     expect(en.estimator.title).toBe("Estimated fees collected");
@@ -45,7 +45,7 @@ describe("homepageCopy", () => {
     expect(zh.hero.trust.map((item) => item.id)).toEqual(["custody", "chains"]);
     expect(zh.hero.trust.some((item) => item.id === "fee")).toBe(false);
     expect(zh.jsonLd.offerDescription).toBeNull();
-    expect(homepageCopy("en").jsonLd.offerDescription).toContain("0.10%");
+    expect(homepageCopy("en").jsonLd.offerDescription).toBe("Zero performance fee. Self-custodial.");
     expect(zh.hero.h1Lead + zh.hero.h1Emphasis).toBe(zh.hero.h1);
   });
 

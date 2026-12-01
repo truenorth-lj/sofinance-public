@@ -55,7 +55,8 @@ describe("landing page copy and routes", () => {
     expect(market).toContain('className="text-lemon"');
     expect(homeCopy).toContain("Self-custodial: we never hold your keys");
     expect(homeCopy).toContain("DOCS_ROUTES.security");
-    expect(homeCopy).toContain("Zero performance fee. 0.10% only when we swap.");
+    expect(homeCopy).toContain("Zero performance fee");
+    expect(homeCopy).not.toContain("0.10% only when we swap.");
     expect(homeCopy).toContain("GUIDE_ROUTES.fees");
     expect(homeCopy).toContain("Solana + Robinhood Chain");
     expect(homeCopy).toContain("DOCS_ROUTES.home");
