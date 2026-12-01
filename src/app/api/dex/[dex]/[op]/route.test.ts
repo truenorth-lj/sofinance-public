@@ -379,7 +379,7 @@ describe("POST /api/dex/[dex]/[op]", () => {
     expect(performance).toHaveBeenCalledWith("meteora-dlmm:P");
   });
 
-  it("404s every Orca money op without loading the adapter in production and preview (code flag off), and serves them in development", async () => {
+  it("404s every Orca money op without loading the adapter in preview (code flag off), and serves them in production and development", async () => {
     const ops: { op: string; body: unknown }[] = [
       { op: "quote-open", body: { request: openRequest } },
       { op: "open-ranges", body: { poolId: openRequest.poolId } },
@@ -394,7 +394,7 @@ describe("POST /api/dex/[dex]/[op]", () => {
     // Even if a test double is registered, a disabled module must 404 before adapterFor.
     fake.ids = ["orca-whirlpool"];
     fake.adapter = { descriptor: dexDescriptors.descriptorFor("orca-whirlpool"), listPositions: vi.fn(), performance: vi.fn(), quoteOpen: vi.fn(), prepareOpen: vi.fn() };
-    for (const env of ["production", "preview", ""]) {
+    for (const env of ["preview"]) {
       vi.stubEnv("NEXT_PUBLIC_SOFI_DEPLOY_ENV", env);
       vi.stubEnv("VERCEL_ENV", env);
       for (const { op, body } of ops) {
@@ -407,8 +407,9 @@ describe("POST /api/dex/[dex]/[op]", () => {
         expect(fake.adapter.prepareOpen).not.toHaveBeenCalled();
       }
     }
-    // ORCA_MONEY_OPS_ENABLED is on only in development: the module serves every money op except quote-add (no quoteAdd).
-    for (const env of ["development"]) {
+    // ORCA_MONEY_OPS_ENABLED is on in production (an unset deploy env counts as production) and development: the module
+    // serves every money op there; quote-add is skipped only because this test double has no quoteAdd.
+    for (const env of ["production", "", "development"]) {
       vi.stubEnv("NEXT_PUBLIC_SOFI_DEPLOY_ENV", env);
       vi.stubEnv("VERCEL_ENV", env);
       for (const { op, body } of ops) {

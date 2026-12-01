@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dexDescriptors } from "@/lib/dex/client";
+import { orcaWhirlpoolDescriptorFor } from "@/lib/dex/orca-whirlpool/descriptor";
 import { compoundAllRows, hasUnclaimedFees, unclaimedFeesRawFor, type CompoundAllCandidate } from "./eligible-rows";
 
 const MINT = "So11111111111111111111111111111111111111112";
@@ -8,6 +9,8 @@ const candidate = (over: Partial<CompoundAllCandidate["position"]> & { source: s
   compoundSupported: true, unclaimedFeesUsd: 1, ...fees,
 });
 const descriptorFor = (dex: string) => dexDescriptors.descriptorFor(dex);
+/** As where Orca money ops are off (preview): its descriptor is read-only. */
+const readOnlyOrcaFor = (dex: string) => dex === "orca-whirlpool" ? orcaWhirlpoolDescriptorFor(false) : dexDescriptors.descriptorFor(dex);
 
 describe("compoundAllRows: only positions that still have fees", () => {
   it("lists Raydium (native-harvest) and Meteora (registry) positions with fees, in order; Meteora out of range is flagged", () => {
@@ -28,9 +31,18 @@ describe("compoundAllRows: only positions that still have fees", () => {
       candidate({ source: "raydium-clmm", nativeId: "unread" }, { unclaimedFeesUsd: null }),
       candidate({ source: "raydium-clmm", nativeId: "closed", liquidity: "0" }),
       candidate({ source: "meteora-dlmm", nativeId: "nocompound" }, { compoundSupported: false }),
-      candidate({ source: "orca-whirlpool", nativeId: "orca" }),
       candidate({ source: "uniswap-v4-rhc", nativeId: "rhc" }),
     ], descriptorFor)).toEqual([]);
+    // A read-only Orca (money ops off) has no compound flow, so its position stays out even with fees.
+    expect(compoundAllRows([candidate({ source: "orca-whirlpool", nativeId: "orca" })], readOnlyOrcaFor)).toEqual([]);
+  });
+  it("lists an Orca position with fees through the registry compound (production flag on)", () => {
+    expect(compoundAllRows([
+      candidate({ source: "orca-whirlpool", nativeId: "o1" }),
+      candidate({ source: "orca-whirlpool", nativeId: "o0" }, { unclaimedFeesUsd: 0 }),
+    ], descriptorFor)).toEqual([
+      { key: "orca-whirlpool:o1", dex: "orca-whirlpool", flow: "registry", positionId: "o1", outOfRange: false, unclaimedFeesUsd: 1 },
+    ]);
   });
   it("raw unclaimed fees count even when the USD figure is missing", () => {
     expect(hasUnclaimedFees({ unclaimedFeesUsd: null, unclaimedFeesRaw: { a: "0", b: "12" } })).toBe(true);

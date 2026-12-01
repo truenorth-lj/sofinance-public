@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
 import { fakeEvmDescriptor, fakeEvmModule, fakeSolanaDescriptor, fakeSolanaModule } from "./__contract__/testing/fake-dex";
 import { DEX_DESCRIPTORS } from "./descriptors";
@@ -40,7 +40,7 @@ describe("DEX registry", () => {
     expect(DEX_DESCRIPTORS.map((descriptor) => descriptor.id)).toEqual(DEX_MODULES.map((entry) => entry.descriptor.id));
   });
 
-  it("Meteora stays served; Orca serves only read-only positions/performance; Uniswap v4 RHC serves only generic positions; Raydium generic ops stay off", () => {
+  it("Meteora stays served; Orca serves positions/performance everywhere and its money ops in production (not preview); Uniswap v4 RHC serves only generic positions; Raydium generic ops stay off", () => {
     const meteora = DEX_MODULES.find((entry) => entry.descriptor.id === "meteora-dlmm");
     const orca = DEX_MODULES.find((entry) => entry.descriptor.id === "orca-whirlpool");
     const rhc = DEX_MODULES.find((entry) => entry.descriptor.id === "uniswap-v4-rhc");
@@ -48,9 +48,15 @@ describe("DEX registry", () => {
     expect(meteora?.enabled).toBeUndefined();
     expect(orca?.enabled?.("positions")).toBe(true);
     expect(orca?.enabled?.("performance")).toBe(true);
-    for (const op of ["quote-open", "open-ranges", "open", "quote-add", "add", "withdraw", "claim", "compound", "recovery", "__proto__"]) {
-      expect(orca?.enabled?.(op), op).toBe(false);
-    }
+    const moneyOps = ["quote-open", "open-ranges", "open", "quote-add", "add", "withdraw", "claim", "compound", "recovery"];
+    // Production (an unset deploy env): every Orca money op is served; an unknown op never is.
+    for (const op of moneyOps) expect(orca?.enabled?.(op), `production ${op}`).toBe(true);
+    expect(orca?.enabled?.("__proto__")).toBe(false);
+    vi.stubEnv("NEXT_PUBLIC_SOFI_DEPLOY_ENV", "preview");
+    try {
+      for (const op of [...moneyOps, "__proto__"]) expect(orca?.enabled?.(op), `preview ${op}`).toBe(false);
+      expect(orca?.enabled?.("positions")).toBe(true);
+    } finally { vi.unstubAllEnvs(); }
     expect(rhc?.enabled?.("open")).toBe(false);
     expect(rhc?.enabled?.("withdraw")).toBe(false);
     expect(rhc?.enabled?.("positions")).toBe(true);
@@ -66,8 +72,8 @@ describe("DEX registry", () => {
     expect(registry.isDisabled("meteora-dlmm", "performance")).toBe(false);
     expect(registry.isDisabled("orca-whirlpool", "positions")).toBe(false);
     expect(registry.isDisabled("orca-whirlpool", "performance")).toBe(false);
-    expect(registry.isDisabled("orca-whirlpool", "quote-open")).toBe(true);
-    expect(registry.isDisabled("orca-whirlpool", "withdraw")).toBe(true);
+    expect(registry.isDisabled("orca-whirlpool", "quote-open")).toBe(false);
+    expect(registry.isDisabled("orca-whirlpool", "withdraw")).toBe(false);
     expect(registry.isDisabled("uniswap-v4-rhc", "open")).toBe(true);
     expect(registry.isDisabled("uniswap-v4-rhc", "withdraw")).toBe(true);
     expect(registry.isDisabled("uniswap-v4-rhc", "positions")).toBe(false);

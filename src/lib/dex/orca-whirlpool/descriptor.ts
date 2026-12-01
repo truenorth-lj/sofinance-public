@@ -28,8 +28,8 @@ const ORCA_FEE_COPY = Object.freeze({
 const NOT_YET = NOT_AVAILABLE_MESSAGE;
 
 /**
- * The descriptor with money ops on (`moneyOps`) or read-only. Production uses `isOrcaMoneyOpsEnabled()` (off until LJ
- * signs off); tests build the "on" variant explicitly.
+ * The descriptor with money ops on (`moneyOps`) or read-only. The app uses `isOrcaMoneyOpsEnabled()` (on in production
+ * and development, off in preview); tests build either variant explicitly.
  */
 export function orcaWhirlpoolDescriptorFor(moneyOps: boolean): DexDescriptor {
   const on = (value: typeof SUPPORTED) => (moneyOps ? value : unsupported(NOT_YET));

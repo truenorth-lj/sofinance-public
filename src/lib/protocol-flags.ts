@@ -44,12 +44,11 @@ export function isOrcaPositionsEnabled(target: DeployTarget = deployTarget()): b
 
 /**
  * Orca Whirlpools money ops (open / add / withdraw / claim / compound / recovery through `/api/dex/orca-whirlpool/*`,
- * and the Open / Manage buttons that lead there). OFF in production until LJ signs off on the Orca fee policy and the
- * live wallet test (PR "Open questions for LJ"). Preview is OFF too (PM 2026-11-30: preview must 404 like production);
- * only local development serves them.
+ * and the Open / Manage buttons that lead there). ON in production after the clean live wallet test on the cbBTC/WBTC
+ * pool (2026-12-02). Preview stays OFF (PM 2026-11-30: preview must 404 like production before launch).
  */
 export const ORCA_MONEY_OPS_ENABLED: Readonly<Record<DeployTarget, boolean>> = Object.freeze({
-  production: false,
+  production: true,
   preview: false,
   development: true,
 });

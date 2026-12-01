@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dexDescriptors } from "@/lib/dex/client";
+import { orcaWhirlpoolDescriptorFor } from "@/lib/dex/orca-whirlpool/descriptor";
 import { resolveOpenDispatch, type OpenHandler, type OpenDispatchDeps, type PoolOpenRef } from "./open-dispatch";
 
 const UNSUPPORTED_REASON = "This token uses a balance multiplier, which we don't support yet.";
@@ -47,10 +48,13 @@ describe("open dispatch handler matrix (button and deep link)", () => {
     );
   });
 
-  it("Orca is not available yet: button and deep link call the same handler", () => {
-    expect(resolveOpenDispatch(pool("orca-whirlpool", "solana"))).toEqual(
-      same({ handler: "none", reason: ORCA_NONE }),
-    );
+  it("Orca open supported (production flag on): button and deep link both open the registry dialog", () => {
+    expect(resolveOpenDispatch(pool("orca-whirlpool", "solana"))).toEqual(same({ handler: "registry" }));
+  });
+
+  it("Orca where money ops are off (preview, read-only descriptor): button and deep link both stay closed", () => {
+    const readOnly: OpenDispatchDeps = { descriptorFor: (id) => id === "orca-whirlpool" ? orcaWhirlpoolDescriptorFor(false) : dexDescriptors.descriptorFor(id) };
+    expect(resolveOpenDispatch(pool("orca-whirlpool", "solana"), readOnly)).toEqual(same({ handler: "none", reason: ORCA_NONE }));
   });
 
   it("Meteora open supported: button and deep link both open the registry dialog", () => {

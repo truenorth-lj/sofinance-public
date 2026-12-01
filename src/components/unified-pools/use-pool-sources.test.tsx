@@ -128,7 +128,7 @@ describe("source metadata lookups", () => {
     expect(uiFor("uniswap-v4-rhc").openUi).toBe("rhc-dialog");
     expect(uiFor("uniswap-v4-rhc").useDescriptorPlanTerms).toBe(false);
     expect(uiFor("meteora-dlmm")).toMatchObject({ openUi: "registry", useDescriptorPlanTerms: true });
-    expect(uiFor("orca-whirlpool").openUi).toBe("none");
+    expect(uiFor("orca-whirlpool")).toMatchObject({ openUi: "registry", useDescriptorPlanTerms: true });
     expect(uiFor("rhc-uniswap-v4").openUi).toBe("none");
     expect(chainMeta("solana")?.showHighestRange).toBe(true);
     expect(chainMeta("solana")?.nullFeeLabel).toBe("—");

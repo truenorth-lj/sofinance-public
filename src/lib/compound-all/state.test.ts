@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PositionKey } from "@/lib/unified-positions/model";
 import { dexDescriptors } from "@/lib/dex/client";
+import { orcaWhirlpoolDescriptorFor } from "@/lib/dex/orca-whirlpool/descriptor";
 import {
   compoundAllApprovals, compoundAllFlowFor, compoundAllReducer, createCompoundAllState, hasBackgroundChecks, nextQueuedRow, summarizeCompoundAll,
   type CompoundAllEvent, type CompoundAllRowInput, type CompoundAllState,
@@ -358,10 +359,11 @@ describe("Phase B overlap and late harvest recovery", () => {
 });
 
 describe("compoundAllFlowFor (read from the DEX registry)", () => {
-  it("Raydium uses its native harvest compound, Meteora the registry compound, Orca and Uniswap v4 none", () => {
+  it("Raydium uses its native harvest compound, Meteora and Orca (production flag on) the registry compound, Uniswap v4 none", () => {
     expect(compoundAllFlowFor(dexDescriptors.descriptorFor("raydium-clmm"))).toBe("native-harvest");
     expect(compoundAllFlowFor(dexDescriptors.descriptorFor("meteora-dlmm"))).toBe("registry");
-    expect(compoundAllFlowFor(dexDescriptors.descriptorFor("orca-whirlpool"))).toBeNull();
+    expect(compoundAllFlowFor(dexDescriptors.descriptorFor("orca-whirlpool"))).toBe("registry");
+    expect(compoundAllFlowFor(orcaWhirlpoolDescriptorFor(false)), "read-only Orca (preview)").toBeNull();
     expect(compoundAllFlowFor(dexDescriptors.descriptorFor("uniswap-v4-rhc"))).toBeNull();
     expect(compoundAllFlowFor(null)).toBeNull();
   });

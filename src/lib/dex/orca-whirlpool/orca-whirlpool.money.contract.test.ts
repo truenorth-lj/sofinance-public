@@ -19,7 +19,7 @@ import {
 
 /**
  * Orca Whirlpool money ops against the shared DEX contract, offline, with the code flag ON (`orcaWhirlpoolDescriptorFor(true)`;
- * production stays read-only until LJ signs off). The RPC is a fake chain over the recorded cbBTC/WBTC capture, Jupiter
+ * production and development; preview stays read-only). The RPC is a fake chain over the recorded cbBTC/WBTC capture, Jupiter
  * a recorded-shape replay. fetch itself is blocked by the vitest setup file before any module loads.
  */
 const chain = vi.hoisted(() => ({ current: undefined as unknown as { connection: unknown } }));
@@ -99,8 +99,8 @@ describe("Orca Whirlpool money ops specifics", () => {
 
   const adapter = () => createOrcaWhirlpoolAdapter({ descriptor });
 
-  it("is read-only where the code flag is off: every money op refuses before any read", async () => {
-    const off = createOrcaWhirlpoolAdapter();
+  it("is read-only where the code flag is off (preview): every money op refuses before any read", async () => {
+    const off = createOrcaWhirlpoolAdapter({ descriptor: orcaWhirlpoolDescriptorFor(false) });
     expect(off.descriptor.capabilities.open.supported).toBe(false);
     await expect(off.quoteOpen(request)).rejects.toMatchObject({ name: "DexUnsupportedError" });
     await expect(off.prepareClaim(`orca-whirlpool:${HELD_MINT}`, OWNER, ctx1)).rejects.toMatchObject({ name: "DexUnsupportedError" });
