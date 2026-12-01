@@ -23,7 +23,7 @@ export const SOLANA_SWAP_FEE_POLICY: FeePolicy = Object.freeze({
   open: Object.freeze({ kind: "swap-input-bps", bps: SOLANA_SWAP_FEE_BPS }),
   add: Object.freeze({ kind: "swap-input-bps", bps: SOLANA_SWAP_FEE_BPS }),
   compound: Object.freeze({ kind: "swap-input-bps", bps: SOLANA_SWAP_FEE_BPS }),
-  withdrawUsdc: Object.freeze({ kind: "swap-input-bps", bps: SOLANA_SWAP_FEE_BPS }),
+  withdrawUsdc: Object.freeze({ kind: "swap-output-bps", bps: SOLANA_SWAP_FEE_BPS }),
 });
 
 /** Problems with a declared policy; empty when it is valid. */

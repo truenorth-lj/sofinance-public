@@ -12,8 +12,10 @@ import type { DexDescriptor, FeePolicy } from "../types";
  * Plan / share-calc stay on `LEGACY_*` (`useDescriptorPlanTerms: false`); the pools-page Plan
  * link keeps `planFallback` because `openUi` is `native-modal`.
  *
- * `feePolicy` declares the existing default 10 bps swap-input rule already implemented in
- * `packages/engine/src/swap/fee.ts`. It is not a second collector and does not invent a rate.
+ * `feePolicy` declares the existing default 10 bps rule already implemented in
+ * `packages/engine/src/swap/fee.ts`: on the swapped input for open / add / compound, and on the output USDC for a
+ * withdraw to USDC (Jupiter platform fee, `packages/engine/src/withdraw/build.ts`). It is not a second collector and
+ * does not invent a rate.
  */
 const RAYDIUM_CLMM_FEE_POLICY: FeePolicy = SOLANA_SWAP_FEE_POLICY;
 
