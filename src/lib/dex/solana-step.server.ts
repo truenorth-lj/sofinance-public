@@ -12,6 +12,7 @@ import type { JupiterRouteConstraints } from "@sofinance/engine/jupiter-route-re
 import { checkPoolMint, type PoolMintRestriction } from "@sofinance/engine/token-safety";
 import { shortAddress as short } from "@/lib/format/address";
 import { DexError } from "./errors";
+import { SimulationFailedError } from "./swap-sim-retry";
 
 /**
  * Solana step plumbing shared by the hand-built DEX adapters (Meteora DLMM, Orca Whirlpool): address parsing, wallet
@@ -77,9 +78,8 @@ export async function simulate(connection: Connection, transaction: VersionedTra
   const result = await withContextSlotRetry(() => connection.simulateTransaction(transaction, {
     sigVerify: false, commitment: "confirmed", minContextSlot, accounts: { encoding: "base64", addresses: addresses.map((a) => a.toBase58()) },
   }));
-  if (result.value.err) {
-    throw new DexError("UPSTREAM", `The ${what} transaction failed in simulation, so nothing was sent: ${JSON.stringify(result.value.err)}; ${result.value.logs?.slice(-4).join(" | ") || "no logs"}`);
-  }
+  // Same plain message as before; the typed error also carries the logs for the swap-leg retry and the server log.
+  if (result.value.err) throw new SimulationFailedError(what, result.value.err, result.value.logs ?? []);
   return result.value;
 }
 
