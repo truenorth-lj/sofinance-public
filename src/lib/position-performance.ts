@@ -20,6 +20,7 @@ import {
   type TokenNativeMetrics,
 } from "@sofinance/engine/position-performance-math";
 import { matchWrapPairShape } from "./rwa-pairing";
+import { capitalTimelineFromHistory } from "./position-capital-flows";
 import { JUPITER_PRICE_V3 } from "@sofinance/engine/jupiter/urls";
 import type { PositionPricingReport, StockPerformance } from "./position-performance-report";
 import { type RealizedFeeAprSeries } from "./realized-fee-apr-series";
@@ -292,7 +293,10 @@ async function readPositionValuation(positionMint: string, options: PositionValu
   });
   const { pricing, quotes, pricingMs } = priced;
 
+  const capitalTimeline = capitalTimelineFromHistory({ history, positionMint, poolId: snapshot.poolId, openedAt,
+    evaluatedAt: nowSeconds, liquidityEmpty: snapshot.amountA === 0n && snapshot.amountB === 0n });
   const metrics = computePositionPerformance({
+    capitalTimeline,
     deposited: { a: cashflows.depositedA, b: cashflows.depositedB },
     withdrawnPrincipal: { a: cashflows.withdrawnPrincipalA, b: cashflows.withdrawnPrincipalB },
     feesCollected: { a: cashflows.feesCollectedA, b: cashflows.feesCollectedB },
@@ -326,6 +330,7 @@ async function readPositionValuation(positionMint: string, options: PositionValu
     },
     uncollectedFees: uncollected,
     holdingDays: metrics.holdingDays,
+    capitalTimeline,
     decimalsA: snapshot.decimalsA,
     decimalsB: snapshot.decimalsB,
     tickCurrent: snapshot.tickCurrent,

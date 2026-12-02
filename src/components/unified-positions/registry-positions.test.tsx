@@ -163,7 +163,7 @@ describe("/app My positions with registry DEXes", () => {
     await render({ initialView: "performance", initialPositionKey: KEY });
     expect(state.dexCalls).toContainEqual(["/api/dex/meteora-dlmm/performance", { positionKey: `meteora-dlmm:${POSITION}` }]);
     const panel = container.querySelector("[data-testid=registry-performance]")!;
-    expect(panel.textContent).toContain("Est. fee-only APR (USD) · not a prediction4.71%");
+    expect(panel.textContent).toContain("Calculated position APR (USD)4.71%");
     expect(panel.textContent).toContain("Current equity (USD)$502.0000");
     expect(panel.textContent).toContain("Fees accrued (USD)$2.0000");
     const chart = panel.querySelector("[data-testid=pool-daily-apr-chart]")!;

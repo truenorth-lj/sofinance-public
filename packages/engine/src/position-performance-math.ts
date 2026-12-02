@@ -22,7 +22,7 @@ export const ASSUMPTIONS_LABEL = [
   "Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid.",
   "holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD).",
   "annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded).",
-  "feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD).",
+  "feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100.",
   "PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr.",
   "History capped by maxSignatures; truncated=true means earlier txs may be missing.",
 ].join(" ");
@@ -44,6 +44,11 @@ export type PositionPerformanceInputs = {
   uncollectedFees: TokenSideAmounts;
   /** Seconds since first open (or increase) event; must be > 0 for annualization. */
   holdingSeconds: number;
+  /**
+   * Chronological on-chain principal flows. When present, the fee APR denominator is time-weighted average capital
+   * (capital-days). When absent, all deposits are treated as present for the whole holding period (legacy single-deposit form).
+   */
+  capitalTimeline?: CapitalTimeline | null;
   /**
    * Optional USD per (raw / 10^decimals) token unit: the ScaledUiAmount multiplier is already applied. Never pass a
    * per-share quote here.
@@ -153,6 +158,74 @@ export function holdingDaysFromSeconds(holdingSeconds: number): number | null {
   return holdingSeconds / 86_400;
 }
 
+/** One chronological principal movement of a position: deposits (open / add / compound) and principal withdrawn. */
+export type CapitalFlow = {
+  /** Unix seconds of the on-chain event. */
+  time: number;
+  deposited: TokenSideAmounts;
+  withdrawnPrincipal: TokenSideAmounts;
+};
+
+export type CapitalTimeline = {
+  /** Unix seconds when the position was opened (capital before this is zero). */
+  startSeconds: number;
+  /** Unix seconds to integrate to: evaluation time, a point's event time, or the close time of an emptied position. */
+  endSeconds: number;
+  /** Chronological (stable-sorted by time defensively). */
+  flows: readonly CapitalFlow[];
+};
+
+const SECONDS_PER_DAY = 86_400;
+
+/**
+ * Time-weighted capital, in (value unit × days): Σ activeCapital_i × durationDays_i.
+ *
+ * activeCapital is the running net principal (deposits − principal withdrawn) valued by `value`, which must be linear in
+ * the token amounts (USD at fixed prices, token-equivalent at a fixed tick, or one side). It is floored at 0 after every
+ * flow, so withdrawals that exceed recorded deposits (missing early history) never create negative capital. Capital
+ * before `startSeconds` is zero, a flow only counts from its own timestamp onward, and flows after `endSeconds` are
+ * clamped to it. Returns null when a flow cannot be valued, the window is not valid or the result is not positive.
+ */
+export function timeWeightedCapitalDays(
+  timeline: CapitalTimeline,
+  value: (amounts: TokenSideAmounts) => number | null,
+): number | null {
+  const { startSeconds, endSeconds } = timeline;
+  if (!Number.isFinite(startSeconds) || !Number.isFinite(endSeconds) || endSeconds <= startSeconds) return null;
+  const flows = [...timeline.flows].sort((x, y) => x.time - y.time);
+  let capital = 0;
+  let previous = startSeconds;
+  let capitalSeconds = 0;
+  for (const flow of flows) {
+    const at = Math.min(Math.max(flow.time, previous), endSeconds);
+    capitalSeconds += capital * (at - previous);
+    previous = at;
+    const deposited = value(flow.deposited);
+    const withdrawn = value(flow.withdrawnPrincipal);
+    if (deposited === null || withdrawn === null || !Number.isFinite(deposited) || !Number.isFinite(withdrawn)) return null;
+    capital = Math.max(0, capital + deposited - withdrawn);
+  }
+  capitalSeconds += capital * (endSeconds - previous);
+  const days = capitalSeconds / SECONDS_PER_DAY;
+  return Number.isFinite(days) && days > 0 ? days : null;
+}
+
+/**
+ * Fee APR over time-weighted capital: fees ÷ capitalDays × 365 × 100. A single deposit held for `holdingDays` has
+ * capitalDays = deposited × holdingDays, which gives exactly the legacy feeAprFromRatio value.
+ * Null when the position is younger than one day, capital-days are not positive, or an input is not finite.
+ */
+export function feeAprFromCapitalDays(fees: number, capitalDays: number | null, holdingDays: number | null): number | null {
+  if (
+    capitalDays === null || holdingDays === null || !(holdingDays >= MIN_ANNUALIZE_HOLDING_DAYS) ||
+    !(capitalDays > 0) || !Number.isFinite(fees) || !Number.isFinite(capitalDays)
+  ) {
+    return null;
+  }
+  const apr = (fees / capitalDays) * 365 * 100;
+  return Number.isFinite(apr) ? apr : null;
+}
+
 export function computePositionPerformance(input: PositionPerformanceInputs): PositionPerformanceMetrics {
   const currentEquity = addSides(input.liquidityAmounts, input.uncollectedFees);
   const feesEarned = addSides(input.feesCollected, input.uncollectedFees);
@@ -186,10 +259,15 @@ export function computePositionPerformance(input: PositionPerformanceInputs): Po
   const holdingPeriodReturnPct =
     depositedUsd !== null && depositedUsd > 0 && pnlUsd !== null ? (pnlUsd / depositedUsd) * 100 : null;
   const annualizedReturnPct = annualizeSimplePct(holdingPeriodReturnPct, holdingDays);
+  const capitalDaysUsd =
+    depositedUsd === null || !(depositedUsd > 0)
+      ? null
+      : input.capitalTimeline
+        ? timeWeightedCapitalDays(input.capitalTimeline, (side) =>
+            sideUsd(side, input.decimalsA, input.decimalsB, priceUsdA, priceUsdB))
+        : holdingDays === null ? null : depositedUsd * holdingDays;
   const feeOnlyAprPct =
-    depositedUsd !== null && depositedUsd > 0 && feesEarnedUsd !== null
-      ? feeAprFromRatio(feesEarnedUsd, depositedUsd, holdingDays)
-      : null;
+    feesEarnedUsd !== null ? feeAprFromCapitalDays(feesEarnedUsd, capitalDaysUsd, holdingDays) : null;
 
   const raw = (s: TokenSideAmounts) => ({ a: s.a.toString(), b: s.b.toString() });
 
@@ -239,8 +317,8 @@ export const TOKEN_NATIVE_ASSUMPTIONS = [
   "Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B.",
   "holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100.",
   "annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple).",
-  "feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100.",
-  "perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts).",
+  "feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100).",
+  "perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting).",
   "USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time).",
 ].join(" ");
 
@@ -349,6 +427,8 @@ export function computeTokenEquivalentSnapshot(
   uiPriceBPerA: number,
   baseSide: "A" | "B",
   holdingDays: number | null,
+  /** Time-weighted capital in TE × days. Omitted: legacy single-deposit form (deposited × holdingDays). */
+  capitalDays?: number | null,
 ): TokenEquivalentSnapshot {
   const te = (s: UiSideAmounts) => toTokenEquivalentUi(s, uiPriceBPerA, baseSide);
   const deposited = te(amounts.deposited);
@@ -362,7 +442,9 @@ export function computeTokenEquivalentSnapshot(
   const pnl = equity + withdrawnPrincipal + feesCollected - deposited;
   const holdingPeriodReturnPct = deposited > 0 && Number.isFinite(pnl) ? (pnl / deposited) * 100 : null;
   const annualizedReturnPct = annualizeSimplePct(holdingPeriodReturnPct, holdingDays);
-  const feeOnlyAprPct = feeAprFromRatio(feesEarned, deposited, holdingDays);
+  const effectiveCapitalDays =
+    capitalDays !== undefined ? capitalDays : holdingDays !== null && deposited > 0 ? deposited * holdingDays : null;
+  const feeOnlyAprPct = feeAprFromCapitalDays(feesEarned, effectiveCapitalDays, holdingDays);
   return {
     deposited,
     withdrawnPrincipal,
@@ -385,6 +467,8 @@ export type ComputeTokenNativeInput = {
   liquidityAmounts: TokenSideAmounts;
   uncollectedFees: TokenSideAmounts;
   holdingDays: number | null;
+  /** Same chronological principal flows as the USD metrics; omitted = legacy single-deposit denominators. */
+  capitalTimeline?: CapitalTimeline | null;
   decimalsA: number;
   decimalsB: number;
   tickCurrent: number;
@@ -416,10 +500,19 @@ export function computeTokenNativeMetrics(input: ComputeTokenNativeInput): Token
     pnl: sidesToUi(pnlRaw, input.decimalsA, input.decimalsB),
   };
 
-  const perSideFeeAprPct = {
-    a: feeAprFromRatio(amounts.feesEarned.a, amounts.deposited.a, input.holdingDays),
-    b: feeAprFromRatio(amounts.feesEarned.b, amounts.deposited.b, input.holdingDays),
+  const sideCapitalDays = (side: "a" | "b"): number | null | undefined => {
+    if (!input.capitalTimeline) return undefined;
+    const decimals = side === "a" ? input.decimalsA : input.decimalsB;
+    return timeWeightedCapitalDays(input.capitalTimeline, (flow) => rawToUi(flow[side], decimals));
   };
+  const perSideApr = (side: "a" | "b"): number | null => {
+    const capitalDays = sideCapitalDays(side);
+    const deposited = amounts.deposited[side];
+    const effective =
+      capitalDays !== undefined ? capitalDays : input.holdingDays !== null && deposited > 0 ? deposited * input.holdingDays : null;
+    return feeAprFromCapitalDays(amounts.feesEarned[side], effective, input.holdingDays);
+  };
+  const perSideFeeAprPct = { a: perSideApr("a"), b: perSideApr("b") };
 
   let tokenEquivalent: TokenEquivalentBundle | null = null;
   if (input.sameAssetWrap && (input.wrappedSide === "A" || input.wrappedSide === "B")) {
@@ -441,7 +534,13 @@ export function computeTokenNativeMetrics(input: ComputeTokenNativeInput): Token
       uiPriceBPerA,
       basis: `token-equivalent in ${baseSymbol} using current tick mid (NOT historical)`,
       note: `Same-asset RWA pool; TE converts ${wrappedSymbol ?? "wrap"}→${baseSymbol} via 1.0001^tickCurrent × 10^(decA−decB)`,
-      metrics: computeTokenEquivalentSnapshot(amounts, uiPriceBPerA, baseSide, input.holdingDays),
+      metrics: computeTokenEquivalentSnapshot(
+        amounts, uiPriceBPerA, baseSide, input.holdingDays,
+        input.capitalTimeline
+          ? timeWeightedCapitalDays(input.capitalTimeline, (flow) =>
+              toTokenEquivalentUi(sidesToUi(flow, input.decimalsA, input.decimalsB), uiPriceBPerA, baseSide))
+          : undefined,
+      ),
     };
   }
 

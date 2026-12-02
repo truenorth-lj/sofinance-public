@@ -261,6 +261,7 @@ export async function assemblePerformanceResult(input: {
     evaluatedAt: identity.evaluatedAt, uncollectedFees: input.uncollectedFees,
     usdPerRawUnitA: input.pricing.usdPerRawUnitA, usdPerRawUnitB: input.pricing.usdPerRawUnitB,
     decimalsA: identity.decimalsA, decimalsB: identity.decimalsB, openedAt: identity.openedAt,
+    liquidityEmpty: input.metrics.liquidityAmountsRaw.a === "0" && input.metrics.liquidityAmountsRaw.b === "0",
   });
   if (input.incomplete) realizedFeeAprSeries.points = [];
   const stock = input.skipPricing ? null : await buildStockPerformance({

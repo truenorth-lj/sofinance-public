@@ -1,16 +1,20 @@
 import "@/lib/engine-host";
 import { aggregateCashflowsForPosition, type PositionCashflowEvent } from "./position-performance-events";
 import { utcDate, utcDayStart } from "./apr-series";
-import { feeAprFromRatio, holdingDaysFromSeconds, sideUsd } from "@sofinance/engine/position-performance-math";
+import {
+  feeAprFromCapitalDays, holdingDaysFromSeconds, sideUsd, timeWeightedCapitalDays, type CapitalFlow,
+} from "@sofinance/engine/position-performance-math";
+import { capitalFlowsFromHistory } from "./position-capital-flows";
 
-const REALIZED_FEE_APR_SERIES_LABEL = "Position realized fee APR (cumulative, on-chain events)";
+const REALIZED_FEE_APR_SERIES_LABEL = "Calculated position APR (cumulative, on-chain events)";
 
 const REALIZED_FEE_APR_SERIES_ASSUMPTIONS = [
   "Points exist only on event days (open / increase / decrease) and the evaluation day.",
-  "APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices).",
+  "APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices).",
+  "Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile.",
   "Uncollected fees are included only on the evaluation day. Earlier days use collected fees only.",
   "Days without an event are gaps — values are not interpolated.",
-  "Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
+  "Compounded fees count as new principal from the compound time onward.",
 ].join(" ");
 
 export type RealizedFeeAprKind = "event" | "evaluation";
@@ -49,10 +53,15 @@ export function buildRealizedFeeAprSeries(input: {
   decimalsA: number;
   decimalsB: number;
   openedAt: number | null;
+  /** True when the position holds no liquidity now: the evaluation point integrates only up to the last principal flow. */
+  liquidityEmpty?: boolean;
 }): RealizedFeeAprSeries {
   const byDay = new Map<number, RealizedFeeAprPoint>();
   const chronological = [...input.history];
   const cash = aggregateCashflowsForPosition([], input.positionMint, input.poolId);
+  const flows: CapitalFlow[] = [];
+  // Mirrors capitalFlowsFromHistory's placement of events without a block time, so the last point equals the summary tile.
+  let previousTime = input.openedAt !== null && input.openedAt > 0 ? input.openedAt : 0;
 
   for (let index = 0; index < chronological.length; index += 1) {
     const item = chronological[index]!;
@@ -66,9 +75,12 @@ export function buildRealizedFeeAprSeries(input: {
     cash.openCount += delta.openCount;
     cash.increaseCount += delta.increaseCount;
     cash.decreaseCount += delta.decreaseCount;
+    flows.push(...capitalFlowsFromHistory([item], input.positionMint, input.poolId, previousTime));
+    if (item.blockTime !== null && item.blockTime > 0) previousTime = Math.max(item.blockTime, previousTime);
     if (item.blockTime === null || item.blockTime <= 0) continue;
     const point = pointFromCash({
       cash,
+      flows,
       asOf: item.blockTime,
       openedAt: input.openedAt ?? item.blockTime,
       uncollected: { a: 0n, b: 0n },
@@ -82,9 +94,12 @@ export function buildRealizedFeeAprSeries(input: {
     if (point) byDay.set(point.time, point);
   }
 
+  const lastFlow = flows[flows.length - 1];
   const evaluation = pointFromCash({
     cash,
+    flows,
     asOf: input.evaluatedAt,
+    capitalEnd: input.liquidityEmpty && lastFlow ? Math.min(input.evaluatedAt, lastFlow.time) : input.evaluatedAt,
     openedAt: input.openedAt,
     uncollected: input.uncollectedFees,
     includeUncollected: true,
@@ -105,7 +120,10 @@ export function buildRealizedFeeAprSeries(input: {
 
 function pointFromCash(input: {
   cash: ReturnType<typeof aggregateCashflowsForPosition>;
+  flows: readonly CapitalFlow[];
   asOf: number;
+  /** Where capital-days stop (defaults to `asOf`; earlier for an emptied position). */
+  capitalEnd?: number;
   openedAt: number | null;
   uncollected: { a: bigint; b: bigint };
   includeUncollected: boolean;
@@ -134,8 +152,14 @@ function pointFromCash(input: {
     input.usdPerRawUnitB,
   );
   const holdingDays = holdingDaysFromSeconds(Math.max(0, input.asOf - input.openedAt));
-  const aprPct =
-    depositedUsd === null || feesUsd === null ? null : feeAprFromRatio(feesUsd, depositedUsd, holdingDays);
+  const usd = (amounts: { a: bigint; b: bigint }) =>
+    sideUsd(amounts, input.decimalsA, input.decimalsB, input.usdPerRawUnitA, input.usdPerRawUnitB);
+  const capitalDays =
+    depositedUsd === null || !(depositedUsd > 0)
+      ? null
+      : timeWeightedCapitalDays(
+          { startSeconds: input.openedAt, endSeconds: input.capitalEnd ?? input.asOf, flows: input.flows }, usd);
+  const aprPct = feesUsd === null ? null : feeAprFromCapitalDays(feesUsd, capitalDays, holdingDays);
   return {
     time: utcDayStart(input.asOf),
     date: utcDate(input.asOf),

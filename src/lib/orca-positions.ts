@@ -17,6 +17,7 @@ import { rpcConnection, rpcProvider, type RpcProvider } from "@sofinance/engine/
 import { mintAccountHint } from "@sofinance/engine/valuation/multiplier-sources/token2022-scaled-ui";
 import { parseOrcaPositionCashflowEvents } from "./orca-position-events";
 import { aggregateCashflowsForPosition, type PositionEventContext } from "./position-performance-events";
+import { capitalTimelineFromHistory } from "./position-capital-flows";
 import { fetchPositionHistoryTransactions, toChronological, type HistoryConnection } from "./position-performance-history";
 import { type PositionHistoryEvent, type PositionPerformanceResult } from "./position-performance";
 import {
@@ -313,7 +314,9 @@ export async function getOrcaPositionPerformance(positionMint: string, options: 
     liquidityAmounts: snapshot.amounts,
     uncollectedFees: snapshot.uncollected,
   };
-  const metrics = computePositionPerformance({ ...sides, holdingSeconds,
+  const capitalTimeline = capitalTimelineFromHistory({ history, positionMint, poolId: snapshot.poolId,
+    openedAt, evaluatedAt: nowSeconds, liquidityEmpty: snapshot.amounts.a === 0n && snapshot.amounts.b === 0n });
+  const metrics = computePositionPerformance({ ...sides, holdingSeconds, capitalTimeline,
     usdPerRawUnitA: pricing.usdPerRawUnitA, usdPerRawUnitB: pricing.usdPerRawUnitB,
     decimalsA: snapshot.decimalsA, decimalsB: snapshot.decimalsB });
 
@@ -328,7 +331,7 @@ export async function getOrcaPositionPerformance(positionMint: string, options: 
   const wrap = matchWrapPairShape(symbolA ?? "", symbolB ?? "");
   const sameAssetWrap = wrap.matched === true;
   const tokenNative = computeTokenNativeMetrics({
-    ...sides, holdingDays: metrics.holdingDays, decimalsA: snapshot.decimalsA, decimalsB: snapshot.decimalsB,
+    ...sides, holdingDays: metrics.holdingDays, capitalTimeline, decimalsA: snapshot.decimalsA, decimalsB: snapshot.decimalsB,
     tickCurrent: pool.tickCurrentIndex, symbolA, symbolB, sameAssetWrap,
     wrapKind: sameAssetWrap ? wrap.wrapKind : null, wrappedSide: sameAssetWrap ? wrap.wrappedSide : null,
     plainSymbol: sameAssetWrap ? wrap.plainSymbol : null, wrappedSymbol: sameAssetWrap ? wrap.wrappedSymbol : null,

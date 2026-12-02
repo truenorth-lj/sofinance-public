@@ -64,7 +64,7 @@ export function PerformanceSummary({ data, embedded, metadata, showStockPerforma
               price change vs fee income split is shown. */}
           {stock && showStockPerformance && <StockPerformanceTiles stock={stock} showHeader={!embedded}
             pairLabel={tn?.symbolA && tn?.symbolB ? poolPairLabelFromSymbols(tn.symbolA, tn.symbolB, " / ") : null} />}
-          {!hasRecordedDeposits && <p role="status" className="rounded-2xl border border-white/20 bg-white/[0.04] p-3 text-xs leading-5 text-cream/80">No deposit history was found. Current inventory is available, but trading-fee APR needs opening or deposit records.</p>}
+          {!hasRecordedDeposits && <p role="status" className="rounded-2xl border border-white/20 bg-white/[0.04] p-3 text-xs leading-5 text-cream/80">No deposit history was found. Current inventory is available, but position APR needs opening or deposit records.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             <Stat label={holdingTime.label} value={holdingTime.value} description="Time since the earliest recorded position event." />
             {/* Embedded in My positions, the range badge above the tabs already says this. */}
@@ -72,9 +72,9 @@ export function PerformanceSummary({ data, embedded, metadata, showStockPerforma
             {preferTe ? (
               <>
                 <Stat
-                  label="Est. trading-fee APR · not a prediction"
+                  label="Calculated position APR"
                   value={pct(te!.metrics.feeOnlyAprPct)}
-                  description="Estimate: fees accrued so far, annualized. Not a forecast or a promised return."
+                  description="Trading fees accrued so far, annualized by time-weighted capital. Not a forecast or a promised return."
                   unavailableReason={missingReturn(true)}
                   emphasize
                   wide={!embedded}
@@ -92,7 +92,7 @@ export function PerformanceSummary({ data, embedded, metadata, showStockPerforma
               </>
             ) : (
               <>
-                <Stat label="Est. fee-only APR (USD) · not a prediction" value={pct(data.metrics.feeOnlyAprPct)} description="Estimate: fees accrued so far, annualized. Not a forecast or a promised return." unavailableReason={missingReturn(true)} emphasize wide={!embedded} />
+                <Stat label="Calculated position APR (USD)" value={pct(data.metrics.feeOnlyAprPct)} description="Trading fees accrued so far, annualized by time-weighted capital. Not a forecast or a promised return." unavailableReason={missingReturn(true)} emphasize wide={!embedded} />
                 <Stat label="Current equity (USD)" value={money(data.metrics.currentEquityUsd)}
                   description={data.metrics.liquidityUsd !== null && data.metrics.uncollectedFeesUsd !== null ? `Liquidity ${money(data.metrics.liquidityUsd)} + unclaimed fees ${money(data.metrics.uncollectedFeesUsd)}.` : "Liquidity plus unclaimed fees."} />
                 <Stat label="Fees accrued (USD)" value={money(data.metrics.feesEarnedUsd)} description="Collected plus unclaimed fees." />
