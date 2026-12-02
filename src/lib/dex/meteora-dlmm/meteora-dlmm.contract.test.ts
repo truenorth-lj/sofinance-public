@@ -641,6 +641,13 @@ describe("Meteora DLMM adapter specifics", () => {
       expect(step.createsTokenAccounts).toEqual([{ mint: TSLAX, rentLamports: String(rentFor(RWA_TOKEN_ACCOUNT_SPACE)) }]);
     });
 
+    it("reports the wallet's SOL as the server read it, so Compound all budgets on it instead of reading the balance in the browser", async () => {
+      const walletSol = chain.current.get(OWNER)!.lamports;
+      const step = await createMeteoraDlmmAdapter().prepareCompound(key, OWNER, first);
+      expect(step.walletLamports).toBe(String(walletSol));
+      expect(BigInt(step.walletLamports!)).toBeGreaterThan(0n);
+    });
+
     it("leaves the wallet's own pool tokens untouched when it lands (only the claimed fees go back in)", async () => {
       const before = [chain.current.get(ata(TSLA, OWNER)), chain.current.get(ata(TSLAX, OWNER))];
       const step = await createMeteoraDlmmAdapter().prepareCompound(key, OWNER, first);

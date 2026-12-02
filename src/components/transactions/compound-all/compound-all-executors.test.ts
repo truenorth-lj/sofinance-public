@@ -1,5 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Compound all must never read the fee payer's balance from the browser: the spy wraps the real module and the gate tests assert it stays unused.
+const browserRpc = vi.hoisted(() => ({ rpcConnection: vi.fn() }));
+vi.mock("@sofinance/engine/rpc", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@sofinance/engine/rpc")>();
+  browserRpc.rpcConnection.mockImplementation(actual.rpcConnection);
+  return { ...actual, rpcConnection: browserRpc.rpcConnection };
+});
 import bs58 from "bs58";
 import { TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { dexDescriptors } from "@/lib/dex/client";
@@ -451,6 +459,8 @@ describe("detachChecking (Compound all Phase A)", () => {
 describe("fee-payer SOL budget gate", () => {
   const descriptor = dexDescriptors.descriptorFor("meteora-dlmm")!;
   const plenty = 1_000_000_000n;
+  /** What the server's compound prepare reports as the wallet's SOL; undefined omits the field. */
+  let reportedLamports: string | undefined;
   const registryRow = (id: string): CompoundAllRow => ({
     key: `meteora-dlmm:${id}` as const, dex: "meteora-dlmm", flow: "registry", positionId: id,
     partToWallet: false, selected: true, status: "preparing", attempts: 1,
@@ -459,22 +469,30 @@ describe("fee-payer SOL budget gate", () => {
     key: `raydium-clmm:${mint}` as const, dex: "raydium-clmm", flow: "native-harvest", positionId: mint,
     partToWallet: false, selected: true, status: "preparing", attempts: 1,
   });
-  const executors = (wallet: TxWallet, getFeePayerLamports: () => Promise<bigint>) =>
+  const executors = (wallet: TxWallet, getFeePayerLamports?: () => Promise<bigint>) =>
     createCompoundAllExecutors({ wallet, storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
-      cleanupBatch: async () => ({ status: "done" }), confirm: noWait, getFeePayerLamports });
+      cleanupBatch: async () => ({ status: "done" }), confirm: noWait, ...(getFeePayerLamports ? { getFeePayerLamports } : {}) });
   function stepResponse() {
     const tx = new VersionedTransaction(new TransactionMessage({ payerKey: testKeypair(1).publicKey, recentBlockhash: BLOCKHASH, instructions: [] }).compileToV0Message());
     return { step: 1, of: 1, done: true, label: "Claim the position's fees and add them back into it.",
+      ...(reportedLamports !== undefined ? { walletLamports: reportedLamports } : {}),
       prepared: { kind: "solana-tx", transaction: Buffer.from(tx.serialize()).toString("base64"), lastValidBlockHeight: 150, positionMint: "met1",
         sendPermit: "s", landedPermit: "l" } };
   }
   beforeEach(() => {
+    reportedLamports = plenty.toString();
+    browserRpc.rpcConnection.mockClear();
     const base = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (url, init) => {
       if (url === "/api/dex/meteora-dlmm/compound") { requests.push(String(url)); return Response.json(stepResponse()); }
       return base(url, init);
     });
   });
+  /** Everything the row asked the network for went to this app's own routes: no browser RPC, no public mainnet endpoint. */
+  const noBrowserRpc = () => {
+    expect(browserRpc.rpcConnection).not.toHaveBeenCalled();
+    expect(requests.every((url) => url.startsWith("/api/"))).toBe(true);
+  };
 
   it("refuses to prompt when the fee-payer balance is unknown", async () => {
     const base = vi.mocked(fetch).getMockImplementation()!;
@@ -496,27 +514,42 @@ describe("fee-payer SOL budget gate", () => {
     expect(requests).not.toContain("/api/tx-send");
   });
 
-  it("runs the fee-payer gate on a Meteora-first row using a fetched balance, with no prior Raydium prepare", async () => {
-    const getFeePayerLamports = vi.fn(async () => 1_000n);
+  it("a Meteora-first row gates on the walletLamports its prepare returns, and refuses before signing when SOL is short", async () => {
+    reportedLamports = "1000";
     const wallet = signingWallet();
-    const deps = executors(wallet, getFeePayerLamports);
+    const deps = executors(wallet);
     const outcome = await settle(await deps.runRow(registryRow("first"), context()));
-    expect(getFeePayerLamports).toHaveBeenCalled();
-    expect(outcome).toMatchObject({ status: "failed", error: INSUFFICIENT_SOL_FOR_BATCH, retryable: true, notSigned: true });
+    // Refused inside runTx's prepare step, so the pipeline may append "Nothing was sent."; the budget sentence itself is unchanged.
+    expect(outcome).toMatchObject({ status: "failed", error: expect.stringContaining(INSUFFICIENT_SOL_FOR_BATCH), retryable: true, notSigned: true });
     expect(wallet.sign).not.toHaveBeenCalled();
+    expect(requests).toContain("/api/dex/meteora-dlmm/compound");
     expect(requests).not.toContain("/api/tx-send");
+    noBrowserRpc();
   });
 
-  it("a Meteora-first row with a fetched sufficient balance is allowed to prompt", async () => {
-    const getFeePayerLamports = vi.fn(async () => plenty);
+  it("a Meteora-first row with enough server-reported SOL is allowed to prompt, without any browser balance read", async () => {
     const wallet = signingWallet();
     const outcome = await compoundRegistryPosition({ wallet, descriptor, positionKey: "meteora-dlmm:ok", storage: window.localStorage,
-      context: context(), simulate: async () => ({ ok: true }), poll: async () => "confirmed",
-      reserves: new Map(), getFeePayerLamports });
-    expect(getFeePayerLamports).toHaveBeenCalled();
+      context: context(), simulate: async () => ({ ok: true }), poll: async () => "confirmed", reserves: new Map() });
     expect(outcome.status).toBe("done");
     expect(wallet.sign).toHaveBeenCalled();
+    expect(requests).toContain("/api/tx-send");
+    noBrowserRpc();
   });
+
+  it.each([["missing", undefined], ["not a number", "lots"], ["negative", "-5"]] as const)(
+    "a compound prepare whose walletLamports is %s refuses to prompt with the unknown-balance message", async (_name, reported) => {
+      reportedLamports = reported;
+      const wallet = signingWallet();
+      const reserves = new Map<string, ReturnType<typeof solBudgetFromNetworkFee>>();
+      const outcome = await compoundRegistryPosition({ wallet, descriptor, positionKey: "meteora-dlmm:unk", storage: window.localStorage,
+        context: context(), simulate: async () => ({ ok: true }), poll: async () => "confirmed", reserves });
+      expect(outcome).toMatchObject({ status: "failed", error: SOL_BALANCE_UNKNOWN, retryable: true, notSigned: true });
+      expect(wallet.sign).not.toHaveBeenCalled();
+      expect(requests).not.toContain("/api/tx-send");
+      expect(reserves.size).toBe(0);
+      noBrowserRpc();
+    });
 
   it("a later sim that already reflects A's landing does not refuse C after A confirms", async () => {
     const prepared = raydiumCompoundPrepared(positionMint);
@@ -602,13 +635,14 @@ describe("fee-payer SOL budget gate", () => {
     expect(balance).toBeGreaterThanOrEqual(collapsed);
     expect(balance).toBeGreaterThanOrEqual(solBudgetNeededLamports([firstSlice]));
 
+    reportedLamports = balance.toString();
     const reserves = new Map<string, ReturnType<typeof solBudgetFromNetworkFee>>();
     let releaseFirst!: () => void;
     const hang: Promise<TxChainStatus> = new Promise((resolve) => { releaseFirst = () => resolve("confirmed"); });
     const wallet = signingWallet();
     const first = await compoundRegistryPosition({ wallet, descriptor, positionKey: "meteora-dlmm:a", storage: window.localStorage,
       context: context(), simulate: async () => ({ ok: true }), poll: () => hang, overlapConfirm: true,
-      reserves, getFeePayerLamports: async () => balance });
+      reserves });
     expect(first.status).toBe("confirm-pending");
     expect(reserves.size).toBe(1);
     expect(wallet.sign).toHaveBeenCalledTimes(1);
@@ -616,8 +650,8 @@ describe("fee-payer SOL budget gate", () => {
     const secondWallet = signingWallet();
     const second = await compoundRegistryPosition({ wallet: secondWallet, descriptor, positionKey: "meteora-dlmm:b", storage: window.localStorage,
       context: context(), simulate: async () => ({ ok: true }), poll: async () => "confirmed", overlapConfirm: true,
-      reserves, getFeePayerLamports: async () => balance });
-    expect(second).toMatchObject({ status: "failed", error: INSUFFICIENT_SOL_FOR_BATCH, retryable: true, notSigned: true });
+      reserves });
+    expect(second).toMatchObject({ status: "failed", error: expect.stringContaining(INSUFFICIENT_SOL_FOR_BATCH), retryable: true, notSigned: true });
     expect(secondWallet.sign).not.toHaveBeenCalled();
     expect(reserves.size).toBe(1);
     releaseFirst();

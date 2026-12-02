@@ -295,6 +295,8 @@ export type MeteoraCompoundBuilt = BuiltStep & {
   createdTokenAccounts: { mint: string; rentLamports: bigint }[];
   /** Raw fee amounts that go to the wallet instead: the side an out-of-range position cannot hold at the current price. */
   leftoverX: bigint; leftoverY: bigint;
+  /** Wallet SOL read while preparing (before this transaction), for Compound all's fee-payer budget. */
+  walletLamports: bigint;
 };
 
 /**
@@ -350,5 +352,5 @@ export async function buildMeteoraCompound(deps: MeteoraOpenDeps, position: stri
     }
   });
   const positive = (value: bigint) => (value > 0n ? value : 0n);
-  return { ...built, compoundX, compoundY, leftoverX: positive(claimedX) - compoundX, leftoverY: positive(claimedY) - compoundY, createdTokenAccounts };
+  return { ...built, compoundX, compoundY, leftoverX: positive(claimedX) - compoundX, leftoverY: positive(claimedY) - compoundY, createdTokenAccounts, walletLamports: tokens.walletLamports };
 }
