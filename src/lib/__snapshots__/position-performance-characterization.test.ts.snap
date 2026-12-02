@@ -2,7 +2,7 @@
 
 exports[`Meteora position performance characterization > records a pricing failure 1`] = `
 {
-  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100. perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Meteora DLMM: token X/Y are reported as A/B; fees are claimed separately from withdrawals; rewards are not included; ledger liquidity is 0 because DLMM events report token amounts, not bin shares.",
+  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100). perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Meteora DLMM: token X/Y are reported as A/B; fees are claimed separately from withdrawals; rewards are not included; ledger liquidity is 0 because DLMM events report token amounts, not bin shares.",
   "cashflows": {
     "decreaseCount": 25,
     "depositedA": "267983",
@@ -61,7 +61,7 @@ exports[`Meteora position performance characterization > records a pricing failu
   "method": "Discover txs via getSignaturesForAddress + bounded-parallel getParsedTransaction batches (SOLANA_RPC_URL / provider pool, falling back to public RPC when a parsed tx fails). Parse Raydium Anchor events from tx logs: CreatePersonalPositionEvent, IncreaseLiquidityEvent, DecreaseLiquidityEvent (exact deposit/withdraw/fee amounts). If logs are truncated, recover matched opening/add/collect operations from actual inner token transfers; withdrawals require an instruction-scoped LiquidityCalculateEvent to separate principal and fees, otherwise report incomplete history. Current equity = LiquidityMath amounts for position L + uncollected fees (feeGrowth inside − lastInside) × L / Q64 + tokenFeesOwed (same as compound-state). USD optional via Jupiter Price API v3 (fallback: Raydium pool mid × stable) at evaluation time (NOT historical).",
   "metrics": {
     "annualizedReturnPct": null,
-    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
+    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
     "currentEquityRaw": {
       "a": "68",
       "b": "74",
@@ -136,8 +136,8 @@ exports[`Meteora position performance characterization > records a pricing failu
   },
   "rangeSide": "inside",
   "realizedFeeAprSeries": {
-    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices). Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
-    "label": "Position realized fee APR (cumulative, on-chain events)",
+    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices). Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile. Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new principal from the compound time onward.",
+    "label": "Calculated position APR (cumulative, on-chain events)",
     "points": [
       {
         "aprPct": null,
@@ -357,8 +357,8 @@ exports[`Meteora position performance characterization > records a pricing failu
       },
     },
     "perSideFeeAprPct": {
-      "a": 0.4812252291367205,
-      "b": 0.4742777937000635,
+      "a": 6.162835142357022,
+      "b": 6.340607596913932,
     },
     "sameAssetWrap": false,
     "symbolA": "cbBTC",
@@ -373,7 +373,7 @@ exports[`Meteora position performance characterization > records a pricing failu
 
 exports[`Meteora position performance characterization > records full history 1`] = `
 {
-  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100. perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Meteora DLMM: token X/Y are reported as A/B; fees are claimed separately from withdrawals; rewards are not included; ledger liquidity is 0 because DLMM events report token amounts, not bin shares.",
+  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100). perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Meteora DLMM: token X/Y are reported as A/B; fees are claimed separately from withdrawals; rewards are not included; ledger liquidity is 0 because DLMM events report token amounts, not bin shares.",
   "cashflows": {
     "decreaseCount": 25,
     "depositedA": "267983",
@@ -432,7 +432,7 @@ exports[`Meteora position performance characterization > records full history 1`
   "method": "Discover txs via getSignaturesForAddress + bounded-parallel getParsedTransaction batches (SOLANA_RPC_URL / provider pool, falling back to public RPC when a parsed tx fails). Parse Raydium Anchor events from tx logs: CreatePersonalPositionEvent, IncreaseLiquidityEvent, DecreaseLiquidityEvent (exact deposit/withdraw/fee amounts). If logs are truncated, recover matched opening/add/collect operations from actual inner token transfers; withdrawals require an instruction-scoped LiquidityCalculateEvent to separate principal and fees, otherwise report incomplete history. Current equity = LiquidityMath amounts for position L + uncollected fees (feeGrowth inside − lastInside) × L / Q64 + tokenFeesOwed (same as compound-state). USD optional via Jupiter Price API v3 (fallback: Raydium pool mid × stable) at evaluation time (NOT historical).",
   "metrics": {
     "annualizedReturnPct": 0.5194726876056204,
-    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
+    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
     "currentEquityRaw": {
       "a": "68",
       "b": "74",
@@ -443,7 +443,7 @@ exports[`Meteora position performance characterization > records full history 1`
       "b": "287259",
     },
     "depositedUsd": 555.242,
-    "feeOnlyAprPct": 0.47763091646567146,
+    "feeOnlyAprPct": 6.252898191191514,
     "feesCollectedRaw": {
       "a": "2713",
       "b": "2864",
@@ -510,8 +510,8 @@ exports[`Meteora position performance characterization > records full history 1`
   },
   "rangeSide": "inside",
   "realizedFeeAprSeries": {
-    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices). Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
-    "label": "Position realized fee APR (cumulative, on-chain events)",
+    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices). Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile. Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new principal from the compound time onward.",
+    "label": "Calculated position APR (cumulative, on-chain events)",
     "points": [
       {
         "aprPct": null,
@@ -521,28 +521,28 @@ exports[`Meteora position performance characterization > records full history 1`
         "time": 1731974400,
       },
       {
-        "aprPct": 18.027502590050094,
+        "aprPct": 18.02750259005009,
         "date": "2024-11-25",
         "includeUncollected": false,
         "kind": "event",
         "time": 1732492800,
       },
       {
-        "aprPct": 16.843480014344973,
+        "aprPct": 16.84348001434497,
         "date": "2024-11-26",
         "includeUncollected": false,
         "kind": "event",
         "time": 1732579200,
       },
       {
-        "aprPct": 16.067428608733007,
+        "aprPct": 16.067428608733003,
         "date": "2024-11-27",
         "includeUncollected": false,
         "kind": "event",
         "time": 1732665600,
       },
       {
-        "aprPct": 14.175106569161997,
+        "aprPct": 14.175106569161992,
         "date": "2024-11-30",
         "includeUncollected": false,
         "kind": "event",
@@ -563,7 +563,7 @@ exports[`Meteora position performance characterization > records full history 1`
         "time": 1733184000,
       },
       {
-        "aprPct": 12.269058005749852,
+        "aprPct": 12.26905800574985,
         "date": "2024-12-07",
         "includeUncollected": false,
         "kind": "event",
@@ -591,14 +591,14 @@ exports[`Meteora position performance characterization > records full history 1`
         "time": 1734307200,
       },
       {
-        "aprPct": 9.210653394463646,
+        "aprPct": 9.210653394463648,
         "date": "2024-12-19",
         "includeUncollected": false,
         "kind": "event",
         "time": 1734566400,
       },
       {
-        "aprPct": 8.82385842710439,
+        "aprPct": 8.823858427104392,
         "date": "2024-12-22",
         "includeUncollected": false,
         "kind": "event",
@@ -626,14 +626,14 @@ exports[`Meteora position performance characterization > records full history 1`
         "time": 1736121600,
       },
       {
-        "aprPct": 7.0035175075913,
+        "aprPct": 7.003517507591302,
         "date": "2025-01-08",
         "includeUncollected": false,
         "kind": "event",
         "time": 1736294400,
       },
       {
-        "aprPct": 6.8853019960641415,
+        "aprPct": 6.885301996064143,
         "date": "2025-01-09",
         "includeUncollected": false,
         "kind": "event",
@@ -647,35 +647,35 @@ exports[`Meteora position performance characterization > records full history 1`
         "time": 1736640000,
       },
       {
-        "aprPct": 6.163716641683824,
+        "aprPct": 6.37413488952313,
         "date": "2025-01-15",
         "includeUncollected": false,
         "kind": "event",
         "time": 1736899200,
       },
       {
-        "aprPct": 6.06073782298649,
+        "aprPct": 6.260360325885879,
         "date": "2025-01-17",
         "includeUncollected": false,
         "kind": "event",
         "time": 1737072000,
       },
       {
-        "aprPct": 6.067134777913774,
+        "aprPct": 6.26414893655612,
         "date": "2025-01-18",
         "includeUncollected": false,
         "kind": "event",
         "time": 1737158400,
       },
       {
-        "aprPct": 5.9108058606464695,
+        "aprPct": 6.097641757698036,
         "date": "2025-01-20",
         "includeUncollected": false,
         "kind": "event",
         "time": 1737331200,
       },
       {
-        "aprPct": 0.47763091646567146,
+        "aprPct": 6.252898191191514,
         "date": "2027-01-15",
         "includeUncollected": true,
         "kind": "evaluation",
@@ -731,8 +731,8 @@ exports[`Meteora position performance characterization > records full history 1`
       },
     },
     "perSideFeeAprPct": {
-      "a": 0.4812252291367205,
-      "b": 0.4742777937000635,
+      "a": 6.162835142357022,
+      "b": 6.340607596913932,
     },
     "sameAssetWrap": false,
     "symbolA": "cbBTC",
@@ -747,7 +747,7 @@ exports[`Meteora position performance characterization > records full history 1`
 
 exports[`Meteora position performance characterization > records skipPricing 1`] = `
 {
-  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100. perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Meteora DLMM: token X/Y are reported as A/B; fees are claimed separately from withdrawals; rewards are not included; ledger liquidity is 0 because DLMM events report token amounts, not bin shares.",
+  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100). perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Meteora DLMM: token X/Y are reported as A/B; fees are claimed separately from withdrawals; rewards are not included; ledger liquidity is 0 because DLMM events report token amounts, not bin shares.",
   "cashflows": {
     "decreaseCount": 25,
     "depositedA": "267983",
@@ -806,7 +806,7 @@ exports[`Meteora position performance characterization > records skipPricing 1`]
   "method": "Discover txs via getSignaturesForAddress + bounded-parallel getParsedTransaction batches (SOLANA_RPC_URL / provider pool, falling back to public RPC when a parsed tx fails). Parse Raydium Anchor events from tx logs: CreatePersonalPositionEvent, IncreaseLiquidityEvent, DecreaseLiquidityEvent (exact deposit/withdraw/fee amounts). If logs are truncated, recover matched opening/add/collect operations from actual inner token transfers; withdrawals require an instruction-scoped LiquidityCalculateEvent to separate principal and fees, otherwise report incomplete history. Current equity = LiquidityMath amounts for position L + uncollected fees (feeGrowth inside − lastInside) × L / Q64 + tokenFeesOwed (same as compound-state). USD optional via Jupiter Price API v3 (fallback: Raydium pool mid × stable) at evaluation time (NOT historical).",
   "metrics": {
     "annualizedReturnPct": null,
-    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
+    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
     "currentEquityRaw": {
       "a": "68",
       "b": "74",
@@ -881,8 +881,8 @@ exports[`Meteora position performance characterization > records skipPricing 1`]
   },
   "rangeSide": "inside",
   "realizedFeeAprSeries": {
-    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices). Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
-    "label": "Position realized fee APR (cumulative, on-chain events)",
+    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices). Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile. Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new principal from the compound time onward.",
+    "label": "Calculated position APR (cumulative, on-chain events)",
     "points": [
       {
         "aprPct": null,
@@ -1102,8 +1102,8 @@ exports[`Meteora position performance characterization > records skipPricing 1`]
       },
     },
     "perSideFeeAprPct": {
-      "a": 0.4812252291367205,
-      "b": 0.4742777937000635,
+      "a": 6.162835142357022,
+      "b": 6.340607596913932,
     },
     "sameAssetWrap": false,
     "symbolA": "cbBTC",
@@ -1118,7 +1118,7 @@ exports[`Meteora position performance characterization > records skipPricing 1`]
 
 exports[`Meteora position performance characterization > records truncated history 1`] = `
 {
-  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100. perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Meteora DLMM: token X/Y are reported as A/B; fees are claimed separately from withdrawals; rewards are not included; ledger liquidity is 0 because DLMM events report token amounts, not bin shares. Position history is incomplete; return percentages are unavailable until the full history is available.",
+  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100). perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Meteora DLMM: token X/Y are reported as A/B; fees are claimed separately from withdrawals; rewards are not included; ledger liquidity is 0 because DLMM events report token amounts, not bin shares. Position history is incomplete; return percentages are unavailable until the full history is available.",
   "cashflows": {
     "decreaseCount": 25,
     "depositedA": "2652",
@@ -1176,7 +1176,7 @@ exports[`Meteora position performance characterization > records truncated histo
   "method": "Discover txs via getSignaturesForAddress + bounded-parallel getParsedTransaction batches (SOLANA_RPC_URL / provider pool, falling back to public RPC when a parsed tx fails). Parse Raydium Anchor events from tx logs: CreatePersonalPositionEvent, IncreaseLiquidityEvent, DecreaseLiquidityEvent (exact deposit/withdraw/fee amounts). If logs are truncated, recover matched opening/add/collect operations from actual inner token transfers; withdrawals require an instruction-scoped LiquidityCalculateEvent to separate principal and fees, otherwise report incomplete history. Current equity = LiquidityMath amounts for position L + uncollected fees (feeGrowth inside − lastInside) × L / Q64 + tokenFeesOwed (same as compound-state). USD optional via Jupiter Price API v3 (fallback: Raydium pool mid × stable) at evaluation time (NOT historical).",
   "metrics": {
     "annualizedReturnPct": null,
-    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
+    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
     "currentEquityRaw": {
       "a": "68",
       "b": "74",
@@ -1254,8 +1254,8 @@ exports[`Meteora position performance characterization > records truncated histo
   },
   "rangeSide": "inside",
   "realizedFeeAprSeries": {
-    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices). Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
-    "label": "Position realized fee APR (cumulative, on-chain events)",
+    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices). Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile. Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new principal from the compound time onward.",
+    "label": "Calculated position APR (cumulative, on-chain events)",
     "points": [],
   },
   "signatureCount": 500,
@@ -1322,7 +1322,7 @@ exports[`Meteora position performance characterization > records truncated histo
 
 exports[`Orca position performance characterization > records a pricing failure 1`] = `
 {
-  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100. perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Orca: fees are collected separately from withdrawals; rewards are not included.",
+  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100). perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Orca: fees are collected separately from withdrawals; rewards are not included.",
   "cashflows": {
     "decreaseCount": 13,
     "depositedA": "982386",
@@ -1388,7 +1388,7 @@ exports[`Orca position performance characterization > records a pricing failure 
   "method": "Discover txs via getSignaturesForAddress + bounded-parallel getParsedTransaction batches (SOLANA_RPC_URL / provider pool, falling back to public RPC when a parsed tx fails). Parse Raydium Anchor events from tx logs: CreatePersonalPositionEvent, IncreaseLiquidityEvent, DecreaseLiquidityEvent (exact deposit/withdraw/fee amounts). If logs are truncated, recover matched opening/add/collect operations from actual inner token transfers; withdrawals require an instruction-scoped LiquidityCalculateEvent to separate principal and fees, otherwise report incomplete history. Current equity = LiquidityMath amounts for position L + uncollected fees (feeGrowth inside − lastInside) × L / Q64 + tokenFeesOwed (same as compound-state). USD optional via Jupiter Price API v3 (fallback: Raydium pool mid × stable) at evaluation time (NOT historical).",
   "metrics": {
     "annualizedReturnPct": null,
-    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
+    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
     "currentEquityRaw": {
       "a": "574598",
       "b": "145",
@@ -1463,8 +1463,8 @@ exports[`Orca position performance characterization > records a pricing failure 
   },
   "rangeSide": "below",
   "realizedFeeAprSeries": {
-    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices). Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
-    "label": "Position realized fee APR (cumulative, on-chain events)",
+    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices). Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile. Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new principal from the compound time onward.",
+    "label": "Calculated position APR (cumulative, on-chain events)",
     "points": [
       {
         "aprPct": null,
@@ -1614,8 +1614,8 @@ exports[`Orca position performance characterization > records a pricing failure 
       },
     },
     "perSideFeeAprPct": {
-      "a": 0.2659286677095031,
-      "b": 2.574146413414389,
+      "a": 0.7152789046771958,
+      "b": 2.715435202159314,
     },
     "sameAssetWrap": false,
     "symbolA": "cbBTC",
@@ -1630,7 +1630,7 @@ exports[`Orca position performance characterization > records a pricing failure 
 
 exports[`Orca position performance characterization > records full history 1`] = `
 {
-  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100. perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Orca: fees are collected separately from withdrawals; rewards are not included.",
+  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100). perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Orca: fees are collected separately from withdrawals; rewards are not included.",
   "cashflows": {
     "decreaseCount": 13,
     "depositedA": "982386",
@@ -1696,7 +1696,7 @@ exports[`Orca position performance characterization > records full history 1`] =
   "method": "Discover txs via getSignaturesForAddress + bounded-parallel getParsedTransaction batches (SOLANA_RPC_URL / provider pool, falling back to public RPC when a parsed tx fails). Parse Raydium Anchor events from tx logs: CreatePersonalPositionEvent, IncreaseLiquidityEvent, DecreaseLiquidityEvent (exact deposit/withdraw/fee amounts). If logs are truncated, recover matched opening/add/collect operations from actual inner token transfers; withdrawals require an instruction-scoped LiquidityCalculateEvent to separate principal and fees, otherwise report incomplete history. Current equity = LiquidityMath amounts for position L + uncollected fees (feeGrowth inside − lastInside) × L / Q64 + tokenFeesOwed (same as compound-state). USD optional via Jupiter Price API v3 (fallback: Raydium pool mid × stable) at evaluation time (NOT historical).",
   "metrics": {
     "annualizedReturnPct": 0.4566184498235532,
-    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
+    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
     "currentEquityRaw": {
       "a": "574598",
       "b": "145",
@@ -1707,7 +1707,7 @@ exports[`Orca position performance characterization > records full history 1`] =
       "b": "101184",
     },
     "depositedUsd": 1083.57,
-    "feeOnlyAprPct": 0.4814705379914445,
+    "feeOnlyAprPct": 1.2208814884339747,
     "feesCollectedRaw": {
       "a": "2192",
       "b": "2186",
@@ -1774,8 +1774,8 @@ exports[`Orca position performance characterization > records full history 1`] =
   },
   "rangeSide": "below",
   "realizedFeeAprSeries": {
-    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices). Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
-    "label": "Position realized fee APR (cumulative, on-chain events)",
+    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices). Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile. Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new principal from the compound time onward.",
+    "label": "Calculated position APR (cumulative, on-chain events)",
     "points": [
       {
         "aprPct": null,
@@ -1785,91 +1785,91 @@ exports[`Orca position performance characterization > records full history 1`] =
         "time": 1771718400,
       },
       {
-        "aprPct": 2.5223184807671153,
+        "aprPct": 3.2076406648689564,
         "date": "2026-03-01",
         "includeUncollected": false,
         "kind": "event",
         "time": 1772323200,
       },
       {
-        "aprPct": 3.669341223401316,
+        "aprPct": 4.8858588469242425,
         "date": "2026-03-08",
         "includeUncollected": false,
         "kind": "event",
         "time": 1772928000,
       },
       {
-        "aprPct": 3.1004396779864414,
+        "aprPct": 4.008839303147931,
         "date": "2026-03-16",
         "includeUncollected": false,
         "kind": "event",
         "time": 1773619200,
       },
       {
-        "aprPct": 2.2430330470672954,
+        "aprPct": 3.2767029906055116,
         "date": "2026-03-22",
         "includeUncollected": false,
         "kind": "event",
         "time": 1774137600,
       },
       {
-        "aprPct": 1.584961199807958,
+        "aprPct": 2.681049684478272,
         "date": "2026-03-29",
         "includeUncollected": false,
         "kind": "event",
         "time": 1774742400,
       },
       {
-        "aprPct": 4.007352710047419,
+        "aprPct": 6.685816231998122,
         "date": "2026-04-05",
         "includeUncollected": false,
         "kind": "event",
         "time": 1775347200,
       },
       {
-        "aprPct": 3.541132117549164,
+        "aprPct": 5.718339797959103,
         "date": "2026-04-13",
         "includeUncollected": false,
         "kind": "event",
         "time": 1776038400,
       },
       {
-        "aprPct": 3.9555033478641484,
+        "aprPct": 6.185021909385894,
         "date": "2026-04-19",
         "includeUncollected": false,
         "kind": "event",
         "time": 1776556800,
       },
       {
-        "aprPct": 4.8458798060472885,
+        "aprPct": 7.315088963467738,
         "date": "2026-05-02",
         "includeUncollected": false,
         "kind": "event",
         "time": 1777680000,
       },
       {
-        "aprPct": 3.6045384003974195,
+        "aprPct": 5.438002454417715,
         "date": "2026-06-08",
         "includeUncollected": false,
         "kind": "event",
         "time": 1780876800,
       },
       {
-        "aprPct": 1.675854765363778,
+        "aprPct": 2.651125147293435,
         "date": "2026-08-22",
         "includeUncollected": false,
         "kind": "event",
         "time": 1787356800,
       },
       {
-        "aprPct": 0.6790266887148024,
+        "aprPct": 2.0841356005584704,
         "date": "2026-09-27",
         "includeUncollected": false,
         "kind": "event",
         "time": 1790467200,
       },
       {
-        "aprPct": 0.4814705379914445,
+        "aprPct": 1.2208814884339747,
         "date": "2027-01-15",
         "includeUncollected": true,
         "kind": "evaluation",
@@ -1925,8 +1925,8 @@ exports[`Orca position performance characterization > records full history 1`] =
       },
     },
     "perSideFeeAprPct": {
-      "a": 0.2659286677095031,
-      "b": 2.574146413414389,
+      "a": 0.7152789046771958,
+      "b": 2.715435202159314,
     },
     "sameAssetWrap": false,
     "symbolA": "cbBTC",
@@ -1941,7 +1941,7 @@ exports[`Orca position performance characterization > records full history 1`] =
 
 exports[`Orca position performance characterization > records skipPricing 1`] = `
 {
-  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100. perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Orca: fees are collected separately from withdrawals; rewards are not included.",
+  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100). perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Orca: fees are collected separately from withdrawals; rewards are not included.",
   "cashflows": {
     "decreaseCount": 13,
     "depositedA": "982386",
@@ -2007,7 +2007,7 @@ exports[`Orca position performance characterization > records skipPricing 1`] = 
   "method": "Discover txs via getSignaturesForAddress + bounded-parallel getParsedTransaction batches (SOLANA_RPC_URL / provider pool, falling back to public RPC when a parsed tx fails). Parse Raydium Anchor events from tx logs: CreatePersonalPositionEvent, IncreaseLiquidityEvent, DecreaseLiquidityEvent (exact deposit/withdraw/fee amounts). If logs are truncated, recover matched opening/add/collect operations from actual inner token transfers; withdrawals require an instruction-scoped LiquidityCalculateEvent to separate principal and fees, otherwise report incomplete history. Current equity = LiquidityMath amounts for position L + uncollected fees (feeGrowth inside − lastInside) × L / Q64 + tokenFeesOwed (same as compound-state). USD optional via Jupiter Price API v3 (fallback: Raydium pool mid × stable) at evaluation time (NOT historical).",
   "metrics": {
     "annualizedReturnPct": null,
-    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
+    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
     "currentEquityRaw": {
       "a": "574598",
       "b": "145",
@@ -2082,8 +2082,8 @@ exports[`Orca position performance characterization > records skipPricing 1`] = 
   },
   "rangeSide": "below",
   "realizedFeeAprSeries": {
-    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices). Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
-    "label": "Position realized fee APR (cumulative, on-chain events)",
+    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices). Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile. Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new principal from the compound time onward.",
+    "label": "Calculated position APR (cumulative, on-chain events)",
     "points": [
       {
         "aprPct": null,
@@ -2233,8 +2233,8 @@ exports[`Orca position performance characterization > records skipPricing 1`] = 
       },
     },
     "perSideFeeAprPct": {
-      "a": 0.2659286677095031,
-      "b": 2.574146413414389,
+      "a": 0.7152789046771958,
+      "b": 2.715435202159314,
     },
     "sameAssetWrap": false,
     "symbolA": "cbBTC",
@@ -2249,7 +2249,7 @@ exports[`Orca position performance characterization > records skipPricing 1`] = 
 
 exports[`Orca position performance characterization > records truncated history 1`] = `
 {
-  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100. perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Orca: fees are collected separately from withdrawals; rewards are not included. Position history is incomplete; return percentages are unavailable until the full history is available.",
+  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100). perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Orca: fees are collected separately from withdrawals; rewards are not included. Position history is incomplete; return percentages are unavailable until the full history is available.",
   "cashflows": {
     "decreaseCount": 13,
     "depositedA": "946537",
@@ -2314,7 +2314,7 @@ exports[`Orca position performance characterization > records truncated history 
   "method": "Discover txs via getSignaturesForAddress + bounded-parallel getParsedTransaction batches (SOLANA_RPC_URL / provider pool, falling back to public RPC when a parsed tx fails). Parse Raydium Anchor events from tx logs: CreatePersonalPositionEvent, IncreaseLiquidityEvent, DecreaseLiquidityEvent (exact deposit/withdraw/fee amounts). If logs are truncated, recover matched opening/add/collect operations from actual inner token transfers; withdrawals require an instruction-scoped LiquidityCalculateEvent to separate principal and fees, otherwise report incomplete history. Current equity = LiquidityMath amounts for position L + uncollected fees (feeGrowth inside − lastInside) × L / Q64 + tokenFeesOwed (same as compound-state). USD optional via Jupiter Price API v3 (fallback: Raydium pool mid × stable) at evaluation time (NOT historical).",
   "metrics": {
     "annualizedReturnPct": null,
-    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
+    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
     "currentEquityRaw": {
       "a": "574598",
       "b": "145",
@@ -2392,8 +2392,8 @@ exports[`Orca position performance characterization > records truncated history 
   },
   "rangeSide": "below",
   "realizedFeeAprSeries": {
-    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices). Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
-    "label": "Position realized fee APR (cumulative, on-chain events)",
+    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices). Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile. Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new principal from the compound time onward.",
+    "label": "Calculated position APR (cumulative, on-chain events)",
     "points": [],
   },
   "signatureCount": 500,
@@ -2460,7 +2460,7 @@ exports[`Orca position performance characterization > records truncated history 
 
 exports[`Raydium position performance characterization > records a pricing failure 1`] = `
 {
-  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100. perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time).",
+  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100). perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time).",
   "cashflows": {
     "decreaseCount": 0,
     "depositedA": "100000000",
@@ -2495,7 +2495,7 @@ exports[`Raydium position performance characterization > records a pricing failu
   "method": "Discover txs via getSignaturesForAddress + bounded-parallel getParsedTransaction batches (SOLANA_RPC_URL / provider pool, falling back to public RPC when a parsed tx fails). Parse Raydium Anchor events from tx logs: CreatePersonalPositionEvent, IncreaseLiquidityEvent, DecreaseLiquidityEvent (exact deposit/withdraw/fee amounts). If logs are truncated, recover matched opening/add/collect operations from actual inner token transfers; withdrawals require an instruction-scoped LiquidityCalculateEvent to separate principal and fees, otherwise report incomplete history. Current equity = LiquidityMath amounts for position L + uncollected fees (feeGrowth inside − lastInside) × L / Q64 + tokenFeesOwed (same as compound-state). USD optional via Jupiter Price API v3 (fallback: Raydium pool mid × stable) at evaluation time (NOT historical).",
   "metrics": {
     "annualizedReturnPct": null,
-    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
+    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
     "currentEquityRaw": {
       "a": "66",
       "b": "49",
@@ -2570,8 +2570,8 @@ exports[`Raydium position performance characterization > records a pricing failu
   },
   "rangeSide": "inside",
   "realizedFeeAprSeries": {
-    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices). Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
-    "label": "Position realized fee APR (cumulative, on-chain events)",
+    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices). Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile. Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new principal from the compound time onward.",
+    "label": "Calculated position APR (cumulative, on-chain events)",
     "points": [
       {
         "aprPct": null,
@@ -2637,7 +2637,7 @@ exports[`Raydium position performance characterization > records a pricing failu
       },
     },
     "perSideFeeAprPct": {
-      "a": 0.00000536112,
+      "a": 0.000005361119999999999,
       "b": 0,
     },
     "sameAssetWrap": false,
@@ -2653,7 +2653,7 @@ exports[`Raydium position performance characterization > records a pricing failu
 
 exports[`Raydium position performance characterization > records full history 1`] = `
 {
-  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100. perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time).",
+  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100). perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time).",
   "cashflows": {
     "decreaseCount": 0,
     "depositedA": "100000000",
@@ -2688,7 +2688,7 @@ exports[`Raydium position performance characterization > records full history 1`
   "method": "Discover txs via getSignaturesForAddress + bounded-parallel getParsedTransaction batches (SOLANA_RPC_URL / provider pool, falling back to public RPC when a parsed tx fails). Parse Raydium Anchor events from tx logs: CreatePersonalPositionEvent, IncreaseLiquidityEvent, DecreaseLiquidityEvent (exact deposit/withdraw/fee amounts). If logs are truncated, recover matched opening/add/collect operations from actual inner token transfers; withdrawals require an instruction-scoped LiquidityCalculateEvent to separate principal and fees, otherwise report incomplete history. Current equity = LiquidityMath amounts for position L + uncollected fees (feeGrowth inside − lastInside) × L / Q64 + tokenFeesOwed (same as compound-state). USD optional via Jupiter Price API v3 (fallback: Raydium pool mid × stable) at evaluation time (NOT historical).",
   "metrics": {
     "annualizedReturnPct": -31.5359818668,
-    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
+    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
     "currentEquityRaw": {
       "a": "66",
       "b": "49",
@@ -2699,7 +2699,7 @@ exports[`Raydium position performance characterization > records full history 1`
       "b": "100000000",
     },
     "depositedUsd": 20000000,
-    "feeOnlyAprPct": 0.00000268056,
+    "feeOnlyAprPct": 0.0000026805599999999995,
     "feesCollectedRaw": {
       "a": "0",
       "b": "0",
@@ -2766,8 +2766,8 @@ exports[`Raydium position performance characterization > records full history 1`
   },
   "rangeSide": "inside",
   "realizedFeeAprSeries": {
-    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices). Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
-    "label": "Position realized fee APR (cumulative, on-chain events)",
+    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices). Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile. Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new principal from the compound time onward.",
+    "label": "Calculated position APR (cumulative, on-chain events)",
     "points": [
       {
         "aprPct": null,
@@ -2777,7 +2777,7 @@ exports[`Raydium position performance characterization > records full history 1`
         "time": 1699920000,
       },
       {
-        "aprPct": 0.00000268056,
+        "aprPct": 0.0000026805599999999995,
         "date": "2027-01-15",
         "includeUncollected": true,
         "kind": "evaluation",
@@ -2833,7 +2833,7 @@ exports[`Raydium position performance characterization > records full history 1`
       },
     },
     "perSideFeeAprPct": {
-      "a": 0.00000536112,
+      "a": 0.000005361119999999999,
       "b": 0,
     },
     "sameAssetWrap": false,
@@ -2849,7 +2849,7 @@ exports[`Raydium position performance characterization > records full history 1`
 
 exports[`Raydium position performance characterization > records skipPricing 1`] = `
 {
-  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100. perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time).",
+  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100). perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time).",
   "cashflows": {
     "decreaseCount": 0,
     "depositedA": "100000000",
@@ -2884,7 +2884,7 @@ exports[`Raydium position performance characterization > records skipPricing 1`]
   "method": "Discover txs via getSignaturesForAddress + bounded-parallel getParsedTransaction batches (SOLANA_RPC_URL / provider pool, falling back to public RPC when a parsed tx fails). Parse Raydium Anchor events from tx logs: CreatePersonalPositionEvent, IncreaseLiquidityEvent, DecreaseLiquidityEvent (exact deposit/withdraw/fee amounts). If logs are truncated, recover matched opening/add/collect operations from actual inner token transfers; withdrawals require an instruction-scoped LiquidityCalculateEvent to separate principal and fees, otherwise report incomplete history. Current equity = LiquidityMath amounts for position L + uncollected fees (feeGrowth inside − lastInside) × L / Q64 + tokenFeesOwed (same as compound-state). USD optional via Jupiter Price API v3 (fallback: Raydium pool mid × stable) at evaluation time (NOT historical).",
   "metrics": {
     "annualizedReturnPct": null,
-    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
+    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
     "currentEquityRaw": {
       "a": "66",
       "b": "49",
@@ -2959,8 +2959,8 @@ exports[`Raydium position performance characterization > records skipPricing 1`]
   },
   "rangeSide": "inside",
   "realizedFeeAprSeries": {
-    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices). Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
-    "label": "Position realized fee APR (cumulative, on-chain events)",
+    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices). Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile. Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new principal from the compound time onward.",
+    "label": "Calculated position APR (cumulative, on-chain events)",
     "points": [
       {
         "aprPct": null,
@@ -3026,7 +3026,7 @@ exports[`Raydium position performance characterization > records skipPricing 1`]
       },
     },
     "perSideFeeAprPct": {
-      "a": 0.00000536112,
+      "a": 0.000005361119999999999,
       "b": 0,
     },
     "sameAssetWrap": false,
@@ -3042,7 +3042,7 @@ exports[`Raydium position performance characterization > records skipPricing 1`]
 
 exports[`Raydium position performance characterization > records truncated history 1`] = `
 {
-  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / deposited_TE × 365 / holdingDays × 100. perSideFeeAprPct = feesEarned_side / deposited_side × 365 / holdingDays × 100 (UI amounts). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Position history is incomplete; return percentages are unavailable until backfill and missing transactions are resolved.",
+  "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing. Token-native metrics use on-chain raw amounts converted to UI decimals. Same-asset wrap pairs: TE uses current tick mid (NOT historical): uiPriceBPerA = 1.0001^tickCurrent × 10^(decA−decB). Prefer TE in the plain/base ticker (not the wrapped side); also expose raw A/B. holdingPeriodReturnPct_TE = pnl_TE / deposited_TE × 100. annualizedReturnPct_TE = holdingPeriodReturnPct_TE × 365 / holdingDays (simple). feeOnlyAprPct_TE = feesEarned_TE / Σ(activeCapital_TE × days) × 365 × 100 (time-weighted average capital; a single deposit reduces to feesEarned_TE / deposited_TE × 365 / holdingDays × 100). perSideFeeAprPct = feesEarned_side / Σ(activeCapital_side × days) × 365 × 100 (UI amounts, same time weighting). USD remains optional/secondary (current Jupiter/Raydium prices, not tx-time). Position history is incomplete; return percentages are unavailable until backfill and missing transactions are resolved.",
   "cashflows": {
     "decreaseCount": 0,
     "depositedA": "0",
@@ -3075,7 +3075,7 @@ exports[`Raydium position performance characterization > records truncated histo
   "method": "Discover txs via getSignaturesForAddress + bounded-parallel getParsedTransaction batches (SOLANA_RPC_URL / provider pool, falling back to public RPC when a parsed tx fails). Parse Raydium Anchor events from tx logs: CreatePersonalPositionEvent, IncreaseLiquidityEvent, DecreaseLiquidityEvent (exact deposit/withdraw/fee amounts). If logs are truncated, recover matched opening/add/collect operations from actual inner token transfers; withdrawals require an instruction-scoped LiquidityCalculateEvent to separate principal and fees, otherwise report incomplete history. Current equity = LiquidityMath amounts for position L + uncollected fees (feeGrowth inside − lastInside) × L / Q64 + tokenFeesOwed (same as compound-state). USD optional via Jupiter Price API v3 (fallback: Raydium pool mid × stable) at evaluation time (NOT historical).",
   "metrics": {
     "annualizedReturnPct": null,
-    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / deposited × 365 / holdingDays × 100 (TE when available; else USD). PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
+    "assumptions": "Returns use on-chain token amounts; USD uses current prices (not tx-time prices) and is secondary. Same-asset RWA wrap pairs prefer token-equivalent (TE) in the plain/base ticker via current tick mid. holdingPeriodReturnPct = pnl / deposited × 100 (TE when available; else USD). annualizedReturnPct = holdingPeriodReturnPct × 365 / holdingDays (simple, not compounded). feeOnlyAprPct = feesEarned / Σ(activeCapital × days) × 365 × 100 (TE when available; else USD), where activeCapital is the running net principal (deposits − principal withdrawn, floored at 0) between on-chain events, so each add counts only from its own timestamp (time-weighted average capital). A single deposit reduces to feesEarned / deposited × 365 / holdingDays × 100. PnL includes IL, price drift, and fees — not Raydium pool 24h feeApr. History capped by maxSignatures; truncated=true means earlier txs may be missing.",
     "currentEquityRaw": {
       "a": "66",
       "b": "49",
@@ -3153,8 +3153,8 @@ exports[`Raydium position performance characterization > records truncated histo
   },
   "rangeSide": "inside",
   "realizedFeeAprSeries": {
-    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ deposited × 365 ÷ holding days, using current USD prices (not tx-time prices). Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new deposits, so after a compound this APR reads slightly low.",
-    "label": "Position realized fee APR (cumulative, on-chain events)",
+    "assumptions": "Points exist only on event days (open / increase / decrease) and the evaluation day. APR = cumulative fees ÷ time-weighted average capital × 365, using current USD prices (not tx-time prices). Capital is the running net principal (deposits − principal withdrawn) between events, so each add counts only from its own time; the evaluation day matches the Calculated position APR tile. Uncollected fees are included only on the evaluation day. Earlier days use collected fees only. Days without an event are gaps — values are not interpolated. Compounded fees count as new principal from the compound time onward.",
+    "label": "Calculated position APR (cumulative, on-chain events)",
     "points": [],
   },
   "signatureCount": 500,

@@ -17,6 +17,7 @@ import { mintAccountHint } from "@sofinance/engine/valuation/multiplier-sources/
 import type { MultiplierHint } from "@sofinance/engine/valuation/types";
 import { parseMeteoraPositionCashflowEvents, type MeteoraEventContext } from "./meteora-position-events";
 import { aggregateCashflowsForPosition } from "./position-performance-events";
+import { capitalTimelineFromHistory } from "./position-capital-flows";
 import { fetchPositionHistoryTransactions, toChronological, type HistoryConnection } from "./position-performance-history";
 import { type PositionHistoryEvent, type PositionPerformanceResult } from "./position-performance";
 import {
@@ -373,7 +374,9 @@ export async function getMeteoraPositionPerformance(positionAccount: string, opt
     liquidityAmounts: { a: snapshot.amounts.x, b: snapshot.amounts.y },
     uncollectedFees: { a: snapshot.uncollected.x, b: snapshot.uncollected.y },
   };
-  const metrics = computePositionPerformance({ ...sides, holdingSeconds,
+  const capitalTimeline = capitalTimelineFromHistory({ history, positionMint: snapshot.positionAccount, poolId: snapshot.poolId,
+    openedAt, evaluatedAt: nowSeconds, liquidityEmpty: snapshot.amounts.x === 0n && snapshot.amounts.y === 0n });
+  const metrics = computePositionPerformance({ ...sides, holdingSeconds, capitalTimeline,
     usdPerRawUnitA: pricing.usdPerRawUnitA, usdPerRawUnitB: pricing.usdPerRawUnitB,
     decimalsA: snapshot.decimalsX, decimalsB: snapshot.decimalsY });
 
@@ -389,7 +392,7 @@ export async function getMeteoraPositionPerformance(positionAccount: string, opt
   const sameAssetWrap = wrap.matched === true;
   const tickCurrent = pool.binStep === 1 ? pool.activeId : 0;
   const tokenNative = computeTokenNativeMetrics({
-    ...sides, holdingDays: metrics.holdingDays, decimalsA: snapshot.decimalsX, decimalsB: snapshot.decimalsY,
+    ...sides, holdingDays: metrics.holdingDays, capitalTimeline, decimalsA: snapshot.decimalsX, decimalsB: snapshot.decimalsY,
     tickCurrent, symbolA, symbolB, sameAssetWrap: sameAssetWrap && pool.binStep === 1,
     wrapKind: sameAssetWrap ? wrap.wrapKind : null, wrappedSide: sameAssetWrap ? wrap.wrappedSide : null,
     plainSymbol: sameAssetWrap ? wrap.plainSymbol : null, wrappedSymbol: sameAssetWrap ? wrap.wrappedSymbol : null,

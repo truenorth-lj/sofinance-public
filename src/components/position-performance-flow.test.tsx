@@ -254,7 +254,7 @@ describe("position performance workflow", () => {
     await compute();
     expectReturnCardsRemoved();
     const labels = cardLabels().join("|");
-    for (const kept of ["Holding days", "Range", "Est. trading-fee APR · not a prediction", "Fees accrued", "Current position value"]) expect(labels).toContain(kept);
+    for (const kept of ["Holding days", "Range", "Calculated position APR", "Fees accrued", "Current position value"]) expect(labels).toContain(kept);
     // 5 top-level cards: the emphasised APR card spans both columns so the 2-col grid has no hole.
     const grid = container.querySelector('[aria-label="Performance results"] .grid.sm\\:grid-cols-2')!;
     expect(grid.children).toHaveLength(5);
@@ -267,9 +267,21 @@ describe("position performance workflow", () => {
     await compute();
     expectReturnCardsRemoved();
     const labels = cardLabels().join("|");
-    for (const kept of ["Holding days", "Range", "Est. fee-only APR (USD) · not a prediction", "Current equity (USD)", "Fees accrued (USD)"]) expect(labels).toContain(kept);
+    for (const kept of ["Holding days", "Range", "Calculated position APR (USD)", "Current equity (USD)", "Fees accrued (USD)"]) expect(labels).toContain(kept);
     const grid = container.querySelector('[aria-label="Performance results"] .grid.sm\\:grid-cols-2')!;
     expect(grid.children).toHaveLength(5);
+  });
+
+  it("labels the APR tile 'Calculated position APR' with a compliant time-weighted description", async () => {
+    await scan();
+    await compute();
+    const results = container.querySelector('[aria-label="Performance results"]')!;
+    const text = results.textContent ?? "";
+    expect(cardLabels()).toContain("Calculated position APR");
+    expect(text).toContain("Trading fees accrued so far, annualized by time-weighted capital. Not a forecast or a promised return.");
+    expect(text).not.toMatch(/not a prediction|Est\. (trading-fee|fee-only)/i);
+    // banned marketing words (copy guard): none in the tile copy or its labels
+    expect(`${text} ${cardLabels().join(" ")}`).not.toMatch(/\b(APY|earn(s|ed|ing)?|yield|backtest|guaranteed|open source)\b/i);
   });
 
   it("keeps one APR and leaves the exit estimate to the Withdraw tool", async () => {
@@ -277,7 +289,7 @@ describe("position performance workflow", () => {
     await scan();
     await compute();
     const results = container.querySelector('[aria-label="Performance results"]')!;
-    expect(cardLabels().filter((label) => label.includes("APR"))).toEqual(["Est. trading-fee APR · not a prediction"]);
+    expect(cardLabels().filter((label) => label.includes("APR"))).toEqual(["Calculated position APR"]);
     expect(results.textContent).toContain("$0.1250 USD");
     expect(results.textContent).toContain("In range");
     expect(results.querySelector('[aria-label="Exit estimates"]')).toBeNull();

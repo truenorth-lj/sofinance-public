@@ -30,13 +30,13 @@ describe("PoolDailyAprChart (position page)", () => {
   it("drops Raydium's 30d feeApr figure; keeps the daily chart and the position's realized fee APR overlay", async () => {
     await act(async () => {
       root.render(createElement(PoolDailyAprChart, { poolId: "pool", nowSeconds: 1791504000, overlay: {
-        label: "Position realized fee APR (cumulative, on-chain events)", points: [{ time: 1791417600, date: "2026-10-08", value: 12.5 }] } }));
+        label: "Calculated position APR (cumulative, on-chain events)", points: [{ time: 1791417600, date: "2026-10-08", value: 12.5 }] } }));
     });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
     const text = container.textContent ?? "";
     expect(text).toContain("Est. daily fee APR");
     expect(text).toContain("Estimated pool trading-fee APR by day. LP share after the protocol fee. Not a prediction.");
-    expect(text).toContain("Position realized fee APR");
+    expect(text).toContain("Calculated position APR");
     expect(text).toContain("Raydium 7d feeApr 3.91%");
     expect(text).not.toMatch(/30d|2\.88/);
     expect(text).not.toMatch(/backtest|\bearn\b|yield|APY|guaranteed|open source/i);
