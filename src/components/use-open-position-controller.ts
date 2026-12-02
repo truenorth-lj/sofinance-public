@@ -3,7 +3,8 @@ import "@/lib/engine-host";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatAmount, parseTokenAmount } from "@sofinance/engine/amount";
-import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
+import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
+import { openPositionInputAllowed } from "@sofinance/engine/open-input";
 import { quoteIsFresh } from "@sofinance/engine/quote-math";
 import { OPEN_RANGE_UI_PRESETS, type OpenRangePreset } from "@sofinance/engine/open-range-presets";
 import { createJupiterRelayStore } from "@/lib/jupiter/browser-relay";
@@ -42,14 +43,27 @@ export type OpenPositionPair = {
 type ApiError = { error: string };
 export type { OpenSubmitStage } from "./transactions/open/use-open-submission";
 
-function pickInput(assets: WalletAsset[], mintA: string, mintB: string): WalletAsset | null {
-  const eligible = assets.filter((item) => item.eligible);
-  const preferred = [USDC_MINT, NATIVE_SOL_MINT, mintA, mintB];
+export type OpenInputAsset = WalletAsset & { supported: boolean };
+
+/** Supported assets first (eligible, then ineligible). Other wallet tokens stay, but cannot be chosen. */
+export function listOpenInputAssets(assets: readonly WalletAsset[], pair: { mintA: string; mintB: string }): OpenInputAsset[] {
+  const adjusted = applySolPoolNativeInputPolicy(applySolInputPolicy([...assets]), pair);
+  const marked = adjusted.map((item) => {
+    const supported = openPositionInputAllowed(item.mint, pair.mintA, pair.mintB);
+    return supported ? { ...item, supported: true } : { ...item, supported: false, eligible: false };
+  });
+  const rank = (item: OpenInputAsset) => item.supported ? (item.eligible ? 0 : 1) : 2;
+  return [...marked].sort((a, b) => rank(a) - rank(b));
+}
+
+function pickInput(assets: readonly OpenInputAsset[], pair: { mintA: string; mintB: string }): OpenInputAsset | null {
+  const eligible = assets.filter((item) => item.supported && item.eligible);
+  const preferred = [USDC_MINT, USDT_MINT, NATIVE_SOL_MINT, pair.mintA, pair.mintB];
   for (const mint of preferred) {
     const found = eligible.find((item) => item.mint === mint);
     if (found) return found;
   }
-  return eligible.find((item) => item.mint === mintA || item.mint === mintB || item.mint === NATIVE_SOL_MINT || item.mint === USDC_MINT) ?? null;
+  return null;
 }
 
 export { QUOTE_ERROR_POLL_PAUSE_MS, QUOTE_POLL_MS, RELAY_QUOTE_POLL_MS, OPEN_QUOTE_TIMEOUT_MS } from "./transactions/open/use-open-preview";
@@ -120,11 +134,7 @@ export function useOpenPositionController(pair: OpenPositionPair | null) {
   const signature = open.status ? open.attempt?.signature ?? "" : "";
   const positionMint = samePool ? open.attempt?.nftMint ?? "" : "";
 
-  const inputAssets = useMemo(() => {
-    if (!discovery || !pair) return [];
-    const allowed = new Set([NATIVE_SOL_MINT, USDC_MINT, pair.mintA, pair.mintB]);
-    return applySolPoolNativeInputPolicy(applySolInputPolicy(discovery.assets.filter((item) => allowed.has(item.mint))), pair);
-  }, [discovery, pair]);
+  const inputAssets = useMemo(() => (discovery && pair ? listOpenInputAssets(discovery.assets, pair) : []), [discovery, pair]);
 
   const selectedAsset = inputAssets.find((item) => item.mint === inputMint && item.kind === inputKind) ?? null;
   const fresh = quote ? quoteIsFresh(quote.expiresAt, now) : false;
@@ -201,7 +211,7 @@ export function useOpenPositionController(pair: OpenPositionPair | null) {
           if (walletRef.current !== wallet) return;
           const found = data as WalletDiscovery;
           setDiscovery(found);
-          const pick = pair ? pickInput(applySolPoolNativeInputPolicy(applySolInputPolicy(found.assets), pair), pair.mintA, pair.mintB) : null;
+          const pick = pair ? pickInput(listOpenInputAssets(found.assets, pair), pair) : null;
           if (pick) {
             setInputMint(pick.mint);
             setInputKind(pick.kind);
@@ -253,6 +263,8 @@ export function useOpenPositionController(pair: OpenPositionPair | null) {
   };
 
   const chooseAsset = (kind: "native" | "token", mint: string) => {
+    const asset = inputAssets.find((item) => item.kind === kind && item.mint === mint);
+    if (asset && !asset.supported) return;
     clearQuote();
     setInputKind(kind);
     setInputMint(mint);
@@ -290,7 +302,7 @@ export function useOpenPositionController(pair: OpenPositionPair | null) {
         ? SOL_INPUT_DISABLED_MESSAGE
         : inputAssets.some((item) => isNativeSolDisabledForPool(item.kind, pair!)) && !inputAssets.some((item) => item.eligible)
           ? SOL_POOL_NATIVE_INPUT_MESSAGE
-          : "No eligible SOL, USDC, or pool token in this wallet")
+          : "No eligible SOL, USDC, USDT, or pool token in this wallet")
       : selectedAsset && !selectedAsset.eligible
         ? (selectedAsset.reason || "Selected asset is not eligible")
         : null;

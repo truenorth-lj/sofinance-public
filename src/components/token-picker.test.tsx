@@ -79,4 +79,62 @@ describe("TokenPicker (add to position)", () => {
     expect(labels).toContain("SOL");
     expect(labels).toContain("SOL (wrapped)");
   });
+
+  it("dims unsupported wallet tokens after eligible ones and refuses to select them", async () => {
+    const onSelect = vi.fn();
+    const bonk = "BonkMint1111111111111111111111111111111111";
+    const usdc = "UsdcMint1111111111111111111111111111111111";
+    const assets = [
+      asset(bonk, { eligible: true, reason: null }),
+      asset(usdc, { tokenProgram: TOKEN_PROGRAM_ID.toBase58(), decimals: 6 }),
+    ];
+    await act(async () => root.render(createElement(TokenPicker, {
+      assets, selectedAsset: assets[1], metadata, disabled: false, onSelect,
+      unsupportedMints: new Set([bonk]),
+    })));
+    expect(container.textContent).toContain("Asset address and balance source");
+    expect(container.textContent).toContain(usdc);
+    await act(async () => container.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    const dialog = container.querySelector("dialog")!;
+    const rows = [...dialog.querySelectorAll<HTMLElement>("[data-mint]")];
+    expect(rows.map((row) => row.getAttribute("data-mint"))).toEqual([usdc, bonk]);
+    const blocked = dialog.querySelector<HTMLElement>(`[data-mint="${bonk}"]`)!;
+    expect(blocked.tagName).not.toBe("BUTTON");
+    expect(blocked.getAttribute("aria-disabled")).toBe("true");
+    expect(blocked.getAttribute("title")).toBe("Not supported yet");
+    expect(blocked.textContent).toContain("Not supported yet");
+    expect(blocked.className).toContain("opacity-60");
+    expect(blocked.className).toContain("cursor-not-allowed");
+    await act(async () => blocked.click());
+    expect(onSelect).not.toHaveBeenCalled();
+    await act(async () => dialog.querySelector<HTMLButtonElement>(`[data-mint="${usdc}"]`)!.click());
+    expect(onSelect).toHaveBeenCalledWith("token", usdc);
+  });
+
+  it("uses a caller-supplied unsupported label", async () => {
+    const bonk = "BonkMint1111111111111111111111111111111111";
+    await act(async () => root.render(createElement(TokenPicker, {
+      assets: [asset(bonk)], selectedAsset: undefined, metadata, disabled: false, onSelect: vi.fn(),
+      unsupportedMints: new Set([bonk]), unsupportedLabel: "暂不支持",
+    })));
+    await act(async () => container.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    const blocked = container.querySelector<HTMLElement>(`[data-mint="${bonk}"]`)!;
+    expect(blocked.getAttribute("title")).toBe("暂不支持");
+    expect(blocked.textContent).toContain("暂不支持");
+    expect(blocked.closest("button")).toBeNull();
+  });
+
+  it("keeps every discovered asset selectable when no unsupported set is passed", async () => {
+    const onSelect = vi.fn();
+    const bonk = "BonkMint1111111111111111111111111111111111";
+    await act(async () => root.render(createElement(TokenPicker, {
+      assets: [asset(bonk)], selectedAsset: undefined, metadata, disabled: false, onSelect,
+    })));
+    await act(async () => container.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    const row = container.querySelector<HTMLButtonElement>(`button[data-mint="${bonk}"]`)!;
+    expect(row).toBeTruthy();
+    expect(row.getAttribute("title")).toBeNull();
+    await act(async () => row.click());
+    expect(onSelect).toHaveBeenCalledWith("token", bonk);
+  });
 });

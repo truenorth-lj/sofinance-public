@@ -35,7 +35,10 @@ export function OpenPositionChrome({
   const locale = useLocale();
   const copy = OPEN_COPY[locale].chrome;
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented && !closeLocked) onClose(); };
+    const onKey = (event: KeyboardEvent) => {
+      // The shared asset picker is a native dialog. Escape closes that dialog, not this sheet.
+      if (event.key === "Escape" && !event.defaultPrevented && !closeLocked && !document.querySelector("dialog[open]")) onClose();
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [closeLocked, onClose]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
+import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import {
   formatFeeTier,
   formatPositionLabel,
@@ -30,6 +30,7 @@ describe("tokenSymbol", () => {
     expect(tokenSymbol(MINT_A, undefined, "HOODx")).toBe("HOODx");
     expect(tokenSymbol(MINT_A, { [MINT_A]: { symbol: " SPCXx " } })).toBe("SPCXx");
     expect(tokenSymbol(USDC_MINT)).toBe("USDC");
+    expect(tokenSymbol(USDT_MINT)).toBe("USDT");
     expect(tokenSymbol(NATIVE_SOL_MINT)).toBe("SOL");
     expect(tokenSymbol(NATIVE_SOL_MINT, undefined, "WSOL")).toBe("SOL");
     expect(tokenSymbol(NATIVE_SOL_MINT, { [NATIVE_SOL_MINT]: { symbol: "WSOL" } })).toBe("SOL");

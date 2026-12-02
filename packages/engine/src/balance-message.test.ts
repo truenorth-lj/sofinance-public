@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { knownTokenSymbol, NOT_ENOUGH_SOL_FOR_FEES_MESSAGE, notEnoughBalanceMessage } from "./balance-message";
-import { NATIVE_SOL_MINT, USDC_MINT } from "./ids";
+import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "./ids";
 
 describe("balance messages", () => {
   it("names the token and both amounts", () => {
@@ -20,6 +20,7 @@ describe("balance messages", () => {
     expect(knownTokenSymbol(NATIVE_SOL_MINT, "token")).toBe("SOL");
     expect(knownTokenSymbol(NATIVE_SOL_MINT)).toBe("SOL");
     expect(knownTokenSymbol(USDC_MINT, "token")).toBe("USDC");
+    expect(knownTokenSymbol(USDT_MINT, "token")).toBe("USDT");
     expect(knownTokenSymbol("SomeOtherMint1111111111111111111111111111111", "token")).toBeNull();
   });
 });

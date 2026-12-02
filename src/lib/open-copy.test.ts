@@ -24,6 +24,10 @@ describe("open dialog copy", () => {
     for (const rule of [{ kind: "none" }, { kind: "swap-input-bps", bps: 10 }, { kind: "swap-output-bps", bps: 10 }, { kind: "harvest-bps", bps: 10 }] as const) {
       expect(en.modal.feeLine(rule, "into the pool tokens")).toBe(feeLine(rule as never, "into the pool tokens"));
     }
+    expect(en.form.notSupportedYet).toBe("Not supported yet");
+    expect(zh.form.notSupportedYet).toBe("暂不支持");
+    expect(zh.reason("No eligible SOL, USDC, USDT, or pool token in this wallet")).toBe("此钱包中没有可用的 SOL、USDC、USDT 或池内代币");
+    expect(zh.reason("Open-position input must be SOL, USDC, USDT, or a token in this pool")).toBe("开仓存入资产必须是 SOL、USDC、USDT，或此流动性池中的一种代币");
     expect(en.reason("anything")).toBe("anything");
     expect(en.modal.status("inside")).toBe("Status: In range");
     expect(en.rhc.swap("1", "A", "2", "B", "1.9", 50, 0)).toBe("Swap 1 A → ≈2 B (min 1.9, slippage 50 bps)");

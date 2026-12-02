@@ -1,5 +1,5 @@
 import { formatAmountDisplay } from "./amount";
-import { NATIVE_SOL_MINT, USDC_MINT } from "./ids";
+import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "./ids";
 
 /**
  * Plain-words balance errors. One message per cause, so a person can tell which balance is short:
@@ -11,6 +11,7 @@ export const NOT_ENOUGH_SOL_FOR_FEES_MESSAGE = "Not enough SOL for network fees:
 export function knownTokenSymbol(mint: string, inputKind?: "native" | "token"): string | null {
   if (inputKind === "native" || mint === NATIVE_SOL_MINT) return "SOL";
   if (mint === USDC_MINT) return "USDC";
+  if (mint === USDT_MINT) return "USDT";
   return null;
 }
 

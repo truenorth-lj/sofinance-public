@@ -21,7 +21,7 @@ export type OpenCopy = {
   /** A server, quote, tx or range reason (English at its source), in this locale; unknown text passes through. */
   reason: (english: string) => string;
   chrome: { title: string; closeCreate: string; close: string; waitUntilSent: string; risks: string };
-  form: { inputAsset: string; selectToken: string; amount: string; max: string; connectWallet: string; center: (pool: MintPair) => string };
+  form: { inputAsset: string; selectToken: string; amount: string; max: string; connectWallet: string; center: (pool: MintPair) => string; notSupportedYet: string };
   picker: {
     priceRange: string; presetsAria: string; estimating: string; estimateError: string; enterMinMax: string;
     unavailable: (reason: RangeAprUnavailableReason) => string;
@@ -126,7 +126,7 @@ const EN_STEP_IN_RANGE_TITLE = "In range means the current pool price is within 
 const EN: OpenCopy = {
   reason: (english) => english,
   chrome: { title: "Create position", closeCreate: "Close create position", close: "Close", waitUntilSent: "Wait until the transaction is sent", risks: "Read risks before you confirm" },
-  form: { inputAsset: "Input asset", selectToken: "Select a token", amount: "Amount", max: "Max", connectWallet: "Connect wallet", center: centerRangeLabel },
+  form: { inputAsset: "Input asset", selectToken: "Select a token", amount: "Amount", max: "Max", connectWallet: "Connect wallet", center: centerRangeLabel, notSupportedYet: "Not supported yet" },
   picker: {
     priceRange: "Price range (B per 1 A)", presetsAria: "Price range presets", estimating: "Estimating…",
     estimateError: "Estimate unavailable right now. Creating a position is not affected.", enterMinMax: "Enter a min and max price to see an estimate.",
@@ -161,7 +161,7 @@ const EN: OpenCopy = {
   },
   raydium: {
     explainer: "Choose a wallet asset and price range. We swap into the pool tokens as needed, then create a new LP position and add liquidity in one transaction.",
-    assetPlaceholder: "Select SOL, USDC, or a pool token",
+    assetPlaceholder: "Select SOL, USDC, USDT, or a pool token",
     field: (label) => label, help: (label) => RAYDIUM_FIELD_HELP[label] ?? "",
     totalCostHelp: (pct, symbol) => `Estimated round-trip cost: about ${pct}% (assuming you open the position, immediately withdraw, and swap back to ${symbol}). This conservative estimate includes swap fees, price impact, and slippage tolerance. It does not block signing.`,
     feesDetails: "Fees & details", upfront: (amount) => `~${amount} upfront`, secondsLeft: (seconds) => `${seconds} seconds remaining`, expired: "Expired",
@@ -273,7 +273,8 @@ const ZH_REASONS: ReadonlyArray<readonly [RegExp, (...groups: string[]) => strin
   [/^Fetching quote…$/, () => "正在获取报价…"],
   [/^Ready to sign$/, () => "可以签名"],
   [/^Connect a wallet to create a position$/, () => "连接钱包后即可开仓"],
-  [/^No eligible SOL, USDC, or pool token in this wallet$/, () => "此钱包中没有可用的 SOL、USDC 或池内代币"],
+  [/^No eligible SOL, USDC, USDT, or pool token in this wallet$/, () => "此钱包中没有可用的 SOL、USDC、USDT 或池内代币"],
+  [/^Open-position input must be SOL, USDC, USDT, or a token in this pool$/, () => "开仓存入资产必须是 SOL、USDC、USDT，或此流动性池中的一种代币"],
   [/^Selected asset is not eligible$/, () => "所选资产不可用"],
   [/^Check the original SOL swap before opening again$/, () => "再次开仓前请先检查原 SOL 兑换"],
   [/^Checking the original open-position transaction before opening again$/, () => "再次开仓前正在检查原开仓交易"],
@@ -339,7 +340,7 @@ const ZH_RANGE_STATUS: Record<string, string> = { inside: "区间内", above: "�
 const ZH_HANS: OpenCopy = {
   reason: zhReason,
   chrome: { title: "开仓", closeCreate: "关闭开仓", close: "关闭", waitUntilSent: "请等待交易发送", risks: "确认前请阅读风险说明" },
-  form: { inputAsset: "存入资产", selectToken: "选择代币", amount: "数量", max: "最大", connectWallet: "连接钱包", center: (pool) => ZH_CENTER[centerRangeLabel(pool)] ?? centerRangeLabel(pool) },
+  form: { inputAsset: "存入资产", selectToken: "选择代币", amount: "数量", max: "最大", connectWallet: "连接钱包", center: (pool) => ZH_CENTER[centerRangeLabel(pool)] ?? centerRangeLabel(pool), notSupportedYet: "暂不支持" },
   picker: {
     priceRange: "价格区间（每 1 A 对应的 B）", presetsAria: "价格区间预设", estimating: "正在估算…",
     estimateError: "暂时无法估算。不影响开仓。", enterMinMax: "输入最低价和最高价以查看估算。",
@@ -402,7 +403,7 @@ const ZH_HANS: OpenCopy = {
   },
   raydium: {
     explainer: "选择钱包资产和价格区间。我们会按需兑换成池内代币，然后在一笔交易中创建新的 LP 仓位并添加流动性。",
-    assetPlaceholder: "选择 SOL、USDC 或池内代币",
+    assetPlaceholder: "选择 SOL、USDC、USDT 或池内代币",
     field: (label) => ZH_FIELD[label]?.[0] ?? label, help: (label) => ZH_FIELD[label]?.[1] ?? RAYDIUM_FIELD_HELP[label] ?? "",
     totalCostHelp: (pct, symbol) => `预估往返成本：约 ${pct}%（假设你开仓后立即提取，并兑换回 ${symbol}）。这个保守估算包含兑换手续费、价格影响和滑点容差。它不会阻止签名。`,
     feesDetails: "费用和详情", upfront: (amount) => `预付约 ${amount}`, secondsLeft: (seconds) => `剩余 ${seconds} 秒`, expired: "已过期",
