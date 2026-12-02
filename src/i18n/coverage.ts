@@ -47,8 +47,9 @@ export const COVERAGE: Coverage = {
 
 /**
  * Covered paths that are served but not indexed in that locale: `noindex,follow`, a self canonical, no hreflang pair
- * and no sitemap entry (PM: zh pool pages in v1, design §9.5; revisit once each has enough Chinese prose). The
- * English page stays as it was: no alternates, since its zh twin is not indexed.
+ * (metadata `alternates.languages`, sitemap `xhtml:link`, and `hrefLang` on the language switch) and no sitemap
+ * entry (PM: zh pool pages in v1, design §9.5; revisit once each has enough Chinese prose). The English page stays
+ * as it was: no alternates, since its zh twin is not indexed. The switch still links there so a reader can open it.
  */
 export const NOINDEX: Coverage = {
   "zh-hans": ["/pools/*"],

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { publicSitemapPaths } from "@/app/sitemap";
+import { publicSitemapPaths } from "@/lib/public-sitemap";
 import { BlogMarkdown } from "@/components/blog/blog-markdown";
 import {
   BLOG_ORGANIZATION,

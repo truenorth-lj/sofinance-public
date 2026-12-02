@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ISR_REVALIDATE_ROUTE, ISR_REVALIDATE_TARGETS, ISR_WARMUP_PATHS, runIsrWarmup, type IsrWarmupDeps } from "./isr-warmup";
@@ -128,9 +128,12 @@ describe("ISR_REVALIDATE_TARGETS", () => {
     expect(Object.keys(ISR_REVALIDATE_TARGETS).sort()).toEqual([...ISR_WARMUP_PATHS].sort());
     for (const path of ISR_WARMUP_PATHS) {
       const target = ISR_REVALIDATE_TARGETS[path];
+      const routeHandler = resolve("src/app", target.path.replace(/^\//, ""), "route.ts");
       const file = target.type === "page"
         ? resolve("src/app", `.${target.path}`, "page.tsx")
-        : resolve("src/app", `${target.path.replace(/^\//, "").replace(/\.xml$/, "")}.ts`);
+        : existsSync(routeHandler)
+          ? routeHandler
+          : resolve("src/app", `${target.path.replace(/^\//, "").replace(/\.xml$/, "")}.ts`);
       expect(statSync(file).isFile(), file).toBe(true);
       expect(readFileSync(file, "utf8")).toMatch(/^export const revalidate = \d+/m);
     }

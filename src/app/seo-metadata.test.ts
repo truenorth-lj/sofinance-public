@@ -1,17 +1,19 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { COVERAGE } from "@/i18n/coverage";
+import { COVERAGE, NOINDEX } from "@/i18n/coverage";
+import { localizedPath } from "@/i18n/routing";
 import { articleCanonicalPath, listBlogArticles } from "@/lib/blog";
 import { DOCS_PAGES } from "@/lib/docs-nav";
 import { GUIDE_PAGES } from "@/lib/guides";
 import { APP_ROUTES, BLOG_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES } from "@/lib/public-urls";
+import { SITEMAP_REVALIDATE_SECONDS, PUBLIC_COPY_UPDATED, TERMS_UPDATED, publicSitemapEntries, publicSitemapPaths, renderSitemapXml, toSitemapUrls } from "@/lib/public-sitemap";
+import { localizedAlternates } from "@/lib/seo";
 import { config as proxyConfig } from "@/proxy";
 import robots, { AI_CRAWLER_USER_AGENTS } from "./robots";
 import type { HomepagePool, HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import { HSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@/lib/rwa-allowlist";
 import { poolSitemapEntries } from "@/lib/public-pool-pages";
-import { PUBLIC_COPY_UPDATED, TERMS_UPDATED, publicSitemapEntries, publicSitemapPaths, revalidate as sitemapRevalidate, toSitemapUrls } from "./sitemap";
 
 function docsHrefsFromAppDir(root = resolve("src/app/[locale]/docs")): string[] {
   const hrefs: string[] = [];
@@ -97,6 +99,70 @@ describe("SEO metadata routes", () => {
       expect(byUrl.get(`${CANONICAL_SITE_URL}${articleCanonicalPath(article.slug)}`)?.lastModified).toBe(article.dateModified);
     }
     expect(entries.map((entry) => entry.url).join("\n")).not.toContain("yield-and-apr");
+  });
+
+  it("emits <lastmod> before xhtml:link on every sitemap URL, and no hreflang to noindex pool pages", () => {
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    const fixed = "2026-11-29T00:00:00.000Z";
+    const entries = toSitemapUrls(publicSitemapEntries(fixed, [
+      { path: "/pools/tsla-tslax", lastModified: fixed, changeFrequency: "daily" },
+    ]));
+    const xml = renderSitemapXml(entries);
+    const blocks = [...xml.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((match) => match[1] ?? "");
+    expect(blocks).toHaveLength(entries.length);
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
+      const loc = block.match(/<loc>([^<]+)<\/loc>/)?.[1] ?? block;
+      const lastmodAt = block.indexOf("<lastmod>");
+      const linkAt = block.indexOf("<xhtml:link");
+      const changeAt = block.indexOf("<changefreq>");
+      expect(lastmodAt, loc).toBeGreaterThan(block.indexOf("</loc>"));
+      const lastmod = block.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1];
+      expect(lastmod, loc).toBeTruthy();
+      expect(Number.isFinite(Date.parse(lastmod ?? "")), `${loc} ${lastmod}`).toBe(true);
+      expect(changeAt, loc).toBeGreaterThan(lastmodAt);
+      if (linkAt !== -1) expect(linkAt, loc).toBeGreaterThan(changeAt);
+    }
+    const pool = blocks.find((block) => block.includes(`${CANONICAL_SITE_URL}/pools/tsla-tslax</loc>`));
+    expect(pool).toContain(`<lastmod>${fixed}</lastmod>`);
+    expect(pool).not.toContain("xhtml:link");
+    expect(pool).not.toContain("/zh-hans/pools/");
+    for (const path of ["/", "/pools", "/faq", "/learn", "/blog", "/use-cases/tsla-same-stock-lp"]) {
+      const loc = path === "/" ? CANONICAL_SITE_URL : `${CANONICAL_SITE_URL}${path}`;
+      const block = blocks.find((each) => each.includes(`<loc>${loc}</loc>`));
+      expect(block, loc).toContain('hreflang="zh-Hans"');
+      expect(block, loc).toContain(`<lastmod>`);
+      const zh = path === "/" ? `${CANONICAL_SITE_URL}/zh-hans` : `${CANONICAL_SITE_URL}/zh-hans${path}`;
+      expect(blocks.some((each) => each.includes(`<loc>${zh}</loc>`) && each.includes("<lastmod>")), zh).toBe(true);
+    }
+    const escaped = renderSitemapXml([{
+      url: "https://sofinancelab.xyz/faq?a=1&b=2",
+      lastModified: new Date("2026-10-30T00:00:00.000Z"),
+      changeFrequency: "monthly",
+      alternates: { languages: { en: "https://sofinancelab.xyz/faq?a=1&b=2" } },
+    }]);
+    expect(escaped).toContain("a=1&amp;b=2");
+    expect(escaped.indexOf("<lastmod>2026-10-30T00:00:00.000Z</lastmod>")).toBeLessThan(escaped.indexOf("<xhtml:link"));
+  });
+
+  it("does not point hreflang at a noindex localized route, while indexable pages keep theirs", () => {
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    for (const rule of NOINDEX["zh-hans"]) {
+      const path = rule.endsWith("/*") ? `${rule.slice(0, -2)}/example-slug` : rule;
+      expect(localizedAlternates(path, "en"), path).toEqual({ canonical: path });
+      expect(localizedAlternates(path, "zh-hans"), path).toEqual({ canonical: localizedPath(path, "zh-hans") });
+      const xml = renderSitemapXml(toSitemapUrls([
+        { path, lastModified: "2026-11-29T00:00:00.000Z", changeFrequency: "daily" },
+      ]));
+      expect(xml, path).not.toContain(`/zh-hans${path}`);
+      expect(xml, path).toContain("<lastmod>2026-11-29T00:00:00.000Z</lastmod>");
+      expect(xml, path).not.toContain("xhtml:link");
+    }
+    expect(localizedAlternates("/pools", "en")).toEqual({
+      canonical: "/pools",
+      languages: { en: "/pools", "zh-Hans": "/zh-hans/pools", "x-default": "/pools" },
+    });
+    expect(localizedAlternates("/", "zh-hans").languages).toMatchObject({ en: "/", "zh-Hans": "/zh-hans" });
   });
 
   it("allows crawlers, blocks /api/, names AI crawlers, and points at the production sitemap", () => {
@@ -201,21 +267,22 @@ describe("SEO metadata routes", () => {
     const paths = publicSitemapEntries("2026-11-26T00:00:00.000Z", extra).map((entry) => entry.path);
     expect(paths).toEqual(expect.arrayContaining(["/pools/sol-hsol", "/pools/sol-hsol-meteora", "/pools/tsla-tslax"]));
     expect(paths).not.toContain("/pools/usdc-usdt");
-    const sitemapSource = readFileSync(resolve("src/app/sitemap.ts"), "utf8");
+    const sitemapSource = readFileSync(resolve("src/lib/public-sitemap.ts"), "utf8");
     expect(sitemapSource).toContain("poolSitemapEntries");
+    expect(readFileSync(resolve("src/app/sitemap.xml/route.ts"), "utf8")).toContain("buildPublicSitemap");
     const pagesSource = readFileSync(resolve("src/lib/public-pool-pages.ts"), "utf8");
     expect(pagesSource).toMatch(/snapshot\.pools\.filter\(isPublicSeoPool\)/);
   });
 
   it("exports an ISR revalidate window so /sitemap.xml can pick up new pool slugs without a redeploy", () => {
     // Next only treats `export const revalidate = <number>` as the route segment config.
-    expect(sitemapRevalidate).toBe(900);
-    const sitemapSource = readFileSync(resolve("src/app/sitemap.ts"), "utf8");
-    expect(sitemapSource).toMatch(/export const revalidate = 900\b/);
+    expect(SITEMAP_REVALIDATE_SECONDS).toBe(900);
+    const sitemapSource = readFileSync(resolve("src/app/sitemap.xml/route.ts"), "utf8");
+    expect(sitemapSource).toContain(`export const revalidate = ${SITEMAP_REVALIDATE_SECONDS}`);
     expect(sitemapSource).not.toMatch(/force-dynamic/);
     const snapshotSource = readFileSync(resolve("src/lib/homepage-pools-snapshot.ts"), "utf8");
     const snapshotWindow = snapshotSource.match(/export const HOMEPAGE_POOLS_REVALIDATE_SECONDS = (\d+)/);
-    expect(Number(snapshotWindow?.[1])).toBe(sitemapRevalidate);
+    expect(Number(snapshotWindow?.[1])).toBe(SITEMAP_REVALIDATE_SECONDS);
     const poolPageSource = readFileSync(resolve("src/app/[locale]/pools/[slug]/page.tsx"), "utf8");
     expect(poolPageSource).toMatch(/export const revalidate = 900\b/);
   });

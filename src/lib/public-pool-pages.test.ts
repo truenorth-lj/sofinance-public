@@ -116,7 +116,7 @@ describe("public pool page models", () => {
     expect(page.metaDescription).toContain("Fees not guaranteed");
     expect(page.aprHelp).toBe(HIGHEST_RANGE_APR_7D_HELP);
     const metadata = publicPoolMetadata(page);
-    expect(metadata.alternates?.canonical).toBe("/pools/tsla-tslax-meteora");
+    expect(metadata.alternates).toEqual({ canonical: "/pools/tsla-tslax-meteora" });
     expect(metadata.description).toBe(page.metaDescription);
     const json = publicPoolJsonLd(page);
     const graph = json["@graph"] as { "@type": string; itemListElement?: { name: string; item: string }[] }[];
