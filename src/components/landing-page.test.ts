@@ -104,6 +104,7 @@ describe("landing page copy and routes", () => {
       "src/components/site-header.tsx",
       "src/components/site-footer.tsx",
       "content/blog/dex-evolution.md",
+      "content/blog/live-passive-market-making-share-denominated-alpha.md",
       "content/blog/us-stocks-23-5-trading-tokenized-stocks-weekend.md",
       "content/blog/xstocks-xpoints.md",
       "content/blog/lp-position-out-of-range.md",

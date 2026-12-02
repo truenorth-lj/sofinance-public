@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { publicSitemapPaths } from "@/app/sitemap";
 import { BlogMarkdown } from "@/components/blog/blog-markdown";
 import {
   BLOG_ORGANIZATION,
@@ -185,6 +186,73 @@ describe("blog content", () => {
           url: "https://sofinancelab.xyz/blog/us-stocks-23-5-trading-tokenized-stocks-weekend/hero.png",
           alt: article!.hero.alt,
         },
+      ],
+    });
+  });
+
+  it("publishes the live passive market-making article with both charts, a self canonical, and the approved copy rules", () => {
+    const slug = "live-passive-market-making-share-denominated-alpha";
+    const article = getBlogArticle(slug);
+    expect(article).not.toBeNull();
+    expect(articles[0]?.slug).toBe(slug);
+    expect(article?.title).toBe(
+      "+17.65% Annualized Share-Denominated Alpha With -0.12% Max Drawdown: 66 Days of Live Passive Market-Making",
+    );
+    expect(article?.description).toMatch(/66-day live passive market-making test/);
+    expect(article?.datePublished).toBe("2026-12-02");
+    expect(article?.dateModified).toBe("2026-12-02");
+    expect(article?.faq).toEqual([]);
+    expect(article?.hero.src).toBe(`/blog/${slug}/share-nav-curves.png`);
+    expect(article?.hero.alt).toMatch(/share-denominated cumulative NAV/i);
+    expect(article?.hero.alt).toMatch(/buy-and-hold one-share benchmark/);
+    expect(article?.body).toContain("Every number below comes from live execution—no simulations, no synthetic fills.");
+    expect(article?.body).toContain("Fees not guaranteed");
+    expect(article?.body).toContain(`/blog/${slug}/share-nav-curves.png`);
+    expect(article?.body).toContain(`/blog/${slug}/alpha-mdd-dashboard.png`);
+    expect(article?.body).not.toContain("[Insert Chart");
+    expect(article?.body).not.toContain("utm_source");
+    expect(article?.body).not.toMatch(/\bLJ\b/);
+    const copy = [article!.title, article!.description, article!.hero.alt, article!.body].join("\n");
+    const stripped = copy.replaceAll("Fees not guaranteed", "");
+    expect(stripped).not.toMatch(/\b(yield|apy|earn|backtest|guaranteed)\b/i);
+    expect(stripped).not.toMatch(/open source/i);
+    expect(stripped).not.toMatch(/\b(LP|DEX)\b/);
+    expect(stripped).not.toMatch(/out of range|impermanent loss|depeg/i);
+    expect(getPublicPngSize(article!.hero.src)).toEqual({ width: 3200, height: 1900 });
+    expect(getPublicPngSize(`/blog/${slug}/alpha-mdd-dashboard.png`)).toEqual({ width: 3200, height: 1900 });
+    const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
+    expect(html).toContain("<figure");
+    expect(html).toContain("share-nav-curves.png");
+    expect(html).toContain("alpha-mdd-dashboard.png");
+    expect(html).toContain("<table");
+    expect(html).toContain("capital-weighted");
+    expect(publicSitemapPaths()).toContain(`/blog/${slug}`);
+    const metadata = blogArticleMetadata(article!);
+    expect(metadata.alternates).toEqual({
+      canonical: `https://sofinancelab.xyz/blog/${slug}`,
+    });
+    expect(metadata.openGraph).toMatchObject({
+      type: "article",
+      url: `https://sofinancelab.xyz/blog/${slug}`,
+      images: [
+        {
+          url: `https://sofinancelab.xyz/blog/${slug}/share-nav-curves.png`,
+          alt: article!.hero.alt,
+          width: 3200,
+          height: 1900,
+        },
+      ],
+    });
+    expect(blogArticleJsonLd(article!)).toMatchObject({
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          headline: article!.title,
+          author: { "@type": "Organization", name: "SoFinance" },
+          publisher: { "@type": "Organization", name: "SoFinance" },
+          mainEntityOfPage: { "@id": `https://sofinancelab.xyz/blog/${slug}` },
+        },
+        { "@type": "BreadcrumbList" },
       ],
     });
   });
