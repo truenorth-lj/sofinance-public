@@ -117,10 +117,12 @@ describe("registry Add through the shared panel", () => {
 
   it("dims an unsupported wallet token with the zh-Hans label", async () => {
     const descriptor = dexDescriptors.descriptorFor("meteora-dlmm")!;
-    await render(createElement(LocaleProvider, { locale: "zh-hans" }, createElement(RegistryPositionTool, {
-      position: position("meteora-dlmm"), descriptor, capabilities: descriptor.capabilities, view: "deposit",
-      balances: {}, assets: ASSETS, symbolOf: (token) => token.symbol ?? "?", onConfirmed: () => undefined,
-    })));
+    await render(<LocaleProvider locale="zh-hans">
+      <RegistryPositionTool
+        position={position("meteora-dlmm")} descriptor={descriptor} capabilities={descriptor.capabilities} view="deposit"
+        balances={{}} assets={ASSETS} symbolOf={(token) => token.symbol ?? "?"} onConfirmed={() => undefined}
+      />
+    </LocaleProvider>);
     const panel = container.querySelector("[data-testid=registry-add]")!;
     await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
     const sol = panel.querySelector(`[data-mint="${NATIVE_SOL_MINT}"]`)!;
