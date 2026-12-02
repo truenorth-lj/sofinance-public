@@ -4,7 +4,7 @@ import { Suspense, useEffect, useId, useRef, useState, type KeyboardEvent } from
 import { useSearchParams } from "next/navigation";
 import { Check, ChevronDown, Globe } from "lucide-react";
 import { LOCALE_HTML_LANG, LOCALE_LABEL, LOCALE_SHORT_LABEL, type Locale } from "@/i18n/config";
-import { localesFor } from "@/i18n/coverage";
+import { indexedLocalesFor, localesFor } from "@/i18n/coverage";
 import { useLocale } from "@/i18n/locale-context";
 import { usePathnameWithoutLocale } from "@/i18n/navigation";
 import { localizedPath } from "@/i18n/routing";
@@ -17,7 +17,9 @@ import { cn } from "@/lib/cn";
  * Renders nothing while the page has no translation (`coverage.ts`).
  *
  * `list` is the Menu-panel form below 375px: the same links inline, no popup. No message catalog: each
- * option is the language's own name with `lang`/`hrefLang`, so this ships no i18n runtime.
+ * option is the language's own name with `lang`, so this ships no i18n runtime. `hrefLang` is added only when
+ * that locale is in the indexed hreflang set (`coverage.ts`). A served but noindex page, such as
+ * `/zh-hans/pools/[slug]`, stays a plain link: `hrefLang` there would point crawlers at a noindex URL.
  */
 export function LanguageSwitch({ className, list = false }: { className?: string; list?: boolean }) {
   const locales = usePageLocales();
@@ -134,12 +136,14 @@ function QuerySync({ onSearch }: { onSearch: (search: string) => void }) {
 function Options({ locales, search, list }: { locales: Locale[]; search: string; list: boolean }) {
   const locale = useLocale();
   const path = usePathnameWithoutLocale();
+  const indexed = indexedLocalesFor(path);
+  const paired = indexed.length >= 2;
   return locales.map((option) => {
     const current = option === locale;
     const link = {
       href: localizedPath(`${path}${search}`, option),
       lang: LOCALE_HTML_LANG[option],
-      hrefLang: LOCALE_HTML_LANG[option],
+      ...(paired && indexed.includes(option) ? { hrefLang: LOCALE_HTML_LANG[option] } : {}),
     };
     const check = <Check className={cn("h-3.5 w-3.5 shrink-0", !current && "invisible")} aria-hidden="true" />;
     return !list ? (

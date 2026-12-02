@@ -11,9 +11,9 @@ vi.mock("@/i18n/coverage", async (importOriginal) => {
 const { LanguageSwitch } = await import("./language-switch");
 const { LocaleProvider } = await import("@/i18n/locale-context");
 
-function render(pathname: string, { zh = ["/learn"], search = "", locale = pathname.startsWith("/zh-hans") ? "zh-hans" : "en" } = {}) {
+function render(pathname: string, { zh = ["/learn"], search = "", locale = pathname.startsWith("/zh-hans") ? "zh-hans" : "en", list = false } = {}) {
   Object.assign(state, { pathname, zh, search });
-  return renderToString(<LocaleProvider locale={locale as "en" | "zh-hans"}><LanguageSwitch /></LocaleProvider>);
+  return renderToString(<LocaleProvider locale={locale as "en" | "zh-hans"}><LanguageSwitch list={list} /></LocaleProvider>);
 }
 
 function renderList(pathname: string) {
@@ -51,6 +51,21 @@ describe("LanguageSwitch", () => {
     expect(html).toContain('role="group"');
     expect(html).toMatch(/<a href="\/learn" lang="en" hrefLang="en" class="[^"]*">English<\/a>/);
     expect(html).toMatch(/<a href="\/zh-hans\/learn" lang="zh-Hans" hrefLang="zh-Hans" aria-current="true"[^>]*>.*?简体中文<\/a>/);
+  });
+
+  it("keeps hrefLang on an indexable pair and omits it when the zh page is noindex (/pools/*)", () => {
+    const index = render("/pools", { zh: ["/pools", "/pools/*"] });
+    expect(index).toMatch(/<a href="\/pools" lang="en" hrefLang="en"/);
+    expect(index).toMatch(/<a href="\/zh-hans\/pools" lang="zh-Hans" hrefLang="zh-Hans"/);
+    for (const list of [false, true]) {
+      for (const pathname of ["/pools/tsla-tslax", "/zh-hans/pools/tsla-tslax"]) {
+        const html = render(pathname, { zh: ["/pools", "/pools/*"], list });
+        expect(html, pathname).toContain('href="/pools/tsla-tslax"');
+        expect(html, pathname).toContain('href="/zh-hans/pools/tsla-tslax"');
+        expect(html, pathname).toContain('lang="zh-Hans"');
+        expect(html, pathname).not.toMatch(/hrefLang=/);
+      }
+    }
   });
 
   it("follows the rendered tree, not the URL: an untranslated /zh-hans URL renders the English 404 and no switch", () => {

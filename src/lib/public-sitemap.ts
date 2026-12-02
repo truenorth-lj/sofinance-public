@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { articleCanonicalPath, listBlogArticles } from "@/lib/blog";
 import { DOCS_PAGES } from "@/lib/docs-nav";
 import { GUIDE_PAGES, GUIDES_UPDATED } from "@/lib/guides";
+import type { HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import { poolSitemapEntries } from "@/lib/public-pool-pages";
 import { LOCALE_HTML_LANG } from "@/i18n/config";
 import { COVERAGE, indexedLocalesFor, type Coverage } from "@/i18n/coverage";
@@ -17,13 +18,10 @@ export const PUBLIC_COPY_UPDATED = "2026-10-30";
 export const TERMS_UPDATED = "2026-10-24";
 
 /**
- * Same ISR window as /pools/[slug], the homepage, /pools, and
- * HOMEPAGE_POOLS_REVALIDATE_SECONDS. Without this, Next prerenders /sitemap.xml
- * once per deploy and new pool slugs stay missing until the next build.
- * This is ISR (at most one regeneration per window, and only if the sitemap is
- * requested after it goes stale) — not per-request dynamic rendering.
+ * Same ISR window as /pools/[slug], the homepage, and HOMEPAGE_POOLS_REVALIDATE_SECONDS.
+ * The route handler repeats this as a literal: Next only treats `export const revalidate = <number>` as the segment config.
  */
-export const revalidate = 900;
+export const SITEMAP_REVALIDATE_SECONDS = 900;
 
 type SitemapEntry = {
   path: string;
@@ -61,6 +59,7 @@ export function publicSitemapPaths(): string[] {
 /**
  * Absolute sitemap URLs. A page with a translated pair (`coverage.ts`) is listed once per locale, each with the same
  * `xhtml:link` alternates (`en`, `zh-Hans`, `x-default`); an untranslated page is one English URL with no alternates.
+ * A noindex translation (`NOINDEX`, today `/zh-hans/pools/*`) is omitted, and its English URL gets no alternates.
  */
 export function toSitemapUrls(entries: SitemapEntry[], coverage: Coverage = COVERAGE): MetadataRoute.Sitemap {
   const base = getCanonicalSiteUrl();
@@ -79,11 +78,48 @@ export function toSitemapUrls(entries: SitemapEntry[], coverage: Coverage = COVE
   });
 }
 
-/** Includes /pools/{slug} entries from the cached snapshot when it is available. */
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const buildTime = new Date().toISOString();
-  // Dynamic import keeps this file importable from unit tests (homepage-pools-snapshot is server-only).
-  const { loadHomepagePoolsSnapshot } = await import("@/lib/homepage-pools-snapshot");
-  const extra = poolSitemapEntries(await loadHomepagePoolsSnapshot(), buildTime);
-  return toSitemapUrls(publicSitemapEntries(buildTime, extra));
+/** Static pages plus `/pools/{slug}` from the cached snapshot, when it is available. */
+export function buildPublicSitemap(buildTime: string, snapshot: HomepagePoolsSnapshot | null): MetadataRoute.Sitemap {
+  return toSitemapUrls(publicSitemapEntries(buildTime, poolSitemapEntries(snapshot, buildTime)));
+}
+
+function xmlText(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function xmlAttr(value: string): string {
+  return xmlText(value).replace(/"/g, "&quot;");
+}
+
+function lastModifiedValue(value: NonNullable<MetadataRoute.Sitemap[number]["lastModified"]>): string {
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+/**
+ * Sitemap XML with the sitemap 0.9 element order: `loc`, `lastmod`, `changefreq`, `priority`, then other-namespace
+ * elements (`xhtml:link`). Next's `sitemap.ts` serializer writes `xhtml:link` first. A schema-aware reader then
+ * does not see `<lastmod>` on any URL that has alternates (every translated page, including `/zh-hans`).
+ */
+export function renderSitemapXml(entries: MetadataRoute.Sitemap): string {
+  const hasAlternates = entries.some((item) => Object.keys(item.alternates?.languages ?? {}).length > 0);
+  let content = '<?xml version="1.0" encoding="UTF-8"?>\n';
+  content += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
+  content += hasAlternates ? ' xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' : ">\n";
+  for (const item of entries) {
+    content += "<url>\n";
+    content += `<loc>${xmlText(item.url)}</loc>\n`;
+    if (item.lastModified) content += `<lastmod>${xmlText(lastModifiedValue(item.lastModified))}</lastmod>\n`;
+    if (item.changeFrequency) content += `<changefreq>${item.changeFrequency}</changefreq>\n`;
+    if (typeof item.priority === "number") content += `<priority>${item.priority}</priority>\n`;
+    const languages = item.alternates?.languages;
+    if (languages) {
+      for (const [language, href] of Object.entries(languages)) {
+        if (!href) continue;
+        content += `<xhtml:link rel="alternate" hreflang="${xmlAttr(language)}" href="${xmlAttr(href)}" />\n`;
+      }
+    }
+    content += "</url>\n";
+  }
+  content += "</urlset>\n";
+  return content;
 }

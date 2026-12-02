@@ -14,7 +14,7 @@ vi.mock("@/i18n/coverage", async (importOriginal) => {
 });
 
 const { localizedAlternates, pageMetadata } = await import("./seo");
-const { publicSitemapEntries, toSitemapUrls } = await import("@/app/sitemap");
+const { publicSitemapEntries, toSitemapUrls } = await import("@/lib/public-sitemap");
 const { getCanonicalSiteUrl } = await import("@/lib/public-urls");
 
 const LEARN: Coverage = { "zh-hans": ["/learn", "/"] };
