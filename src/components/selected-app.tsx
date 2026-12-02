@@ -16,7 +16,9 @@ import { TransactionStatusDialog } from "./transaction-status-dialog";
 import { useCompoundController } from "./use-compound-controller";
 import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
-import { AddLiquiditySection } from "./add-liquidity-section";
+import { AddLiquiditySection, addAvailableText } from "./add-liquidity-section";
+import { raydiumAddPreview } from "./add-liquidity-preview";
+import { addWalletPreviewSplit } from "@/lib/add-wallet-preview";
 import { PositionPerformancePanel } from "./position-performance-panel";
 import { PositionExitEstimate } from "./position-exit-estimate";
 import { WithdrawPanel } from "./withdraw-panel";
@@ -48,7 +50,7 @@ import { CompoundAllDialog } from "./compound-all/compound-all-dialog";
 import { cleanupThroughHost, useCompoundAll } from "./compound-all/use-compound-all";
 import { createCompoundAllExecutors } from "./transactions/compound-all/compound-all-executors";
 import { compoundAllRows, unclaimedFeesRawFor } from "@/lib/compound-all/eligible-rows";
-import { dexDescriptors } from "@/lib/dex/client";
+import { addPositionRefLabel, dexDescriptors } from "@/lib/dex/client";
 import { PortfolioPositionList, rowActions, type PortfolioRow, type RowTool } from "./portfolio/portfolio-rows";
 import { usePortfolioFigures } from "./portfolio/use-portfolio-figures";
 import { cumulativeFeesUpdating as cumulativeFeesUpdatingOf, portfolioTotals, type FiguresState, type PositionFigures } from "@/lib/portfolio/figures";
@@ -99,6 +101,8 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   const [reportsRefresh, setReportsRefresh] = useState(0);
   const refreshReports = () => setReportsRefresh((value) => value + 1);
   const registry = useRegistryPositions({ owner: connected ? wallet || null : null, signer: "solana-wallet", exclude: [positionSource.id], refresh: registryRefresh });
+  const addDescriptor = dexDescriptors.descriptorFor(positionSource.id);
+  const addUi = addDescriptor?.meta.addUi ?? null;
   const totalCostPercent = quote && typeof quote.roundtripCostInput === "string" && BigInt(quote.requested) > 0n
     ? (Number(quote.roundtripCostInput) / Number(quote.requested) * 100).toFixed(2)
     : null;
@@ -224,7 +228,8 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
     ? {
       // Keyed by the position only: the cross-op lock is per position and must not depend on the open tab (PM review of #289).
       tool: (item: UnifiedPosition, view: ToolId) => <RegistryPositionTool key={item.key} position={item} descriptor={registry.descriptor(item)!}
-        capabilities={registry.capabilities(item)!} view={view} balances={walletBalances} symbolOf={(token) => tokenSymbol(token.id, metadata, token.symbol)}
+        capabilities={registry.capabilities(item)!} view={view} balances={walletBalances} assets={discovery?.assets ?? []} metadata={metadata}
+        symbolOf={(token) => tokenSymbol(token.id, metadata, token.symbol)}
         onConfirmed={() => { setOtherKey(item.key); setRegistryRefresh((value) => value + 1); void refreshDiscovery(); refreshReports(); }}
         showStockPerformance={false} />,
       capabilities: registry.capabilities(otherSelected)! }
@@ -467,6 +472,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
         </div>
         : <AddLiquiditySection
           hidden={false}
+          description={<>Choose an asset from your wallet. We swap it into the pool tokens as needed, then add liquidity to the existing LP position selected above in one transaction. Your position keeps its current price range.</>}
           assetOptions={assetOptions}
           selectedAsset={selectedAsset}
           metadata={metadata}
@@ -477,9 +483,13 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
           onChangeAmount={changeAmount}
           onFillMax={fillMax}
           inputLabel={inputLabel}
-          state={state}
-          tolerancePercent={tolerancePercent}
-          onChangeTolerance={changeTolerance}
+          amountDisabled={busy || !state}
+          availableText={state ? addAvailableText(state.inputBalance, state.inputDecimals) : null}
+          priceTolerance={addUi?.priceTolerance ? { ...addUi.priceTolerance, percent: tolerancePercent, onChange: changeTolerance } : null}
+          fixedSlippage={addUi?.fixedSwapSlippage ?? null}
+          walletSplit={!quote || !fresh || calculating || quote.requiredA === undefined || quote.requiredB === undefined || quote.dustA === undefined || quote.dustB === undefined
+            ? null
+            : addWalletPreviewSplit({ requiredA: quote.requiredA, requiredB: quote.requiredB, dustA: quote.dustA, dustB: quote.dustB, decimalsA: quote.decimalsA, decimalsB: quote.decimalsB }, state?.displayPricing)}
           actionDisabled={actionDisabled}
           actionLoading={actionLoading}
           buttonClass={buttonClass}
@@ -492,14 +502,15 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
           showQuoteRecalculate={showQuoteRecalculate}
           onRetryCalculation={retryCalculation}
           reprepare={Boolean(reprepare)}
-          calculating={calculating}
-          quote={quote}
-          fresh={fresh}
-          now={now}
-          result={result}
-          totalCostPercent={totalCostPercent}
-          poolLabel={poolLabel}
+          preview={raydiumAddPreview({
+            calculating, quote, fresh, now, result, totalCostPercent, inputLabel,
+            poolA: state ? poolLabel(state.mintA) : "Pool A",
+            poolB: state ? poolLabel(state.mintB) : "Pool B",
+            slippage: addUi?.fixedSwapSlippage,
+          })}
+          showTransactionCard={Boolean(attempt || result?.simulated)}
           attempt={attempt}
+          positionRefLabel={addPositionRefLabel(addDescriptor?.meta.positionCosigner ?? "nft-mint")}
           visibleAttempt={visibleAttempt}
           attemptStatus={attemptStatus || ""}
           onOpenStatus={() => setStatusDialogOpen(true)}

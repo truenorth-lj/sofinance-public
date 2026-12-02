@@ -1,0 +1,170 @@
+"use client";
+
+/**
+ * Add to an existing registry position through the shared Add panel.
+ * Supported mints come from `descriptor.meta.depositInputs`. Quote, prepare and submit stay on the existing
+ * `/api/dex/[dex]/quote-add` and `add` routes. Nothing here names a DEX.
+ */
+import { useEffect, useMemo, useState } from "react";
+import { formatAmount, parseTokenAmount } from "@sofinance/engine/amount";
+import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
+import type { TokenMetadata } from "@sofinance/engine/token-metadata";
+import type { WalletAsset } from "@sofinance/engine/wallet-types";
+import { englishFeeLine } from "@/lib/open-copy";
+import { DEPOSIT_MINIMUM_UNAVAILABLE, addPositionRefLabel, depositInputTokens, depositTooSmallMessage, fetchAddQuote, type AddQuote, type DexDescriptor } from "@/lib/dex/client";
+import { CANCEL_CHECK_PENDING_COPY } from "@/lib/tx-pipeline";
+import type { PositionKey, TokenRef, UnifiedPosition } from "@/lib/unified-positions/model";
+import { useSolUsdcPrices } from "../use-sol-usdc-price";
+import { AddLiquiditySection, addAvailableText } from "../add-liquidity-section";
+import { registryAddPreview } from "../add-liquidity-preview";
+
+const ADD_CHECK_DEBOUNCE_MS = 400;
+
+function useAddCheck(dexId: string, positionKey: string, owner: string | null, input: { token: string; amountRaw: string } | null, paused: boolean) {
+  const key = owner && input ? JSON.stringify({ owner, positionKey, input }) : "";
+  const [check, setCheck] = useState<{ key: string; value?: AddQuote; failed?: boolean } | null>(null);
+  useEffect(() => {
+    if (!key || paused) return;
+    const aborter = new AbortController();
+    const timer = window.setTimeout(() => {
+      setCheck({ key });
+      fetchAddQuote(dexId, JSON.parse(key) as Parameters<typeof fetchAddQuote>[1], aborter.signal)
+        .then((value) => setCheck({ key, value }))
+        .catch(() => { if (!aborter.signal.aborted) setCheck({ key, failed: true }); });
+    }, ADD_CHECK_DEBOUNCE_MS);
+    return () => { aborter.abort(); window.clearTimeout(timer); };
+  }, [key, dexId, paused]);
+  const current = check?.key === key ? check : null;
+  return { pending: Boolean(key) && !paused && (!current || (!current.value && !current.failed)), quote: current?.value ?? null, failed: Boolean(current?.failed) };
+}
+
+type Send = (fields: { descriptor: DexDescriptor; positionKey: PositionKey; input: { token: string; amountRaw: string } }) => void;
+
+export type RegistryAddSend = {
+  send: Send;
+  connected: boolean;
+  connect: () => void;
+  owner: string | null;
+  locked: boolean;
+  lockedByOther: boolean;
+  cancelPending: boolean;
+  status: string;
+  signature: string | null;
+  error: string | null;
+  retryable: boolean;
+  retry: () => void;
+};
+
+const BUTTON = "inline-flex w-full items-center justify-center gap-2 rounded-full bg-lemon px-5 py-4 text-sm font-semibold text-ink transition-colors hover:bg-[#fff27f]";
+
+function inputUsd(mint: string, prices: { rate: number | null; usdcUsd: number | null }): number | null {
+  if (mint === USDC_MINT) return prices.usdcUsd ?? 1;
+  if (mint === NATIVE_SOL_MINT) return prices.rate;
+  return null;
+}
+
+export function RegistryAddForm({
+  position, descriptor, assets = [], metadata = {}, symbolOf, op,
+}: {
+  position: UnifiedPosition;
+  descriptor: DexDescriptor;
+  assets?: readonly WalletAsset[];
+  metadata?: Record<string, TokenMetadata>;
+  symbolOf: (token: TokenRef) => string;
+  op: RegistryAddSend;
+}) {
+  const prices = useSolUsdcPrices();
+  const tokens = useMemo(() => depositInputTokens(descriptor.meta.depositInputs, position), [descriptor, position]);
+  const supported = useMemo(() => new Set(tokens.map((token) => token.id)), [tokens]);
+  const unsupportedMints = useMemo(() => new Set(assets.filter((asset) => !supported.has(asset.mint)).map((asset) => asset.mint)), [assets, supported]);
+  const held = useMemo(() => assets.filter((asset) => asset.eligible && supported.has(asset.mint)), [assets, supported]);
+  const defaultMint = tokens.map((token) => held.find((asset) => asset.mint === token.id)).find(Boolean)?.mint ?? "";
+  const [pick, setPick] = useState<{ key: string; mint: string } | null>(null);
+  const [amountState, setAmountState] = useState<{ key: string; mint: string; amount: string }>({ key: "", mint: "", amount: "" });
+  const pickedMint = pick?.key === position.key ? pick.mint : null;
+  const mint = pickedMint && held.some((asset) => asset.mint === pickedMint) ? pickedMint : defaultMint;
+  const amount = amountState.key === position.key && amountState.mint === mint ? amountState.amount : "";
+  const setAmount = (next: string) => setAmountState({ key: position.key, mint, amount: next });
+  const selected = held.find((asset) => asset.mint === mint);
+  const token = tokens.find((item) => item.id === mint);
+  const symbol = selected ? symbolOf({ id: selected.mint, symbol: token?.symbol ?? null, decimals: selected.decimals }) : token ? symbolOf(token) : "Input asset";
+  let raw: bigint | null = null;
+  let problem = "";
+  if (token && amount.trim()) {
+    try { raw = parseTokenAmount(amount.trim(), token.decimals); } catch { problem = `Enter an amount with at most ${token.decimals} decimals.`; }
+    if (raw !== null && raw <= 0n) { problem = "Enter an amount above zero."; raw = null; }
+    if (raw !== null && selected && raw > BigInt(selected.balance)) {
+      problem = `Not enough ${symbol}: your wallet has ${formatAmount(selected.balance, token.decimals)}.`;
+      raw = null;
+    }
+  }
+  const input = token && raw !== null ? { token: token.id, amountRaw: raw.toString() } : null;
+  const check = useAddCheck(descriptor.id, position.key, op.connected ? op.owner : null, input, op.locked);
+  const tooSmall = !token ? null : check.failed ? DEPOSIT_MINIMUM_UNAVAILABLE
+    : depositTooSmallMessage(check.quote?.depositMinimum, { id: token.id, decimals: token.decimals, symbol });
+  const submit = () => {
+    if (!op.connected) { op.connect(); return; }
+    if (!token || raw === null || tooSmall || check.pending || op.locked) return;
+    op.send({ descriptor, positionKey: position.key, input: { token: token.id, amountRaw: raw.toString() } });
+  };
+  const actionLoading = op.connected && (op.locked || (check.pending && !tooSmall));
+  const buttonLabel = !op.connected ? "Connect wallet"
+    : op.status === "preparing" ? "Preparing latest transaction…"
+    : op.status === "wallet" ? "Confirm in your wallet…"
+    : op.status === "checking" ? "Checking Solana…"
+    : op.status === "confirming" ? "Confirming on Solana…"
+    : op.status === "expiring" ? CANCEL_CHECK_PENDING_COPY
+    : op.cancelPending ? CANCEL_CHECK_PENDING_COPY
+    : check.pending ? "Estimating liquidity…"
+    : "Add liquidity";
+  const attemptStatus = op.status === "success" ? "success"
+    : op.status === "failed" ? "failed"
+    : op.status === "confirming" || op.status === "checking" ? "pending" : "";
+  const lockNote = op.lockedByOther
+    ? (op.cancelPending ? CANCEL_CHECK_PENDING_COPY : "Another transaction on this position is still in progress. This unlocks when it finishes.")
+    : "";
+  const pair = `${symbolOf(position.tokenA)} and ${symbolOf(position.tokenB)}`;
+  const slippage = descriptor.meta.addUi?.fixedSwapSlippage ?? null;
+  const feeLine = descriptor.meta.feeCopy?.add ?? englishFeeLine(descriptor.meta.feePolicy.add, "into the pool tokens");
+  const amountLabel = token && raw !== null ? `${formatAmount(raw.toString(), token.decimals)} ${symbol}` : null;
+  return <AddLiquiditySection
+    hidden={false}
+    testId="registry-add"
+    description={<>Adds liquidity to this position at its current price range. We swap part of your input into {pair} as needed. {feeLine}</>}
+    assetOptions={[...assets]}
+    selectedAsset={selected}
+    metadata={metadata}
+    busy={op.locked}
+    onSelectAsset={(_kind, next) => { if (!supported.has(next) || !held.some((asset) => asset.mint === next)) return; setPick({ key: position.key, mint: next }); }}
+    unsupportedMints={unsupportedMints}
+    inputUsdPerRawUnit={selected ? inputUsd(selected.mint, prices) : null}
+    amount={amount}
+    onChangeAmount={setAmount}
+    onFillMax={() => { if (selected && token) setAmount(formatAmount(selected.balance, token.decimals, token.decimals)); }}
+    inputLabel={symbol}
+    amountDisabled={op.locked || !selected}
+    availableText={selected ? addAvailableText(selected.balance, selected.decimals) : null}
+    priceTolerance={null}
+    fixedSlippage={slippage}
+    actionDisabled={op.connected && (op.locked || raw === null || Boolean(tooSmall) || check.pending)}
+    actionLoading={actionLoading}
+    buttonClass={`${BUTTON} ${actionLoading ? "cursor-wait disabled:opacity-100" : "disabled:cursor-not-allowed disabled:opacity-40"}`}
+    buttonLabel={buttonLabel}
+    onPrimaryAction={submit}
+    onReprepare={op.retry}
+    addStatus={lockNote}
+    connected={op.connected}
+    connectionError=""
+    displayError={problem || tooSmall || (op.status === "failed" ? op.error : "") || ""}
+    alertTestId={tooSmall ? "registry-add-too-small" : undefined}
+    showQuoteRecalculate={false}
+    onRetryCalculation={() => undefined}
+    reprepare={op.status === "failed" && op.retryable}
+    preview={registryAddPreview({ pending: check.pending && !op.locked, amountLabel, slippage })}
+    showTransactionCard={Boolean(op.signature)}
+    attempt={op.signature ? { signature: op.signature, positionMint: position.nativeId } : null}
+    positionRefLabel={addPositionRefLabel(descriptor.meta.positionCosigner)}
+    visibleAttempt={null}
+    attemptStatus={attemptStatus}
+  />;
+}

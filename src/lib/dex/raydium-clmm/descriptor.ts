@@ -1,5 +1,6 @@
 import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
 import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
+import { JUPITER_SWAP_SLIPPAGE_ROW } from "../add-ui";
 import { SOLANA_SWAP_FEE_POLICY } from "../fees";
 import type { DexDescriptor, FeePolicy } from "../types";
 
@@ -56,6 +57,18 @@ export const raydiumClmmDescriptor: DexDescriptor = Object.freeze({
         { id: USDC_MINT, symbol: "USDC", decimals: 6 },
         { id: NATIVE_SOL_MINT, symbol: "SOL", decimals: 9 },
       ]),
+    }),
+    /**
+     * The selected Add flow accepts this tolerance (0–5%, step 0.1%) and quotes Jupiter at the shared fixed slippage.
+     * The generic route stays closed and does not read this control.
+     */
+    addUi: Object.freeze({
+      priceTolerance: Object.freeze({
+        minPercent: 0, maxPercent: 5, stepPercent: 0.1, defaultPercent: "1.0",
+        label: "Add-liquidity price tolerance",
+        help: "Room for the pool price to move before execution; 0–5%, by 0.1%. The unused reserve stays in your wallet as pool assets.",
+      }),
+      fixedSwapSlippage: JUPITER_SWAP_SLIPPAGE_ROW,
     }),
   }),
   nativeCapabilities: Object.freeze({ open: SUPPORTED, positions: NATIVE_POSITION_CAPABILITIES }),

@@ -77,7 +77,7 @@ export function TokenPicker({ assets, selectedAsset, metadata, disabled, onSelec
   placeholder?: string;
   /**
    * Wallet mints listed after the selectable ones, dimmed, and not choosable.
-   * Omit it (Add to position) so every discovered asset keeps its eligible/ineligible row.
+   * Omit it when every eligible wallet asset can be added (the selected Raydium flow). Pass it when deposit inputs are a closed set.
    */
   unsupportedMints?: ReadonlySet<string>;
   /** Hover `title` and accessible name for an unsupported row. English unless the caller localizes it. */

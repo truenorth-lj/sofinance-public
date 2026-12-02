@@ -14,8 +14,10 @@ import { CircleAlert, LoaderCircle } from "lucide-react";
 import { CompoundTokenBurst, useCompoundCelebration } from "../compound-celebration";
 import { coinSymbol } from "@/lib/compound-celebration/coins";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatAmount, parseTokenAmount } from "@sofinance/engine/amount";
-import { DEPOSIT_MINIMUM_UNAVAILABLE, depositTooSmallMessage, dexTxAdapter, fetchAddQuote, type AddQuote, type DexCapabilities, type DexPreparedStep, type DexDescriptor, type DexStepInput, type DexStepOp, type FeeOp, type FeeRule, type RentQuote } from "@/lib/dex/client";
+import { formatAmount } from "@sofinance/engine/amount";
+import type { TokenMetadata } from "@sofinance/engine/token-metadata";
+import type { WalletAsset } from "@sofinance/engine/wallet-types";
+import { dexTxAdapter, type DexCapabilities, type DexPreparedStep, type DexDescriptor, type DexStepInput, type DexStepOp, type FeeOp, type FeeRule, type RentQuote } from "@/lib/dex/client";
 import { createJupiterRelayStore } from "@/lib/jupiter/browser-relay";
 import { CANCEL_CHECK_PENDING_COPY, CHECKING_SOLANA_COPY, solscanTxUrl, TX_WAITING_PREVIOUS_EXPIRY_COPY, txInterruptionMessage, type TxInterruption } from "@/lib/tx-pipeline";
 import type { ToolId, TokenRef, UnifiedPosition, WithdrawOutput } from "@/lib/unified-positions/model";
@@ -29,6 +31,7 @@ import { ROW_COMPOUND_CLASS, RowActionsBar, RowCompoundLabel, type RowCompoundSl
 import { ActionDialog } from "../portfolio/action-dialog";
 import { CompoundConfirm } from "../portfolio/compound-confirm";
 import { recordActivity } from "@/lib/portfolio/session-activity";
+import { RegistryAddForm } from "./registry-add-form";
 
 /** A wallet balance the Add panel can check against (raw atomic string). */
 export type ToolBalance = { balance: string; decimals: number };
@@ -41,6 +44,9 @@ export type RegistryToolProps = {
   showStockPerformance?: boolean;
   /** Wallet balances by token id; a missing entry means "not read" (the server still checks). */
   balances: Readonly<Record<string, ToolBalance | undefined>>;
+  /** Wallet assets for the shared Add picker. Missing means the picker has nothing to list. */
+  assets?: readonly WalletAsset[];
+  metadata?: Record<string, TokenMetadata>;
   symbolOf: (token: TokenRef) => string;
   /** A send of this position landed: re-read positions and balances. */
   onConfirmed: () => void;
@@ -238,91 +244,17 @@ function NotConnected() {
   return <p className="mt-4 text-sm text-smoke">Connect your wallet to use this position.</p>;
 }
 
-const ADD_CHECK_DEBOUNCE_MS = 400;
-
-/**
- * Quote-time check of an Add (POST /api/dex/[dex]/quote-add), debounced like the open quote. `pending` while the
- * current amount is being checked. A failed check does not block: the build's simulation still refuses an add that
- * adds no liquidity.
- */
-function useAddCheck(dexId: string, positionKey: string, owner: string | null, input: { token: string; amountRaw: string } | null, paused: boolean) {
-  const key = owner && input ? JSON.stringify({ owner, positionKey, input }) : "";
-  const [check, setCheck] = useState<{ key: string; value?: AddQuote; failed?: boolean } | null>(null);
-  useEffect(() => {
-    if (!key || paused) return;
-    const aborter = new AbortController();
-    const timer = window.setTimeout(() => {
-      setCheck({ key });
-      fetchAddQuote(dexId, JSON.parse(key) as Parameters<typeof fetchAddQuote>[1], aborter.signal)
-        .then((value) => setCheck({ key, value }))
-        .catch(() => { if (!aborter.signal.aborted) setCheck({ key, failed: true }); });
-    }, ADD_CHECK_DEBOUNCE_MS);
-    return () => { aborter.abort(); window.clearTimeout(timer); };
-  }, [key, dexId, paused]);
-  const current = check?.key === key ? check : null;
-  return { pending: Boolean(key) && !paused && (!current || (!current.value && !current.failed)), quote: current?.value ?? null, failed: Boolean(current?.failed) };
-}
-
-function RegistryAddPanel({ position, descriptor, balances, symbolOf, onConfirmed }: RegistryToolProps) {
-  const { address: owner } = useWalletConnection();
+function RegistryAddPanel({ position, descriptor, assets, metadata, symbolOf, onConfirmed }: RegistryToolProps) {
+  const { address: owner, connect } = useWalletConnection();
   const op = usePositionTx("add", position, onConfirmed);
   const { tx, send, connected, locked } = op;
   useTxActivity(position.key, "add", tx);
-  const tokens = useMemo(() => {
-    const list: TokenRef[] = [];
-    const { poolTokens, extra } = descriptor.meta.depositInputs;
-    if (poolTokens) list.push(position.tokenA, position.tokenB);
-    for (const token of extra) if (!list.some((item) => item.id === token.id)) list.push(token);
-    return list;
-  }, [descriptor, position]);
-  const [tokenId, setTokenId] = useState(tokens[0]?.id ?? "");
-  const [amount, setAmount] = useState("");
-  const token = tokens.find((item) => item.id === tokenId) ?? tokens[0];
-  const balance = token ? balances[token.id] : undefined;
-  let raw: bigint | null = null;
-  let problem = "";
-  if (token && amount.trim()) {
-    try { raw = parseTokenAmount(amount.trim(), token.decimals); } catch { problem = `Enter an amount with at most ${token.decimals} decimals.`; }
-    if (raw !== null && raw <= 0n) { problem = "Enter an amount above zero."; raw = null; }
-    if (raw !== null && balance && raw > BigInt(balance.balance)) {
-      problem = `Not enough ${symbolOf(token)}: your wallet has ${formatAmount(balance.balance, token.decimals)}.`;
-      raw = null;
-    }
-  }
-  const pair = `${symbolOf(position.tokenA)} and ${symbolOf(position.tokenB)}`;
-  const input = token && raw !== null ? { token: token.id, amountRaw: raw.toString() } : null;
-  const check = useAddCheck(descriptor.id, position.key, connected ? owner || null : null, input, locked);
-  // A failed check is never skipped: Add stays disabled with a plain "try again" (Open already needs its quote).
-  const tooSmall = !token ? null : check.failed ? DEPOSIT_MINIMUM_UNAVAILABLE
-    : depositTooSmallMessage(check.quote?.depositMinimum, { id: token.id, decimals: token.decimals, symbol: symbolOf(token) });
-  const submit = () => {
-    if (!token || raw === null || tooSmall || check.pending) return;
-    void send({ descriptor, positionKey: position.key, input: { token: token.id, amountRaw: raw.toString() } });
-  };
-  return <section className={CARD} data-testid="registry-add" aria-labelledby="registry-add-heading">
-    <h2 id="registry-add-heading" className="text-lg font-semibold text-cream">Add to existing position</h2>
-    <p className="mt-2 text-xs leading-5 text-smoke">Adds liquidity to this position at its current price range. We swap part of your input into {pair} as needed. {feeCopyFor(descriptor, "add", "into the pool tokens")}</p>
-    {!connected ? <NotConnected /> : <>
-      <label htmlFor="registry-add-token" className={LABEL}>Token to add</label>
-      <select id="registry-add-token" disabled={locked} value={token?.id ?? ""} onChange={(event) => { setTokenId(event.target.value); setAmount(""); }} className={`mt-2 ${FIELD}`}>
-        {tokens.map((item) => <option key={item.id} value={item.id}>{symbolOf(item)}</option>)}
-      </select>
-      <div className="mt-5 flex items-center justify-between">
-        <label htmlFor="registry-add-amount" className="text-xs font-medium uppercase tracking-[0.16em] text-smoke">Amount</label>
-        {balance && token ? <button type="button" disabled={locked} onClick={() => setAmount(formatAmount(balance.balance, token.decimals, token.decimals).replace(/,/g, ""))} className="text-xs text-smoke underline">
-          Wallet: {formatAmount(balance.balance, token.decimals)} · Max</button> : null}
-      </div>
-      <input id="registry-add-amount" disabled={locked} inputMode="decimal" placeholder="0.00" value={amount} onChange={(event) => setAmount(event.target.value)} className={`mt-2 ${FIELD}`} />
-      {problem ? <p role="alert" className="mt-2 text-xs text-cream/80">{problem}</p> : null}
-      {check.pending && !tx.locked ? <p role="status" className="mt-2 flex items-center gap-2 text-xs text-smoke"><LoaderCircle aria-hidden="true" className="size-3 animate-spin" />Checking this amount…</p> : null}
-      {tooSmall ? <p role="alert" data-testid="registry-add-too-small" className="mt-2 text-xs text-cream/80">{tooSmall}</p> : null}
-      <button type="button" disabled={locked || raw === null || Boolean(tooSmall) || check.pending} onClick={submit} className={BUTTON}>
-        {tx.locked ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : null}Add liquidity
-      </button>
-      <LockNote lock={op} />
-      <TxStatus tx={tx} successText="Liquidity added." />
-    </>}
-  </section>;
+  return <RegistryAddForm position={position} descriptor={descriptor} assets={assets} metadata={metadata} symbolOf={symbolOf} op={{
+    send: (fields) => { void send(fields); },
+    connected, connect, owner: owner || null, locked, lockedByOther: op.lockedByOther, cancelPending: op.cancelPending,
+    status: tx.status, signature: tx.signature ?? null, error: tx.error ?? null, retryable: Boolean(tx.retryable),
+    retry: () => { tx.retry?.(); },
+  }} />;
 }
 
 const OUTPUT_LABEL: Record<WithdrawOutput, (pair: string) => string> = {

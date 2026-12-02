@@ -11,6 +11,8 @@ export { uiFor, openCapabilityFor, type UiForDeps } from "./ui";
 
 export type * from "./types";
 export { DEX_IDS, isDexId, normalizeDexId, feeRuleBps } from "./types";
+export type { DexAddUi } from "./types";
+export { addPositionRefLabel, depositInputTokens, FIXED_SWAP_SLIPPAGE_VALUE, JUPITER_SWAP_SLIPPAGE_ROW } from "./add-ui";
 export { SOLANA_SWAP_FEE_BPS } from "./fees";
 export type { DexDescriptorRegistry } from "./registry";
 export type { AddQuote, DepositMinimum, OpenQuote, OpenRangePreset, OpenRanges, PositionPerformance, RentQuote } from "./adapter";

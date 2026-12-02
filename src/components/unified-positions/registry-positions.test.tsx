@@ -4,9 +4,11 @@
 // (404, production today) renders exactly the Raydium-only page.
 import { act, createElement, type FunctionComponent } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SelectedApp } from "../selected-app";
 import { testKeypair } from "@/lib/test-support/send-fixtures";
+import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
+import type { WalletAsset } from "@sofinance/engine/wallet-types";
 import { DEPOSIT_MINIMUM_UNAVAILABLE, dexDescriptors } from "@/lib/dex/client";
 import { getTxNotices, resetTxNotices } from "@/lib/tx-pipeline";
 import { RegistryPositionTool } from "./registry-tools";
@@ -22,7 +24,8 @@ const MINT_A = "TSLAqBbv4CNCnzWFeB7LmydAyEiNMJtve7DYKLpdK4S";
 const MINT_B = "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB";
 let portfolioCalls: { wallet: string; positions: { key: string }[] }[] = [];
 const state = vi.hoisted(() => ({ dex: { status: 200, body: {} as unknown }, op: { status: 422, body: {} as unknown }, raydium: [] as unknown[], dexCalls: [] as [string, unknown][], hold: null as Promise<void> | null,
-  performance: { status: 200, body: {} as unknown }, walletHold: null as Promise<void> | null, positionsHold: null as Promise<void> | null, quoteAdd: { status: 200, body: {} as unknown } }));
+  performance: { status: 200, body: {} as unknown }, walletHold: null as Promise<void> | null, positionsHold: null as Promise<void> | null, quoteAdd: { status: 200, body: {} as unknown },
+  walletAssets: [] as WalletAsset[] }));
 
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/app" }));
@@ -67,20 +70,43 @@ const performanceBody = () => ({ key: `meteora-dlmm:${POSITION}`, depositedUsd: 
 const raydiumRow = { positionMint: RAYDIUM_MINT, positionAccount: "p", poolId: POOL, mintA: MINT_A, mintB: MINT_B, symbolA: "A", symbolB: "B",
   decimalsA: 8, decimalsB: 6, feeTierBps: 1, tickLower: -10, tickUpper: 10, tickCurrent: 0, rangeSide: "inside", liquidity: "1" };
 
+const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+function walletAsset(mint: string, decimals: number, balance: string, extra: Partial<WalletAsset> = {}): WalletAsset {
+  return { kind: "token", mint, tokenProgram: TOKEN_PROGRAM, decimals, balance, totalBalance: balance, account: WALLET, eligible: true, reason: null, ...extra };
+}
+/** Pool tokens, USDC (accepted) and SOL (not a Meteora deposit input). Balances cover the amounts these tests type. */
+const ADD_WALLET: WalletAsset[] = [
+  walletAsset(MINT_A, 6, "10000000"),
+  walletAsset(MINT_B, 8, "100000000"),
+  walletAsset(USDC_MINT, 6, "5000000"),
+  walletAsset(NATIVE_SOL_MINT, 9, "2000000000", { kind: "native", tokenProgram: null }),
+];
+const typeAmount = async (input: HTMLInputElement, value: string) => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => { setter.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
+};
+const addButton = (panel: Element) => [...panel.querySelectorAll<HTMLButtonElement>("button")].find((button) => /Add liquidity|Estimating liquidity/.test(button.textContent ?? ""))!;
+
 let container: HTMLDivElement; let root: Root;
+beforeAll(() => {
+  const proto = HTMLDialogElement.prototype as unknown as { showModal?: () => void; close?: () => void };
+  proto.showModal ??= function (this: HTMLDialogElement) { this.setAttribute("open", ""); };
+  proto.close ??= function (this: HTMLDialogElement) { this.removeAttribute("open"); };
+});
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); localStorage.clear(); resetTxNotices(); toolProbe.onConfirmed = undefined; toolProbe.compoundConfirmed = undefined;
   portfolioCalls = [];
   state.dex = { status: 200, body: { positions: [meteoraRow()] } }; state.raydium = []; state.dexCalls = []; state.hold = null; resetPositionOpLocks();
   state.performance = { status: 200, body: performanceBody() }; state.walletHold = null; state.positionsHold = null;
   state.quoteAdd = { status: 200, body: {} };
+  state.walletAssets = [];
   state.op = { status: 422, body: { error: "This pool pays farming rewards, and claiming them isn't available here yet.", code: "UNSUPPORTED" } };
   window.history.replaceState(null, "", "/app");
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input), "http://x");
     if (url.pathname === "/api/wallet") {
       if (state.walletHold) await state.walletHold;
-      return Response.json({ wallet: WALLET, slot: 1, fetchedAt: 1, positions: state.raydium, assets: [] });
+      return Response.json({ wallet: WALLET, slot: 1, fetchedAt: 1, positions: state.raydium, assets: state.walletAssets });
     }
     if (url.pathname === "/api/portfolio") {
       const request = JSON.parse(String(init?.body)) as typeof portfolioCalls[number];
@@ -437,6 +463,7 @@ describe("/app My positions with registry DEXes", () => {
   it("one lock per position across ops: a Claim in flight locks Add / Withdraw / Compound, and closing the popup does not unlock", async () => {
     let finish!: () => void;
     state.hold = new Promise<void>((resolve) => { finish = resolve; });
+    state.walletAssets = ADD_WALLET;
     await render();
     await openTool("withdraw");
     const claim = [...container.querySelectorAll<HTMLButtonElement>("[data-testid=registry-claim] button")].find((b) => b.textContent === "Claim fees")!;
@@ -461,39 +488,53 @@ describe("/app My positions with registry DEXes", () => {
     expect(rowCompound().disabled).toBe(false);
     expect(container.querySelector("[data-testid=registry-position-locked]")).toBeNull();
     await openTool("deposit");
-    expect(container.querySelector<HTMLInputElement>("input#registry-add-amount")!.disabled).toBe(false);
+    expect(container.querySelector<HTMLInputElement>("input#amount")!.disabled).toBe(false);
   });
 
-  it("Add offers the pool tokens and USDC (descriptor deposit inputs), states the swap fee, and posts the raw amount", async () => {
+  it("Add uses the shared panel: pool tokens and USDC are selectable, other wallet tokens are dimmed, and the raw amount is posted", async () => {
+    state.walletAssets = ADD_WALLET;
     await render();
     await openTool("deposit");
     const panel = container.querySelector("[data-testid=registry-add]")!;
-    expect([...panel.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["TSLA", "TSLAx", "USDC"]);
+    expect(panel.querySelector("select#registry-add-token")).toBeNull();
+    expect(panel.querySelector("input#amount")).toBeTruthy();
+    expect(panel.querySelector("input#tolerance")).toBeNull();
     expect(panel.textContent).toContain("A 0.1% platform fee applies only to the part we swap into the pool tokens");
-    const input = panel.querySelector<HTMLInputElement>("input#registry-add-amount")!;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    await act(async () => { setter.call(input, "1.5"); input.dispatchEvent(new Event("input", { bubbles: true })); });
-    const add = [...panel.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Add liquidity")!;
+    expect(panel.textContent).toContain("Advanced settings · Jupiter transaction slippage 0.5%(fixed)");
+    await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    const dialog = panel.querySelector("dialog")!;
+    expect(dialog.querySelector(`[data-mint="${MINT_A}"]`)?.closest("button")).toBeTruthy();
+    expect(dialog.querySelector(`[data-mint="${MINT_B}"]`)?.closest("button")).toBeTruthy();
+    expect(dialog.querySelector(`[data-mint="${USDC_MINT}"]`)?.closest("button")).toBeTruthy();
+    const sol = dialog.querySelector(`[data-mint="${NATIVE_SOL_MINT}"]`)!;
+    expect(sol.getAttribute("aria-disabled")).toBe("true");
+    expect(sol.getAttribute("title")).toBe("Not supported yet");
+    expect(sol.closest("button")).toBeNull();
+    const input = panel.querySelector<HTMLInputElement>("input#amount")!;
+    await typeAmount(input, "1.5");
+    const add = addButton(panel);
     // Greyed while the amount is checked against the range (quote-add), then enabled.
     expect(add.disabled).toBe(true);
     await afterAddCheck();
     expect(state.dexCalls).toContainEqual(["/api/dex/meteora-dlmm/quote-add", { owner: WALLET, positionKey: `meteora-dlmm:${POSITION}`, input: { token: MINT_A, amountRaw: "1500000" } }]);
     expect(add.disabled).toBe(false);
+    expect(panel.textContent).toContain("Add liquidity preview");
+    expect(panel.textContent).toContain("0.5%(fixed)");
     await act(async () => add.click());
     await settle();
     expect(state.dexCalls.at(-1)).toEqual(["/api/dex/meteora-dlmm/add", expect.objectContaining({ owner: WALLET, input: { token: MINT_A, amountRaw: "1500000" }, step: 1 })]);
   });
 
   it("Add: an amount that would round to 0 in the range's steps greys Add and says the minimum (from quote-add)", async () => {
+    state.walletAssets = ADD_WALLET;
     state.quoteAdd = { status: 200, body: { depositMinimum: { token: MINT_A, tooSmall: true, minimumRaw: "48336" } } };
     await render();
     await openTool("deposit");
     const panel = container.querySelector("[data-testid=registry-add]")!;
-    const input = panel.querySelector<HTMLInputElement>("input#registry-add-amount")!;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    await act(async () => { setter.call(input, "0.015"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    const input = panel.querySelector<HTMLInputElement>("input#amount")!;
+    await typeAmount(input, "0.015");
     await afterAddCheck();
-    const add = [...panel.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Add liquidity")!;
+    const add = addButton(panel);
     expect(add.disabled).toBe(true);
     expect(panel.querySelector("[data-testid=registry-add-too-small]")?.textContent)
       .toBe("This amount is too small to add to every price step in this range. Try at least 0.0484 TSLA.");
@@ -502,15 +543,15 @@ describe("/app My positions with registry DEXes", () => {
   });
 
   it("Add: a failed quote-add check is not skipped: Add stays disabled with a plain try-again line", async () => {
+    state.walletAssets = ADD_WALLET;
     state.quoteAdd = { status: 503, body: { error: "Jupiter is busy" } };
     await render();
     await openTool("deposit");
     const panel = container.querySelector("[data-testid=registry-add]")!;
-    const input = panel.querySelector<HTMLInputElement>("input#registry-add-amount")!;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    await act(async () => { setter.call(input, "1"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    const input = panel.querySelector<HTMLInputElement>("input#amount")!;
+    await typeAmount(input, "1");
     await afterAddCheck();
-    const add = [...panel.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Add liquidity")!;
+    const add = addButton(panel);
     expect(add.disabled).toBe(true);
     expect(panel.querySelector("[data-testid=registry-add-too-small]")?.textContent).toBe(DEPOSIT_MINIMUM_UNAVAILABLE);
     await act(async () => add.click());
@@ -518,15 +559,15 @@ describe("/app My positions with registry DEXes", () => {
   });
 
   it("Add: the server could not price the input (unavailable) keeps Add disabled", async () => {
+    state.walletAssets = ADD_WALLET;
     state.quoteAdd = { status: 200, body: { depositMinimum: { token: MINT_A, tooSmall: true, minimumRaw: null, quoteChecked: false, unavailable: true } } };
     await render();
     await openTool("deposit");
     const panel = container.querySelector("[data-testid=registry-add]")!;
-    const input = panel.querySelector<HTMLInputElement>("input#registry-add-amount")!;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    await act(async () => { setter.call(input, "1"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    const input = panel.querySelector<HTMLInputElement>("input#amount")!;
+    await typeAmount(input, "1");
     await afterAddCheck();
-    expect([...panel.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Add liquidity")!.disabled).toBe(true);
+    expect(addButton(panel).disabled).toBe(true);
     expect(panel.querySelector("[data-testid=registry-add-too-small]")?.textContent).toBe(DEPOSIT_MINIMUM_UNAVAILABLE);
   });
 
