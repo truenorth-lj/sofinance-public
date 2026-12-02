@@ -64,6 +64,24 @@ export type DexRentModel = {
   planEstimateSol?: string;
 };
 
+/** Add-panel presentation. Omitted fields mean the panel hides that control. */
+export type DexAddUi = {
+  /**
+   * User-adjustable add-liquidity price tolerance. Present only when the adapter's quote and prepare use this value
+   * (Raydium's selected flow). Absent when the adapter rejects any limit other than `fixedSwapSlippage`.
+   */
+  priceTolerance?: {
+    minPercent: number;
+    maxPercent: number;
+    stepPercent: number;
+    defaultPercent: string;
+    label: string;
+    help: string;
+  };
+  /** Fixed swap slippage the preview states. The same row for every DEX that swaps through that limit. */
+  fixedSwapSlippage?: { title: string; value: string };
+};
+
 /** Protocol facts the UI may need, as data, so no layer above the registry branches on a protocol id. */
 export type DexMeta = {
   /** What a range is counted in: CLMM / Uniswap v4 / Whirlpool ticks, or DLMM bins. */
@@ -93,9 +111,16 @@ export type DexMeta = {
   planLpFeeShare?: number;
   /**
    * Tokens an Add (deposit into an existing position) accepts: the pool's own two (`poolTokens`) plus any other token
-   * the adapter swaps in (`extra`, e.g. USDC on Solana). The Add panel offers exactly these.
+   * the adapter swaps in (`extra`, e.g. USDC on Solana). Registry Add offers exactly these and dims every other
+   * wallet token. The selected Raydium flow quotes any eligible wallet mint, so it does not dim from this list.
    */
   depositInputs: { poolTokens: boolean; extra: readonly TokenRef[] };
+  /**
+   * How the shared Add panel presents price movement. Data only: the panel never branches on a DEX id.
+   * `priceTolerance` is present only when quote and prepare accept the user's value. `fixedSwapSlippage` is the
+   * adapter's fixed swap limit (shown in the preview, and as a read-only Advanced setting when tolerance is absent).
+   */
+  addUi?: DexAddUi;
   /**
    * A fee the pool itself may take when tokens are added while the price is inside the range (not ours), as the plain
    * line the Compound panel shows before signing; omitted when the protocol has none.

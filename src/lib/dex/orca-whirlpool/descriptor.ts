@@ -1,6 +1,7 @@
 import { USDC_MINT } from "@sofinance/engine/ids";
 import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
 import { isOrcaMoneyOpsEnabled } from "@/lib/protocol-flags";
+import { JUPITER_SWAP_SLIPPAGE_ROW } from "../add-ui";
 import { SOLANA_SWAP_FEE_BPS, SOLANA_SWAP_FEE_POLICY } from "../fees";
 import { conversionFeeLine, solanaDepositFeeHelp } from "../../solana-fee-copy";
 import type { DexDescriptor, FeePolicy } from "../types";
@@ -63,6 +64,8 @@ export function orcaWhirlpoolDescriptorFor(moneyOps: boolean): DexDescriptor {
       depositInputs: moneyOps
         ? Object.freeze({ poolTokens: true, extra: Object.freeze([{ id: USDC_MINT, symbol: "USDC", decimals: 6 }]) })
         : Object.freeze({ poolTokens: true, extra: Object.freeze([]) }),
+      /** Add prepares at the fixed Jupiter slippage. Read-only hides the control because money ops are off. */
+      ...(moneyOps ? { addUi: Object.freeze({ fixedSwapSlippage: JUPITER_SWAP_SLIPPAGE_ROW }) } : {}),
     }),
     capabilities: Object.freeze({
       open: on(SUPPORTED),

@@ -1,0 +1,225 @@
+// @vitest-environment happy-dom
+// Meteora and Orca Add render the same panel as Raydium. Supported mints come from depositInputs; the quote and
+// submit bodies stay the existing routes.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act, createElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
+import type { WalletAsset } from "@sofinance/engine/wallet-types";
+import { LocaleProvider } from "@/i18n/locale-context";
+import { JUPITER_SWAP_SLIPPAGE_ROW, dexDescriptors } from "@/lib/dex/client";
+import { orcaWhirlpoolDescriptorFor } from "@/lib/dex/orca-whirlpool/descriptor";
+import { testKeypair } from "@/lib/test-support/send-fixtures";
+import type { UnifiedPosition } from "@/lib/unified-positions/model";
+import { AddLiquiditySection } from "../add-liquidity-section";
+import { raydiumAddPreview } from "../add-liquidity-preview";
+import { RegistryPositionTool } from "./registry-tools";
+
+const WALLET = testKeypair(91).publicKey.toBase58();
+const POSITION = testKeypair(94).publicKey.toBase58();
+const MINT_A = "TSLAqBbv4CNCnzWFeB7LmydAyEiNMJtve7DYKLpdK4S";
+const MINT_B = "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB";
+const POOL = "8k2c9Kiavx5pbWc2dmzhL7vFp11sLgMcKFfSueq8haAh";
+const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const calls: [string, unknown][] = [];
+
+vi.mock("../use-sol-usdc-price", () => ({ useSolUsdcPrices: () => ({ rate: null, usdcUsd: null }) }));
+vi.mock("../wallet-connection", () => ({
+  useWalletConnection: () => ({
+    address: WALLET, connected: true, connect: vi.fn(), disconnect: vi.fn(), isMobile: false, walletsCount: 1,
+    connectionError: "", signTransaction: vi.fn(),
+  }),
+}));
+
+function walletAsset(mint: string, decimals: number, balance: string, extra: Partial<WalletAsset> = {}): WalletAsset {
+  return { kind: "token", mint, tokenProgram: TOKEN_PROGRAM, decimals, balance, totalBalance: balance, account: WALLET, eligible: true, reason: null, ...extra };
+}
+const ASSETS = [
+  walletAsset(MINT_A, 6, "10000000"),
+  walletAsset(MINT_B, 8, "100000000"),
+  walletAsset(USDC_MINT, 6, "5000000"),
+  walletAsset(NATIVE_SOL_MINT, 9, "2000000000", { kind: "native", tokenProgram: null }),
+];
+
+function position(source: "meteora-dlmm" | "orca-whirlpool"): UnifiedPosition {
+  return {
+    key: `${source}:${POSITION}`, source, chain: "solana", nativeId: POSITION, poolId: POOL,
+    tokenA: { id: MINT_A, symbol: "TSLA", decimals: 6 }, tokenB: { id: MINT_B, symbol: "TSLAx", decimals: 8 },
+    range: { mode: "price", lower: 0.98, upper: 1.02, current: 1 }, rangeStatus: "in", liquidity: "5000", valueUsd: null,
+    native: {},
+  };
+}
+
+let container: HTMLDivElement;
+let root: Root;
+beforeAll(() => {
+  const proto = HTMLDialogElement.prototype as unknown as { showModal?: () => void; close?: () => void };
+  proto.showModal ??= function (this: HTMLDialogElement) { this.setAttribute("open", ""); };
+  proto.close ??= function (this: HTMLDialogElement) { this.removeAttribute("open"); };
+});
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  calls.length = 0;
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input), "http://x");
+    calls.push([url.pathname, init?.body ? JSON.parse(String(init.body)) : null]);
+    if (url.pathname.endsWith("/quote-add")) return Response.json({});
+    return Response.json({ error: "not in this test" }, { status: 503 });
+  }));
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+
+const settle = async () => { for (let i = 0; i < 6; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
+async function render(node: ReactNode) {
+  await act(async () => root.render(node));
+  await settle();
+}
+const typeAmount = async (value: string) => {
+  const input = container.querySelector<HTMLInputElement>("input#amount")!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => { setter.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
+};
+
+describe("registry Add through the shared panel", () => {
+  it("Orca offers deposit inputs, dims the rest, prices USDC, and posts the existing quote body", async () => {
+    const descriptor = orcaWhirlpoolDescriptorFor(true);
+    await render(createElement(RegistryPositionTool, {
+      position: position("orca-whirlpool"), descriptor, capabilities: descriptor.capabilities, view: "deposit",
+      balances: {}, assets: ASSETS, symbolOf: (token) => token.symbol ?? "?", onConfirmed: () => undefined,
+    }));
+    const panel = container.querySelector("[data-testid=registry-add]")!;
+    expect(panel.querySelector("select")).toBeNull();
+    expect(panel.querySelector("input#tolerance")).toBeNull();
+    expect(panel.textContent).toContain("Advanced settings · Jupiter transaction slippage 0.5%(fixed)");
+    expect(panel.textContent).toContain("This swap uses a fixed slippage limit. It cannot be changed here.");
+    await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    const dialog = panel.querySelector("dialog")!;
+    const sol = dialog.querySelector(`[data-mint="${NATIVE_SOL_MINT}"]`)!;
+    expect(sol.getAttribute("title")).toBe("Not supported yet");
+    expect(sol.getAttribute("aria-disabled")).toBe("true");
+    const usdc = dialog.querySelector<HTMLButtonElement>(`button[data-mint="${USDC_MINT}"]`)!;
+    await act(async () => usdc.click());
+    await typeAmount("1.5");
+    expect(panel.textContent).toContain("≈ $1.50");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+    await settle();
+    expect(calls).toContainEqual(["/api/dex/orca-whirlpool/quote-add", {
+      owner: WALLET, positionKey: `orca-whirlpool:${POSITION}`, input: { token: USDC_MINT, amountRaw: "1500000" },
+    }]);
+    expect(panel.textContent).toContain("Checked when you add liquidity");
+    expect(panel.textContent).not.toMatch(/backtest|\bearn|yield|\bAPY\b|guarantee|open source/i);
+  });
+
+  it("dims an unsupported wallet token with the zh-Hans label", async () => {
+    const descriptor = dexDescriptors.descriptorFor("meteora-dlmm")!;
+    await render(<LocaleProvider locale="zh-hans">
+      <RegistryPositionTool
+        position={position("meteora-dlmm")} descriptor={descriptor} capabilities={descriptor.capabilities} view="deposit"
+        balances={{}} assets={ASSETS} symbolOf={(token) => token.symbol ?? "?"} onConfirmed={() => undefined}
+      />
+    </LocaleProvider>);
+    const panel = container.querySelector("[data-testid=registry-add]")!;
+    await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    const sol = panel.querySelector(`[data-mint="${NATIVE_SOL_MINT}"]`)!;
+    expect(sol.getAttribute("title")).toBe("暂不支持");
+    expect(sol.textContent).toContain("暂不支持");
+  });
+});
+
+describe("Raydium Add stays on the shared panel", () => {
+  it("keeps the editable tolerance, the quote preview, and every eligible wallet asset selectable", async () => {
+    const descriptor = dexDescriptors.descriptorFor("raydium-clmm")!;
+    const preview = raydiumAddPreview({
+      calculating: false,
+      quote: {
+        requested: "10000000", inputDecimals: 9, spendA: "0", spendB: "0", expiresAt: Date.now() + 30_000,
+        liquidity: "1",
+      },
+      fresh: true, now: Date.now(), result: null, totalCostPercent: "1.37", inputLabel: "SOL",
+      poolA: "Pool A", poolB: "Pool B", slippage: descriptor.meta.addUi?.fixedSwapSlippage,
+    });
+    expect(preview.footnote).toContain("It does not block signing.");
+    expect(preview.rows?.some((row) => row.kind === "row" && row.title === "Total cost" && row.value === "~1.37%")).toBe(true);
+    expect(preview.rows?.some((row) => row.kind === "row" && row.title === "Jupiter transaction slippage" && row.value === "0.5%(fixed)")).toBe(true);
+    const tolerance = descriptor.meta.addUi?.priceTolerance;
+    await render(createElement(AddLiquiditySection, {
+      hidden: false,
+      description: "Choose an asset from your wallet.",
+      assetOptions: ASSETS,
+      selectedAsset: ASSETS[3],
+      metadata: {},
+      busy: false,
+      onSelectAsset: () => undefined,
+      inputUsdPerRawUnit: null,
+      amount: "1",
+      onChangeAmount: () => undefined,
+      onFillMax: () => undefined,
+      inputLabel: "SOL",
+      amountDisabled: false,
+      availableText: "2",
+      priceTolerance: tolerance ? { ...tolerance, percent: "1.0", onChange: () => undefined } : null,
+      fixedSlippage: descriptor.meta.addUi?.fixedSwapSlippage ?? null,
+      actionDisabled: false,
+      actionLoading: false,
+      buttonClass: "",
+      buttonLabel: "Add liquidity",
+      onPrimaryAction: () => undefined,
+      addStatus: "",
+      connected: true,
+      connectionError: "",
+      displayError: "",
+      showQuoteRecalculate: false,
+      onRetryCalculation: () => undefined,
+      reprepare: false,
+      preview,
+      showTransactionCard: false,
+      attempt: null,
+      positionRefLabel: "NFT",
+      visibleAttempt: null,
+      attemptStatus: "",
+    }));
+    expect(container.querySelector("input#tolerance")).toBeTruthy();
+    expect(container.textContent).toContain("Add liquidity preview");
+    expect(container.textContent).toContain("~1.37%");
+    await act(async () => container.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    const sol = container.querySelector(`[data-mint="${NATIVE_SOL_MINT}"]`)!;
+    expect(sol.closest("button")).toBeTruthy();
+    expect(sol.getAttribute("aria-disabled")).toBeNull();
+  });
+});
+
+describe("Add descriptor data", () => {
+  it("declares tolerance only where prepare accepts it, and leaves fees and withdraw outputs alone", () => {
+    const raydium = dexDescriptors.descriptorFor("raydium-clmm")!;
+    const meteora = dexDescriptors.descriptorFor("meteora-dlmm")!;
+    const orca = orcaWhirlpoolDescriptorFor(true);
+    const readOnly = orcaWhirlpoolDescriptorFor(false);
+    expect(raydium.meta.addUi?.priceTolerance).toMatchObject({ minPercent: 0, maxPercent: 5, stepPercent: 0.1, defaultPercent: "1.0" });
+    expect(raydium.meta.addUi?.fixedSwapSlippage).toBe(JUPITER_SWAP_SLIPPAGE_ROW);
+    expect(meteora.meta.addUi?.priceTolerance).toBeUndefined();
+    expect(meteora.meta.addUi?.fixedSwapSlippage).toBe(JUPITER_SWAP_SLIPPAGE_ROW);
+    expect(orca.meta.addUi?.fixedSwapSlippage?.value).toBe("0.5%(fixed)");
+    expect(orca.meta.addUi?.priceTolerance).toBeUndefined();
+    expect(readOnly.meta.addUi).toBeUndefined();
+    expect(meteora.meta.feePolicy.add).toEqual({ kind: "swap-input-bps", bps: 10 });
+    expect(orca.meta.feePolicy).toBe(raydium.meta.feePolicy);
+    expect(meteora.capabilities.withdrawOutputs).toEqual(["pool-tokens"]);
+    expect(orca.capabilities.withdrawOutputs).toEqual(["pool-tokens"]);
+    expect(meteora.meta.depositInputs.extra.map((token) => token.symbol)).toEqual(["USDC"]);
+    expect(orca.meta.depositInputs.extra.map((token) => token.symbol)).toEqual(["USDC"]);
+  });
+
+  it("does not branch the shared panel on a DEX id", () => {
+    const section = readFileSync(resolve("src/components/add-liquidity-section.tsx"), "utf8");
+    const form = readFileSync(resolve("src/components/unified-positions/registry-add-form.tsx"), "utf8");
+    for (const source of [section, form]) {
+      expect(source).not.toMatch(/raydium-clmm|meteora-dlmm|orca-whirlpool/);
+      expect(source).not.toMatch(/protocol\s*===/);
+    }
+  });
+});
