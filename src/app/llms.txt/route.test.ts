@@ -42,7 +42,10 @@ describe("/llms.txt", () => {
     expect(text).not.toContain("yield-and-apr");
     expect(text).not.toMatch(/\byield|\bearn/i);
     expect(text).not.toMatch(/github|open[- ]source|Turnkey|0-SOL|fee wallet|Taiwan|prototype/i);
-    expect(text.replaceAll("0.10%", "")).not.toMatch(/\d\s*%/); // the fixed fee only, never an APR figure
+    // Blog listings are approved article titles and descriptions; they may quote measured figures.
+    // The hand-written llms body still names only the fixed 0.10% fee, never an APR figure.
+    const handWritten = text.replace(/^- \[(?:Blog: |博客：).*$/gm, "");
+    expect(handWritten.replaceAll("0.10%", "")).not.toMatch(/\d\s*%/);
   });
 
   it("makes no issuer-controls / freeze claim (matches the landing page and FAQ)", async () => {
