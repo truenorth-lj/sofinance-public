@@ -12,8 +12,9 @@ vi.mock("@/lib/feature-flags", async (importOriginal) => ({
 }));
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
-import { OPEN_PREPARE_TIMEOUT_MS, useOpenPositionController, type OpenPositionPair } from "./use-open-position-controller";
-import { NATIVE_SOL_MINT } from "@sofinance/engine/ids";
+import { OPEN_PREPARE_TIMEOUT_MS, listOpenInputAssets, useOpenPositionController, type OpenPositionPair } from "./use-open-position-controller";
+import { NATIVE_SOL_MINT, USDT_MINT } from "@sofinance/engine/ids";
+import type { WalletAsset } from "@sofinance/engine/wallet-types";
 import { HSOL_MINT, SOL_HSOL_CLMM_POOL_ID } from "@/lib/rwa-allowlist";
 import { SOL_POOL_NATIVE_INPUT_MESSAGE } from "@/lib/sol-pool-native-input";
 import { noticeIdFor, resetTxNotices, settleTxNotice } from "@/lib/tx-pipeline";
@@ -270,5 +271,65 @@ describe("native SOL on SOL/hSOL vs a stock pool", () => {
     const native = controller.inputAssets.find((item) => item.kind === "native");
     expect(native).toMatchObject({ eligible: true, reason: null });
     expect(controller.inputAssets.some((item) => item.kind === "native" && item.eligible)).toBe(true);
+  });
+});
+
+describe("USDT and unsupported wallet tokens", () => {
+  const usdt = { kind: "token" as const, mint: USDT_MINT, decimals: 6, balance: "4000000", eligible: true, reason: null };
+  const usdc = { kind: "token" as const, mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", decimals: 6, balance: "1000000", eligible: true, reason: null };
+  const sol = { kind: "native" as const, mint: NATIVE_SOL_MINT, decimals: 9, balance: "1000000000", eligible: true, reason: null };
+  const bonk = { kind: "token" as const, mint: "BonkMint1111111111111111111111111111111111", decimals: 5, balance: "10", eligible: true, reason: null };
+  function installAssets(assets: unknown[]) {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/wallet")) return Response.json({ assets });
+      if (url === "/api/open-quote") return Response.json(prepared().summary.quote);
+      throw new Error(`Unexpected request: ${url}`);
+    });
+  }
+
+  it("lists USDT as supported and sorts other wallet tokens after it, ineligible", () => {
+    const listed = listOpenInputAssets([bonk, usdt, usdc] as WalletAsset[], pair);
+    expect(listed.find((item) => item.mint === USDT_MINT)).toMatchObject({ supported: true, eligible: true });
+    expect(listed.find((item) => item.mint === usdc.mint)).toMatchObject({ supported: true, eligible: true });
+    expect(listed.at(-1)).toMatchObject({ mint: bonk.mint, supported: false, eligible: false });
+    expect(listed.findIndex((item) => !item.supported)).toBeGreaterThan(listed.findIndex((item) => item.mint === USDT_MINT));
+  });
+
+  it("auto-selects USDT when it is the only supported asset and ignores a dimmed token", async () => {
+    installAssets([bonk, usdt]);
+    await mount();
+    expect(controller.inputMint).toBe(USDT_MINT);
+    expect(controller.inputKind).toBe("token");
+    expect(controller.selectedAsset).toMatchObject({ mint: USDT_MINT, supported: true, eligible: true });
+    await act(async () => controller.chooseAsset("token", bonk.mint));
+    expect(controller.inputMint).toBe(USDT_MINT);
+    await act(async () => controller.chooseAsset("token", USDT_MINT));
+    expect(controller.inputMint).toBe(USDT_MINT);
+  });
+
+  it("prefers USDC over USDT and never auto-selects an unsupported token", async () => {
+    installAssets([bonk, sol, usdt, usdc]);
+    await mount();
+    expect(controller.inputMint).toBe(usdc.mint);
+    expect(controller.inputAssets.at(-1)?.mint).toBe(bonk.mint);
+    expect(controller.inputMint).not.toBe(bonk.mint);
+  });
+
+  it("prefers USDT over SOL when USDC is absent", async () => {
+    installAssets([bonk, sol, usdt]);
+    await mount();
+    expect(controller.inputMint).toBe(USDT_MINT);
+    expect(controller.inputMint).not.toBe(bonk.mint);
+    expect(controller.inputKind).toBe("token");
+  });
+
+  it("still lets a supported but ineligible pool token be chosen", async () => {
+    const poolToken = { kind: "token" as const, mint: pair.mintA, decimals: 6, balance: "1", eligible: false, reason: "Synthetic unsupported asset" };
+    installAssets([poolToken, usdt, bonk]);
+    await mount();
+    expect(controller.inputMint).toBe(USDT_MINT);
+    await act(async () => controller.chooseAsset("token", pair.mintA));
+    expect(controller.inputMint).toBe(pair.mintA);
+    expect(controller.selectedAsset?.reason).toBe("Synthetic unsupported asset");
   });
 });

@@ -1,5 +1,5 @@
 import "@/lib/engine-host";
-import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
+import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import { uiPriceBPerAFromTick } from "@sofinance/engine/position-performance-math";
 import { shortAddress } from "@/lib/format/address";
 
@@ -36,6 +36,7 @@ export function tokenSymbol(
   const symbol = metadata?.[mint]?.symbol?.trim();
   if (symbol) return symbol;
   if (mint === USDC_MINT) return "USDC";
+  if (mint === USDT_MINT) return "USDT";
   return shortMint(mint);
 }
 

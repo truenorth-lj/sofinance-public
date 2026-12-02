@@ -5,7 +5,8 @@ import {
 import { scaledUiMultiplierFromMint } from "./scaled-ui-multiplier";
 import { Connection, PublicKey, type AccountInfo } from "@solana/web3.js";
 import { isSolHsolMintPair, lstFairPriceBPerA, readHsolSolExchangeRate } from "./hsol-rate";
-import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, USDC_MINT } from "./ids";
+import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT } from "./ids";
+import { openPositionInputAllowed } from "./open-input";
 import { rpcConnection } from "./rpc";
 import { resolveMintSymbols } from "./mint-symbols";
 import { discoverWallet } from "./wallet-discovery";
@@ -36,9 +37,8 @@ function tokenAmount(info: AccountInfo<Buffer> | null, key: PublicKey, program: 
 
 export function assertOpenInputAsset(inputMint: string, inputKind: "native" | "token", mintA: string, mintB: string) {
   if (inputKind === "native" && inputMint !== NATIVE_SOL_MINT) throw new Error("Native SOL mint mismatch");
-  const allowed = new Set([NATIVE_SOL_MINT, USDC_MINT, mintA, mintB]);
-  if (!allowed.has(inputMint)) {
-    throw new Error("Open-position input must be SOL, USDC, or a token in this pool");
+  if (!openPositionInputAllowed(inputMint, mintA, mintB)) {
+    throw new Error("Open-position input must be SOL, USDC, USDT, or a token in this pool");
   }
 }
 

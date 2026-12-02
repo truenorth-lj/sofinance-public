@@ -2,7 +2,7 @@
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Single-transaction suites use wSOL token input (native SOL opens in two steps); the
 // flag mock keeps native SOL listed for the quote/preview and switch tests.
@@ -11,7 +11,8 @@ vi.mock("@/lib/feature-flags", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/feature-flags")>(),
   get SOL_INPUT_ENABLED() { return solInputFlag.enabled; },
 }));
-import { NATIVE_SOL_MINT, QUOTE_TTL_MS } from "@sofinance/engine/ids";
+import { NATIVE_SOL_MINT, QUOTE_TTL_MS, USDT_MINT } from "@sofinance/engine/ids";
+import { LocaleProvider } from "@/i18n/locale-context";
 import { HSOL_MINT, SOL_HSOL_CLMM_POOL_ID } from "@/lib/rwa-allowlist";
 import { SOL_POOL_NATIVE_INPUT_MESSAGE } from "@/lib/sol-pool-native-input";
 import type { OpenPositionQuote } from "@sofinance/engine/open-types";
@@ -104,6 +105,16 @@ function signButton() {
   return [...container.querySelectorAll("button")].find((button) => button.textContent === "Create position")!;
 }
 
+function assetRow(kind: string, mint: string) {
+  return container.querySelector<HTMLElement>(`[data-kind='${kind}'][data-mint='${mint}']`);
+}
+
+beforeAll(() => {
+  const proto = HTMLDialogElement.prototype as unknown as { showModal?: () => void; close?: () => void };
+  proto.showModal ??= function (this: HTMLDialogElement) { this.setAttribute("open", ""); };
+  proto.close ??= function (this: HTMLDialogElement) { this.removeAttribute("open"); };
+});
+
 function roundTripTooltip(input: string) {
   return `Estimated round-trip cost: about 10.00% (assuming you open the position, immediately withdraw, and swap back to ${input}). This conservative estimate includes swap fees, price impact, and slippage tolerance. It does not block signing.`;
 }
@@ -123,6 +134,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (url.startsWith("/api/pool-range-apr")) return { ok: true, json: async () => payloadFixture() };
     if (url === "/api/sol-usdc-price") return { ok: true, json: async () => ({ rate: 150 }) };
+    if (url === "/api/token-metadata") return { ok: true, json: async () => ({ tokens: {} }) };
     if (url.startsWith("/api/wallet")) return { ok: true, json: async () => ({ assets: [{
       kind: "token", mint: NATIVE_SOL_MINT, decimals: 9, balance: "216474000", eligible: true,
     }] }) };
@@ -568,10 +580,11 @@ describe("temporary SOL input switch (SOL_INPUT_ENABLED = false)", () => {
     stubWallet([solAsset, usdcAsset]);
     await act(async () => { root.render(createElement(OpenPositionModal, { pair, onClose: vi.fn() })); });
     await advance(1);
-    const option = container.querySelector<HTMLOptionElement>(`option[value='native:${NATIVE_SOL_MINT}']`)!;
-    expect(option.disabled).toBe(true);
+    const option = assetRow("native", NATIVE_SOL_MINT)!;
+    expect(option.getAttribute("aria-disabled")).toBe("true");
+    expect(option.closest("button")).toBeNull();
     expect(option.textContent).toContain("SOL deposits are temporarily unavailable");
-    expect(container.querySelector<HTMLOptionElement>(`option[value='token:${usdc}']`)!.disabled).toBe(false);
+    expect(assetRow("token", usdc)!.tagName).toBe("BUTTON");
     expect(container.querySelector("[data-testid='sol-input-disabled-note']")!.textContent)
       .toBe("SOL deposits are temporarily unavailable — please use another token.");
     expect(mocks.controller!.inputKind).toBe("token");
@@ -592,7 +605,7 @@ describe("temporary SOL input switch (SOL_INPUT_ENABLED = false)", () => {
     stubWallet([solAsset, usdcAsset]);
     await act(async () => { root.render(createElement(OpenPositionModal, { pair, onClose: vi.fn() })); });
     await advance(1);
-    expect(container.querySelector<HTMLOptionElement>(`option[value='native:${NATIVE_SOL_MINT}']`)!.disabled).toBe(false);
+    expect(assetRow("native", NATIVE_SOL_MINT)!.tagName).toBe("BUTTON");
     expect(container.querySelector("[data-testid='sol-input-disabled-note']")).toBeNull();
     expect(mocks.controller!.inputMint).toBe(usdc);
   });
@@ -649,11 +662,12 @@ describe("native SOL on SOL/hSOL vs a stock pool", () => {
     stubWallet([solAsset, wsolAsset, usdcAsset]);
     await act(async () => { root.render(createElement(OpenPositionModal, { pair: solHsol, onClose: vi.fn() })); });
     await advance(1);
-    const native = container.querySelector<HTMLOptionElement>(`option[value='native:${NATIVE_SOL_MINT}']`)!;
-    const wrapped = container.querySelector<HTMLOptionElement>(`option[value='token:${NATIVE_SOL_MINT}']`)!;
-    expect(native.disabled).toBe(true);
+    const native = assetRow("native", NATIVE_SOL_MINT)!;
+    const wrapped = assetRow("token", NATIVE_SOL_MINT)!;
+    expect(native.getAttribute("aria-disabled")).toBe("true");
+    expect(native.closest("button")).toBeNull();
     expect(native.textContent).toContain(SOL_POOL_NATIVE_INPUT_MESSAGE);
-    expect(wrapped.disabled).toBe(false);
+    expect(wrapped.tagName).toBe("BUTTON");
     expect(container.querySelector("[data-testid='sol-pool-native-input-note']")!.textContent)
       .toBe(SOL_POOL_NATIVE_INPUT_MESSAGE);
     expect(container.querySelector("[data-testid='sol-input-disabled-note']")).toBeNull();
@@ -665,9 +679,89 @@ describe("native SOL on SOL/hSOL vs a stock pool", () => {
     stubWallet([solAsset, usdcAsset]);
     await act(async () => { root.render(createElement(OpenPositionModal, { pair: stock, onClose: vi.fn() })); });
     await advance(1);
-    const native = container.querySelector<HTMLOptionElement>(`option[value='native:${NATIVE_SOL_MINT}']`)!;
-    expect(native.disabled).toBe(false);
+    expect(assetRow("native", NATIVE_SOL_MINT)!.tagName).toBe("BUTTON");
     expect(container.querySelector("[data-testid='sol-pool-native-input-note']")).toBeNull();
     expect(container.querySelector("[data-testid='sol-input-disabled-note']")).toBeNull();
+  });
+});
+
+describe("USDT and unsupported tokens in the shared picker", () => {
+  const usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const bonk = "BonkMint1111111111111111111111111111111111";
+  const stubWallet = (assets: unknown[]) => {
+    const original = fetch as unknown as (url: string, init?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) =>
+      url.startsWith("/api/wallet") ? { ok: true, json: async () => ({ assets }) } : original(url, init)));
+  };
+  const usdcAsset = { kind: "token", mint: usdc, decimals: 6, balance: "5000000", eligible: true, reason: null };
+  const usdtAsset = { kind: "token", mint: USDT_MINT, decimals: 6, balance: "2500000", eligible: true, reason: null };
+  const bonkAsset = { kind: "token", mint: bonk, decimals: 5, balance: "10", eligible: true, reason: null };
+
+  async function openAssets() {
+    await act(async () => container.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+  }
+
+  it("lists USDT as selectable and dims other wallet tokens with Not supported yet", async () => {
+    stubWallet([bonkAsset, usdtAsset, usdcAsset]);
+    await act(async () => { root.render(createElement(OpenPositionModal, { pair, onClose: vi.fn() })); });
+    await advance(1);
+    expect(mocks.controller!.inputMint).toBe(usdc);
+    expect(container.textContent).toContain("Asset address and balance source");
+    await openAssets();
+    const dialog = container.querySelector("dialog")!;
+    const usdt = dialog.querySelector<HTMLButtonElement>(`[data-mint="${USDT_MINT}"]`)!;
+    expect(usdt.tagName).toBe("BUTTON");
+    expect(usdt.textContent).toContain("USDT");
+    const blocked = dialog.querySelector<HTMLElement>(`[data-mint="${bonk}"]`)!;
+    expect(blocked.tagName).not.toBe("BUTTON");
+    expect(blocked.getAttribute("aria-disabled")).toBe("true");
+    expect(blocked.getAttribute("title")).toBe("Not supported yet");
+    expect(blocked.textContent).toContain("Not supported yet");
+    expect(blocked.className).toContain("opacity-60");
+    const order = [...dialog.querySelectorAll("[data-mint]")].map((el) => el.getAttribute("data-mint"));
+    expect(order.indexOf(USDT_MINT)).toBeLessThan(order.indexOf(bonk));
+    expect(order.indexOf(usdc)).toBeLessThan(order.indexOf(bonk));
+    await act(async () => blocked.click());
+    expect(mocks.controller!.inputMint).toBe(usdc);
+    await act(async () => usdt.click());
+    expect(mocks.controller!.inputMint).toBe(USDT_MINT);
+    expect(container.textContent).toContain(USDT_MINT);
+  });
+
+  it("auto-selects USDT when it is the only supported wallet token", async () => {
+    stubWallet([bonkAsset, usdtAsset]);
+    await act(async () => { root.render(createElement(OpenPositionModal, { pair, onClose: vi.fn() })); });
+    await advance(1);
+    expect(mocks.controller!.inputMint).toBe(USDT_MINT);
+    expect(mocks.controller!.inputKind).toBe("token");
+  });
+
+  it("uses the zh-Hans unsupported label", async () => {
+    stubWallet([bonkAsset, usdtAsset]);
+    await act(async () => {
+      root.render(
+        <LocaleProvider locale="zh-hans">
+          <OpenPositionModal pair={pair} onClose={vi.fn()} />
+        </LocaleProvider>,
+      );
+    });
+    await advance(1);
+    expect(container.querySelector(`[data-mint="${bonk}"]`)!.getAttribute("title")).toBe("暂不支持");
+  });
+
+  it("Escape closes the asset dialog without closing Create position", async () => {
+    const onClose = vi.fn();
+    stubWallet([usdtAsset]);
+    await act(async () => { root.render(createElement(OpenPositionModal, { pair, onClose })); });
+    await advance(1);
+    await openAssets();
+    expect(container.querySelector("dialog[open]")).toBeTruthy();
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(onClose).not.toHaveBeenCalled();
+    const dialog = container.querySelector("dialog")!;
+    await act(async () => { dialog.close(); dialog.dispatchEvent(new Event("close")); });
+    expect(container.querySelector("dialog[open]")).toBeNull();
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

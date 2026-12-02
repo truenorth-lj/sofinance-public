@@ -1,7 +1,7 @@
 "use client";
 import "@/lib/engine-host";
 
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { formatSolCost } from "@/lib/sol-cost";
 import { useSolUsdcPrice } from "./use-sol-usdc-price";
 import { formatAmount } from "@sofinance/engine/amount";
@@ -11,7 +11,11 @@ import { useOpenPositionController, type OpenPositionPair } from "./use-open-pos
 import { smallAmountNarrowRangeHint } from "@/lib/open-range-hint";
 import { usePoolRangeApr } from "./range-apr/use-pool-range-apr";
 import { OpenPositionForm } from "./open-position/open-position-form";
-import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
+import { assetMetadata, TokenPicker } from "./token-picker";
+import { useTokenMetadata } from "./use-token-metadata";
+import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
+import type { TokenMetadata } from "@sofinance/engine/token-metadata";
+import type { WalletAsset } from "@sofinance/engine/wallet-types";
 import { SOL_INPUT_DISABLED_MESSAGE } from "@/lib/feature-flags";
 import { isSolInputBlocked } from "@/lib/sol-input-policy";
 import { isNativeSolDisabledForPool, SOL_POOL_NATIVE_INPUT_MESSAGE } from "@/lib/sol-pool-native-input";
@@ -55,6 +59,31 @@ function FieldLabel({ label, help }: { label: FieldName; help?: string }) {
  * freeze-authority notes (true for every xStock pool) are not shown; a pool asset that is actually paused, frozen
  * or charges a transfer fee still fails the quote with its blocking error.
  */
+/** Known symbols so the shared picker can label SOL, USDC, USDT, and the pool tokens before Jupiter metadata arrives. */
+function openPickerMetadata(
+  pair: OpenPositionPair,
+  assets: readonly WalletAsset[],
+  remote: Record<string, TokenMetadata>,
+): Record<string, TokenMetadata> {
+  const next: Record<string, TokenMetadata> = { ...remote };
+  for (const asset of assets) {
+    if (assetMetadata(asset, next)) continue;
+    const poolSymbol = asset.mint === pair.mintA ? pair.symbolA : asset.mint === pair.mintB ? pair.symbolB : null;
+    const symbol = poolSymbol ?? tokenSymbol(asset.mint);
+    if (!poolSymbol && symbol === shortAddress(asset.mint)) continue;
+    next[asset.mint] = {
+      mint: asset.mint,
+      symbol,
+      name: asset.kind === "native" ? "Solana" : asset.mint === USDT_MINT ? "Tether USD" : asset.mint === USDC_MINT ? "USD Coin" : symbol,
+      icon: null,
+      isVerified: false,
+      decimals: asset.decimals,
+      tokenProgram: asset.tokenProgram,
+    };
+  }
+  return next;
+}
+
 function isDetailWarning(warning: string) {
   return warning.startsWith("This tick range has no protocol position yet") ||
     warning.startsWith("This range initializes tick array(s)");
@@ -112,19 +141,16 @@ export function OpenPositionModal({
   }));
 
   const pairLabel = poolPairLabel({ pairLabel: `${pair.wrappedSymbol}/${pair.plainSymbol}` });
-  const assets = c.inputAssets.map((asset) => {
-    const fallback = asset.mint === pair.mintA
-      ? tokenSymbol(asset.mint, undefined, pair.symbolA)
-      : asset.mint === pair.mintB
-        ? tokenSymbol(asset.mint, undefined, pair.symbolB)
-        : tokenSymbol(asset.mint);
-    const symbol = balanceSymbol(asset.mint, asset.kind, fallback);
-    return {
-      id: `${asset.kind}:${asset.mint}`,
-      label: `${symbol} · ${formatAmount(asset.balance, asset.decimals)}${asset.eligible ? "" : ` (${asset.reason ? all.reason(asset.reason) : copy.ineligible})`}`,
-      disabled: isSolInputBlocked(asset.kind) || isNativeSolDisabledForPool(asset.kind, pair),
-    };
-  });
+  const remoteMetadata = useTokenMetadata(c.inputAssets.map((asset) => asset.mint));
+  const metadata = useMemo(() => openPickerMetadata(pair, c.inputAssets, remoteMetadata), [pair, c.inputAssets, remoteMetadata]);
+  const unsupportedMints = useMemo(
+    () => new Set(c.inputAssets.filter((asset) => !asset.supported).map((asset) => asset.mint)),
+    [c.inputAssets],
+  );
+  const pickerAssets = useMemo(
+    () => c.inputAssets.map((asset) => (asset.reason ? { ...asset, reason: all.reason(asset.reason) } : asset)),
+    [c.inputAssets, all],
+  );
 
   const notes = <>
         {quote && (
@@ -243,13 +269,21 @@ export function OpenPositionModal({
       explainer={copy.explainer}
       closeLocked={c.closeLocked}
       onClose={onClose}
-      assets={assets}
-      assetId={c.inputMint ? `${c.inputKind}:${c.inputMint}` : ""}
-      onAssetChange={(value) => {
-        const [kind, mint] = value.split(":");
-        if ((kind === "native" || kind === "token") && mint) c.chooseAsset(kind, mint);
-      }}
-      assetPlaceholder={copy.assetPlaceholder}
+      assetSelectId="open-input-asset"
+      assetControl={
+        <TokenPicker
+          id="open-input-asset"
+          labelledBy="open-input-asset-label"
+          assets={pickerAssets}
+          selectedAsset={c.selectedAsset ?? undefined}
+          metadata={metadata}
+          disabled={c.inputAssets.length === 0}
+          onSelect={c.chooseAsset}
+          placeholder={copy.assetPlaceholder}
+          unsupportedMints={unsupportedMints}
+          unsupportedLabel={all.form.notSupportedYet}
+        />
+      }
       assetNote={c.inputAssets.some((asset) => isSolInputBlocked(asset.kind))
         ? <p className="mt-1 text-xs text-smoke" data-testid="sol-input-disabled-note">{all.reason(SOL_INPUT_DISABLED_MESSAGE)}</p>
         : c.inputAssets.some((asset) => isNativeSolDisabledForPool(asset.kind, pair))

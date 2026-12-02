@@ -42,12 +42,13 @@ export type OpenFormRange = {
  * on a protocol id.
  */
 export function OpenPositionFormFields({
-  assets,
-  assetId,
-  onAssetChange,
+  assets = [],
+  assetId = "",
+  onAssetChange = () => {},
   assetSelectId = "open-input-asset",
   assetPlaceholder,
   assetDisabled = false,
+  assetControl,
   assetNote,
   amount,
   onAmountChange,
@@ -72,12 +73,14 @@ export function OpenPositionFormFields({
   submitTestId,
   hideSubmit = false,
 }: {
-  assets: readonly OpenFormAsset[];
-  assetId: string;
-  onAssetChange: (id: string) => void;
+  assets?: readonly OpenFormAsset[];
+  assetId?: string;
+  onAssetChange?: (id: string) => void;
   assetSelectId?: string;
   assetPlaceholder?: string;
   assetDisabled?: boolean;
+  /** Replaces the plain token menu. Create position passes the shared wallet asset picker. */
+  assetControl?: ReactNode;
   assetNote?: ReactNode;
   amount: string;
   onAmountChange: (value: string) => void;
@@ -105,22 +108,24 @@ export function OpenPositionFormFields({
   const copy = OPEN_COPY[useLocale()].form;
   return (
     <>
-      <label className="block text-xs text-smoke" htmlFor={assetSelectId}>{copy.inputAsset}</label>
-      <div className="relative mt-1">
-        <select
-          id={assetSelectId}
-          className="w-full min-w-0 max-w-full appearance-none truncate rounded-2xl border border-white/20 bg-white/[0.06] py-2 pl-3 pr-12 text-base sm:text-sm text-cream disabled:opacity-60"
-          value={assetId}
-          disabled={assetDisabled}
-          onChange={(event) => onAssetChange(event.target.value)}
-        >
-          {!assetId ? <option value="">{assetPlaceholder ?? copy.selectToken}</option> : null}
-          {assets.map((asset) => (
-            <option key={asset.id} value={asset.id} disabled={asset.disabled}>{asset.label}</option>
-          ))}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-cream" aria-hidden="true" />
-      </div>
+      <label id={`${assetSelectId}-label`} className="block text-xs text-smoke" htmlFor={assetSelectId}>{copy.inputAsset}</label>
+      {assetControl ?? (
+        <div className="relative mt-1">
+          <select
+            id={assetSelectId}
+            className="w-full min-w-0 max-w-full appearance-none truncate rounded-2xl border border-white/20 bg-white/[0.06] py-2 pl-3 pr-12 text-base sm:text-sm text-cream disabled:opacity-60"
+            value={assetId}
+            disabled={assetDisabled}
+            onChange={(event) => onAssetChange(event.target.value)}
+          >
+            {!assetId ? <option value="">{assetPlaceholder ?? copy.selectToken}</option> : null}
+            {assets.map((asset) => (
+              <option key={asset.id} value={asset.id} disabled={asset.disabled}>{asset.label}</option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-cream" aria-hidden="true" />
+        </div>
+      )}
       {assetNote}
 
       <div className="mt-3 flex items-end gap-2">

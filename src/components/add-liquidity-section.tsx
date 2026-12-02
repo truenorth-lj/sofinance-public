@@ -149,10 +149,6 @@ export function AddLiquiditySection({
           <p className="mt-2 text-xs leading-5 text-smoke">Choose an asset from your wallet. We swap it into the pool tokens as needed, then add liquidity to the existing LP position selected above in one transaction. Your position keeps its current price range.</p>
           <span id="asset-label" className="mt-6 block text-xs font-medium uppercase tracking-[0.16em] text-smoke">Asset to add from wallet</span>
           <TokenPicker assets={assetOptions} selectedAsset={selectedAsset} metadata={metadata} disabled={!assetOptions.length || busy} onSelect={onSelectAsset} inputUsdPerRawUnit={inputUsdPerRawUnit} />
-          {selectedAsset && <details className="mt-2 text-[11px] leading-5 text-smoke/70">
-            <summary className="cursor-pointer">Asset address and balance source</summary>
-            <p className="mt-2 break-all">Mint {selectedAsset.mint} · Available for input ATA/SOL balance {money(selectedAsset.balance, selectedAsset.decimals, selectedAsset.decimals)}{selectedAsset.totalBalance !== selectedAsset.balance ? `; wallet total holdings ${money(selectedAsset.totalBalance, selectedAsset.decimals, selectedAsset.decimals)}` : ""}</p>
-          </details>}
           <label htmlFor="amount" className="mt-7 block text-xs font-medium uppercase tracking-[0.16em] text-smoke">Input limit</label>
           <div className="mt-2 flex items-center gap-2 rounded-2xl border border-white/20 bg-white/[0.06] px-4 py-3 focus-within:border-white/40">
             <input id="amount" disabled={busy || !state} inputMode="decimal" placeholder="0.00" value={amount} onChange={(event) => onChangeAmount(event.target.value)} className="min-w-0 flex-1 bg-transparent text-3xl font-semibold text-cream outline-none placeholder:text-smoke/50" />
