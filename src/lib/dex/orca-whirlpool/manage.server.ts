@@ -207,7 +207,10 @@ export function orcaCompoundSwap(pool: OrcaPoolState, range: { tickLower: number
   return { from: "b", amount: excessB };
 }
 
-export type OrcaCompoundBuilt = BuiltStep & { feeA: bigint; feeB: bigint; swap: { from: "a" | "b"; amount: bigint } | null; platformFeeRaw: bigint; createdTokenAccounts: NewTokenAccount[] };
+export type OrcaCompoundBuilt = BuiltStep & { feeA: bigint; feeB: bigint; swap: { from: "a" | "b"; amount: bigint } | null; platformFeeRaw: bigint; createdTokenAccounts: NewTokenAccount[];
+  /** Wallet SOL read while preparing (before this transaction), for Compound all's fee-payer budget. */
+  walletLamports: bigint;
+};
 
 export async function buildOrcaCompound(deps: OrcaOpenDeps, positionMint: string, owner: string): Promise<OrcaCompoundBuilt> {
   const ctx = await ownedContext(deps, positionMint, owner, true);
@@ -270,5 +273,5 @@ export async function buildOrcaCompound(deps: OrcaOpenDeps, positionMint: string
   const transaction = compile(final);
   assertOpenTransactionSize(transaction);
   const platformFeeRaw = swap && legBps > 0 ? deps.fees.feeFor("compound", swap.amount) : 0n;
-  return { transaction: encode(transaction), lastValidBlockHeight: latest.lastValidBlockHeight, feeA, feeB, swap, platformFeeRaw, createdTokenAccounts: created };
+  return { transaction: encode(transaction), lastValidBlockHeight: latest.lastValidBlockHeight, feeA, feeB, swap, platformFeeRaw, createdTokenAccounts: created, walletLamports: BigInt(walletInfo?.lamports ?? 0) };
 }

@@ -355,6 +355,7 @@ export function createMeteoraDlmmAdapter(options: MeteoraDlmmAdapterOptions = {}
         ? " The price is outside the position's range, so fees in the token it can't hold right now go to your wallet instead." : "";
       return {
         step: 1, of: 1, label: `Claim the position's fees and add them back into it. No platform fee.${leftover}`, done: true,
+        walletLamports: built.walletLamports.toString(),
         ...(built.createdTokenAccounts.length
           ? { createsTokenAccounts: built.createdTokenAccounts.map((item) => ({ mint: item.mint, rentLamports: item.rentLamports.toString() })) } : {}),
         prepared: { kind: "solana-tx", transaction: built.transaction, lastValidBlockHeight: built.lastValidBlockHeight, positionMint: position },

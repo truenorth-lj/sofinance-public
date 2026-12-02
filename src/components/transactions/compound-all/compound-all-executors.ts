@@ -14,8 +14,6 @@ import {
   assertSolBudget, SOL_BALANCE_UNKNOWN, solBudgetFromCompoundSummary, solBudgetFromNetworkFee,
   type SolBudgetSlice,
 } from "@/lib/compound-all/sol-budget";
-import { rpcConnection } from "@sofinance/engine/rpc";
-import { PublicKey } from "@solana/web3.js";
 import { COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX } from "@/lib/compound-all/skip-threshold";
 import type { PositionKey } from "@/lib/unified-positions/model";
 import { abandonUnsentCompoundAttempt, loadCompoundAttempt, loadCompoundReceipts, persistCompoundAttempt, persistCompoundReceipt,
@@ -29,9 +27,9 @@ import { acceptRaydiumPrepared, requestRaydiumPrepare, sendRaydiumPrepared, type
 /**
  * Compound all's per-row sends: each one is the position's existing compound flow, unchanged in its transaction,
  * fee and signing. Raydium: `/api/compound-prepare` → `sendAndTrack` → `/api/compound-confirm` (the row's Compound
- * code, extracted into `raydium-compound-send.ts`), with the same prompt void as the preflight flows. Meteora (and any
- * registry DEX that supports compound): `runTx(dexTxAdapter("compound"))` → Solana confirmation. A row is prepared
- * only when the runner calls it, right before its wallet prompt.
+ * code, extracted into `raydium-compound-send.ts`), with the same prompt void as the preflight flows. Meteora / Orca (any
+ * registry DEX that supports compound): `runTx(dexTxAdapter("compound"))` → Solana confirmation, gated on the `walletLamports`
+ * the compound prepare returns. A row is prepared only when the runner calls it, right before its wallet prompt.
  */
 type Storage = NonNullable<RunTxOptions["storage"]>;
 
@@ -40,8 +38,10 @@ const stageOf = (stage: TxStage): RowStage =>
 const text = (error: unknown) => error instanceof Error && error.message ? error.message : "The transaction did not complete.";
 
 /**
- * Fresh fee-payer SOL for the gate: this prepare's `walletLamports` (simulation `solBefore`) or a
- * getBalance fetch. Never skip the check — an unknown balance refuses the prompt. There is no
+ * Fresh fee-payer SOL for the gate: the `walletLamports` the server read while preparing this row (Raydium: the
+ * simulation's `solBefore`; Meteora / Orca: the wallet account read), through the server RPC pool. The browser never
+ * reads the balance itself (its endpoint is the public mainnet RPC, which rate-limits). `fetch` is an injected seam only;
+ * nothing supplies one in production. Never skip the check — an unknown balance refuses the prompt. There is no
  * min-cache: a later observation that already reflects a landed debit is used as-is, and a settled
  * reserve is only dropped (not subtracted again).
  */
@@ -181,7 +181,7 @@ export type RaydiumRowInput = {
   overlapConfirm?: boolean;
   /** In-flight SOL claims for other rows of this run (shared fee payer / ATAs). */
   reserves?: Map<string, SolBudgetSlice>;
-  /** Current fee-payer SOL (getBalance). Required when the prepare summary has no walletLamports. */
+  /** Injected fee-payer SOL read for a Raydium prepare summary without walletLamports (tests; no production default). */
   getFeePayerLamports?: () => Promise<bigint>;
 };
 
@@ -271,34 +271,26 @@ export type RegistryRowInput = {
   check?: { windowMs?: number; sleep?: (ms: number) => Promise<void> };
   overlapConfirm?: boolean;
   reserves?: Map<string, SolBudgetSlice>;
-  getFeePayerLamports?: () => Promise<bigint>;
 };
 
 /** One registry-DEX position's compound (Meteora today): the row's own `dexTxAdapter("compound")` through `runTx`. */
 export async function compoundRegistryPosition(input: RegistryRowInput): Promise<RowOutcome> {
   const { wallet, descriptor, positionKey, storage, context } = input;
   let preparedHeight: number | undefined;
-  let feePayerLamports: bigint | undefined;
-  if (input.reserves) {
-    try {
-      feePayerLamports = await resolveFeePayerLamports(undefined, input.getFeePayerLamports);
-      const slice = solBudgetFromNetworkFee(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX, 1, positionKey);
-      assertSolBudget(feePayerLamports, [...input.reserves.values(), slice]);
-    } catch (error) {
-      return { status: "failed", error: text(error), retryable: true, notSigned: true };
-    }
-  }
   // runTx threw: whether anything was sent is what the pipeline says.
   const sent = await runTx(dexTxAdapter("compound"),
     { descriptor, positionKey, context: { step: 1, priorSignatures: [] }, relayStore: createJupiterRelayStore() },
     { wallet, storage, scope: positionKey, isCurrent: context.isCurrent, inlineFailure: true,
       onStage: (stage, detail) => context.onStage(stageOf(stage), detail?.signature),
+      // Runs before the wallet prompt, with the balance the server read while preparing this row.
       onPrepared: (prepared) => {
         preparedHeight = prepared.lastValidBlockHeight;
         if (input.reserves) {
           const slice = solBudgetFromNetworkFee(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX, 1, positionKey);
-          if (feePayerLamports === undefined) throw new TxNotSentError(SOL_BALANCE_UNKNOWN);
-          try { assertSolBudget(feePayerLamports, [...input.reserves.values(), slice]); }
+          const reported = prepared.result.walletLamports;
+          // Absent or malformed: the balance is genuinely unknown, so refuse the prompt.
+          if (reported === undefined || !/^\d+$/.test(reported)) throw new TxNotSentError(SOL_BALANCE_UNKNOWN);
+          try { assertSolBudget(BigInt(reported), [...input.reserves.values(), slice]); }
           catch (error) { throw error instanceof TxNotSentError ? error : new TxNotSentError(text(error)); }
           input.reserves.set(positionKey, slice);
         }
@@ -359,7 +351,7 @@ export type CompoundAllExecutorOptions = {
   /** After every Raydium row (whatever its outcome): the selected-position screen re-reads the saved attempt and receipts. */
   onRaydiumSettled?: () => void;
   confirm?: ConfirmTiming;
-  /** Current fee-payer SOL. Defaults to `rpcConnection().getBalance`. */
+  /** Injected fee-payer SOL read for a Raydium prepare summary without walletLamports (tests only; no default, so the browser never reads the balance). */
   getFeePayerLamports?: () => Promise<bigint>;
 };
 
@@ -368,8 +360,7 @@ export function createCompoundAllExecutors(options: CompoundAllExecutorOptions):
   // Saved Raydium attempts seen settled on Solana in this run (the row's own confirmations and the admission checks).
   const resolved = new Map<string, AttemptResolution>();
   const reserves = new Map<string, SolBudgetSlice>();
-  const getFeePayerLamports = options.getFeePayerLamports ?? (async () =>
-    BigInt(await rpcConnection().getBalance(new PublicKey(options.wallet.address), "confirmed")));
+  const { getFeePayerLamports } = options;
   const onResolved = (resolution: AttemptResolution) => { resolved.set(resolution.signature, resolution); };
   const dropReserve = (key: string) => { reserves.delete(key); };
   const settleReserve = (key: string, release: Promise<RowOutcome>) => release.finally(() => { dropReserve(key); options.onRaydiumSettled?.(); });
@@ -405,7 +396,7 @@ export function createCompoundAllExecutors(options: CompoundAllExecutorOptions):
         const outcome = row.flow === "native-harvest"
           ? await raydiumRow(row, context)
           : await compoundRegistryPosition({ wallet: options.wallet, descriptor, positionKey: row.key, storage: options.storage, context,
-            detachChecking: true, overlapConfirm: true, reserves, getFeePayerLamports });
+            detachChecking: true, overlapConfirm: true, reserves });
         if (outcome.status === "check-pending" || outcome.status === "confirm-pending") {
           detached = true;
           const release = outcome.release.finally(() => {

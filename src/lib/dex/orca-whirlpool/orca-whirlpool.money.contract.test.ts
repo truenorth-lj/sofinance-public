@@ -278,6 +278,8 @@ describe("Orca Whirlpool money ops specifics", () => {
     const before = fake.amount(ata(CBBTC, OWNER));
     const step = await adapter().prepareCompound(`orca-whirlpool:${HELD_MINT}`, OWNER, ctx1);
     expect(step.label).toMatch(/swap part of them/);
+    // The wallet's SOL as the server read it, for Compound all's fee-payer budget (the browser never reads it).
+    expect(step.walletLamports).toBe(String(fake.get(OWNER)!.lamports));
     fake.land(decode(step.prepared as never));
     expect(fake.simulations).toEqual(expect.arrayContaining(["collect_fees_v2", "jupiter_swap", "increase_liquidity_v2"]));
     expect(fake.amount(ata(CBBTC, OWNER))).toBeGreaterThanOrEqual(before);

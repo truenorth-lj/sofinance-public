@@ -160,6 +160,12 @@ function StatusIcon({ status }: { status: string }) {
   return <span aria-hidden="true" className="block size-4 shrink-0 rounded-full border border-white/25" />;
 }
 
+/** The portfolio subtitle already names the DEX when a wallet holds several; show the DEX name once, not twice. */
+function rowSubtitle(subtitle: string | undefined, dexName: string) {
+  const parts = subtitle ? subtitle.split(" · ") : [];
+  return (parts.includes(dexName) ? parts : [...parts, dexName]).filter(Boolean).join(" · ");
+}
+
 function Row({ row, label, dexName, setup, active, skipPref, networkCostUsd, onSelect }: {
   row: CompoundAllRow; label: CompoundAllRowLabel; dexName: string; setup: boolean; active: boolean;
   skipPref: CompoundAllSkipPref; networkCostUsd: number | null; onSelect: (selected: boolean) => void;
@@ -175,7 +181,7 @@ function Row({ row, label, dexName, setup, active, skipPref, networkCostUsd, onS
       : <span className="mt-0.5 flex shrink-0"><StatusIcon status={row.selected ? row.status : "queued"} /></span>}
     <div className="min-w-0 flex-1">
       <p className="truncate text-sm font-semibold text-cream">{label.title}</p>
-      <p className="truncate text-xs text-smoke">{[label.subtitle, dexName].filter(Boolean).join(" · ")}</p>
+      <p className="truncate text-xs text-smoke">{rowSubtitle(label.subtitle, dexName)}</p>
       {setup ? <p data-testid="compound-all-row-costs" className="mt-1 text-xs tabular-nums text-cream/80">
         {COPY.unclaimedFees} {formatUsd(row.unclaimedFeesUsd)}
         <span className="text-smoke"> · </span>

@@ -283,7 +283,7 @@ export function createOrcaWhirlpoolAdapter(options: OrcaWhirlpoolAdapterOptions 
         ? "Claim the position's fees, swap part of them so they match the range, and add them back into it."
         : "Claim the position's fees and add them back into it.";
       return {
-        step: 1, of: 1, label, done: true, ...createdList(built.createdTokenAccounts),
+        step: 1, of: 1, label, done: true, walletLamports: built.walletLamports.toString(), ...createdList(built.createdTokenAccounts),
         prepared: { kind: "solana-tx", transaction: built.transaction, lastValidBlockHeight: built.lastValidBlockHeight, positionMint },
       };
     })),

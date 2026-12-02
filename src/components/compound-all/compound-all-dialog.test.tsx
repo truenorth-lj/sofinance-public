@@ -64,6 +64,23 @@ const settle = async () => {
 const click = async (sel: string) => { await act(async () => { q(sel)!.click(); }); await settle(); };
 
 describe("Compound all popup", () => {
+  it("names each row's DEX once: the portfolio subtitle already carrying it is not repeated, and one without it gets it added", async () => {
+    const { runner } = harness([ray(1), met(1)]);
+    const subtitles: Record<string, string> = {
+      "raydium-clmm:r1": "A / B · Raydium CLMM · #28op…PMb1", // mixed-DEX wallet: the portfolio subtitle includes the source name
+      "meteora-dlmm:m1": "A / B · #k8xh…phjR", // single-DEX wallet: it does not
+    };
+    await act(async () => root.render(createElement(CompoundAllDialog, { open: true, state: runner.state,
+      labelOf: (key) => ({ title: `Pool ${key.split(":")[1]}`, subtitle: subtitles[key] }),
+      dexName: (dex) => dex === "raydium-clmm" ? "Raydium CLMM" : "Meteora DLMM",
+      actions: { select: runner.select, start: () => {}, retry: runner.retry, skip: runner.skip, continue: runner.continue, cancel: runner.cancel,
+        runCleanup: runner.runCleanup, skipCleanup: runner.skipCleanup },
+      onClose: () => {}, skipPref: COMPOUND_ALL_DEFAULT_SKIP_PREF, onSkipPrefChange: () => {} })));
+    const lines = qa("compound-all-row").map((row) => row.querySelector("p.text-xs.text-smoke")!.textContent);
+    expect(lines).toEqual(["A / B · Raydium CLMM · #28op…PMb1", "A / B · #k8xh…phjR · Meteora DLMM"]);
+    for (const line of lines) expect(line!.split(" · ").filter((part) => /CLMM|DLMM/.test(part))).toHaveLength(1);
+  });
+
   it("before Start: the approval count, a checkbox on every row, out-of-range Meteora unchecked with its label, and the final cleanup row", async () => {
     const { render, runner } = harness([ray(1), met(1, true), met(2)]);
     await render();

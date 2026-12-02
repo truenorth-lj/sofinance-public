@@ -166,6 +166,11 @@ export type StepResult = {
    * state it before the wallet asks to sign. Omitted when the step creates none.
    */
   createsTokenAccounts?: { mint: string; rentLamports: string }[];
+  /**
+   * The wallet's SOL (lamports, decimal string) as the server read it while preparing this step, through the server RPC pool.
+   * Compound all budgets the shared fee payer against it, so the browser never reads the balance itself. Compound only.
+   */
+  walletLamports?: string;
 };
 
 export type WithdrawRequest = {
