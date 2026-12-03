@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { publicSitemapPaths } from "@/lib/public-sitemap";
+import { publicSitemapEntries, publicSitemapPaths, renderSitemapXml, toSitemapUrls } from "@/lib/public-sitemap";
+import BlogIndexPage from "@/app/[locale]/blog/page";
 import { BlogMarkdown } from "@/components/blog/blog-markdown";
 import {
   BLOG_ORGANIZATION,
@@ -194,7 +195,6 @@ describe("blog content", () => {
     const slug = "live-passive-market-making-share-denominated-alpha";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
-    expect(articles[0]?.slug).toBe(slug);
     expect(article?.title).toBe(
       "+17.65% Annualized Share-Denominated Alpha With -0.12% Max Drawdown: 66 Days of Live Passive Market-Making",
     );
@@ -248,6 +248,109 @@ describe("blog content", () => {
         {
           "@type": "BlogPosting",
           headline: article!.title,
+          author: { "@type": "Organization", name: "SoFinance" },
+          publisher: { "@type": "Organization", name: "SoFinance" },
+          mainEntityOfPage: { "@id": `https://sofinancelab.xyz/blog/${slug}` },
+        },
+        { "@type": "BreadcrumbList" },
+      ],
+    });
+  });
+
+  it("publishes the Titan Equities article with a self canonical, sitemap lastmod, and the approved copy rules", async () => {
+    const slug = "titan-equities-onchain-pools-vs-sunrise-rfq";
+    const article = getBlogArticle(slug);
+    expect(article).not.toBeNull();
+    expect(articles[0]?.slug).toBe(slug);
+    expect(articles[1]?.slug).toBe("live-passive-market-making-share-denominated-alpha");
+    expect(article?.title).toBe(
+      "Titan Equities Goes Live on Solana: Onchain Pools vs Sunrise RFQ for Tokenized Stocks",
+    );
+    expect(article?.description).toBe(
+      "Titan Equities routes Backpack stock tokens on Solana across onchain pools and Sunrise RFQ. Same-stock pool depth matters for LPs who collect the fees.",
+    );
+    expect(article!.description.length).toBeLessThan(155);
+    expect(article?.datePublished).toBe("2026-12-03");
+    expect(article?.dateModified).toBe("2026-12-03");
+    expect(article?.faq).toEqual([]);
+    expect(article?.hero.src).toBe(`/blog/${slug}/hero.png`);
+    expect(article?.hero.alt).toMatch(/Sunrise RFQ/);
+    expect(article?.hero.alt).toMatch(/\$1,421,754/);
+    expect(article?.body).toContain("When onchain pools beat the RFQ, you get the pools.");
+    expect(article?.body).toContain("$ANT, $NVDA, $SPY, $QQQ, $SPCX, and $MU");
+    expect(article?.body).toContain("$1.75B");
+    expect(article?.body).toContain("$500M");
+    expect(article?.body).toContain("$1,421,754");
+    expect(article?.body).toContain("$784,060");
+    expect(article?.body).toContain("$218,716");
+    expect(article?.body).toContain("Raydium $1,252,788 + Meteora $127,768 + Raydium $41,198");
+    expect(article?.body).toContain("Raydium $586,535 + Meteora $197,525");
+    expect(article?.body).toContain("Meteora $215,628 + Orca $3,052 + Raydium $37");
+    expect(article?.body).toContain("2026-12-03T08:18:56Z");
+    expect(article?.body).toContain("Fees not guaranteed.");
+    expect(article?.body).toContain("Out-of-range positions collect no fees");
+    expect(article?.body).toContain("](/pools)");
+    expect(article?.body).toContain("self-custodial");
+    expect(article?.body).toContain("https://x.com/Titan_Exchange/status/2128308560073494891");
+    expect(article?.body).toContain("https://x.com/solana/status/2128320267915063336");
+    expect(article?.body).toContain("https://x.com/sunrise/status/2128313525797785692");
+    expect(article?.body).toContain("https://www.tokenpost.com/news/business/67454");
+    expect(article?.body).toContain("https://defiprime.com/titan-equities-backpack-sunrise-rfq");
+    expect(article?.body).not.toMatch(/\bLJ\b/);
+    const copy = [article!.title, article!.description, article!.hero.alt, article!.body].join("\n");
+    const stripped = copy.replaceAll("Fees not guaranteed", "");
+    for (const word of ["yield", "apy", "earn", "backtest", "guaranteed", "open source", "auto-rebalance", "re-center", "passive income", "risk-free", "zero fees"]) {
+      expect(stripped.toLowerCase(), word).not.toContain(word);
+    }
+    expect(copy).not.toMatch(/\bAPR\b/);
+    expect(copy).not.toMatch(/\b(LJ|Taiwan|Taipei|Asia)\b/);
+    expect(copy).not.toMatch(/UTC\+8/);
+    expect(getPublicPngSize(article!.hero.src)).toEqual({ width: 2000, height: 800 });
+    expect(publicSitemapPaths()).toContain(`/blog/${slug}`);
+    expect(publicSitemapEntries().find((entry) => entry.path === `/blog/${slug}`)).toMatchObject({
+      lastModified: "2026-12-03",
+      changeFrequency: "monthly",
+    });
+    const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
+    const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
+    expect(block).toBeTruthy();
+    expect(block!.indexOf("<lastmod>2026-12-03</lastmod>")).toBeGreaterThan(block!.indexOf("</loc>"));
+    expect(block!.indexOf("<changefreq>monthly</changefreq>")).toBeGreaterThan(block!.indexOf("<lastmod>"));
+    expect(block).not.toContain("xhtml:link");
+    const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
+    expect(html).toContain("<table");
+    expect(html).toContain("$1,421,754");
+    expect(html).toContain('href="/pools"');
+    expect(html).toContain('href="https://x.com/Titan_Exchange/status/2128308560073494891"');
+    expect(html).toContain("When onchain pools beat the RFQ, you get the pools.");
+    const index = renderToStaticMarkup(await BlogIndexPage({ params: Promise.resolve({ locale: "en" }) }));
+    expect(index).toContain(`href="/blog/${slug}"`);
+    expect(index).toContain(article!.title);
+    expect(index).toContain(article!.description);
+    const metadata = blogArticleMetadata(article!);
+    expect(metadata.alternates).toEqual({
+      canonical: `https://sofinancelab.xyz/blog/${slug}`,
+    });
+    expect(metadata.description).toBe(article!.description);
+    expect(metadata.openGraph).toMatchObject({
+      type: "article",
+      url: `https://sofinancelab.xyz/blog/${slug}`,
+      images: [
+        {
+          url: `https://sofinancelab.xyz/blog/${slug}/hero.png`,
+          alt: article!.hero.alt,
+          width: 2000,
+          height: 800,
+        },
+      ],
+    });
+    expect(blogArticleJsonLd(article!)).toMatchObject({
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          headline: article!.title,
+          datePublished: "2026-12-03",
+          dateModified: "2026-12-03",
           author: { "@type": "Organization", name: "SoFinance" },
           publisher: { "@type": "Organization", name: "SoFinance" },
           mainEntityOfPage: { "@id": `https://sofinancelab.xyz/blog/${slug}` },
