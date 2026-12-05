@@ -1,6 +1,6 @@
-import { USDC_MINT } from "@sofinance/engine/ids";
 import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
 import { JUPITER_SWAP_SLIPPAGE_ROW } from "../add-ui";
+import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
 import { NO_FEE_POLICY } from "../fees";
 import type { DexDescriptor, FeePolicy } from "../types";
 
@@ -49,8 +49,8 @@ export const meteoraDlmmDescriptor: DexDescriptor = Object.freeze({
     /** datapi `pool_config.protocol_fee_pct` is 10 on the listed pools: LPs keep 90% of each swap fee. */
     planLpFeeShare: 0.9,
     feePolicy: METEORA_DLMM_FEE_POLICY,
-    /** Same inputs as opening (SOL is refused). */
-    depositInputs: Object.freeze({ poolTokens: true, extra: Object.freeze([{ id: USDC_MINT, symbol: "USDC", decimals: 6 }]) }),
+    /** Same inputs as opening and as Raydium / Orca: the pool's two, USDC and native SOL. */
+    depositInputs: Object.freeze({ poolTokens: true, extra: SOLANA_DEPOSIT_EXTRA_INPUTS }),
     /** Add prepares at the fixed Jupiter slippage (`SLIPPAGE_BPS`). The panel does not offer a tolerance the adapter would reject. */
     addUi: Object.freeze({ fixedSwapSlippage: JUPITER_SWAP_SLIPPAGE_ROW }),
     /** DLMM charges a composition fee when a deposit changes the active bin's token mix (PM review of #289). */

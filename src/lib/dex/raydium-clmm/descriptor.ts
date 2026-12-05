@@ -1,4 +1,4 @@
-import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
+import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
 import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
 import { JUPITER_SWAP_SLIPPAGE_ROW } from "../add-ui";
 import { SOLANA_SWAP_FEE_POLICY } from "../fees";
@@ -51,13 +51,7 @@ export const raydiumClmmDescriptor: DexDescriptor = Object.freeze({
     positionCosigner: "nft-mint" as const,
     addressCase: "exact" as const,
     feePolicy: RAYDIUM_CLMM_FEE_POLICY,
-    depositInputs: Object.freeze({
-      poolTokens: true,
-      extra: Object.freeze([
-        { id: USDC_MINT, symbol: "USDC", decimals: 6 },
-        { id: NATIVE_SOL_MINT, symbol: "SOL", decimals: 9 },
-      ]),
-    }),
+    depositInputs: Object.freeze({ poolTokens: true, extra: SOLANA_DEPOSIT_EXTRA_INPUTS }),
     /**
      * The selected Add flow accepts this tolerance (0–5%, step 0.1%) and quotes Jupiter at the shared fixed slippage.
      * The generic route stays closed and does not read this control.

@@ -16,8 +16,9 @@ import { assertMeteoraFeeRule } from "@/lib/meteora-open";
 import type { AddQuote, DexDepositInput, WithdrawRequest } from "../adapter";
 import { meteoraDepositMinimum, type MeteoraLegQuote, type MeteoraUsdPrices } from "./minimum.server";
 import { DexError, DexUnsupportedError } from "../errors";
+import { assertSimulatedInputSpend, nativeSolSpend } from "../native-sol-input";
 import {
-  accountData, compileDeposit, compileV0, cuLimit, depositIntermediateRentAllowance, encode, missingPoolTokenAccounts, planMeteoraOpen, publicKey,
+  accountData, assertInputBalance, compileDeposit, compileV0, cuLimit, depositIntermediateRentAllowance, encode, missingPoolTokenAccounts, planMeteoraOpen, publicKey,
   readMeteoraPool, readWallet, simulate, sol, SIGNATURE_LAMPORTS, sumRent, tokenAccount, type BuiltStep, type MeteoraOpenDeps, type MeteoraPoolState,
 } from "./open.server";
 
@@ -25,7 +26,8 @@ import {
  * Meteora DLMM add / withdraw / claim behind the shared DEX contract (DESIGN.md §3 PR6). One wallet step each.
  *   add       Jupiter legs for the part of the input that is not a pool token (fee = the descriptor's `add` rule,
  *             swap-input-bps, inside the Jupiter swap into the fee wallet's pre-existing ATA), then
- *             `add_liquidity_by_strategy2` (Spot) over the position's own range. Listed pools only.
+ *             `add_liquidity_by_strategy2` (Spot) over the position's own range. Listed pools only. Native SOL input
+ *             is wrapped first and its wSOL account closed after (../native-sol-input), same as open 2/2.
  *   withdraw  partial: `remove_liquidity_by_range2` for the share (fees stay in the position).
  *             full:    remove 100% + `claim_fee2` + `close_position2` (the position rent comes back to the owner).
  *             Pool tokens only (no fee, the `withdrawPoolTokens` rule); to-USDC is refused.
@@ -251,14 +253,14 @@ export async function quoteMeteoraAdd(deps: MeteoraOpenDeps, position: string, o
 export async function buildMeteoraAdd(deps: MeteoraOpenDeps, position: string, owner: string, input: DexDepositInput): Promise<BuiltStep> {
   const { owned, pool, plan } = await planMeteoraAdd(deps, position, owner, input);
   const state = await readWallet(deps.connection, plan, owner, position);
-  if (state.inputBalance < plan.amount) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Your wallet holds ${state.inputBalance} raw units of the input token but this add needs ${plan.amount}. Lower the amount or add more.`);
-  }
+  assertInputBalance(plan, state);
   const tokens = await readOwnerTokens(deps, pool, owner);
   const creates = ataCreates(pool, tokens);
   const { lamports: ataRent } = await tokenAccountRent(deps, pool, tokens);
   const allowance = await depositIntermediateRentAllowance(deps.connection);
   const need = allowance + ataRent + SIGNATURE_LAMPORTS + BigInt(MIN_SOL_LAMPORTS);
+  // Native SOL: the deposit itself comes out of the same SOL (the error names both parts).
+  assertInputBalance(plan, state, need);
   if (state.walletLamports < need) {
     throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL: this add needs about ${sol(need)} SOL (network fees, temporary swap accounts and a ${sol(BigInt(MIN_SOL_LAMPORTS))} SOL reserve); your wallet has ${sol(state.walletLamports)} SOL.`);
   }
@@ -272,11 +274,11 @@ export async function buildMeteoraAdd(deps: MeteoraOpenDeps, position: string, o
     throw new DexError("UPSTREAM", "The add simulation added no liquidity to the position, so nothing was sent.");
   }
   const solDebit = state.walletLamports - BigInt(sim.accounts?.[1]?.lamports ?? 0);
-  if (solDebit > allowance + ataRent) throw new DexError("UPSTREAM", "The add simulation spends more SOL than allowed, so nothing was sent.");
+  if (solDebit > allowance + ataRent + nativeSolSpend(plan.inputMint, plan.amount)) throw new DexError("UPSTREAM", "The add simulation spends more SOL than allowed, so nothing was sent.");
   const inputAfter = accountData(sim.accounts?.[2]);
   const inputProgram = new PublicKey(plan.inputProgram);
   const remaining = inputAfter ? unpackAccount(state.inputAta, { data: inputAfter, owner: inputProgram, lamports: 0, executable: false }, inputProgram).amount : 0n;
-  if (state.inputBalance - remaining > plan.amount) throw new DexError("UPSTREAM", "The add simulation spends more of your token than requested, so nothing was sent.");
+  assertSimulatedInputSpend({ inputMint: plan.inputMint, amount: plan.amount, before: state.inputBalance, after: remaining, what: "add" });
   const instructions = built.instructions.map((ix, index) => (index === 0 ? cuLimit(measuredComputeUnitLimit(sim.unitsConsumed ?? 0)) : ix));
   assertMeteoraFeeRule(instructions, deps.feeConfig());
   const transaction = compileCompactOpenTransaction({ payerKey: wallet, recentBlockhash: latest.blockhash, instructions }, built.tables).transaction;

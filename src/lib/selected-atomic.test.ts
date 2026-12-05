@@ -219,6 +219,25 @@ it("native SOL selected-add charges the fee inside the Jupiter swap: no SOL/wSOL
   expect(walletReturnedTransactionMatches(transaction, transaction, wallet.toBase58())).toBe(true);
 });
 
+it("native SOL into a SOL pool (Raydium Add): the SOL side is wrapped into the pool-side wSOL ATA and kept, and that account is closed after the add", async () => {
+  const recipient = key();
+  vi.stubEnv("SOFINANCE_FEE_WALLET", recipient.toBase58()); vi.stubEnv("SOFINANCE_FEE_BPS", "10");
+  const value = nativeSelectedBundle(recipient, true);
+  const userWsol = nativeSolOwnerAta(wallet);
+  value.state = { ...value.state, mintB: NATIVE_SOL_MINT, ataB: userWsol.toBase58(), programB: TOKEN_PROGRAM_ID.toBase58(), ataBExists: false };
+  vi.mocked(readSelectedPositionState).mockResolvedValue(value.state);
+  const { transaction } = await buildAndSimulateSelectedZap(wallet.toBase58(), { ...selection, inputMint: NATIVE_SOL_MINT, inputKind: "native" }, "0.001", 9900);
+  const keys = transaction.message.staticAccountKeys;
+  const compiled = transaction.message.compiledInstructions.map(ix => ({ program: keys[ix.programIdIndex]!, data: Buffer.from(ix.data), keys: ix.accountKeyIndexes.map(index => keys[index]!) }));
+  const transfers = compiled.filter(ix => ix.program.equals(SystemProgram.programId));
+  expect(transfers.map(ix => ix.keys.map(k => k.toBase58()))).toEqual([[wallet.toBase58(), userWsol.toBase58()]]);
+  const last = compiled.at(-1)!;
+  expect(last.program.equals(TOKEN_PROGRAM_ID) && last.data[0] === 9).toBe(true);
+  expect(last.keys.map(k => k.toBase58())).toEqual([userWsol.toBase58(), wallet.toBase58(), wallet.toBase58()]);
+  // The wSOL ATA is created once (the wrap's idempotent create), never twice.
+  expect(compiled.filter(ix => ix.program.equals(ASSOCIATED_TOKEN_PROGRAM_ID) && ix.keys[1]?.equals(userWsol))).toHaveLength(1);
+});
+
 it("refuses a native SOL selected-add whose fee is not inside the Jupiter swap", async () => {
   const recipient = key();
   vi.stubEnv("SOFINANCE_FEE_WALLET", recipient.toBase58()); vi.stubEnv("SOFINANCE_FEE_BPS", "10");

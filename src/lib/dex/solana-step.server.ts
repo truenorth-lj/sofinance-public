@@ -12,6 +12,7 @@ import type { JupiterRouteConstraints } from "@sofinance/engine/jupiter-route-re
 import { checkPoolMint, type PoolMintRestriction } from "@sofinance/engine/token-safety";
 import { shortAddress as short } from "@/lib/format/address";
 import { DexError } from "./errors";
+import { isOwnSolWrapTransfer } from "./native-sol-input";
 import { SimulationFailedError } from "./swap-sim-retry";
 
 /**
@@ -130,10 +131,15 @@ export class DirectSolTransferError extends Error {
   }
 }
 
-/** The fee rule every built step passes: the fee is only inside the Jupiter swap, never a direct transfer (Phantom flags those). */
+/**
+ * The fee rule every built step passes: the fee is only inside the Jupiter swap, never a direct transfer (Phantom flags
+ * those). The one SystemProgram transfer allowed is a native-SOL deposit wrapping the signer's SOL into its own wSOL
+ * account (`isOwnSolWrapTransfer`); it never reaches the fee wallet.
+ */
 export function assertSwapOnlyFeeRule(instructions: TransactionInstruction[], config: SwapFeeConfig, onSystemTransfer: () => Error = () => new DirectSolTransferError()) {
   assertNoDirectFeeWalletInstructions(instructions, config.wallet);
   for (const ix of instructions) {
+    if (isOwnSolWrapTransfer(ix)) continue;
     if (ix.programId.equals(SystemProgram.programId) && ix.data.length >= 4 && ix.data.readUInt32LE(0) === 2) throw onSystemTransfer();
   }
 }

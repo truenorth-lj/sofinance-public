@@ -36,11 +36,14 @@ vi.mock("../wallet-connection", () => ({
 function walletAsset(mint: string, decimals: number, balance: string, extra: Partial<WalletAsset> = {}): WalletAsset {
   return { kind: "token", mint, tokenProgram: TOKEN_PROGRAM, decimals, balance, totalBalance: balance, account: WALLET, eligible: true, reason: null, ...extra };
 }
+/** A wallet token no Solana DEX deposit takes (not a pool token, not USDC, not SOL). */
+const OTHER_MINT = testKeypair(95).publicKey.toBase58();
 const ASSETS = [
   walletAsset(MINT_A, 6, "10000000"),
   walletAsset(MINT_B, 8, "100000000"),
   walletAsset(USDC_MINT, 6, "5000000"),
   walletAsset(NATIVE_SOL_MINT, 9, "2000000000", { kind: "native", tokenProgram: null }),
+  walletAsset(OTHER_MINT, 6, "1000000"),
 ];
 
 function position(source: "meteora-dlmm" | "orca-whirlpool"): UnifiedPosition {
@@ -99,9 +102,10 @@ describe("registry Add through the shared panel", () => {
     expect(panel.textContent).toContain("This swap uses a fixed slippage limit. It cannot be changed here.");
     await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
     const dialog = panel.querySelector("dialog")!;
-    const sol = dialog.querySelector(`[data-mint="${NATIVE_SOL_MINT}"]`)!;
-    expect(sol.getAttribute("title")).toBe("Not supported yet");
-    expect(sol.getAttribute("aria-disabled")).toBe("true");
+    const other = dialog.querySelector(`[data-mint="${OTHER_MINT}"]`)!;
+    expect(other.getAttribute("title")).toBe("Not supported yet");
+    expect(other.getAttribute("aria-disabled")).toBe("true");
+    expect(dialog.querySelector(`button[data-mint="${NATIVE_SOL_MINT}"]`)).not.toBeNull();
     const usdc = dialog.querySelector<HTMLButtonElement>(`button[data-mint="${USDC_MINT}"]`)!;
     await act(async () => usdc.click());
     await typeAmount("1.5");
@@ -115,7 +119,7 @@ describe("registry Add through the shared panel", () => {
     expect(panel.textContent).not.toMatch(/backtest|\bearn|yield|\bAPY\b|guarantee|open source/i);
   });
 
-  it.each(["meteora-dlmm", "orca-whirlpool"] as const)("%s: a pool whose own token is wrapped SOL still dims the wallet's native SOL", async (source) => {
+  it.each(["meteora-dlmm", "orca-whirlpool"] as const)("%s: SOL is selectable and posted as the input, on a SOL pool too", async (source) => {
     const descriptor = source === "orca-whirlpool" ? orcaWhirlpoolDescriptorFor(true) : dexDescriptors.descriptorFor(source)!;
     const base = position(source);
     await render(createElement(RegistryPositionTool, {
@@ -124,9 +128,15 @@ describe("registry Add through the shared panel", () => {
     }));
     const panel = container.querySelector("[data-testid=registry-add]")!;
     await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
-    const sol = panel.querySelector(`[data-mint="${NATIVE_SOL_MINT}"]`)!;
-    expect(sol.getAttribute("aria-disabled")).toBe("true");
-    expect(sol.closest("button")).toBeNull();
+    const sol = panel.querySelector<HTMLButtonElement>(`button[data-mint="${NATIVE_SOL_MINT}"]`)!;
+    expect(sol.getAttribute("aria-disabled")).toBeNull();
+    await act(async () => sol.click());
+    await typeAmount("0.25");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+    await settle();
+    expect(calls).toContainEqual([`/api/dex/${source}/quote-add`, {
+      owner: WALLET, positionKey: `${source}:${POSITION}`, input: { token: NATIVE_SOL_MINT, amountRaw: "250000000" },
+    }]);
   });
 
   it("dims an unsupported wallet token with the zh-Hans label", async () => {
@@ -139,9 +149,9 @@ describe("registry Add through the shared panel", () => {
     </LocaleProvider>);
     const panel = container.querySelector("[data-testid=registry-add]")!;
     await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
-    const sol = panel.querySelector(`[data-mint="${NATIVE_SOL_MINT}"]`)!;
-    expect(sol.getAttribute("title")).toBe("暂不支持");
-    expect(sol.textContent).toContain("暂不支持");
+    const other = panel.querySelector(`[data-mint="${OTHER_MINT}"]`)!;
+    expect(other.getAttribute("title")).toBe("暂不支持");
+    expect(other.textContent).toContain("暂不支持");
   });
 });
 
@@ -224,8 +234,10 @@ describe("Add descriptor data", () => {
     expect(orca.meta.feePolicy).toBe(raydium.meta.feePolicy);
     expect(meteora.capabilities.withdrawOutputs).toEqual(["pool-tokens"]);
     expect(orca.capabilities.withdrawOutputs).toEqual(["pool-tokens"]);
-    expect(meteora.meta.depositInputs.extra.map((token) => token.symbol)).toEqual(["USDC"]);
-    expect(orca.meta.depositInputs.extra.map((token) => token.symbol)).toEqual(["USDC"]);
+    // The three Solana DEXes take the same extra inputs (one shared list): USDC and native SOL.
+    for (const descriptor of [raydium, meteora, orca]) expect(descriptor.meta.depositInputs.extra.map((token) => token.symbol)).toEqual(["USDC", "SOL"]);
+    expect(meteora.meta.depositInputs.extra).toBe(raydium.meta.depositInputs.extra);
+    expect(orca.meta.depositInputs.extra).toBe(raydium.meta.depositInputs.extra);
   });
 
   it("does not branch the shared panel on a DEX id", () => {

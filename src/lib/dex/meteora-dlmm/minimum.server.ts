@@ -3,7 +3,7 @@ import "server-only";
 
 import { scrubSensitiveText } from "@/lib/sentry/scrub";
 import { getJupiterApiKey } from "@sofinance/engine/config/server-env";
-import { SLIPPAGE_BPS, USDC_MINT } from "@sofinance/engine/ids";
+import { NATIVE_SOL_MINT, SLIPPAGE_BPS, USDC_MINT } from "@sofinance/engine/ids";
 import { meteoraBinPrice } from "@sofinance/engine/protocols/meteora/accounts";
 import { meteoraSpotBinCounts, meteoraSpotMinimumInput, meteoraSpotRoundsToZero, type MeteoraSideRate } from "@sofinance/engine/protocols/meteora/open";
 import { feeSwapLeg } from "@sofinance/engine/swap/leg";
@@ -26,8 +26,10 @@ const jupiterUsdPrices: MeteoraUsdPrices = (mints) => fetchTokenPricesUsd(mints,
  * the USD price and the route the build actually takes, and route dust (a venue that fills a few raw short).
  */
 const MINIMUM_MARGIN_BPS = 200;
-/** Stable inputs the rule prices at $1 without a lookup (the only non-pool input Meteora opens accept is USDC). */
+/** Stable inputs the rule prices at $1 without a lookup. */
 const STABLE_INPUT_DECIMALS: Record<string, number> = { [USDC_MINT]: 6 };
+/** Non-pool inputs the rule prices from the same USD price lookup as the pool tokens (native SOL). */
+const PRICED_INPUT_DECIMALS: Record<string, number> = { [NATIVE_SOL_MINT]: 9 };
 const RATE_SCALE = 10n ** 12n;
 
 const rateOf = (outPerInput: number): MeteoraSideRate | undefined =>
@@ -49,9 +51,10 @@ async function ruleRates(plan: MeteoraOpenPlan, usdPrices: MeteoraUsdPrices): Pr
   if (plan.inputMint === lbPair.tokenXMint) { xPerIn = 1; yPerIn = price * keep; }
   else if (plan.inputMint === lbPair.tokenYMint) { yPerIn = 1; xPerIn = (1 / price) * keep; }
   else {
-    const inDecimals = STABLE_INPUT_DECIMALS[plan.inputMint];
+    const stable = STABLE_INPUT_DECIMALS[plan.inputMint];
+    const inDecimals = stable ?? PRICED_INPUT_DECIMALS[plan.inputMint];
     if (inDecimals === undefined) return null;
-    const quotes = await usdPrices([lbPair.tokenXMint, lbPair.tokenYMint]);
+    const quotes = await usdPrices(stable === undefined ? [lbPair.tokenXMint, lbPair.tokenYMint, plan.inputMint] : [lbPair.tokenXMint, lbPair.tokenYMint]);
     // USD per (raw / 10^decimals), multiplier applied from the pool's own mint read; never pair-guard corrected.
     // An unknown multiplier leaves the side unpriced (the rule then falls back to the other side, or to the quote).
     const priced = priceSingleAssets({
@@ -59,6 +62,8 @@ async function ruleRates(plan: MeteoraOpenPlan, usdPrices: MeteoraUsdPrices): Pr
       assets: [
         { mint: lbPair.tokenXMint, decimals: decimalsX, hints: plan.pool.mintHintX ? [plan.pool.mintHintX] : [], quote: quotes.get(lbPair.tokenXMint) },
         { mint: lbPair.tokenYMint, decimals: decimalsY, hints: plan.pool.mintHintY ? [plan.pool.mintHintY] : [], quote: quotes.get(lbPair.tokenYMint) },
+        // wSOL is a classic SPL Token mint: no Token-2022 extensions, so no UI multiplier (a fact, not a lookup).
+        ...(stable === undefined ? [{ mint: plan.inputMint, decimals: inDecimals, hints: [{ kind: "mint-extensions" as const, scaledUiConfig: null }], quote: quotes.get(plan.inputMint) }] : []),
       ],
       warn: (warning) => {
         // eslint-disable-next-line no-console -- deliberate marker: conflicting multiplier facts on a minimum rule (X3-5)
@@ -66,9 +71,12 @@ async function ruleRates(plan: MeteoraOpenPlan, usdPrices: MeteoraUsdPrices): Pr
       },
     });
     const px = priced.get(lbPair.tokenXMint)?.usdPerRawUnit; const py = priced.get(lbPair.tokenYMint)?.usdPerRawUnit;
-    // raw X per raw input = (1 USD / 10^inDec) / (pX USD / 10^decX), pX per raw / 10^decX
-    const fromX = px && px > 0 ? 10 ** (decimalsX - inDecimals) / px : NaN;
-    const fromY = py && py > 0 ? (10 ** (decimalsY - inDecimals) / py) / price : NaN;
+    // USD per whole input token: $1 for a stable input, else its own looked-up price (unknown → the rule can't price).
+    const pIn = stable !== undefined ? 1 : priced.get(plan.inputMint)?.usdPerRawUnit;
+    if (!pIn || !(pIn > 0)) return null;
+    // raw X per raw input = (pIn USD / 10^inDec) / (pX USD / 10^decX), pX per raw / 10^decX
+    const fromX = px && px > 0 ? (pIn * 10 ** (decimalsX - inDecimals)) / px : NaN;
+    const fromY = py && py > 0 ? ((pIn * 10 ** (decimalsY - inDecimals)) / py) / price : NaN;
     const rawX = Number.isFinite(fromX) ? fromX : fromY;
     if (!Number.isFinite(rawX) || rawX <= 0) return null;
     xPerIn = rawX * keep; yPerIn = rawX * price * keep;

@@ -22,10 +22,11 @@ describe("depositInputTokens", () => {
     expect(depositInputTokens({ poolTokens: false, extra: [USDC, SOL] }, { tokenA: TSLA, tokenB: USDC })).toEqual([USDC, SOL]);
   });
 
-  it("Raydium (which lists SOL as an extra input) keeps native SOL selectable on a SOL pool; Meteora does not", () => {
+  it("Raydium, Meteora and Orca all keep native SOL selectable on a SOL pool (one shared input list)", () => {
     const position = { tokenA: TSLA, tokenB: SOL };
-    const ids = (dex: string) => depositInputTokens(dexDescriptors.descriptorFor(dex)!.meta.depositInputs, position).map((token) => token.id);
-    expect(ids("raydium-clmm")).toContain(NATIVE_SOL_MINT);
-    expect(ids("meteora-dlmm")).not.toContain(NATIVE_SOL_MINT);
+    for (const dex of ["raydium-clmm", "meteora-dlmm", "orca-whirlpool"]) {
+      const ids = depositInputTokens(dexDescriptors.descriptorFor(dex)!.meta.depositInputs, position).map((token) => token.id);
+      expect(ids).toEqual([TSLA.id, NATIVE_SOL_MINT, USDC_MINT]);
+    }
   });
 });
