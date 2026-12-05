@@ -46,12 +46,16 @@ describe("open dialog copy", () => {
       expect(worded, english).not.toMatch(/\b(the|this|and|can't|pool)\b/i);
     }
     expect(zh.reason("Some unknown upstream error")).toBe("Some unknown upstream error");
+    expect(zh.modal.rent("Opening sets aside about 0.0071 SOL as position rent. You get it back when you fully withdraw.")).toBe("开仓会预留约 0.0071 SOL 作为仓位账户租金。全部提取时退还给你。");
+    expect(zh.modal.rent("Opening sets aside about 0.0066 SOL as position rent. You get it back when you fully withdraw. Tick-array storage added for your range is shared with the pool and is not returned.")).toBe("开仓会预留约 0.0066 SOL 作为仓位账户租金。全部提取时退还给你。为你的区间增加的 tick 数组存储与流动性池共享，不会退还。");
   });
 
   it("has no banned words in any zh string", () => {
     const sampled = [
       ...strings(zh),
       zh.picker.inRange("80", true, "$1,000"), zh.picker.bestExplainer("Tight", "$1,000"), zh.modal.solShort("0.05", "0.04", "0.01"),
+      zh.modal.rent("Opening sets aside about 0.0066 SOL as position rent. You get it back when you fully withdraw."),
+      zh.modal.rent("Opening sets aside about 0.0066 SOL as position rent. You get it back when you fully withdraw. Tick-array storage added for your range is shared with the pool and is not returned."),
       zh.rhc.fee("1", "B"), zh.rhc.noSwap("A"), zh.modal.feeLine({ kind: "swap-output-bps", bps: 10 }, ""),
     ];
     for (const text of sampled) expect(text).not.toMatch(ZH_BANNED);

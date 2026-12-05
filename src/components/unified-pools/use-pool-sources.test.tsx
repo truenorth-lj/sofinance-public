@@ -77,6 +77,11 @@ describe("POOL_SOURCES table", () => {
     expect(POOL_SOURCES.find((spec) => spec.source === "orca")?.enabled(FLAGS)).toBe(false);
     expect(POOL_SOURCES.find((spec) => spec.source === "orca")?.enabled({ ...FLAGS, orca: true })).toBe(true);
     expect(POOL_SOURCES.find((spec) => spec.source === "rhc")?.enabled(FLAGS)).toBe(true);
+    const byreal = POOL_SOURCES.find((spec) => spec.source === "byreal")!;
+    expect(byreal.enabled(FLAGS)).toBe(true);
+    vi.stubEnv("NEXT_PUBLIC_SOFI_DEPLOY_ENV", "preview");
+    expect(byreal.enabled(FLAGS)).toBe(false);
+    vi.unstubAllEnvs();
   });
 });
 

@@ -32,11 +32,13 @@ import { feeRuleBps } from "../types";
 import { byrealClmmDescriptor } from "./descriptor";
 
 /**
- * What `open_position_with_token22_nft` funds when `with_metadata` is false, measured by a
- * mainnet simulation on 2026-12-05. MintCloseAuthority mint is 165 + the account-type byte + 36.
+ * What `open_position_with_token22_nft` funds with `with_metadata` true. The mint carries
+ * MintCloseAuthority, a metadata pointer, and the token-metadata extension (name, symbol, uri).
+ * A position opened on byreal.app is 460 bytes and 2,987,040 lamports (read 2026-12-05). Close
+ * burns the NFT and closes that mint, so the extra rent comes back with the position.
  * The NFT account adds ImmutableOwner: 165 + the account-type byte + 4.
  */
-export const BYREAL_NFT_MINT_LEN = 202;
+export const BYREAL_NFT_MINT_LEN = 460;
 export const BYREAL_NFT_ACCOUNT_LEN = 170;
 
 export type ByrealOpenDeps = {
@@ -209,7 +211,8 @@ export async function planByrealDeposit(
   ]).filter((item) => item.spend > 0n).map((item) => ({ ...item, swapped: item.mint !== request.input.token }));
   const legBps = feeRuleBps(deps.fees.policy[op]);
   assertFeeWalletConfigured({ dexId: byrealClmmDescriptor.id, op, charges: legBps > 0, feeWallet: deps.feeConfig().wallet?.toBase58() ?? null });
-  const platformFeeRaw = legBps ? sides.filter((side) => side.swapped).reduce((sum, side) => sum + deps.fees.feeFor(op, side.spend), 0n) : 0n;
+  const swappedSpend = sides.filter((side) => side.swapped).reduce((sum, side) => sum + side.spend, 0n);
+  const platformFeeRaw = legBps ? deps.fees.feeFor(op, swappedSpend) : 0n;
   const ownPool: OwnPool = { poolId: pool.poolId, mintA: pool.state.mint0, mintB: pool.state.mint1, dex: BYREAL_JUPITER_DEX };
   return {
     pool, ...range, amount, inputMint: request.input.token, inputProgram: inputProgramFor(pool, request.input.token),
@@ -350,7 +353,7 @@ function setupInstructions(plan: ByrealDepositPlan, state: WalletState, owner: s
     cuLimit(units),
     ...(state.ata0Exists ? [] : [createAssociatedTokenAccountIdempotentInstruction(wallet, state.ata0, wallet, new PublicKey(plan.pool.state.mint0), new PublicKey(plan.pool.tokenProgram0))]),
     ...(state.ata1Exists ? [] : [createAssociatedTokenAccountIdempotentInstruction(wallet, state.ata1, wallet, new PublicKey(plan.pool.state.mint1), new PublicKey(plan.pool.tokenProgram1))]),
-    byrealOpenPositionInstruction(liquidityAccounts(plan, wallet, mint, nftAccount, state), { liquidity: 0n, amount0Max: 0n, amount1Max: 0n, withMetadata: false }),
+    byrealOpenPositionInstruction(liquidityAccounts(plan, wallet, mint, nftAccount, state), { liquidity: 0n, amount0Max: 0n, amount1Max: 0n, withMetadata: true }),
   ];
 }
 

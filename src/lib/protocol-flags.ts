@@ -58,6 +58,22 @@ export function isOrcaMoneyOpsEnabled(target: DeployTarget = deployTarget()): bo
 }
 
 /**
+ * Byreal CLMM money ops (open / add / withdraw / recovery through `/api/dex/byreal-clmm/*`,
+ * pool discovery, and the Open / Manage buttons). Same targets as Orca money ops: on in
+ * production and development, off in preview. Flip `production` to turn the pool off.
+ * The 10 bps swap fee is still pending confirmation.
+ */
+export const BYREAL_MONEY_OPS_ENABLED: Readonly<Record<DeployTarget, boolean>> = Object.freeze({
+  production: true,
+  preview: false,
+  development: true,
+});
+
+export function isByrealMoneyOpsEnabled(target: DeployTarget = deployTarget()): boolean {
+  return BYREAL_MONEY_OPS_ENABLED[target];
+}
+
+/**
  * Uniswap v4 on Robinhood Chain (4663): read-only discovery of the allowlisted
  * StablePairHook pools (`/api/protocol-pools?protocol=uniswap-v4-rhc`). Enabled in
  * production, preview and development. Nothing on this path signs or sends.

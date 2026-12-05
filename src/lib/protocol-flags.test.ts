@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { deployTarget, isOrcaDiscoveryEnabled, isOrcaMoneyOpsEnabled, isOrcaPositionsEnabled, ORCA_MONEY_OPS_ENABLED, isRhcUniv4DiscoveryEnabled, isRhcUniv4TxBuildEnabled, ORCA_DISCOVERY_ENABLED, ORCA_POSITIONS_ENABLED, RHC_UNIV4_DISCOVERY_ENABLED, RHC_UNIV4_TX_BUILD_ENABLED, isRhcUniv4TradingEnabled, RHC_UNIV4_TRADING_ENABLED, isRhcUniv4WalletSigningEnabled, RHC_UNIV4_WALLET_SIGNING_ENABLED, isRhcApr7dEnabled, RHC_APR7D_ENABLED, isMeteoraDlmmDiscoveryEnabled, METEORA_DLMM_DISCOVERY_ENABLED, isMeteoraDlmmTxBuildEnabled, METEORA_DLMM_TX_BUILD_ENABLED, isMeteoraDlmmWalletSigningEnabled, METEORA_DLMM_WALLET_SIGNING_ENABLED } from "./protocol-flags";
+import { deployTarget, isOrcaDiscoveryEnabled, isOrcaMoneyOpsEnabled, isOrcaPositionsEnabled, ORCA_MONEY_OPS_ENABLED, isByrealMoneyOpsEnabled, BYREAL_MONEY_OPS_ENABLED, isRhcUniv4DiscoveryEnabled, isRhcUniv4TxBuildEnabled, ORCA_DISCOVERY_ENABLED, ORCA_POSITIONS_ENABLED, RHC_UNIV4_DISCOVERY_ENABLED, RHC_UNIV4_TX_BUILD_ENABLED, isRhcUniv4TradingEnabled, RHC_UNIV4_TRADING_ENABLED, isRhcUniv4WalletSigningEnabled, RHC_UNIV4_WALLET_SIGNING_ENABLED, isRhcApr7dEnabled, RHC_APR7D_ENABLED, isMeteoraDlmmDiscoveryEnabled, METEORA_DLMM_DISCOVERY_ENABLED, isMeteoraDlmmTxBuildEnabled, METEORA_DLMM_TX_BUILD_ENABLED, isMeteoraDlmmWalletSigningEnabled, METEORA_DLMM_WALLET_SIGNING_ENABLED } from "./protocol-flags";
 
 describe("ORCA_DISCOVERY_ENABLED", () => {
   it("is a code constant that is OFF in production", () => {
@@ -23,6 +23,13 @@ describe("ORCA_DISCOVERY_ENABLED", () => {
     expect(isOrcaMoneyOpsEnabled("production")).toBe(true);
     expect(isOrcaMoneyOpsEnabled("preview")).toBe(false);
     expect(isOrcaMoneyOpsEnabled("development")).toBe(true);
+  });
+  it("BYREAL_MONEY_OPS_ENABLED is a frozen code constant, ON in production and development, OFF in preview", () => {
+    expect(BYREAL_MONEY_OPS_ENABLED).toEqual({ production: true, preview: false, development: true });
+    expect(Object.isFrozen(BYREAL_MONEY_OPS_ENABLED)).toBe(true);
+    expect(isByrealMoneyOpsEnabled("production")).toBe(true);
+    expect(isByrealMoneyOpsEnabled("preview")).toBe(false);
+    expect(isByrealMoneyOpsEnabled("development")).toBe(true);
   });
   it("RHC_UNIV4_DISCOVERY_ENABLED is a frozen code constant, ON in production since the 2026-10-29 launch", () => {
     expect(RHC_UNIV4_DISCOVERY_ENABLED).toEqual({ production: true, preview: true, development: true });

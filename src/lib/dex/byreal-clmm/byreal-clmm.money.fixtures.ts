@@ -1,7 +1,8 @@
 /**
  * Test-only fake Solana chain for Byreal money ops. The pool account is the recorded public
- * SPCX/SPCXx account (`packages/engine/src/protocols/byreal/fixtures/spcx-pool.b64`). Mints are
- * synthetic SPL accounts with the pool's decimals so rent and mint checks decode offline.
+ * SPCX/SPCXx account (`packages/engine/src/protocols/byreal/fixtures/spcx-pool.b64`). The pool
+ * mints are synthetic Token-2022 accounts with the pool's decimals, matching mainnet. USDC stays
+ * classic SPL. Rent and mint checks decode offline.
  * Wallets, the fee wallet, the held position and the blockhash are synthetic. Nothing here
  * touches the network or holds a secret.
  *
@@ -13,7 +14,7 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { AccountLayout, ExtensionType, getMintLen, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { AccountLayout, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Keypair, PublicKey, SystemProgram, type AccountInfo, type VersionedTransaction } from "@solana/web3.js";
 import { BYREAL_ALLOWLISTED_POOLS, BYREAL_AMM_CONFIG_DISCRIMINATOR, BYREAL_CLMM_PROGRAM_ID, BYREAL_IX, BYREAL_PERSONAL_POSITION_LEN, BYREAL_POOL_ACCOUNT_LEN, BYREAL_POSITION_DISCRIMINATOR } from "@sofinance/engine/protocols/byreal/constants";
 import { decodeByrealPool } from "@sofinance/engine/protocols/byreal/layout";
@@ -38,7 +39,6 @@ export const HELD_RANGE = { tickLower: 46_100, tickUpper: 46_200 } as const;
 export const HELD_LIQUIDITY = 50_000_000_000n;
 export const HELD_FEES = { a: 1_500n, b: 9_000n } as const;
 export const rentFor = (size: number) => (128 + size) * 5_080;
-const NFT_MINT_LEN = getMintLen([ExtensionType.MintCloseAuthority]);
 const SLOT = 390_000_000;
 const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 
@@ -50,11 +50,11 @@ const account = (owner: string, data: Buffer, lamports = 1_000_000): Account => 
 
 export const ata = (mint: string, owner: string, program = TOKEN_PROGRAM_ID) => getAssociatedTokenAddressSync(new PublicKey(mint), new PublicKey(owner), true, program).toBase58();
 
-function mintAccount(decimals: number): Account {
+function mintAccount(decimals: number, program = TOKEN_2022_PROGRAM_ID): Account {
   const data = Buffer.alloc(82);
   data[44] = decimals;
   data[45] = 1;
-  return account(TOKEN_PROGRAM_ID.toBase58(), data, rentFor(82));
+  return account(program.toBase58(), data, rentFor(82));
 }
 
 export function tokenAccount(mint: string, owner: string, amount: bigint, program = TOKEN_PROGRAM_ID, size = 165): Account {
@@ -89,11 +89,12 @@ export function positionAccount(pool: string, mint: string, lower: number, upper
   return account(BYREAL_CLMM_PROGRAM_ID, data, rentFor(BYREAL_PERSONAL_POSITION_LEN));
 }
 
+/** Position NFT mint with the metadata extension (`with_metadata` true): 460 bytes on byreal.app. */
 const nftMint = () => {
-  const data = Buffer.alloc(NFT_MINT_LEN);
+  const data = Buffer.alloc(460);
   data[44] = 0;
   data[45] = 1;
-  return account(TOKEN_2022_PROGRAM_ID.toBase58(), data, rentFor(NFT_MINT_LEN));
+  return account(TOKEN_2022_PROGRAM_ID.toBase58(), data, rentFor(460));
 };
 
 function ammConfigAccount(): Account {
@@ -133,9 +134,9 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
   accounts.set(SPCXX, mintAccount(POOL_STATE.decimals1));
   accounts.set(OWNER, account(SystemProgram.programId.toBase58(), Buffer.alloc(0), Number(OWNER_LAMPORTS)));
   accounts.set(STRANGER, account(SystemProgram.programId.toBase58(), Buffer.alloc(0), Number(OWNER_LAMPORTS)));
-  accounts.set(ata(SPCX, OWNER), tokenAccount(SPCX, OWNER, OWNER_SPCX_RAW));
-  accounts.set(ata(SPCX, FEE_WALLET), tokenAccount(SPCX, FEE_WALLET, 0n));
-  accounts.set(ata(SPCXX, FEE_WALLET), tokenAccount(SPCXX, FEE_WALLET, 0n));
+  accounts.set(ata(SPCX, OWNER, TOKEN_2022_PROGRAM_ID), tokenAccount(SPCX, OWNER, OWNER_SPCX_RAW, TOKEN_2022_PROGRAM_ID));
+  accounts.set(ata(SPCX, FEE_WALLET, TOKEN_2022_PROGRAM_ID), tokenAccount(SPCX, FEE_WALLET, 0n, TOKEN_2022_PROGRAM_ID));
+  accounts.set(ata(SPCXX, FEE_WALLET, TOKEN_2022_PROGRAM_ID), tokenAccount(SPCXX, FEE_WALLET, 0n, TOKEN_2022_PROGRAM_ID));
   installPosition(accounts, HELD_MINT, OWNER, HELD_LIQUIDITY, HELD_FEES);
 
   const simulations: string[] = [];
@@ -175,6 +176,7 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
         const tag = data.subarray(0, 8);
         const is = (d: Uint8Array) => tag.equals(Buffer.from(d));
         if (is(BYREAL_IX.openPositionWithToken22Nft)) {
+          if (data[56] !== 1) throw new Error("open must set with_metadata");
           simulations.push("open_position_with_token22_nft");
           const [owner, mint, nftAccount, position] = [at(1), at(2), at(3), at(8)];
           if (next.has(position)) throw new Error("position already exists");

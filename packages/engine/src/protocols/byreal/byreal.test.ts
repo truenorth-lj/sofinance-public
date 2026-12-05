@@ -94,6 +94,15 @@ describe("Byreal instructions", () => {
     expect(data).toHaveLength(58);
   });
 
+  it("sets with_metadata without adding an account", () => {
+    const ix = byrealOpenPositionInstruction(accounts, { withMetadata: true });
+    const data = Buffer.from(ix.data);
+    expect(data[56]).toBe(1);
+    expect(data[57]).toBe(0);
+    expect(data).toHaveLength(58);
+    expect(ix.keys).toHaveLength(21);
+  });
+
   it("encodes increase, decrease and close", () => {
     const increase = byrealIncreaseLiquidityInstruction(accounts, { liquidity: 9n, amount0Max: 100n, amount1Max: 7n });
     expect(increase.keys[4]!.pubkey.equals(byrealPersonalPositionPda(nft))).toBe(true);

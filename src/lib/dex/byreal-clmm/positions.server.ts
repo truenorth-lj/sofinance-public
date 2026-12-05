@@ -17,6 +17,16 @@ export type ByrealPositionRow = {
 };
 
 const LISTED = new Set<string>(BYREAL_ALLOWLISTED_POOLS.map((pool) => pool.poolAddress));
+/** `getMultipleAccountsInfo` rejects requests above this size. */
+const ACCOUNT_BATCH = 100;
+
+async function accountsInBatches(connection: Connection, keys: PublicKey[]) {
+  const out: Awaited<ReturnType<Connection["getMultipleAccountsInfo"]>> = [];
+  for (let start = 0; start < keys.length; start += ACCOUNT_BATCH) {
+    out.push(...await connection.getMultipleAccountsInfo(keys.slice(start, start + ACCOUNT_BATCH), "confirmed"));
+  }
+  return out;
+}
 
 /** Position NFTs in `owner`'s wallet whose personal-position account is one of the listed Byreal pools. */
 export async function listByrealPositions(owner: string, connection: Connection = rpcConnection()): Promise<ByrealPositionRow[]> {
@@ -34,7 +44,7 @@ export async function listByrealPositions(owner: string, connection: Connection 
   });
   if (!candidates.length) return [];
   const pdas = candidates.map((item) => byrealPersonalPositionPda(item.mint));
-  const infos = await connection.getMultipleAccountsInfo(pdas, "confirmed");
+  const infos = await accountsInBatches(connection, pdas);
   const rows: ByrealPositionRow[] = [];
   infos.forEach((info, index) => {
     if (!info || info.owner.toBase58() !== BYREAL_CLMM_PROGRAM_ID || !isByrealPersonalPosition(info.data)) return;

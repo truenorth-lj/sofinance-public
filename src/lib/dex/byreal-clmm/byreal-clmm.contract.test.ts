@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
 import type { OpenRequest } from "../adapter";
 import { describeDexContract } from "../__contract__/dex-contract";
@@ -41,5 +41,25 @@ describeDexContract(byrealClmmModule, {
     { ...base, range: { kind: "preset", presetId: "not-a-range" } },
   ],
   feeWallet: FEE_WALLET,
-  mintPrograms: { [SPCX]: "spl-token", [SPCXX]: "spl-token", [USDC_MINT]: "spl-token" },
+  mintPrograms: { [SPCX]: "token-2022", [SPCXX]: "token-2022", [USDC_MINT]: "spl-token" },
+});
+
+describe("Byreal USDC swap fee", () => {
+  it("quotes floor(spend * 10 / 10000) when the range spans the current price", async () => {
+    chain.current = createByrealFakeChain();
+    vi.stubEnv("SOFINANCE_FEE_WALLET", FEE_WALLET);
+    vi.stubEnv("SOFINANCE_FEE_BPS", "10");
+    const create = byrealClmmModule.adapter;
+    if (!create) throw new Error("Byreal adapter is not registered");
+    const adapter = await create();
+    const spend = 1_000_000n;
+    const quote = await adapter.quoteOpen({
+      poolId: POOL, owner: OWNER, slippageBps: 50, cosigner: NEW_POSITION_MINT,
+      input: { token: USDC_MINT, amountRaw: spend.toString() },
+      range: { kind: "units", lower: 46_000, upper: 46_120 },
+    });
+    expect(quote.blockedReason).toBeUndefined();
+    expect(quote.rangeSide).toBe("inside");
+    expect(quote.platformFeeRaw).toBe(((spend * 10n) / 10_000n).toString());
+  });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { isByrealMoneyOpsEnabled } from "@/lib/protocol-flags";
 import { RWA_PAIRS_LIST_PATH, fetchRwaPairsList } from "@/lib/rwa-pairs-list";
 import type { SnapshotSourceTime } from "@/lib/snapshot-updated";
 import type { TokenIconMap } from "@/lib/token-icons/map";
@@ -103,7 +104,7 @@ export const POOL_SOURCES: readonly PoolSourceSpec[] = [
   {
     source: "byreal",
     url: "/api/protocol-pools?protocol=byreal-clmm",
-    enabled: () => true,
+    enabled: () => isByrealMoneyOpsEnabled(),
     map: (raw) => ({ rows: (raw as ProtocolPoolsBody).pairs }),
   },
   {

@@ -37,6 +37,18 @@ describe("compoundAllRows: only positions that still have fees", () => {
     // A read-only Orca (money ops off) has no compound flow, so its position stays out even with fees.
     expect(compoundAllRows([candidate({ source: "orca-whirlpool", nativeId: "orca" })], readOnlyOrcaFor)).toEqual([]);
   });
+  it("skips Byreal and still lists Raydium, Meteora and Orca", () => {
+    expect(compoundAllRows([
+      candidate({ source: "byreal-clmm", nativeId: "byreal" }),
+      candidate({ source: "raydium-clmm", nativeId: "r1" }),
+      candidate({ source: "meteora-dlmm", nativeId: "m1", rangeStatus: "above" }),
+      candidate({ source: "orca-whirlpool", nativeId: "o1" }),
+    ], descriptorFor)).toEqual([
+      { key: "raydium-clmm:r1", dex: "raydium-clmm", flow: "native-harvest", positionId: "r1", outOfRange: false, unclaimedFeesUsd: 1 },
+      { key: "meteora-dlmm:m1", dex: "meteora-dlmm", flow: "registry", positionId: "m1", outOfRange: true, unclaimedFeesUsd: 1 },
+      { key: "orca-whirlpool:o1", dex: "orca-whirlpool", flow: "registry", positionId: "o1", outOfRange: false, unclaimedFeesUsd: 1 },
+    ]);
+  });
   it("lists an Orca position with fees through the registry compound (production flag on)", () => {
     expect(compoundAllRows([
       candidate({ source: "orca-whirlpool", nativeId: "o1" }),
