@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
+import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import { depositInputTokens } from "./add-ui";
 import { dexDescriptors } from "./client";
 
@@ -22,11 +22,11 @@ describe("depositInputTokens", () => {
     expect(depositInputTokens({ poolTokens: false, extra: [USDC, SOL] }, { tokenA: TSLA, tokenB: USDC })).toEqual([USDC, SOL]);
   });
 
-  it("Raydium, Meteora and Orca all keep native SOL selectable on a SOL pool (one shared input list)", () => {
+  it("every Solana venue keeps native SOL and USDT selectable on a SOL pool (one shared input list)", () => {
     const position = { tokenA: TSLA, tokenB: SOL };
-    for (const dex of ["raydium-clmm", "meteora-dlmm", "orca-whirlpool"]) {
+    for (const dex of ["raydium-clmm", "meteora-dlmm", "orca-whirlpool", "byreal-clmm"]) {
       const ids = depositInputTokens(dexDescriptors.descriptorFor(dex)!.meta.depositInputs, position).map((token) => token.id);
-      expect(ids).toEqual([TSLA.id, NATIVE_SOL_MINT, USDC_MINT]);
+      expect(ids).toEqual([TSLA.id, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT]);
     }
   });
 });

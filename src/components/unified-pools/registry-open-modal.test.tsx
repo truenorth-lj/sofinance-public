@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
+import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import { CBBTC_MINT, HSOL_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
 import { dexDescriptors, SOL_NEED_UNKNOWN_COPY, OPEN_RANGES_UNAVAILABLE, DEPOSIT_MINIMUM_UNAVAILABLE } from "@/lib/dex/client";
 import type { OpenRanges } from "@/lib/dex/client";
@@ -50,9 +50,9 @@ describe("presetOptions / openInputs", () => {
     expect(presetOptions(ranges.presets, descriptor, drifted).map((item) => item.apr)).toEqual([APR_UNAVAILABLE, "Est. APR ~12%", APR_UNAVAILABLE]);
   });
   it("offers native SOL when the descriptor lists it (Meteora / Orca / Raydium), once, even when SOL is a pool token", () => {
-    expect(openInputs(pool, descriptor, { a: 8, b: 8 }).map((item) => item.id)).toEqual(["mintA", "mintB", USDC_MINT, NATIVE_SOL_MINT]);
+    expect(openInputs(pool, descriptor, { a: 8, b: 8 }).map((item) => item.id)).toEqual(["mintA", "mintB", USDC_MINT, USDT_MINT, NATIVE_SOL_MINT]);
     const solPool = openInputs({ ...pool, mintB: NATIVE_SOL_MINT, symbolB: "SOL" }, descriptor, { a: 8, b: 9 });
-    expect(solPool.map((item) => item.id)).toEqual(["mintA", NATIVE_SOL_MINT, USDC_MINT]);
+    expect(solPool.map((item) => item.id)).toEqual(["mintA", NATIVE_SOL_MINT, USDC_MINT, USDT_MINT]);
   });
 
   it("never offers native SOL when the descriptor does not list it", () => {
@@ -334,7 +334,7 @@ describe("RegistryOpenModal", () => {
   it("a SOL pool on a DEX that takes SOL offers the wallet's SOL (its SOL balance), posts it as the input, and counts it in the SOL need", async () => {
     await render({ pool: { ...pool, mintB: NATIVE_SOL_MINT, symbolB: "SOL" } as UnifiedPool, ranges: { ...ranges, decimals: { mintA: 8, [NATIVE_SOL_MINT]: 9 } } });
     expect(container.querySelector("[data-testid=registry-open-sol]")).toBeNull();
-    expect([...container.querySelectorAll("#registry-open-token option")].map((o) => o.textContent)).toEqual(["TSLAx", "SOL · 1", "USDC · 5"]);
+    expect([...container.querySelectorAll("#registry-open-token option")].map((o) => o.textContent)).toEqual(["TSLAx", "SOL · 1", "USDC · 5", "USDT"]);
     const select = container.querySelector<HTMLSelectElement>("#registry-open-token")!;
     await act(async () => { select.value = NATIVE_SOL_MINT; select.dispatchEvent(new Event("change", { bubbles: true })); });
     await type("0.95");
@@ -415,7 +415,7 @@ describe("RegistryOpenModal in zh-hans", () => {
     expect(costs).toContain("网络费由你的钱包设定。");
     expect(costs).toContain("你的钱包会依次请你批准 2 笔交易。");
     // Leftover English words: only names (Meteora, Micro/Standard/Wide, SOL, USDC, TSLA…), APR and bin.
-    const words = text.replace(/Meteora|TSLAx|TSLA|USDC|SOL|APR|Micro|Tight|Standard|Wide|Best|bin|tick/g, " ").match(/[A-Za-z]{3,}/g) ?? [];
+    const words = text.replace(/Meteora|TSLAx|TSLA|USDC|USDT|SOL|APR|Micro|Tight|Standard|Wide|Best|bin|tick/g, " ").match(/[A-Za-z]{3,}/g) ?? [];
     expect(words).toEqual([]);
     expect(text).not.toMatch(/赚|收益|保本|免费|免手续费|零费用/);
   });
