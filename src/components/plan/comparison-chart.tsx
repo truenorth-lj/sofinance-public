@@ -8,6 +8,7 @@ import { PLAN_SHARE_BASIS, endShares, profitToShareDelta } from "@/lib/lp-plan-s
 import { aprWindowLabel } from "@/lib/lp-plan-best-apr";
 import { layoutChart, type ChartBox, type ChartView } from "./chart-layout";
 import { bestAprCopy, completeDaysCopy, daysWord, formatCents, formatPct, formatSigned } from "./format";
+import { GeckoTerminalAttribution } from "../gecko-terminal-attribution";
 
 const labelPill =
   "inline-flex h-6 items-center whitespace-nowrap rounded-full border border-ink/70 px-2.5 font-data text-[10px] font-normal uppercase tracking-[0.14em]";
@@ -282,6 +283,7 @@ function ReadyChart({
           {thin ? " · unreliable sample" : ""}
         </span>}
       </div>
+      {bare ? null : <div className="mt-3"><GeckoTerminalAttribution tone="on-light" /></div>}
       {bare ? null : <p className="mt-3 text-[13px] leading-snug text-ink/65">
         {shares
           ? `Counted per ${PLAN_SHARE_BASIS} ${shareSymbol} held. Both tokens in this pool are the same stock, so fees on either side add to one share count; the stock's price moves both lines alike and is left out. `

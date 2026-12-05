@@ -164,8 +164,15 @@ export async function fetchUniv4MarketData(spec: Univ4AllowlistedPool, options: 
 /** UI/API label every displayed APR must carry (PM, 2026-10-29). */
 export const ESTIMATED_APR_LABEL = { zh: "估計", en: "Estimated" } as const;
 
-/** Shown next to the APR only when GeckoTerminal data is displayed (their terms); DexScreener needs none (PM, 2026-10-29). */
-export const GECKOTERMINAL_ATTRIBUTION = Object.freeze({ text: "Data: GeckoTerminal", url: "https://www.geckoterminal.com" });
+/**
+ * Shown next to an APR only when GeckoTerminal data is displayed (their terms); DexScreener needs none (PM, 2026-10-29).
+ * The UI renders this through `GeckoTerminalAttribution`. Wording and URL must match `src/lib/gecko-attribution.ts`
+ * (locked by `gecko-attribution.test.ts`): guide phrase "On-chain data provided by GeckoTerminal", link to GeckoTerminal.
+ */
+export const GECKOTERMINAL_ATTRIBUTION = Object.freeze({
+  text: "On-chain data provided by GeckoTerminal",
+  url: "https://www.geckoterminal.com?utm_source=sofinance&utm_medium=referral",
+});
 
 export type Univ4PoolApr = {
   /** Always true: an estimate from 24h indexer volume, never a guarantee. */

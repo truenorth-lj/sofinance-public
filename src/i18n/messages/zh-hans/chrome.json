@@ -28,6 +28,9 @@
     "elsewhere": "其他渠道",
     "llmsTxtTitle": "供 AI 助手使用的纯文本概要"
   },
+  "attribution": {
+    "onChainProvidedBy": "链上数据由"
+  },
   "notFound": {
     "title": "此页面不存在。",
     "subline": "请返回首页，或打开流动性池列表。"

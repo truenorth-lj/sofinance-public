@@ -15,6 +15,7 @@ import { POOL_YIELD_NO_DAYS, usePoolYield } from "../plan/use-pool-yield";
 import { poolPlanBasis, projectOnBasis, type PlanWindow, type PoolPlanBasis } from "../plan/pool-plan-basis";
 import type { OpenAction } from "./pool-list";
 import { ProjectionChart } from "./projection-chart";
+import { GeckoTerminalAttribution } from "../gecko-terminal-attribution";
 
 /** Horizons offered in the dialog, as the chart's range switch. */
 const SHARE_CALC_DAYS = [30, 90, 180, 365] as const;
@@ -179,6 +180,7 @@ export function ShareCalcDialog({ pool, open, onClose }: { pool: ShareCalcPool; 
               <InfoRow label={copy.atLow(projection.lowWindow)}>{copy.tiles.vsHodl(formatSignedInUnit(projection.low.vsHold, unit))}</InfoRow>
             ) : null}
           </dl> : null}
+          {plan && projection && best ? <div className="px-1"><GeckoTerminalAttribution /></div> : null}
           {notice?.kind === "hide" ? <p className="px-1 text-[11px] leading-relaxed text-smoke" data-testid="share-calc-risk">
             {copy.hiddenRisk}
           </p> : <p className="px-1 text-[11px] leading-relaxed text-smoke" data-testid="share-calc-footnote">

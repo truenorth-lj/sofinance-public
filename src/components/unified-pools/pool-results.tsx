@@ -18,6 +18,8 @@ import type {
 } from "@/lib/unified-pools/model";
 import { PoolTable, type OpenAction } from "./pool-list";
 import { PoolCard } from "./pool-card";
+import { GeckoTerminalAttribution } from "../gecko-terminal-attribution";
+import { isGeckoTerminalAprState } from "@/lib/gecko-attribution";
 
 export type PoolResultsMode = "top" | "full";
 
@@ -61,12 +63,16 @@ export function PoolResults(props: PoolResultsProps) {
 }
 
 function FullPoolResults({ view, pools, apr, actionFor, sort, onSort, icons, onCalculate, detailHrefs }: FullPoolResultsProps) {
-  return view === "cards"
-    ? <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="pools-cards">
-        {pools.map((pool) => <PoolCard key={pool.key} pool={pool} apr={apr[pool.key]} action={actionFor(pool)} icons={icons}
-          onCalculate={() => onCalculate(pool)} detailHref={detailHrefs?.[pool.key]} />)}
-      </ul>
-    : <PoolTable pools={pools} apr={apr} actionFor={actionFor} sort={sort} onSort={onSort} icons={icons} detailHrefs={detailHrefs} />;
+  const geckoApr = pools.some((pool) => isGeckoTerminalAprState(apr[pool.key]));
+  return <>
+    {view === "cards"
+      ? <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="pools-cards">
+          {pools.map((pool) => <PoolCard key={pool.key} pool={pool} apr={apr[pool.key]} action={actionFor(pool)} icons={icons}
+            onCalculate={() => onCalculate(pool)} detailHref={detailHrefs?.[pool.key]} />)}
+        </ul>
+      : <PoolTable pools={pools} apr={apr} actionFor={actionFor} sort={sort} onSort={onSort} icons={icons} detailHrefs={detailHrefs} />}
+    {geckoApr ? <p className="mt-3 px-1"><GeckoTerminalAttribution /></p> : null}
+  </>;
 }
 
 /**
@@ -88,6 +94,7 @@ function TopPoolResults({
   const copy = useHomepageCopy();
   const poolsCopy = usePoolsCopy();
   const locale = useLocale();
+  const geckoApr = pools.some((pool) => isGeckoTerminalAprState(cardAprState(apr[pool.key], apr7d(pool))));
   return (
     <section id={TOP_POOLS_ANCHOR_ID} className="scroll-mt-6 pt-14 sm:pt-20" aria-labelledby="top-pools-heading" data-testid="top-pools">
       <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between">
@@ -158,9 +165,12 @@ function TopPoolResults({
 
       {(pools.length > 0 || error) && (
         <div className="mt-4 flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between">
-          <p className="max-w-2xl text-xs leading-5 text-smoke">
-            {poolsCopy.apr.aprHelp} {copy.topPools.footnoteExtra}
-          </p>
+          <div className="flex max-w-2xl flex-col gap-2">
+            <p className="text-xs leading-5 text-smoke">
+              {poolsCopy.apr.aprHelp} {copy.topPools.footnoteExtra}
+            </p>
+            {geckoApr ? <GeckoTerminalAttribution /> : null}
+          </div>
           <div className="flex shrink-0 items-center gap-4">
             <Link href={localizedHref(DOCS_ROUTES.feeApr, locale)} className="text-sm text-cream/70 underline underline-offset-2 hover:text-cream">
               {poolsCopy.docsLink}

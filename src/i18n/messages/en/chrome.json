@@ -28,6 +28,9 @@
     "elsewhere": "Elsewhere",
     "llmsTxtTitle": "Plain-text summary for AI assistants"
   },
+  "attribution": {
+    "onChainProvidedBy": "On-chain data provided by"
+  },
   "notFound": {
     "title": "This page does not exist.",
     "subline": "Try the homepage, or open the pool list."

@@ -3,7 +3,7 @@ import { OPEN_RANGE_UI_PRESETS } from "@sofinance/engine/open-range-presets";
 import { highestRangeSummary } from "@/lib/range-apr/preset-list";
 import { rangeAprPayload } from "@/lib/range-apr/display-policy";
 export { poolLpFeesPerDayUsd } from "@/lib/range-apr/estimate-policy";
-import type { PoolRangeAprPayload } from "@/lib/range-apr/types";
+import type { PoolRangeAprPayload, VolumeSource } from "@/lib/range-apr/types";
 import { aprSnapshotExpired, aprSnapshotLate } from "@/lib/rwa-freshness";
 import { poolRankGroupOf, type RankGroupLookup, type UnifiedProtocol } from "./model";
 import { hasTooFewDataDays } from "@/lib/min-data-days";
@@ -24,6 +24,11 @@ export type Apr7dState =
     lowConfidence: boolean;
     /** Average daily volume behind the estimate (for the volume divergence note). */
     avgDailyVolumeUsd: number | null;
+    /**
+     * Where that volume came from. Absent on a server-snapshot stand-in (the number is shown, the source is not
+     * known yet). GeckoTerminal attribution uses this and ignores Meteora / protocol totals.
+     */
+    volumeSource?: VolumeSource;
     /** Complete UTC days the volume average was taken over (the sample window, zeros included). */
     days: number;
     freshness?: AprFreshness;
@@ -90,6 +95,7 @@ export function summarizeApr7d(payload: PoolRangeAprPayload, protocol: UnifiedPr
       ?? OPEN_RANGE_UI_PRESETS.find((preset) => preset.id === summary.id)?.label ?? summary.label,
     lowConfidence: payload.sample.confidence === "low",
     avgDailyVolumeUsd: Number.isFinite(payload.model?.avgDailyVolumeUsd) ? payload.model.avgDailyVolumeUsd : null,
+    volumeSource: payload.sample.volumeSource,
   };
 }
 
