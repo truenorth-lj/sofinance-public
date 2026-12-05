@@ -6,10 +6,11 @@ import { resolve } from "node:path";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
+import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import type { WalletAsset } from "@sofinance/engine/wallet-types";
 import { LocaleProvider } from "@/i18n/locale-context";
 import { JUPITER_SWAP_SLIPPAGE_ROW, dexDescriptors } from "@/lib/dex/client";
+import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "@/lib/dex/deposit-inputs";
 import { byrealClmmDescriptorFor } from "@/lib/dex/byreal-clmm/descriptor";
 import { orcaWhirlpoolDescriptorFor } from "@/lib/dex/orca-whirlpool/descriptor";
 import { testKeypair } from "@/lib/test-support/send-fixtures";
@@ -133,11 +134,12 @@ describe("registry Add through the shared panel", () => {
 });
 
 describe("Byreal Add through the shared panel", () => {
-  it("offers USDC, dims SOL, and posts the existing quote body", async () => {
+  it("offers both pool tokens, USDC and USDT, dims SOL, and posts the existing quote body", async () => {
     const descriptor = byrealClmmDescriptorFor(true);
+    const assets = [...ASSETS, walletAsset(USDT_MINT, 6, "5000000")];
     await render(createElement(RegistryPositionTool, {
       position: position("byreal-clmm"), descriptor, capabilities: descriptor.capabilities, view: "deposit",
-      balances: {}, assets: ASSETS, symbolOf: (token) => token.symbol ?? "?", onConfirmed: () => undefined,
+      balances: {}, assets, symbolOf: (token) => token.symbol ?? "?", onConfirmed: () => undefined,
     }));
     const panel = container.querySelector("[data-testid=registry-add]")!;
     expect(panel.querySelector("input#tolerance")).toBeNull();
@@ -145,7 +147,11 @@ describe("Byreal Add through the shared panel", () => {
     await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
     const dialog = panel.querySelector("dialog")!;
     const sol = dialog.querySelector(`[data-mint="${NATIVE_SOL_MINT}"]`)!;
+    expect(sol.getAttribute("title")).toBe("Not supported yet");
     expect(sol.getAttribute("aria-disabled")).toBe("true");
+    for (const mint of [MINT_A, MINT_B, USDC_MINT, USDT_MINT]) {
+      expect(dialog.querySelector(`button[data-mint="${mint}"]`), mint).toBeTruthy();
+    }
     const usdc = dialog.querySelector<HTMLButtonElement>(`button[data-mint="${USDC_MINT}"]`)!;
     await act(async () => usdc.click());
     await typeAmount("1.5");
@@ -154,6 +160,7 @@ describe("Byreal Add through the shared panel", () => {
     expect(calls).toContainEqual(["/api/dex/byreal-clmm/quote-add", {
       owner: WALLET, positionKey: `byreal-clmm:${POSITION}`, input: { token: USDC_MINT, amountRaw: "1500000" },
     }]);
+    expect(panel.textContent).not.toMatch(/backtest|\bearn|yield|\bAPY\b|guarantee|open source/i);
   });
 });
 
@@ -242,7 +249,9 @@ describe("Add descriptor data", () => {
     expect(orca.meta.depositInputs.extra.map((token) => token.symbol)).toEqual(["USDC"]);
     expect(byreal.meta.addUi?.fixedSwapSlippage).toBe(JUPITER_SWAP_SLIPPAGE_ROW);
     expect(byreal.meta.addUi?.priceTolerance).toBeUndefined();
-    expect(byreal.meta.depositInputs.extra.map((token) => token.symbol)).toEqual(["USDC"]);
+    expect(byreal.meta.depositInputs.extra).toBe(SOLANA_DEPOSIT_EXTRA_INPUTS);
+    expect(byreal.meta.depositInputs.extra.map((token) => token.symbol)).toEqual(["USDC", "USDT"]);
+    expect(byreal.meta.depositInputs.extra.some((token) => token.id === NATIVE_SOL_MINT)).toBe(false);
     expect(byreal.meta.feePolicy.open).toEqual({ kind: "swap-input-bps", bps: 10 });
     expect(byrealOff.meta.addUi).toBeUndefined();
     expect(byrealOff.ui?.openUi).toBe("none");

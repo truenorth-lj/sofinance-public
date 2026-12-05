@@ -28,6 +28,8 @@ describe("open dialog copy", () => {
     expect(zh.form.notSupportedYet).toBe("暂不支持");
     expect(zh.reason("No eligible SOL, USDC, USDT, or pool token in this wallet")).toBe("此钱包中没有可用的 SOL、USDC、USDT 或池内代币");
     expect(zh.reason("Open-position input must be SOL, USDC, USDT, or a token in this pool")).toBe("开仓存入资产必须是 SOL、USDC、USDT，或此流动性池中的一种代币");
+    expect(zh.reason("SOL can't be used to fund a Byreal position yet. Use USDC, USDT or one of the pool's two tokens.")).toBe("暂时不能用 SOL 存入 Byreal 仓位。请使用 USDC、USDT 或该池的两种代币之一。");
+    expect(zh.reason("This token can't be used for this Byreal position. Use USDC, USDT or one of the pool's two tokens.")).toBe("不能用此代币存入这个 Byreal 仓位。请使用 USDC、USDT 或该池的两种代币之一。");
     expect(en.reason("anything")).toBe("anything");
     expect(en.modal.status("inside")).toBe("Status: In range");
     expect(en.rhc.swap("1", "A", "2", "B", "1.9", 50, 0)).toBe("Swap 1 A → ≈2 B (min 1.9, slippage 50 bps)");
@@ -57,6 +59,8 @@ describe("open dialog copy", () => {
       zh.modal.rent("Opening sets aside about 0.0066 SOL as position rent. You get it back when you fully withdraw."),
       zh.modal.rent("Opening sets aside about 0.0066 SOL as position rent. You get it back when you fully withdraw. Tick-array storage added for your range is shared with the pool and is not returned."),
       zh.rhc.fee("1", "B"), zh.rhc.noSwap("A"), zh.modal.feeLine({ kind: "swap-output-bps", bps: 10 }, ""),
+      zh.reason("SOL can't be used to fund a Byreal position yet. Use USDC, USDT or one of the pool's two tokens."),
+      zh.reason("This token can't be used for this Byreal position. Use USDC, USDT or one of the pool's two tokens."),
     ];
     for (const text of sampled) expect(text).not.toMatch(ZH_BANNED);
   });

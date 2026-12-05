@@ -8,8 +8,9 @@ import { BYREAL_ALLOWLISTED_POOLS, BYREAL_CLMM_PROGRAM_ID, BYREAL_JUPITER_DEX, B
 import { byrealClosePositionInstruction, byrealIncreaseLiquidityInstruction, byrealOpenPositionInstruction, type ByrealLiquidityAccounts } from "@sofinance/engine/protocols/byreal/instructions";
 import { byrealTickStorageQuote, decodeByrealAmmConfig, decodeByrealPersonalPosition, decodeByrealPool, isByrealPersonalPosition, type ByrealPersonalPosition, type ByrealPoolState } from "@sofinance/engine/protocols/byreal/layout";
 import { byrealBitmapExtensionPda, byrealPersonalPositionPda, byrealTickArrayNeedsExtension, byrealTickArrayPda, byrealTickArrayStartIndex } from "@sofinance/engine/protocols/byreal/pda";
-import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, SLIPPAGE_BPS, USDC_MINT } from "@sofinance/engine/ids";
+import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, SLIPPAGE_BPS } from "@sofinance/engine/ids";
 import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
+import { requireInputFeeAccount, SwapFeeAccountMissingError } from "@sofinance/engine/swap/fee-accounts";
 import type { OwnPool } from "@sofinance/engine/swap/own-pool";
 import { swapRouteInstructions } from "@sofinance/engine/swap/instructions";
 import { JUPITER_ROUTE_ATTEMPTS, isTxOversizeError } from "@sofinance/engine/jupiter-route-retry";
@@ -19,6 +20,7 @@ import { padAmountMax, toleranceLiquidity } from "@sofinance/engine/quote-math";
 import { dedupePresetsByWidth } from "@/lib/meteora-range-apr";
 import { resolvePresetRanges } from "@/lib/range-apr/preset-ranges";
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
+import { depositExtrasIncludingUsdt } from "../deposit-inputs";
 import { DexError } from "../errors";
 import { assertFeeWalletConfigured } from "../fee-wallet.server";
 import { openSolNeed, type OpenSolParts } from "../sol-need";
@@ -66,6 +68,8 @@ export type ByrealDepositPlan = {
   sides: DepositSide<"a" | "b">[];
   legBps: number;
   platformFeeRaw: bigint;
+  /** Fee wallet ATA for the input mint when any leg is swapped. Null when nothing is swapped. */
+  feeAccount: string | null;
   ownPool: OwnPool;
   tickArrayLower: PublicKey;
   tickArrayUpper: PublicKey;
@@ -149,11 +153,11 @@ export function byrealRequestRange(request: Pick<OpenRequest, "range">, pool: By
 }
 
 function assertDepositInput(input: OpenRequest["input"], pool: ByrealPoolSnapshot, slippageBps: number) {
-  if (input.token === NATIVE_SOL_MINT) {
-    throw new DexError("INPUT_TOKEN_UNSUPPORTED", "SOL can't be used to fund a Byreal position yet. Use USDC or one of the pool's other tokens.");
-  }
-  if (![pool.state.mint0, pool.state.mint1, USDC_MINT].includes(input.token)) {
-    throw new DexError("INPUT_TOKEN_UNSUPPORTED", "This token can't be used for this Byreal position. Use USDC or one of the pool's two tokens.");
+  const allowed = [pool.state.mint0, pool.state.mint1, ...depositExtrasIncludingUsdt().map((token) => token.id)];
+  if (!allowed.includes(input.token)) {
+    throw new DexError("INPUT_TOKEN_UNSUPPORTED", input.token === NATIVE_SOL_MINT
+      ? "SOL can't be used to fund a Byreal position yet. Use USDC, USDT or one of the pool's two tokens."
+      : "This token can't be used for this Byreal position. Use USDC, USDT or one of the pool's two tokens.");
   }
   if (!/^\d+$/.test(input.amountRaw) || BigInt(input.amountRaw) <= 0n) {
     throw new DexError("INVALID_REQUEST", "The deposit amount must be a whole number of the token's smallest units, above zero.");
@@ -163,7 +167,7 @@ function assertDepositInput(input: OpenRequest["input"], pool: ByrealPoolSnapsho
   }
 }
 
-function depositSplit(amount: bigint, sqrtPriceX64: bigint, tickLower: number, tickUpper: number): { a: bigint; b: bigint } {
+export function byrealDepositSplit(amount: bigint, sqrtPriceX64: bigint, tickLower: number, tickUpper: number): { a: bigint; b: bigint } {
   const unit = byrealAmountsForLiquidity(1n << 64n, sqrtPriceX64, tickLower, tickUpper, true);
   const valueA = (unit.amount0 * sqrtPriceX64 * sqrtPriceX64) >> 128n;
   const total = valueA + unit.amount1;
@@ -204,19 +208,30 @@ export async function planByrealDeposit(
     ticks: [range.tickLower, range.tickUpper],
   })), tickSpacing);
   const amount = BigInt(request.input.amountRaw);
-  const split = depositSplit(amount, pool.state.sqrtPriceX64, range.tickLower, range.tickUpper);
+  const split = byrealDepositSplit(amount, pool.state.sqrtPriceX64, range.tickLower, range.tickUpper);
   const sides = ([
     { side: "a" as const, mint: pool.state.mint0, spend: split.a },
     { side: "b" as const, mint: pool.state.mint1, spend: split.b },
   ]).filter((item) => item.spend > 0n).map((item) => ({ ...item, swapped: item.mint !== request.input.token }));
   const legBps = feeRuleBps(deps.fees.policy[op]);
-  assertFeeWalletConfigured({ dexId: byrealClmmDescriptor.id, op, charges: legBps > 0, feeWallet: deps.feeConfig().wallet?.toBase58() ?? null });
-  const swappedSpend = sides.filter((side) => side.swapped).reduce((sum, side) => sum + side.spend, 0n);
-  const platformFeeRaw = legBps ? deps.fees.feeFor(op, swappedSpend) : 0n;
+  const feeWallet = deps.feeConfig().wallet;
+  assertFeeWalletConfigured({ dexId: byrealClmmDescriptor.id, op, charges: legBps > 0, feeWallet: feeWallet?.toBase58() ?? null });
+  // Orca's rule: floor each swapped leg on its own. A fee on the summed spend can be 1 raw unit higher.
+  const platformFeeRaw = legBps ? sides.filter((side) => side.swapped).reduce((sum, side) => sum + deps.fees.feeFor(op, side.spend), 0n) : 0n;
+  // Jupiter still sends platformFeeBps when the raw fee floors to 0, so the fee ATA is required whenever a leg is swapped.
+  let feeAccount: string | null = null;
+  if (legBps > 0 && feeWallet && sides.some((side) => side.swapped)) {
+    try {
+      feeAccount = (await requireInputFeeAccount(deps.connection, feeWallet, new PublicKey(request.input.token))).toBase58();
+    } catch (error) {
+      if (error instanceof SwapFeeAccountMissingError) throw new DexError("INPUT_TOKEN_UNSUPPORTED", error.message);
+      throw error;
+    }
+  }
   const ownPool: OwnPool = { poolId: pool.poolId, mintA: pool.state.mint0, mintB: pool.state.mint1, dex: BYREAL_JUPITER_DEX };
   return {
     pool, ...range, amount, inputMint: request.input.token, inputProgram: inputProgramFor(pool, request.input.token),
-    sides, legBps, platformFeeRaw, ownPool, tickArrayLower, tickArrayUpper, extension, newTickArrays,
+    sides, legBps, platformFeeRaw, feeAccount, ownPool, tickArrayLower, tickArrayUpper, extension, newTickArrays,
     tickGrowthBytes: storage.growthBytes,
   };
 }
@@ -319,17 +334,39 @@ export function byrealIncreaseFor(plan: ByrealDepositPlan, accounts: ByrealLiqui
   };
 }
 
+/**
+ * SOL wrap around a deposit. Empty until PR #589 lands `native-sol-input.ts`.
+ *
+ * When `SOLANA_DEPOSIT_EXTRA_INPUTS` includes native SOL, replace the throw with
+ * `nativeSolDepositInstructions(wallet, amount, heldBefore)` from `../native-sol-input`
+ * (the module and the call #589 adds for the other venues) and keep #589's own-wrap
+ * exemption in `assertSwapOnlyFeeRule`. Do not emit a SystemProgram wrap before that
+ * exemption exists: the fee rule rejects it. `heldBefore` is the owner's wSOL balance
+ * before the wrap; passing 0 closes a wSOL account the wallet already held.
+ */
+export function nativeSolDepositAround(
+  inputMint: string, wallet: PublicKey, amount: bigint, heldBefore: bigint,
+): { prefix: TransactionInstruction[]; suffix: TransactionInstruction[] } {
+  if (inputMint !== NATIVE_SOL_MINT) return { prefix: [], suffix: [] };
+  void wallet;
+  void amount;
+  void heldBefore;
+  throw new DexError("INPUT_TOKEN_UNSUPPORTED", "SOL can't be used to fund a Byreal position yet. Use USDC, USDT or one of the pool's two tokens.");
+}
+
 export async function compileByrealDeposit(
   deps: ByrealOpenDeps, plan: ByrealDepositPlan, owner: string, accounts: ByrealLiquidityAccounts, blockhash: string, compactAtas: boolean, excludeDexes?: string,
 ) {
   let lastError: unknown;
   const lookupTables = openLookupTableReader(deps.connection);
   const wallet = new PublicKey(owner);
+  // 0n is only safe while native SOL throws above. The #589 wiring must pass the wSOL balance read before the wrap.
+  const native = nativeSolDepositAround(plan.inputMint, wallet, plan.amount, 0n);
   for (const attempt of JUPITER_ROUTE_ATTEMPTS) {
     const constraints = excludeDexes ? { ...attempt, excludeDexes: mergeExcludeDexes(attempt.excludeDexes, excludeDexes) } : attempt;
     const legs = await depositSwapLegs({ sides: plan.sides, inputMint: plan.inputMint, owner, legBps: plan.legBps, constraints, ownPool: plan.ownPool });
     const increase = byrealIncreaseFor(plan, accounts, legs.amountOf("a"), legs.amountOf("b"));
-    const body = [...swapRouteInstructions(legs.routes, wallet), increase.instruction];
+    const body = [...native.prefix, ...swapRouteInstructions(legs.routes, wallet), increase.instruction, ...native.suffix];
     const instructions = compactAtas ? await compactAtaInstructions(deps.connection, [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body]) : [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body];
     assertSwapOnlyFeeRule(instructions, deps.feeConfig());
     const tables = await lookupTables(legs.routes.flatMap((route) => Object.keys(route.addressesByLookupTableAddress ?? {}).map((key) => new PublicKey(key))));

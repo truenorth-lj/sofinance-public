@@ -6,19 +6,23 @@
  * Wallets, the fee wallet, the held position and the blockhash are synthetic. Nothing here
  * touches the network or holds a secret.
  *
- * `simulateTransaction` plays ATA creates and the Byreal instructions: open creates an empty
- * personal position plus its Token-2022 NFT; increase / decrease move the encoded liquidity
- * and the encoded max / min amounts; close removes the position, the NFT mint and the NFT
- * account and refunds their rent. The open range sits above the pool price, so the deposit
- * is token0 only and Jupiter is never called.
+ * `simulateTransaction` plays ATA creates, a Jupiter swap (tag + in amount + min out) and the
+ * Byreal instructions: open creates an empty personal position plus its Token-2022 NFT;
+ * increase / decrease move the encoded liquidity and the encoded max / min amounts; close
+ * removes the position, the NFT mint and the NFT account and refunds their rent. The shared
+ * contract open sits above the pool price, so that deposit is token0 only and Jupiter is
+ * not called. Swap deposits use `byrealJupiterReplay`.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { AccountLayout, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Keypair, PublicKey, SystemProgram, type AccountInfo, type VersionedTransaction } from "@solana/web3.js";
+import { USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
+import { JUPITER_API_HOST } from "@sofinance/engine/jupiter/urls";
 import { BYREAL_ALLOWLISTED_POOLS, BYREAL_AMM_CONFIG_DISCRIMINATOR, BYREAL_CLMM_PROGRAM_ID, BYREAL_IX, BYREAL_PERSONAL_POSITION_LEN, BYREAL_POOL_ACCOUNT_LEN, BYREAL_POSITION_DISCRIMINATOR } from "@sofinance/engine/protocols/byreal/constants";
 import { decodeByrealPool } from "@sofinance/engine/protocols/byreal/layout";
 import { byrealBitmapExtensionPda, byrealPersonalPositionPda, byrealTickArrayPda, byrealTickArrayStartIndex } from "@sofinance/engine/protocols/byreal/pda";
+import { JUPITER_PROGRAM_ID } from "@sofinance/engine/swap/instructions";
 
 const SPEC = BYREAL_ALLOWLISTED_POOLS[0];
 export const POOL = SPEC.poolAddress;
@@ -33,9 +37,16 @@ export const STRANGER = seeded(55);
 export const BLOCKHASH = seeded(56);
 export const OWNER_LAMPORTS = 2_000_000_000n;
 export const OWNER_SPCX_RAW = 1_000_000_000_000n;
+export const OWNER_SPCXX_RAW = 1_000_000_000_000n;
+export const OWNER_STABLE_RAW = 1_000_000_000_000n;
 export const DEPOSIT_RAW = "1000000";
 /** Entirely above the live tick (46057): the position holds SPCX only, so a deposit of SPCX is not swapped. */
 export const HELD_RANGE = { tickLower: 46_100, tickUpper: 46_200 } as const;
+/** Spans the live tick: a deposit needs both tokens. */
+export const INSIDE_RANGE = { tickLower: 46_000, tickUpper: 46_120 } as const;
+/** Entirely below the live tick: the position holds SPCXx only. */
+export const BELOW_RANGE = { tickLower: 45_900, tickUpper: 46_040 } as const;
+export const BELOW_MINT = seeded(57);
 export const HELD_LIQUIDITY = 50_000_000_000n;
 export const HELD_FEES = { a: 1_500n, b: 9_000n } as const;
 export const rentFor = (size: number) => (128 + size) * 5_080;
@@ -44,6 +55,12 @@ const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 
 const POOL_BYTES = Buffer.from(readFileSync(fileURLToPath(new URL("../../../../packages/engine/src/protocols/byreal/fixtures/spcx-pool.b64", import.meta.url)), "utf8").trim(), "base64");
 const POOL_STATE = decodeByrealPool(POOL_BYTES);
+export const POOL_SQRT_X64 = POOL_STATE.sqrtPriceX64;
+export const POOL_TICK = POOL_STATE.tickCurrent;
+const JUPITER_PROGRAM = JUPITER_PROGRAM_ID.toBase58();
+const SWAP_TAG = "e517cb977ae3ad2a";
+const TOKEN_2022_MINTS = new Set<string>([SPCX, SPCXX]);
+const programFor = (mint: string) => (TOKEN_2022_MINTS.has(mint) ? TOKEN_2022_PROGRAM_ID : TOKEN_PROGRAM_ID);
 
 type Account = AccountInfo<Buffer>;
 const account = (owner: string, data: Buffer, lamports = 1_000_000): Account => ({ owner: new PublicKey(owner), data, lamports, executable: false, rentEpoch: 0 });
@@ -112,8 +129,11 @@ const encoded = (info: Account | null | undefined) => info
   ? { data: [info.data.toString("base64"), "base64"] as [string, string], owner: info.owner.toBase58(), lamports: info.lamports, executable: false, rentEpoch: 0 }
   : null;
 
-function installPosition(accounts: Map<string, Account>, mint: string, holder: string, liquidity: bigint, fees: { a: bigint; b: bigint }) {
-  accounts.set(byrealPersonalPositionPda(new PublicKey(mint)).toBase58(), positionAccount(POOL, mint, HELD_RANGE.tickLower, HELD_RANGE.tickUpper, liquidity, fees));
+function installPosition(
+  accounts: Map<string, Account>, mint: string, holder: string, liquidity: bigint, fees: { a: bigint; b: bigint },
+  range: { tickLower: number; tickUpper: number } = HELD_RANGE,
+) {
+  accounts.set(byrealPersonalPositionPda(new PublicKey(mint)).toBase58(), positionAccount(POOL, mint, range.tickLower, range.tickUpper, liquidity, fees));
   accounts.set(mint, nftMint());
   accounts.set(ata(mint, holder, TOKEN_2022_PROGRAM_ID), tokenAccount(mint, holder, 1n, TOKEN_2022_PROGRAM_ID, 165));
 }
@@ -126,17 +146,25 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
   accounts.set(POOL, account(BYREAL_CLMM_PROGRAM_ID, Buffer.from(POOL_BYTES), rentFor(POOL_BYTES.length)));
   accounts.set(POOL_STATE.ammConfig, ammConfigAccount());
   accounts.set(byrealBitmapExtensionPda(new PublicKey(POOL)).toBase58(), account(BYREAL_CLMM_PROGRAM_ID, Buffer.alloc(8), rentFor(8)));
-  for (const tick of [HELD_RANGE.tickLower, HELD_RANGE.tickUpper]) {
+  for (const tick of [HELD_RANGE.tickLower, HELD_RANGE.tickUpper, INSIDE_RANGE.tickLower, INSIDE_RANGE.tickUpper, BELOW_RANGE.tickLower, BELOW_RANGE.tickUpper]) {
     const start = byrealTickArrayStartIndex(tick, POOL_STATE.tickSpacing);
-    accounts.set(byrealTickArrayPda(new PublicKey(POOL), start).toBase58(), account(BYREAL_CLMM_PROGRAM_ID, Buffer.alloc(384), rentFor(384)));
+    const key = byrealTickArrayPda(new PublicKey(POOL), start).toBase58();
+    if (!accounts.has(key)) accounts.set(key, account(BYREAL_CLMM_PROGRAM_ID, Buffer.alloc(384), rentFor(384)));
   }
   accounts.set(SPCX, mintAccount(POOL_STATE.decimals0));
   accounts.set(SPCXX, mintAccount(POOL_STATE.decimals1));
+  accounts.set(USDC_MINT, mintAccount(6, TOKEN_PROGRAM_ID));
+  accounts.set(USDT_MINT, mintAccount(6, TOKEN_PROGRAM_ID));
   accounts.set(OWNER, account(SystemProgram.programId.toBase58(), Buffer.alloc(0), Number(OWNER_LAMPORTS)));
   accounts.set(STRANGER, account(SystemProgram.programId.toBase58(), Buffer.alloc(0), Number(OWNER_LAMPORTS)));
   accounts.set(ata(SPCX, OWNER, TOKEN_2022_PROGRAM_ID), tokenAccount(SPCX, OWNER, OWNER_SPCX_RAW, TOKEN_2022_PROGRAM_ID));
+  accounts.set(ata(SPCXX, OWNER, TOKEN_2022_PROGRAM_ID), tokenAccount(SPCXX, OWNER, OWNER_SPCXX_RAW, TOKEN_2022_PROGRAM_ID));
+  accounts.set(ata(USDC_MINT, OWNER), tokenAccount(USDC_MINT, OWNER, OWNER_STABLE_RAW));
+  accounts.set(ata(USDT_MINT, OWNER), tokenAccount(USDT_MINT, OWNER, OWNER_STABLE_RAW));
   accounts.set(ata(SPCX, FEE_WALLET, TOKEN_2022_PROGRAM_ID), tokenAccount(SPCX, FEE_WALLET, 0n, TOKEN_2022_PROGRAM_ID));
   accounts.set(ata(SPCXX, FEE_WALLET, TOKEN_2022_PROGRAM_ID), tokenAccount(SPCXX, FEE_WALLET, 0n, TOKEN_2022_PROGRAM_ID));
+  accounts.set(ata(USDC_MINT, FEE_WALLET), tokenAccount(USDC_MINT, FEE_WALLET, 0n));
+  accounts.set(ata(USDT_MINT, FEE_WALLET), tokenAccount(USDT_MINT, FEE_WALLET, 0n));
   installPosition(accounts, HELD_MINT, OWNER, HELD_LIQUIDITY, HELD_FEES);
 
   const simulations: string[] = [];
@@ -172,6 +200,10 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
         const created = tokenAccount(mint, owner, 0n, new PublicKey(tokenProgram));
         next.set(address, created);
         lamports(next, payer, -created.lamports);
+      } else if (program === JUPITER_PROGRAM && data.subarray(0, 8).toString("hex") === SWAP_TAG) {
+        simulations.push("jupiter_swap");
+        credit(next, at(1), -data.readBigUInt64LE(8));
+        credit(next, at(2), data.readBigUInt64LE(16));
       } else if (program === BYREAL_CLMM_PROGRAM_ID) {
         const tag = data.subarray(0, 8);
         const is = (d: Uint8Array) => tag.equals(Buffer.from(d));
@@ -258,5 +290,66 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
     },
   };
 
-  return { connection, simulations, get: (address: string) => accounts.get(address) ?? null };
+  return {
+    connection,
+    simulations,
+    get: (address: string) => accounts.get(address) ?? null,
+    set(address: string, info: Account | null) {
+      if (info) accounts.set(address, info); else accounts.delete(address);
+    },
+    /** An owned position in `range` (the shared contract position stays on `HELD_RANGE`). */
+    installOwnedPosition(mint: string, range: { tickLower: number; tickUpper: number }, liquidity = 1_000n) {
+      installPosition(accounts, mint, OWNER, liquidity, { a: 0n, b: 0n }, range);
+    },
+  };
+}
+
+/**
+ * Jupiter replay for a Byreal deposit. ExactIn, 0.5% slippage, the platform fee Jupiter
+ * reports for `platformFeeBps`, and a swap instruction whose data carries the in amount
+ * and the minimum out (what the fake chain moves). Pool-token ATAs are Token-2022.
+ * The fee account is the one the server sent, echoed back as a writable swap account.
+ */
+export function byrealJupiterReplay(url: string, init?: RequestInit): Response | undefined {
+  const parsed = new URL(url);
+  if (parsed.host !== JUPITER_API_HOST) return undefined;
+  if (parsed.pathname.endsWith("/quote")) {
+    const params = parsed.searchParams;
+    const inAmount = BigInt(params.get("amount")!);
+    const bps = Number(params.get("platformFeeBps") ?? 0);
+    const fee = (inAmount * BigInt(bps)) / 10_000n;
+    const out = inAmount - fee;
+    const inputMint = params.get("inputMint");
+    const outputMint = params.get("outputMint");
+    return Response.json({
+      inputMint, outputMint, inAmount: inAmount.toString(), outAmount: out.toString(),
+      otherAmountThreshold: ((out * 9_950n) / 10_000n).toString(), swapMode: "ExactIn", slippageBps: Number(params.get("slippageBps")),
+      platformFee: bps ? { amount: fee.toString(), feeBps: bps } : null, priceImpactPct: "0.0001",
+      routePlan: [{ percent: 100, swapInfo: { ammKey: POOL, label: "Byreal", inputMint, outputMint, inAmount: inAmount.toString(), outAmount: out.toString() } }],
+      contextSlot: SLOT, timeTaken: 0.01,
+    });
+  }
+  if (parsed.pathname.endsWith("/swap-instructions")) {
+    const body = JSON.parse(String(init?.body)) as { userPublicKey: string; feeAccount?: string; quoteResponse: { inputMint: string; outputMint: string; inAmount: string; otherAmountThreshold: string } };
+    const user = body.userPublicKey;
+    const data = Buffer.alloc(24);
+    Buffer.from(SWAP_TAG, "hex").copy(data, 0);
+    data.writeBigUInt64LE(BigInt(body.quoteResponse.inAmount), 8);
+    data.writeBigUInt64LE(BigInt(body.quoteResponse.otherAmountThreshold), 16);
+    return Response.json({
+      computeBudgetInstructions: [], setupInstructions: [], cleanupInstruction: null, otherInstructions: [], addressLookupTableAddresses: [],
+      swapInstruction: {
+        programId: JUPITER_PROGRAM,
+        accounts: [
+          { pubkey: user, isSigner: true, isWritable: true },
+          { pubkey: ata(body.quoteResponse.inputMint, user, programFor(body.quoteResponse.inputMint)), isSigner: false, isWritable: true },
+          { pubkey: ata(body.quoteResponse.outputMint, user, programFor(body.quoteResponse.outputMint)), isSigner: false, isWritable: true },
+          ...(body.feeAccount ? [{ pubkey: body.feeAccount, isSigner: false, isWritable: true }] : []),
+        ],
+        data: data.toString("base64"),
+      },
+      prioritizationFeeLamports: 0,
+    });
+  }
+  return undefined;
 }

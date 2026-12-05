@@ -1,7 +1,7 @@
-import { USDC_MINT } from "@sofinance/engine/ids";
 import { isByrealMoneyOpsEnabled } from "@/lib/protocol-flags";
 import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
 import { JUPITER_SWAP_SLIPPAGE_ROW } from "../add-ui";
+import { depositExtrasIncludingUsdt } from "../deposit-inputs";
 import { conversionFeeLine, solanaDepositFeeHelp } from "../../solana-fee-copy";
 import type { DexDescriptor } from "../types";
 import { BYREAL_CLMM_FEE_POLICY, BYREAL_SWAP_FEE_BPS } from "./fee-policy";
@@ -43,7 +43,7 @@ export function byrealClmmDescriptorFor(moneyOps: boolean): DexDescriptor {
         withdrawUsdc: conversionFeeLine(BYREAL_SWAP_FEE_BPS),
       }),
       depositInputs: moneyOps
-        ? Object.freeze({ poolTokens: true, extra: Object.freeze([{ id: USDC_MINT, symbol: "USDC", decimals: 6 }]) })
+        ? Object.freeze({ poolTokens: true, extra: depositExtrasIncludingUsdt() })
         : Object.freeze({ poolTokens: true, extra: Object.freeze([]) }),
       ...(moneyOps ? { addUi: Object.freeze({ fixedSwapSlippage: JUPITER_SWAP_SLIPPAGE_ROW }) } : {}),
     }),
