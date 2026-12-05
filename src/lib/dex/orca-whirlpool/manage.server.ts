@@ -26,7 +26,7 @@ import {
 import { feeRuleBps } from "../types";
 import { orcaWhirlpoolDescriptor } from "./descriptor";
 import {
-  assertInputBalance, checkOrcaTickArrays, compileOrcaDeposit, missingOrcaPoolTokenAccounts, orcaDepositSplit, orcaIncreaseFor, orcaModifyAccounts,
+  assertInputBalance, assertSimulatedDeposit, checkOrcaTickArrays, compileOrcaDeposit, missingOrcaPoolTokenAccounts, orcaDepositSplit, orcaIncreaseFor, orcaModifyAccounts,
   planOrcaDeposit, poolTokenAccounts, readOrcaPool, readOrcaWallet, readOwnedOrcaPosition, type OrcaOpenDeps, type OrcaPoolState,
 } from "./open.server";
 
@@ -156,6 +156,8 @@ export async function buildOrcaAdd(deps: OrcaOpenDeps, positionMint: string, own
   assertInputBalance(plan, state);
   const created = await missingOrcaPoolTokenAccounts(deps.connection, ctx.pool, ctx.exists);
   const allowance = await depositIntermediateRentAllowance(deps.connection) + sumRent(created);
+  // Native SOL: the deposit itself comes out of the same SOL (the error names both parts).
+  assertInputBalance(plan, state, allowance + SIGNATURE_LAMPORTS);
   if (state.walletLamports < allowance + SIGNATURE_LAMPORTS) {
     throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL to add: add about ${sol(allowance + SIGNATURE_LAMPORTS - state.walletLamports)} SOL for token accounts and network fees.`);
   }
@@ -164,7 +166,7 @@ export async function buildOrcaAdd(deps: OrcaOpenDeps, positionMint: string, own
   const { built: { withAtas, compile }, sim } = await withSwapLegSimulationRetry({
     dex: "orca-whirlpool", op: "add",
     build: async (excludeDexes) => {
-      const built = await compileOrcaDeposit(deps, plan, owner, ctx.accounts, latest.blockhash, true, excludeDexes);
+      const built = await compileOrcaDeposit(deps, plan, owner, ctx.accounts, latest.blockhash, true, excludeDexes, state.inputBalance);
       // The deposit's own ATA creates go first (increase needs both pool accounts even when one side is empty).
       const ixs = [built.instructions[0]!, ...createMissingAtas(ctx), ...built.instructions.slice(1)];
       const compileWith = (instructions: TransactionInstruction[]) => compileCompactOpenTransaction({ payerKey: ctx.wallet, recentBlockhash: latest.blockhash, instructions }, built.tables).transaction;
@@ -176,11 +178,7 @@ export async function buildOrcaAdd(deps: OrcaOpenDeps, positionMint: string, own
   if (!after || !isOrcaPositionAccount(after) || decodeOrcaPosition(after).liquidity <= ctx.owned.position.liquidity) {
     throw new DexError("UPSTREAM", "The add simulation added no liquidity to the position, so nothing was sent.");
   }
-  if (state.walletLamports - BigInt(sim.accounts?.[1]?.lamports ?? 0) > allowance) throw new DexError("UPSTREAM", "The add simulation spends more SOL than allowed, so nothing was sent.");
-  const inputAfter = accountData(sim.accounts?.[2]);
-  const inputProgram = new PublicKey(plan.inputProgram);
-  const remaining = inputAfter ? unpackAccount(state.inputAta, { data: inputAfter, owner: inputProgram, lamports: 0, executable: false }, inputProgram).amount : 0n;
-  if (state.inputBalance - remaining > plan.amount) throw new DexError("UPSTREAM", "The add simulation spends more of your token than requested, so nothing was sent.");
+  assertSimulatedDeposit(plan, state, sim, allowance, "add");
   const final = withAtas.map((ix, index) => (index === 0 ? cuLimit(measuredComputeUnitLimit(sim.unitsConsumed ?? 0)) : ix));
   assertSwapOnlyFeeRule(final, deps.feeConfig());
   const transaction = compile(final);

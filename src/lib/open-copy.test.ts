@@ -28,6 +28,8 @@ describe("open dialog copy", () => {
     expect(zh.form.notSupportedYet).toBe("暂不支持");
     expect(zh.reason("No eligible SOL, USDC, USDT, or pool token in this wallet")).toBe("此钱包中没有可用的 SOL、USDC、USDT 或池内代币");
     expect(zh.reason("Open-position input must be SOL, USDC, USDT, or a token in this pool")).toBe("开仓存入资产必须是 SOL、USDC、USDT，或此流动性池中的一种代币");
+    expect(zh.reason("This token can't be used for this Byreal position. Use SOL, USDC, USDT or one of the pool's two tokens.")).toBe("不能用此代币存入这个 Byreal 仓位。请使用 SOL、USDC、USDT 或该池的两种代币之一。");
+    expect(zh.reason("Use one of the pool's tokens, SOL, USDC or USDT for this deposit.")).toBe("请使用该池的代币、SOL、USDC 或 USDT 进行这笔存入。");
     expect(en.reason("anything")).toBe("anything");
     expect(en.modal.status("inside")).toBe("Status: In range");
     expect(en.rhc.swap("1", "A", "2", "B", "1.9", 50, 0)).toBe("Swap 1 A → ≈2 B (min 1.9, slippage 50 bps)");
@@ -50,6 +52,16 @@ describe("open dialog copy", () => {
     expect(zh.modal.rent("Opening sets aside about 0.0066 SOL as position rent. You get it back when you fully withdraw. Tick-array storage added for your range is shared with the pool and is not returned.")).toBe("开仓会预留约 0.0066 SOL 作为仓位账户租金。全部提取时退还给你。为你的区间增加的 tick 数组存储与流动性池共享，不会退还。");
   });
 
+  it("words the native SOL deposit messages (Meteora / Orca SOL input) in zh, deposit share included", () => {
+    expect(zh.reason("Not enough SOL: this deposit uses 0.5000 SOL plus about 0.0200 SOL for network fees, token accounts and the reserve, and your wallet has 0.5100 SOL. Lower the amount or add about 0.0100 SOL."))
+      .toBe("SOL 不足：这笔存入使用 0.5000 SOL，另需约 0.0200 SOL 支付网络费、代币账户和预留，你的钱包有 0.5100 SOL。请降低数量或再添加约 0.0100 SOL。");
+    const open = (deposit: string) => `Not enough SOL: this open needs about 0.5600 SOL (${deposit}position rent 0.0570 SOL, refunded when you fully withdraw, plus 0.0021 SOL for new token accounts, 0.0042 SOL for temporary swap accounts, network fees and a 0.0100 SOL reserve), and your wallet has 0.3000 SOL. Add about 0.2600 SOL to open. Your wallet may also add a priority fee to each step, which must fit in your SOL.`;
+    expect(zh.reason(open("the 0.5000 SOL you deposit, "))).toMatch(/^SOL 不足：本次开仓约需 0\.5600 SOL（存入的 0\.5000 SOL、仓位账户租金 0\.0570 SOL/);
+    expect(zh.reason(open(""))).toMatch(/^SOL 不足：本次开仓约需 0\.5600 SOL（仓位账户租金 0\.0570 SOL/);
+    expect(zh.reason("This token can't be used to open this Meteora position. Use SOL, USDC, USDT or one of the pool's two tokens.")).toBe("不能用此代币开这个 Meteora 仓位。请使用 SOL、USDC、USDT 或该池的两种代币之一。");
+    expect(zh.reason("This token can't be used for this Orca position. Use SOL, USDC, USDT or one of the pool's two tokens.")).toBe("此代币不能用于这个 Orca 仓位。请使用 SOL、USDC、USDT 或该池的两种代币之一。");
+  });
+
   it("has no banned words in any zh string", () => {
     const sampled = [
       ...strings(zh),
@@ -57,6 +69,8 @@ describe("open dialog copy", () => {
       zh.modal.rent("Opening sets aside about 0.0066 SOL as position rent. You get it back when you fully withdraw."),
       zh.modal.rent("Opening sets aside about 0.0066 SOL as position rent. You get it back when you fully withdraw. Tick-array storage added for your range is shared with the pool and is not returned."),
       zh.rhc.fee("1", "B"), zh.rhc.noSwap("A"), zh.modal.feeLine({ kind: "swap-output-bps", bps: 10 }, ""),
+      zh.reason("This token can't be used for this Byreal position. Use SOL, USDC, USDT or one of the pool's two tokens."),
+      zh.reason("Use one of the pool's tokens, SOL, USDC or USDT for this deposit."),
     ];
     for (const text of sampled) expect(text).not.toMatch(ZH_BANNED);
   });

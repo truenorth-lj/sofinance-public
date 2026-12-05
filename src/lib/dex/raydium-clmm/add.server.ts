@@ -61,7 +61,7 @@ export async function prepareRaydiumAdd(key: PositionKey, owner: string, input: 
     // fresh ownership, token restrictions and spendable balance checks remain on the execution path.
     const state = await readSelectedPositionState(wallet, selection, undefined, true, { displayPrices: false });
     if (inputMint !== state.mintA && inputMint !== state.mintB && !raydiumClmmDescriptor.meta.depositInputs.extra.some(token => token.id === inputMint)) {
-      throw new DexError("INPUT_TOKEN_UNSUPPORTED", "Use one of the pool's tokens, USDC or SOL for this deposit.");
+      throw new DexError("INPUT_TOKEN_UNSUPPORTED", "Use one of the pool's tokens, SOL, USDC or USDT for this deposit.");
     }
     if (!Number.isInteger(state.inputDecimals) || state.inputDecimals < 0 || state.inputDecimals > 18) {
       throw new DexError("INPUT_TOKEN_UNSUPPORTED", "This token's precision is not supported for deposits.");

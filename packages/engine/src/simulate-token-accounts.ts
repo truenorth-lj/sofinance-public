@@ -42,7 +42,10 @@ export function simulatedInputSpend(input: {
     }
     return spentInput;
   }
-  if (input.solDebit < input.requested - 1n) {
+  // Native SOL into a pool that holds SOL keeps that side as wSOL and closes the account after the add, so the unused
+  // remainder of the kept side comes back as SOL: the debit is then below the input (the upper cap is checked by the caller).
+  const keptSide = input.inputMint === input.mintA || input.inputMint === input.mintB;
+  if (keptSide ? input.solDebit <= 0n : input.solDebit < input.requested - 1n) {
     throw new Error("Simulated native SOL expenditure below selected input amount");
   }
   return null;

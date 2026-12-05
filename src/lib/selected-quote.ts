@@ -3,7 +3,7 @@ import "server-only";
 import { knownTokenSymbol, NOT_ENOUGH_SOL_FOR_FEES_MESSAGE, notEnoughBalanceMessage } from "@sofinance/engine/balance-message";
 
 import { readSwapFeeConfig } from "@sofinance/engine/swap/fee";
-import { assertNativeInputFeeCoverage, depositFeePlan, feeSwapLeg } from "@sofinance/engine/swap/leg";
+import { depositFeePlan, feeSwapLeg } from "@sofinance/engine/swap/leg";
 import BN from "bn.js";
 import { LiquidityMathUtil, TickUtil } from "@sofinance/engine/protocols/raydium/liquidity-math";
 import { DEFAULT_ADD_TOLERANCE_BPS, DEFAULT_RESALE_FLOOR_BPS, MAX_PRICE_IMPACT_BPS, QUOTE_TTL_MS, SLIPPAGE_BPS } from "@sofinance/engine/ids";
@@ -283,7 +283,8 @@ async function getSelectedQuoteBundleOnce(
     }
     legs = await Promise.all(legs.map(buildLeg));
   }
-  assertNativeInputFeeCoverage(deposit.inputFee, legs);
+  // Native SOL on a pool that holds SOL: the SOL side is wrapped and kept (no swap, so no fee), the same rule as any
+  // input that already is a pool token. Only the swapped legs carry the platform fee.
   if (deposit.feeAmount > 0n) {
     legs[0]!.spend += deposit.feeAmount;
     legs[0]!.feeAmount += deposit.feeAmount;

@@ -1,8 +1,9 @@
-import { TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
-import { PublicKey, VersionedTransaction } from "@solana/web3.js";
+import { AccountLayout, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { PublicKey, SystemProgram, VersionedTransaction } from "@solana/web3.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
 import { orcaPositionPda } from "@sofinance/engine/protocols/orca/instructions";
+import { ORCA_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/orca/constants";
 import { setFetchReplay } from "@/lib/test-support/offline-fetch";
 import type { OpenRequest } from "../adapter";
 import { describeDexContract } from "../__contract__/dex-contract";
@@ -25,6 +26,11 @@ import {
 const chain = vi.hoisted(() => ({ current: undefined as unknown as { connection: unknown } }));
 
 vi.mock("server-only", () => ({}));
+// Writable copies of the allowlist entries, so one test can turn the recorded pool into a SOL pool (cbBTC/wSOL).
+vi.mock("@sofinance/engine/protocols/orca/constants", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@sofinance/engine/protocols/orca/constants")>();
+  return { ...actual, ORCA_ALLOWLISTED_POOLS: actual.ORCA_ALLOWLISTED_POOLS.map((pool) => ({ ...pool })) };
+});
 vi.mock("@sofinance/engine/rpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@sofinance/engine/rpc")>()),
   rpcConnection: () => chain.current.connection,
@@ -72,13 +78,21 @@ describeDexContract(moneyModule, {
   addInput: { token: CBBTC, amountRaw: DEPOSIT_RAW },
   blockedOpens: [
     { ...base, range: { kind: "units", lower: 6, upper: 100 } }, // needs tick array 88, which does not exist
-    { ...base, input: { token: NATIVE_SOL_MINT, amountRaw: "1000000" }, range: request.range }, // SOL input
+    { ...base, input: { token: "11111111111111111111111111111113", amountRaw: "1000000" }, range: request.range }, // not SOL, USDC, USDT or a pool token
     { ...base, poolId: "11111111111111111111111111111111", range: request.range }, // not on the allowlist
   ],
   feeWallet: FEE_WALLET,
   mintPrograms: { [CBBTC]: "spl-token", [WBTC]: "spl-token", [USDC_MINT]: "spl-token" },
 });
 
+const ORCA_PROGRAM = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
+/** The wallet's own wSOL account holding `amount` (a native account: its lamports are rent + amount). */
+function tokenAccountWsol(owner: string, amount: bigint) {
+  const data = Buffer.alloc(165);
+  AccountLayout.encode({ mint: new PublicKey(NATIVE_SOL_MINT), owner: new PublicKey(owner), amount, delegateOption: 0, delegate: PublicKey.default, state: 1,
+    isNativeOption: 1, isNative: BigInt(rentFor(165)), delegatedAmount: 0n, closeAuthorityOption: 0, closeAuthority: PublicKey.default }, data);
+  return { owner: TOKEN_PROGRAM_ID, data, lamports: rentFor(165) + Number(amount), executable: false, rentEpoch: 0 };
+}
 const decode = (prepared: { kind: string; transaction?: string }) => VersionedTransaction.deserialize(Buffer.from(prepared.transaction!, "base64"));
 const ctx1 = { step: 1, priorSignatures: [] } as const;
 
@@ -233,6 +247,130 @@ describe("Orca Whirlpool money ops specifics", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(warn.mock.calls[0]![0]))).toMatchObject({ op: "add", step: "add", excludeDex: "Raydium CLMM", retrying: true });
     warn.mockRestore(); restore();
+  });
+
+  describe("native SOL input (LJ 12/5: add with SOL on every DEX)", () => {
+    const WSOL_OWNER = () => ata(NATIVE_SOL_MINT, OWNER);
+    const SOL_IN = 40_000_000n; // 0.04 SOL
+    /** Program and account list of each top-level instruction, in order. */
+    const instructionsOf = (prepared: { kind: string; transaction?: string }) => {
+      const message = decode(prepared).message;
+      const keys = message.staticAccountKeys.map((k) => k.toBase58());
+      return message.compiledInstructions.map((ix) => ({ program: keys[ix.programIdIndex]!, accounts: ix.accountKeyIndexes.map((i) => keys[i]!) }));
+    };
+    function recordQuotes() {
+      const quotes: { inputMint: string; outputMint: string; amount: bigint; platformFeeBps: number }[] = [];
+      const restore = setFetchReplay(async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const parsed = new URL(url);
+        if (parsed.pathname.endsWith("/quote")) quotes.push({ inputMint: parsed.searchParams.get("inputMint")!, outputMint: parsed.searchParams.get("outputMint")!,
+          amount: BigInt(parsed.searchParams.get("amount")!), platformFeeBps: Number(parsed.searchParams.get("platformFeeBps") ?? 0) });
+        return orcaJupiterReplay(url, init)!;
+      });
+      return { quotes, restore };
+    }
+
+    it("Add: wraps into the own wSOL account, swaps from wSOL into both sides at 10 bps (fee into the fee wallet's wSOL account), adds, closes wSOL; lands with the SOL accounted for", async () => {
+      const { quotes, restore } = recordQuotes();
+      try {
+        const orca = adapter();
+        const step = await orca.prepareAdd(`orca-whirlpool:${HELD_MINT}`, OWNER, { token: NATIVE_SOL_MINT, amountRaw: SOL_IN.toString() }, ctx1);
+        expect(step).toMatchObject({ step: 1, of: 1, done: true });
+        expect(quotes.map((q) => q.outputMint).sort()).toEqual([CBBTC, WBTC].sort());
+        for (const q of quotes) expect(q).toMatchObject({ inputMint: NATIVE_SOL_MINT, platformFeeBps: 10 });
+        expect(quotes.reduce((sum, q) => sum + q.amount, 0n)).toBe(SOL_IN);
+        const ixs = instructionsOf(step.prepared);
+        const programs = ixs.map((ix) => ix.program);
+        const transfer = programs.indexOf(SystemProgram.programId.toBase58());
+        const firstJupiter = programs.indexOf("JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
+        const increase = programs.lastIndexOf(ORCA_PROGRAM);
+        expect(ixs[transfer]!.accounts).toEqual([OWNER, WSOL_OWNER()]);
+        expect(programs.filter((program) => program === SystemProgram.programId.toBase58())).toHaveLength(1);
+        expect(transfer).toBeLessThan(firstJupiter);
+        expect(firstJupiter).toBeLessThan(increase);
+        expect(ixs.at(-1)).toEqual({ program: TOKEN_PROGRAM_ID.toBase58(), accounts: [WSOL_OWNER(), OWNER, OWNER] });
+        const feeWsol = ata(NATIVE_SOL_MINT, FEE_WALLET);
+        for (const ix of ixs) {
+          if (ix.program === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4") expect(ix.accounts).toContain(feeWsol);
+          else expect(ix.accounts).not.toContain(feeWsol);
+          expect(ix.accounts).not.toContain(FEE_WALLET);
+        }
+        // Land it: the wSOL account is gone again, the wallet's cbBTC is untouched, and the wallet spent at most the deposit plus the fee.
+        const lamportsBefore = fake.get(OWNER)!.lamports;
+        const cbbtcBefore = fake.amount(ata(CBBTC, OWNER));
+        fake.land(decode(step.prepared as never));
+        expect(fake.get(WSOL_OWNER())).toBeNull();
+        expect(fake.amount(ata(CBBTC, OWNER))).toBeGreaterThanOrEqual(cbbtcBefore);
+        const spent = BigInt(lamportsBefore - fake.get(OWNER)!.lamports);
+        expect(spent).toBeGreaterThan(0n);
+        expect(spent).toBeLessThanOrEqual(SOL_IN + 5_000n + BigInt(rentFor(165)));
+        const position = orcaPositionPda(new PublicKey(HELD_MINT)).toBase58();
+        expect(fake.get(position)!.data.readBigUInt64LE(72)).toBeGreaterThan(HELD_LIQUIDITY);
+      } finally { restore(); }
+    });
+
+    it("Add on a SOL pool (pool side B is wSOL): the SOL side is wrapped and kept (no swap, no fee); only the cbBTC side is swapped at 10 bps", async () => {
+      // Turn the recorded pool into cbBTC/wSOL (token mint B at byte 181); the fake chain moves amounts the same way.
+      const info = fake.get(POOL)!;
+      const data = Buffer.from(info.data);
+      new PublicKey(NATIVE_SOL_MINT).toBuffer().copy(data, 181);
+      fake.set(POOL, { ...info, data });
+      const listed = ORCA_ALLOWLISTED_POOLS.find((pool) => pool.poolAddress === POOL)! as { mintB: string };
+      const mintB = listed.mintB;
+      listed.mintB = NATIVE_SOL_MINT;
+      const { quotes, restore } = recordQuotes();
+      try {
+        const step = await adapter().prepareAdd(`orca-whirlpool:${HELD_MINT}`, OWNER, { token: NATIVE_SOL_MINT, amountRaw: SOL_IN.toString() }, ctx1);
+        expect(quotes.map((q) => [q.inputMint, q.outputMint, q.platformFeeBps])).toEqual([[NATIVE_SOL_MINT, CBBTC, 10]]);
+        const swapped = quotes[0]!.amount;
+        expect(swapped).toBeGreaterThan(0n);
+        expect(swapped).toBeLessThan(SOL_IN); // the rest stays SOL, uncharged
+        const ixs = instructionsOf(step.prepared);
+        expect(ixs.filter((ix) => ix.program === SystemProgram.programId.toBase58()).map((ix) => ix.accounts)).toEqual([[OWNER, WSOL_OWNER()]]);
+        expect(ixs.at(-1)).toEqual({ program: TOKEN_PROGRAM_ID.toBase58(), accounts: [WSOL_OWNER(), OWNER, OWNER] });
+        for (const ix of ixs) expect(ix.accounts).not.toContain(FEE_WALLET);
+        fake.land(decode(step.prepared as never));
+        expect(fake.get(WSOL_OWNER())).toBeNull();
+      } finally { restore(); listed.mintB = mintB; }
+    });
+
+    it("Add: a wallet that already holds wSOL keeps it (no close, none of it spent)", async () => {
+      const held = 7_000_000n;
+      const wsol = tokenAccountWsol(OWNER, held);
+      fake.set(WSOL_OWNER(), wsol);
+      const step = await adapter().prepareAdd(`orca-whirlpool:${HELD_MINT}`, OWNER, { token: NATIVE_SOL_MINT, amountRaw: SOL_IN.toString() }, ctx1);
+      const ixs = instructionsOf(step.prepared);
+      expect(ixs.some((ix) => ix.program === TOKEN_PROGRAM_ID.toBase58() && ix.accounts.length === 3 && ix.accounts[0] === WSOL_OWNER())).toBe(false);
+      fake.land(decode(step.prepared as never));
+      expect(fake.amount(WSOL_OWNER())).toBeGreaterThanOrEqual(held);
+    });
+
+    it("Add: refuses with the SOL breakdown when the wallet cannot cover the deposit plus the step's SOL", async () => {
+      await expect(adapter().prepareAdd(`orca-whirlpool:${HELD_MINT}`, OWNER, { token: NATIVE_SOL_MINT, amountRaw: "1999900000" }, ctx1))
+        .rejects.toMatchObject({ code: "INSUFFICIENT_FUNDS", message: expect.stringMatching(/^Not enough SOL: this deposit uses 1\.9999 SOL/) });
+    });
+
+    it("Open: 1/2 builds no wrap; 2/2 wraps, swaps from wSOL at 10 bps, adds and closes wSOL", async () => {
+      const { quotes, restore } = recordQuotes();
+      try {
+        const orca = adapter();
+        const solOpen: OpenRequest = { ...request, input: { token: NATIVE_SOL_MINT, amountRaw: SOL_IN.toString() } };
+        const quote = await orca.quoteOpen(solOpen);
+        expect(quote.blockedReason).toBeUndefined();
+        const first = await orca.prepareOpen(solOpen, ctx1);
+        expect(instructionsOf(first.prepared).some((ix) => ix.program === SystemProgram.programId.toBase58())).toBe(false);
+        fake.land(decode(first.prepared as never));
+        quotes.length = 0;
+        const second = await orca.prepareOpen(solOpen, { step: 2, priorSignatures: ["sig"], planToken: first.planToken });
+        expect(second).toMatchObject({ step: 2, of: 2, done: true });
+        for (const q of quotes) expect(q).toMatchObject({ inputMint: NATIVE_SOL_MINT, platformFeeBps: 10 });
+        const ixs = instructionsOf(second.prepared);
+        expect(ixs.filter((ix) => ix.program === SystemProgram.programId.toBase58()).map((ix) => ix.accounts)).toEqual([[OWNER, WSOL_OWNER()]]);
+        expect(ixs.at(-1)).toEqual({ program: TOKEN_PROGRAM_ID.toBase58(), accounts: [WSOL_OWNER(), OWNER, OWNER] });
+        fake.land(decode(second.prepared as never));
+        expect(fake.get(WSOL_OWNER())).toBeNull();
+      } finally { restore(); }
+    });
   });
 
   it("closes a half-finished open and returns all three rents, but never a position with liquidity", async () => {

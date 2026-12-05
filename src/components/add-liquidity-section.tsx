@@ -84,7 +84,7 @@ export function AddLiquiditySection({
   metadata: Parameters<typeof TokenPicker>[0]["metadata"];
   busy: boolean;
   onSelectAsset: Parameters<typeof TokenPicker>[0]["onSelect"];
-  /** Wallet mints this DEX's deposit inputs do not include. Omitted when every eligible wallet asset can be added. */
+  /** Wallet mints this DEX's deposit inputs do not include. Omitted only when every eligible wallet asset can be added. */
   unsupportedMints?: ReadonlySet<string>;
   inputUsdPerRawUnit: number | null | undefined;
   amount: string;

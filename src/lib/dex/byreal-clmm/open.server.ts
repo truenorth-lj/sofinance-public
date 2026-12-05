@@ -8,8 +8,9 @@ import { BYREAL_ALLOWLISTED_POOLS, BYREAL_CLMM_PROGRAM_ID, BYREAL_JUPITER_DEX, B
 import { byrealClosePositionInstruction, byrealIncreaseLiquidityInstruction, byrealOpenPositionInstruction, type ByrealLiquidityAccounts } from "@sofinance/engine/protocols/byreal/instructions";
 import { byrealTickStorageQuote, decodeByrealAmmConfig, decodeByrealPersonalPosition, decodeByrealPool, isByrealPersonalPosition, type ByrealPersonalPosition, type ByrealPoolState } from "@sofinance/engine/protocols/byreal/layout";
 import { byrealBitmapExtensionPda, byrealPersonalPositionPda, byrealTickArrayNeedsExtension, byrealTickArrayPda, byrealTickArrayStartIndex } from "@sofinance/engine/protocols/byreal/pda";
-import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, SLIPPAGE_BPS, USDC_MINT } from "@sofinance/engine/ids";
+import { MIN_SOL_LAMPORTS, SLIPPAGE_BPS } from "@sofinance/engine/ids";
 import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
+import { requireInputFeeAccount, SwapFeeAccountMissingError } from "@sofinance/engine/swap/fee-accounts";
 import type { OwnPool } from "@sofinance/engine/swap/own-pool";
 import { swapRouteInstructions } from "@sofinance/engine/swap/instructions";
 import { JUPITER_ROUTE_ATTEMPTS, isTxOversizeError } from "@sofinance/engine/jupiter-route-retry";
@@ -19,6 +20,8 @@ import { padAmountMax, toleranceLiquidity } from "@sofinance/engine/quote-math";
 import { dedupePresetsByWidth } from "@/lib/meteora-range-apr";
 import { resolvePresetRanges } from "@/lib/range-apr/preset-ranges";
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
+import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
+import { assertDepositInputBalance, assertSimulatedInputSpend, isNativeSolInput, nativeSolDepositInstructions, nativeSolSpend } from "../native-sol-input";
 import { DexError } from "../errors";
 import { assertFeeWalletConfigured } from "../fee-wallet.server";
 import { openSolNeed, type OpenSolParts } from "../sol-need";
@@ -66,6 +69,8 @@ export type ByrealDepositPlan = {
   sides: DepositSide<"a" | "b">[];
   legBps: number;
   platformFeeRaw: bigint;
+  /** Fee wallet ATA for the input mint when any leg is swapped. Null when nothing is swapped. */
+  feeAccount: string | null;
   ownPool: OwnPool;
   tickArrayLower: PublicKey;
   tickArrayUpper: PublicKey;
@@ -149,11 +154,9 @@ export function byrealRequestRange(request: Pick<OpenRequest, "range">, pool: By
 }
 
 function assertDepositInput(input: OpenRequest["input"], pool: ByrealPoolSnapshot, slippageBps: number) {
-  if (input.token === NATIVE_SOL_MINT) {
-    throw new DexError("INPUT_TOKEN_UNSUPPORTED", "SOL can't be used to fund a Byreal position yet. Use USDC or one of the pool's other tokens.");
-  }
-  if (![pool.state.mint0, pool.state.mint1, USDC_MINT].includes(input.token)) {
-    throw new DexError("INPUT_TOKEN_UNSUPPORTED", "This token can't be used for this Byreal position. Use USDC or one of the pool's two tokens.");
+  const allowed = [pool.state.mint0, pool.state.mint1, ...SOLANA_DEPOSIT_EXTRA_INPUTS.map((token) => token.id)];
+  if (!allowed.includes(input.token)) {
+    throw new DexError("INPUT_TOKEN_UNSUPPORTED", "This token can't be used for this Byreal position. Use SOL, USDC, USDT or one of the pool's two tokens.");
   }
   if (!/^\d+$/.test(input.amountRaw) || BigInt(input.amountRaw) <= 0n) {
     throw new DexError("INVALID_REQUEST", "The deposit amount must be a whole number of the token's smallest units, above zero.");
@@ -163,7 +166,7 @@ function assertDepositInput(input: OpenRequest["input"], pool: ByrealPoolSnapsho
   }
 }
 
-function depositSplit(amount: bigint, sqrtPriceX64: bigint, tickLower: number, tickUpper: number): { a: bigint; b: bigint } {
+export function byrealDepositSplit(amount: bigint, sqrtPriceX64: bigint, tickLower: number, tickUpper: number): { a: bigint; b: bigint } {
   const unit = byrealAmountsForLiquidity(1n << 64n, sqrtPriceX64, tickLower, tickUpper, true);
   const valueA = (unit.amount0 * sqrtPriceX64 * sqrtPriceX64) >> 128n;
   const total = valueA + unit.amount1;
@@ -204,19 +207,30 @@ export async function planByrealDeposit(
     ticks: [range.tickLower, range.tickUpper],
   })), tickSpacing);
   const amount = BigInt(request.input.amountRaw);
-  const split = depositSplit(amount, pool.state.sqrtPriceX64, range.tickLower, range.tickUpper);
+  const split = byrealDepositSplit(amount, pool.state.sqrtPriceX64, range.tickLower, range.tickUpper);
   const sides = ([
     { side: "a" as const, mint: pool.state.mint0, spend: split.a },
     { side: "b" as const, mint: pool.state.mint1, spend: split.b },
   ]).filter((item) => item.spend > 0n).map((item) => ({ ...item, swapped: item.mint !== request.input.token }));
   const legBps = feeRuleBps(deps.fees.policy[op]);
-  assertFeeWalletConfigured({ dexId: byrealClmmDescriptor.id, op, charges: legBps > 0, feeWallet: deps.feeConfig().wallet?.toBase58() ?? null });
-  const swappedSpend = sides.filter((side) => side.swapped).reduce((sum, side) => sum + side.spend, 0n);
-  const platformFeeRaw = legBps ? deps.fees.feeFor(op, swappedSpend) : 0n;
+  const feeWallet = deps.feeConfig().wallet;
+  assertFeeWalletConfigured({ dexId: byrealClmmDescriptor.id, op, charges: legBps > 0, feeWallet: feeWallet?.toBase58() ?? null });
+  // Orca's rule: floor each swapped leg on its own. A fee on the summed spend can be 1 raw unit higher.
+  const platformFeeRaw = legBps ? sides.filter((side) => side.swapped).reduce((sum, side) => sum + deps.fees.feeFor(op, side.spend), 0n) : 0n;
+  // Jupiter still sends platformFeeBps when the raw fee floors to 0, so the fee ATA is required whenever a leg is swapped.
+  let feeAccount: string | null = null;
+  if (legBps > 0 && feeWallet && sides.some((side) => side.swapped)) {
+    try {
+      feeAccount = (await requireInputFeeAccount(deps.connection, feeWallet, new PublicKey(request.input.token))).toBase58();
+    } catch (error) {
+      if (error instanceof SwapFeeAccountMissingError) throw new DexError("INPUT_TOKEN_UNSUPPORTED", error.message);
+      throw error;
+    }
+  }
   const ownPool: OwnPool = { poolId: pool.poolId, mintA: pool.state.mint0, mintB: pool.state.mint1, dex: BYREAL_JUPITER_DEX };
   return {
     pool, ...range, amount, inputMint: request.input.token, inputProgram: inputProgramFor(pool, request.input.token),
-    sides, legBps, platformFeeRaw, ownPool, tickArrayLower, tickArrayUpper, extension, newTickArrays,
+    sides, legBps, platformFeeRaw, feeAccount, ownPool, tickArrayLower, tickArrayUpper, extension, newTickArrays,
     tickGrowthBytes: storage.growthBytes,
   };
 }
@@ -289,10 +303,25 @@ async function readWallet(connection: Connection, plan: ByrealDepositPlan, owner
   };
 }
 
-function assertInputBalance(plan: ByrealDepositPlan, state: WalletState) {
-  if (state.inputBalance < plan.amount) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Your wallet holds ${state.inputBalance} raw units of the input token but this deposit needs ${plan.amount}. Lower the amount or add more.`);
-  }
+/** The input covers the amount: the token account, or for native SOL the wallet's SOL (plus `solNeedLamports`). */
+function assertInputBalance(plan: ByrealDepositPlan, state: WalletState, solNeedLamports = 0n) {
+  assertDepositInputBalance({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: state.inputBalance, walletLamports: state.walletLamports, solNeedLamports });
+}
+
+/** After simulation: the SOL debit cap (plus the deposit itself for native SOL) and the input-account spend. */
+export function assertSimulatedByrealDeposit(
+  plan: Pick<ByrealDepositPlan, "amount" | "inputMint" | "inputProgram">,
+  state: { inputAta: PublicKey; inputBalance: bigint; walletLamports: bigint },
+  sim: { accounts?: ({ lamports: number; data: string[] } | null)[] | null },
+  allowance: bigint,
+  what: string,
+) {
+  const solDebit = state.walletLamports - BigInt(sim.accounts?.[1]?.lamports ?? 0);
+  if (solDebit > allowance + nativeSolSpend(plan.inputMint, plan.amount)) throw new DexError("UPSTREAM", `The ${what} simulation spends more SOL than allowed, so nothing was sent.`);
+  const inputAfter = accountData(sim.accounts?.[2]);
+  const inputProgram = new PublicKey(plan.inputProgram);
+  const remaining = inputAfter ? unpackAccount(state.inputAta, { data: inputAfter, owner: inputProgram, lamports: 0, executable: false }, inputProgram).amount : 0n;
+  assertSimulatedInputSpend({ inputMint: plan.inputMint, amount: plan.amount, before: state.inputBalance, after: remaining, what });
 }
 
 function liquidityAccounts(plan: ByrealDepositPlan, owner: PublicKey, nftMint: PublicKey, nftAccount: PublicKey, atas: { ata0: PublicKey; ata1: PublicKey }): ByrealLiquidityAccounts {
@@ -319,17 +348,24 @@ export function byrealIncreaseFor(plan: ByrealDepositPlan, accounts: ByrealLiqui
   };
 }
 
+/**
+ * Assembles a deposit (open 2/2 and add): swap legs, then increase_liquidity_v2.
+ * Native SOL input: wrap the amount first, close the wSOL account last. `inputBefore` is the
+ * wSOL the wallet held before this deposit; 0 closes the account afterwards. The wrap is not a
+ * swap and is not charged. `assertSwapOnlyFeeRule` allows that one own-account transfer.
+ */
 export async function compileByrealDeposit(
-  deps: ByrealOpenDeps, plan: ByrealDepositPlan, owner: string, accounts: ByrealLiquidityAccounts, blockhash: string, compactAtas: boolean, excludeDexes?: string,
+  deps: ByrealOpenDeps, plan: ByrealDepositPlan, owner: string, accounts: ByrealLiquidityAccounts, blockhash: string, compactAtas: boolean, excludeDexes?: string, inputBefore = 0n,
 ) {
   let lastError: unknown;
   const lookupTables = openLookupTableReader(deps.connection);
   const wallet = new PublicKey(owner);
+  const native = isNativeSolInput(plan.inputMint) ? nativeSolDepositInstructions(wallet, plan.amount, inputBefore) : { prefix: [], suffix: [] };
   for (const attempt of JUPITER_ROUTE_ATTEMPTS) {
     const constraints = excludeDexes ? { ...attempt, excludeDexes: mergeExcludeDexes(attempt.excludeDexes, excludeDexes) } : attempt;
     const legs = await depositSwapLegs({ sides: plan.sides, inputMint: plan.inputMint, owner, legBps: plan.legBps, constraints, ownPool: plan.ownPool });
     const increase = byrealIncreaseFor(plan, accounts, legs.amountOf("a"), legs.amountOf("b"));
-    const body = [...swapRouteInstructions(legs.routes, wallet), increase.instruction];
+    const body = [...native.prefix, ...swapRouteInstructions(legs.routes, wallet), increase.instruction, ...native.suffix];
     const instructions = compactAtas ? await compactAtaInstructions(deps.connection, [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body]) : [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body];
     assertSwapOnlyFeeRule(instructions, deps.feeConfig());
     const tables = await lookupTables(legs.routes.flatMap((route) => Object.keys(route.addressesByLookupTableAddress ?? {}).map((key) => new PublicKey(key))));
@@ -372,10 +408,11 @@ export async function buildByrealSetup(deps: ByrealOpenDeps, plan: ByrealDeposit
     connection.getLatestBlockhash("confirmed"),
   ]);
   const nftAccount = getAssociatedTokenAddressSync(mint, wallet, true, TOKEN_2022_PROGRAM_ID);
-  await compileByrealDeposit(deps, plan, owner, liquidityAccounts(plan, wallet, mint, nftAccount, state), latest.blockhash, false);
-  const required = openSolNeed(byrealOpenSolParts(rent.totalLamports, allowance));
+  await compileByrealDeposit(deps, plan, owner, liquidityAccounts(plan, wallet, mint, nftAccount, state), latest.blockhash, false, undefined, state.inputBalance);
+  const deposited = nativeSolSpend(plan.inputMint, plan.amount);
+  const required = openSolNeed(byrealOpenSolParts(rent.totalLamports, allowance)) + deposited;
   if (state.walletLamports < required) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL: this open needs about ${sol(required)} SOL (position rent ${sol(rent.positionLamports)} SOL, refunded when you fully withdraw, plus ${sol(rent.tokenAccountLamports)} SOL for new token accounts, ${sol(rent.tickArrayLamports)} SOL for shared tick-array storage, ${sol(allowance)} SOL for temporary swap accounts, network fees and a ${sol(BigInt(MIN_SOL_LAMPORTS))} SOL reserve), and your wallet has ${sol(state.walletLamports)} SOL. Add about ${sol(required - state.walletLamports)} SOL to open. Your wallet may also add a priority fee to each step, which must fit in your SOL.`);
+    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL: this open needs about ${sol(required)} SOL (${deposited ? `the ${sol(deposited)} SOL you deposit, ` : ""}position rent ${sol(rent.positionLamports)} SOL, refunded when you fully withdraw, plus ${sol(rent.tokenAccountLamports)} SOL for new token accounts, ${sol(rent.tickArrayLamports)} SOL for shared tick-array storage, ${sol(allowance)} SOL for temporary swap accounts, network fees and a ${sol(BigInt(MIN_SOL_LAMPORTS))} SOL reserve), and your wallet has ${sol(state.walletLamports)} SOL. Add about ${sol(required - state.walletLamports)} SOL to open. Your wallet may also add a priority fee to each step, which must fit in your SOL.`);
   }
   const instructions = setupInstructions(plan, state, owner, positionMint);
   assertSwapOnlyFeeRule(instructions, deps.feeConfig());
@@ -434,7 +471,7 @@ export async function buildByrealDeposit(deps: ByrealOpenDeps, plan: ByrealDepos
   assertInputBalance(plan, state);
   if (!state.ata0Exists || !state.ata1Exists) throw new DexError("POSITION_NOT_FOUND", "Your pool token accounts from step 1 of 2 are missing. Wait for step 1 to confirm and try again.");
   const allowance = await depositIntermediateRentAllowance(connection);
-  const depositNeed = allowance + SIGNATURE_LAMPORTS;
+  const depositNeed = allowance + SIGNATURE_LAMPORTS + nativeSolSpend(plan.inputMint, plan.amount);
   if (state.walletLamports < depositNeed) {
     throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL to finish step 2 of 2: add about ${sol(depositNeed - state.walletLamports)} SOL, or close the empty position to get its rent back.`);
   }
@@ -444,7 +481,7 @@ export async function buildByrealDeposit(deps: ByrealOpenDeps, plan: ByrealDepos
   const { built, sim } = await withSwapLegSimulationRetry({
     dex: "byreal-clmm", op: "open-2/2",
     build: async (excludeDexes) => {
-      const next = await compileByrealDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes);
+      const next = await compileByrealDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes, state.inputBalance);
       return { built: next, programIds: next.instructions.map((ix) => ix.programId.toBase58()) };
     },
     simulate: (next) => simulate(connection, next.transaction, [owned.positionAddress, wallet, state.inputAta], state.slot, "deposit"),
@@ -453,6 +490,7 @@ export async function buildByrealDeposit(deps: ByrealOpenDeps, plan: ByrealDepos
   if (!after || !isByrealPersonalPosition(after) || decodeByrealPersonalPosition(after).liquidity !== built.liquidity) {
     throw new DexError("UPSTREAM", "The deposit simulation did not add the liquidity, so nothing was sent.");
   }
+  assertSimulatedByrealDeposit(plan, state, sim, allowance, "deposit");
   return { transaction: encode(built.transaction), lastValidBlockHeight: latest.lastValidBlockHeight };
 }
 

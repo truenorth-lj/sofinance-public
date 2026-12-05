@@ -11,7 +11,7 @@ import {
 } from "@sofinance/engine/protocols/orca/instructions";
 import { orcaAmountsForLiquidityRoundUp, orcaLiquidityForAmounts } from "@sofinance/engine/protocols/orca/liquidity";
 import { decodeOrcaPosition, isOrcaPositionAccount, ORCA_MAX_TICK, ORCA_MIN_TICK, orcaAmountsForLiquidity, orcaRangeSide, type OrcaPosition } from "@sofinance/engine/protocols/orca/position";
-import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, SLIPPAGE_BPS, USDC_MINT } from "@sofinance/engine/ids";
+import { MIN_SOL_LAMPORTS, SLIPPAGE_BPS } from "@sofinance/engine/ids";
 import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
 import { swapRouteInstructions } from "@sofinance/engine/swap/instructions";
 import { JUPITER_ROUTE_ATTEMPTS, isTxOversizeError } from "@sofinance/engine/jupiter-route-retry";
@@ -26,6 +26,8 @@ import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
 import { DexError } from "../errors";
 import { assertFeeWalletConfigured } from "../fee-wallet.server";
 import { openSolNeed, type OpenSolParts } from "../sol-need";
+import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
+import { assertDepositInputBalance, assertSimulatedInputSpend, isNativeSolInput, nativeSolDepositInstructions, nativeSolSpend } from "../native-sol-input";
 import {
   OPEN_NETWORK_FEE_LAMPORTS, SIGNATURE_LAMPORTS, accountData, assertPoolMintUsable, assertSwapOnlyFeeRule, compileV0, cuLimit, depositIntermediateRentAllowance,
   depositSwapLegs, encode, missingTokenAccountRents, publicKey, simulate, sol, sumRent, tokenAccount, type BuiltStep, type DepositSide, type NewTokenAccount,
@@ -177,11 +179,8 @@ function inputProgramFor(pool: OrcaPoolState, inputMint: string) {
 
 export function assertOrcaDepositInput(input: OpenRequest["input"], pool: OrcaPoolState, slippageBps: number) {
   const { token } = input;
-  if (token === NATIVE_SOL_MINT) {
-    throw new DexError("INPUT_TOKEN_UNSUPPORTED", "SOL can't be used to fund an Orca position yet. Use USDC or one of the pool's other tokens.");
-  }
-  if (![pool.whirlpool.tokenMintA, pool.whirlpool.tokenMintB, USDC_MINT].includes(token)) {
-    throw new DexError("INPUT_TOKEN_UNSUPPORTED", "This token can't be used for this Orca position. Use USDC or one of the pool's two tokens.");
+  if (![pool.whirlpool.tokenMintA, pool.whirlpool.tokenMintB, ...SOLANA_DEPOSIT_EXTRA_INPUTS.map((item) => item.id)].includes(token)) {
+    throw new DexError("INPUT_TOKEN_UNSUPPORTED", "This token can't be used for this Orca position. Use SOL, USDC, USDT or one of the pool's two tokens.");
   }
   if (!/^\d+$/.test(input.amountRaw) || BigInt(input.amountRaw) <= 0n) {
     throw new DexError("INVALID_REQUEST", "The deposit amount must be a whole number of the token's smallest units, above zero.");
@@ -305,10 +304,20 @@ export async function readOrcaWallet(connection: Connection, plan: OrcaOpenPlan,
   };
 }
 
-export function assertInputBalance(plan: Pick<OrcaOpenPlan, "amount">, state: Pick<OrcaWalletState, "inputBalance">) {
-  if (state.inputBalance < plan.amount) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Your wallet holds ${state.inputBalance} raw units of the input token but this deposit needs ${plan.amount}. Lower the amount or add more.`);
-  }
+/** The input covers the amount: the token account, or for native SOL the wallet's SOL (plus `solNeedLamports`). */
+export function assertInputBalance(plan: Pick<OrcaOpenPlan, "amount" | "inputMint">, state: Pick<OrcaWalletState, "inputBalance" | "walletLamports">, solNeedLamports = 0n) {
+  assertDepositInputBalance({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: state.inputBalance, walletLamports: state.walletLamports, solNeedLamports });
+}
+
+/** After simulation: the SOL debit cap (plus the deposit itself for native SOL) and the input-account spend. */
+export function assertSimulatedDeposit(plan: Pick<OrcaOpenPlan, "amount" | "inputMint" | "inputProgram">, state: Pick<OrcaWalletState, "inputAta" | "inputBalance" | "walletLamports">,
+  sim: { accounts?: ({ lamports: number; data: string[] } | null)[] | null }, allowance: bigint, what: string) {
+  const solDebit = state.walletLamports - BigInt(sim.accounts?.[1]?.lamports ?? 0);
+  if (solDebit > allowance + nativeSolSpend(plan.inputMint, plan.amount)) throw new DexError("UPSTREAM", `The ${what} simulation spends more SOL than allowed, so nothing was sent.`);
+  const inputAfter = accountData(sim.accounts?.[2]);
+  const inputProgram = new PublicKey(plan.inputProgram);
+  const remaining = inputAfter ? unpackAccount(state.inputAta, { data: inputAfter, owner: inputProgram, lamports: 0, executable: false }, inputProgram).amount : 0n;
+  assertSimulatedInputSpend({ inputMint: plan.inputMint, amount: plan.amount, before: state.inputBalance, after: remaining, what });
 }
 
 function setupInstructions(plan: OrcaOpenPlan, state: OrcaWalletState, owner: string, positionMint: string, units = ATOMIC_COMPUTE_UNIT_LIMIT): TransactionInstruction[] {
@@ -354,18 +363,22 @@ export function orcaIncreaseFor(plan: Pick<OrcaOpenPlan, "pool" | "tickLower" | 
   return { liquidity, instruction: orcaIncreaseLiquidityV2Instruction(accounts, { liquidity, tokenMaxA: cap(required.amountA, availableA), tokenMaxB: cap(required.amountB, availableB) }) };
 }
 
-/** Assembles a deposit (open 2/2 and add): swap legs, then increase_liquidity_v2. Retries Jupiter route constraints on oversize. */
+/**
+ * Assembles a deposit (open 2/2 and add): swap legs, then increase_liquidity_v2. Retries Jupiter route constraints on oversize.
+ * Native SOL input: wrap the amount first, close the wSOL account last; `inputBefore` is the wSOL the wallet held before.
+ */
 export async function compileOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, owner: string, accounts: OrcaModifyLiquidityAccounts, blockhash: string, compactAtas: boolean,
-  excludeDexes?: string) {
+  excludeDexes?: string, inputBefore = 0n) {
   let lastError: unknown;
   const lookupTables = openLookupTableReader(deps.connection);
   const wallet = new PublicKey(owner);
+  const native = isNativeSolInput(plan.inputMint) ? nativeSolDepositInstructions(wallet, plan.amount, inputBefore) : { prefix: [], suffix: [] };
   // `excludeDexes`: the swap-leg retry's AMM to route around (routing only; slippage and the fee stay as built).
   for (const attempt of JUPITER_ROUTE_ATTEMPTS) {
     const constraints = excludeDexes ? { ...attempt, excludeDexes: mergeExcludeDexes(attempt.excludeDexes, excludeDexes) } : attempt;
     const legs = await depositSwapLegs({ sides: plan.sides, inputMint: plan.inputMint, owner, legBps: plan.legBps, constraints });
     const increase = orcaIncreaseFor(plan, accounts, legs.amountOf("a"), legs.amountOf("b"));
-    const body = [...swapRouteInstructions(legs.routes, wallet), increase.instruction];
+    const body = [...native.prefix, ...swapRouteInstructions(legs.routes, wallet), increase.instruction, ...native.suffix];
     const instructions = compactAtas ? await compactAtaInstructions(deps.connection, [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body]) : [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body];
     assertSwapOnlyFeeRule(instructions, deps.feeConfig());
     const tables = await lookupTables(legs.routes.flatMap((route) => Object.keys(route.addressesByLookupTableAddress ?? {}).map((key) => new PublicKey(key))));
@@ -394,10 +407,11 @@ export async function buildOrcaSetup(deps: OrcaOpenDeps, plan: OrcaOpenPlan, own
   const [rent, allowance, latest] = await Promise.all([orcaOpenRent(connection, plan.pool, state), depositIntermediateRentAllowance(connection), connection.getLatestBlockhash("confirmed")]);
   // Draft 2/2 against the not-yet-created position so a dead-end route fails here, before any rent is paid.
   const draftAccounts = orcaModifyAccounts(plan.pool, wallet, mint, orcaPositionTokenAccount(mint, wallet), plan, state);
-  await compileOrcaDeposit(deps, plan, owner, draftAccounts, latest.blockhash, false);
-  const required = openSolNeed(orcaOpenSolParts(rent.totalLamports, allowance));
+  await compileOrcaDeposit(deps, plan, owner, draftAccounts, latest.blockhash, false, undefined, state.inputBalance);
+  const deposited = nativeSolSpend(plan.inputMint, plan.amount);
+  const required = openSolNeed(orcaOpenSolParts(rent.totalLamports, allowance)) + deposited;
   if (state.walletLamports < required) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL: this open needs about ${sol(required)} SOL (position rent ${sol(rent.positionLamports)} SOL, refunded when you fully withdraw, plus ${sol(rent.tokenAccountLamports)} SOL for new token accounts, ${sol(allowance)} SOL for temporary swap accounts, network fees and a ${sol(BigInt(MIN_SOL_LAMPORTS))} SOL reserve), and your wallet has ${sol(state.walletLamports)} SOL. Add about ${sol(required - state.walletLamports)} SOL to open. Your wallet may also add a priority fee to each step, which must fit in your SOL.`);
+    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL: this open needs about ${sol(required)} SOL (${deposited ? `the ${sol(deposited)} SOL you deposit, ` : ""}position rent ${sol(rent.positionLamports)} SOL, refunded when you fully withdraw, plus ${sol(rent.tokenAccountLamports)} SOL for new token accounts, ${sol(allowance)} SOL for temporary swap accounts, network fees and a ${sol(BigInt(MIN_SOL_LAMPORTS))} SOL reserve), and your wallet has ${sol(state.walletLamports)} SOL. Add about ${sol(required - state.walletLamports)} SOL to open. Your wallet may also add a priority fee to each step, which must fit in your SOL.`);
   }
   const instructions = setupInstructions(plan, state, owner, positionMint);
   assertSwapOnlyFeeRule(instructions, deps.feeConfig());
@@ -461,7 +475,7 @@ export async function buildOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, o
   assertInputBalance(plan, state);
   if (!state.ataAExists || !state.ataBExists) throw new DexError("POSITION_NOT_FOUND", "Your pool token accounts from step 1 of 2 are missing. Wait for step 1 to confirm and try again.");
   const allowance = await depositIntermediateRentAllowance(connection);
-  const depositNeed = allowance + SIGNATURE_LAMPORTS;
+  const depositNeed = allowance + SIGNATURE_LAMPORTS + nativeSolSpend(plan.inputMint, plan.amount);
   if (state.walletLamports < depositNeed) {
     throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL to finish step 2 of 2: add about ${sol(depositNeed - state.walletLamports)} SOL, or close the empty position to get its rent back.`);
   }
@@ -472,7 +486,7 @@ export async function buildOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, o
   const { built, sim } = await withSwapLegSimulationRetry({
     dex: "orca-whirlpool", op: "open-2/2",
     build: async (excludeDexes) => {
-      const next = await compileOrcaDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes);
+      const next = await compileOrcaDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes, state.inputBalance);
       return { built: next, programIds: next.instructions.map((ix) => ix.programId.toBase58()) };
     },
     simulate: (next) => simulate(connection, next.transaction, [owned.positionAddress, wallet, state.inputAta], state.slot, "deposit"),
@@ -481,12 +495,7 @@ export async function buildOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, o
   if (!after || !isOrcaPositionAccount(after) || decodeOrcaPosition(after).liquidity <= 0n) {
     throw new DexError("UPSTREAM", "The deposit simulation added no liquidity to the position, so nothing was sent.");
   }
-  const solDebit = state.walletLamports - BigInt(sim.accounts?.[1]?.lamports ?? 0);
-  if (solDebit > allowance) throw new DexError("UPSTREAM", "The deposit simulation spends more SOL than allowed, so nothing was sent.");
-  const inputAfter = accountData(sim.accounts?.[2]);
-  const inputProgram = new PublicKey(plan.inputProgram);
-  const remaining = inputAfter ? unpackAccount(state.inputAta, { data: inputAfter, owner: inputProgram, lamports: 0, executable: false }, inputProgram).amount : 0n;
-  if (state.inputBalance - remaining > plan.amount) throw new DexError("UPSTREAM", "The deposit simulation spends more of your token than requested, so nothing was sent.");
+  assertSimulatedDeposit(plan, state, sim, allowance, "deposit");
   const instructions = built.instructions.map((ix, index) => (index === 0 ? cuLimit(measuredComputeUnitLimit(sim.unitsConsumed ?? 0)) : ix));
   assertSwapOnlyFeeRule(instructions, deps.feeConfig());
   const transaction = compileCompactOpenTransaction({ payerKey: wallet, recentBlockhash: latest.blockhash, instructions }, built.tables).transaction;

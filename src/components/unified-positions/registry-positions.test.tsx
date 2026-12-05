@@ -74,12 +74,15 @@ const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 function walletAsset(mint: string, decimals: number, balance: string, extra: Partial<WalletAsset> = {}): WalletAsset {
   return { kind: "token", mint, tokenProgram: TOKEN_PROGRAM, decimals, balance, totalBalance: balance, account: WALLET, eligible: true, reason: null, ...extra };
 }
-/** Pool tokens, USDC (accepted) and SOL (not a Meteora deposit input). Balances cover the amounts these tests type. */
+/** A wallet token no deposit takes. */
+const OTHER_MINT = testKeypair(96).publicKey.toBase58();
+/** Pool tokens, USDC and SOL (accepted) and one token no deposit takes. Balances cover the amounts these tests type. */
 const ADD_WALLET: WalletAsset[] = [
   walletAsset(MINT_A, 6, "10000000"),
   walletAsset(MINT_B, 8, "100000000"),
   walletAsset(USDC_MINT, 6, "5000000"),
   walletAsset(NATIVE_SOL_MINT, 9, "2000000000", { kind: "native", tokenProgram: null }),
+  walletAsset(OTHER_MINT, 6, "1000000"),
 ];
 const typeAmount = async (input: HTMLInputElement, value: string) => {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -491,7 +494,7 @@ describe("/app My positions with registry DEXes", () => {
     expect(container.querySelector<HTMLInputElement>("input#amount")!.disabled).toBe(false);
   });
 
-  it("Add uses the shared panel: pool tokens and USDC are selectable, other wallet tokens are dimmed, and the raw amount is posted", async () => {
+  it("Add uses the shared panel: pool tokens, USDC and SOL are selectable, other wallet tokens are dimmed, and the raw amount is posted", async () => {
     state.walletAssets = ADD_WALLET;
     await render();
     await openTool("deposit");
@@ -506,10 +509,11 @@ describe("/app My positions with registry DEXes", () => {
     expect(dialog.querySelector(`[data-mint="${MINT_A}"]`)?.closest("button")).toBeTruthy();
     expect(dialog.querySelector(`[data-mint="${MINT_B}"]`)?.closest("button")).toBeTruthy();
     expect(dialog.querySelector(`[data-mint="${USDC_MINT}"]`)?.closest("button")).toBeTruthy();
-    const sol = dialog.querySelector(`[data-mint="${NATIVE_SOL_MINT}"]`)!;
-    expect(sol.getAttribute("aria-disabled")).toBe("true");
-    expect(sol.getAttribute("title")).toBe("Not supported yet");
-    expect(sol.closest("button")).toBeNull();
+    expect(dialog.querySelector(`button[data-mint="${NATIVE_SOL_MINT}"]`)).not.toBeNull();
+    const other = dialog.querySelector(`[data-mint="${OTHER_MINT}"]`)!;
+    expect(other.getAttribute("aria-disabled")).toBe("true");
+    expect(other.getAttribute("title")).toBe("Not supported yet");
+    expect(other.closest("button")).toBeNull();
     const input = panel.querySelector<HTMLInputElement>("input#amount")!;
     await typeAmount(input, "1.5");
     const add = addButton(panel);
@@ -556,6 +560,46 @@ describe("/app My positions with registry DEXes", () => {
     expect(panel.querySelector("[data-testid=registry-add-too-small]")?.textContent).toBe(DEPOSIT_MINIMUM_UNAVAILABLE);
     await act(async () => add.click());
     expect((state.dexCalls as [string, unknown][]).filter(([path]) => path.endsWith("/add"))).toEqual([]);
+  });
+
+  it("Add: a refusal from quote-add shows its plain reason, not the try-again line, and Add stays disabled", async () => {
+    state.walletAssets = ADD_WALLET;
+    state.quoteAdd = { status: 422, body: { error: "This token can't be used to open this Meteora position. Use SOL, USDC, USDT or one of the pool's two tokens.", code: "INPUT_TOKEN_UNSUPPORTED" } };
+    await render();
+    await openTool("deposit");
+    const panel = container.querySelector("[data-testid=registry-add]")!;
+    await typeAmount(panel.querySelector<HTMLInputElement>("input#amount")!, "1");
+    await afterAddCheck();
+    expect(addButton(panel).disabled).toBe(true);
+    expect(panel.querySelector("[data-testid=registry-add-too-small]")?.textContent)
+      .toBe("This token can't be used to open this Meteora position. Use SOL, USDC, USDT or one of the pool's two tokens.");
+  });
+
+  it("Add: a rate-limited quote-add (429) is a try-again, never shown as a refusal", async () => {
+    state.walletAssets = ADD_WALLET;
+    state.quoteAdd = { status: 429, body: { error: "Too many requests. Please wait a minute.", code: "RATE_LIMITED" } };
+    await render();
+    await openTool("deposit");
+    const panel = container.querySelector("[data-testid=registry-add]")!;
+    await typeAmount(panel.querySelector<HTMLInputElement>("input#amount")!, "1");
+    await afterAddCheck();
+    expect(panel.querySelector("[data-testid=registry-add-too-small]")?.textContent).toBe(DEPOSIT_MINIMUM_UNAVAILABLE);
+  });
+
+  it("Add: on a pool whose own token is wrapped SOL, the wallet's SOL is selectable and posted as the input (LJ 12/5: add with SOL everywhere)", async () => {
+    state.dex = { status: 200, body: { positions: [{ ...meteoraRow(), tokenB: { id: NATIVE_SOL_MINT, symbol: "SOL", decimals: 9 } }] } };
+    state.walletAssets = ADD_WALLET;
+    await render();
+    await openTool("deposit");
+    const panel = container.querySelector("[data-testid=registry-add]")!;
+    await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    const sol = panel.querySelector("dialog")!.querySelector<HTMLButtonElement>(`button[data-mint="${NATIVE_SOL_MINT}"]`)!;
+    expect(sol.getAttribute("aria-disabled")).toBeNull();
+    await act(async () => sol.click());
+    await typeAmount(panel.querySelector<HTMLInputElement>("input#amount")!, "0.5");
+    await afterAddCheck();
+    const posted = (state.dexCalls as [string, { input?: { token: string; amountRaw: string } }][]).filter(([path]) => path.endsWith("/quote-add")).map(([, body]) => body.input);
+    expect(posted).toEqual([{ token: NATIVE_SOL_MINT, amountRaw: "500000000" }]);
   });
 
   it("Add: the server could not price the input (unavailable) keeps Add disabled", async () => {
