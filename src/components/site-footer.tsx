@@ -4,7 +4,7 @@ import { XIcon } from "@/components/x-icon";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import { chromeMessages } from "@/i18n/chrome";
 import { localizedHref } from "@/i18n/links";
-import { APP_ROUTES, BLOG_ROUTES, DOCS_ROUTES, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES, LLMS_TXT_ROUTE } from "@/lib/public-urls";
+import { APP_ROUTES, BLOG_ROUTES, DOCS_ROUTES, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES, LLMS_TXT_ROUTE, MCP_ROUTE } from "@/lib/public-urls";
 import { EXTERNAL_LINK_PROPS, SOCIAL_LINKS } from "@/lib/social-links";
 import { GeckoTerminalAttribution } from "./gecko-terminal-attribution";
 
@@ -34,6 +34,7 @@ export function SiteFooter({ variant = "marketing", locale = DEFAULT_LOCALE }: {
           <Link href={href(APP_ROUTES.rwaPairs)} className={linkClass}>{t.pools}</Link>
           <Link href={href(APP_ROUTES.home)} className={linkClass}>{t.portfolio}</Link>
           <Link href={href(APP_ROUTES.ai)} className={linkClass}>{t.aiAgents}</Link>
+          <Link href={href(MCP_ROUTE)} className={linkClass}>{t.mcp}</Link>
         </FooterGroup>
         <FooterGroup label={t.learnGroup}>
           <Link href={href(GUIDE_ROUTES.learn)} className={linkClass}>{t.learn}</Link>

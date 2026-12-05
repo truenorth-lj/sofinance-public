@@ -125,6 +125,7 @@ describe("navGroup", () => {
         "/fees": "marketing",
         "/learn": "marketing",
         "/learn/[slug]": "marketing",
+        "/mcp": "marketing",
         "/pools/[slug]": "app",
         "/terms": "marketing",
         "/use-cases/[slug]": "marketing",

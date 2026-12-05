@@ -2,9 +2,11 @@ import type { Locale } from "../config";
 import enChrome from "./en/chrome.json";
 import enCommon from "./en/common.json";
 import enGuides from "./en/guides.json";
+import enMcp from "./en/mcp.json";
 import zhHansChrome from "./zh-hans/chrome.json";
 import zhHansCommon from "./zh-hans/common.json";
 import zhHansGuides from "./zh-hans/guides.json";
+import zhHansMcp from "./zh-hans/mcp.json";
 
 /**
  * Message catalogs, one JSON file per product area (namespace) and locale: `messages/<locale>/<namespace>.json`.
@@ -12,9 +14,10 @@ import zhHansGuides from "./zh-hans/guides.json";
  * missing a key does not type-check. catalog.test.ts also checks key sets and ICU placeholders in CI.
  *
  * `chrome` is the header, footer and 404 copy (read directly by those components, see `../chrome.ts`); `common` holds
- * one fixture string; `guides` is the shared chrome of guide and blog articles (server only, via `getT`).
+ * one fixture string; `guides` is the shared chrome of guide and blog articles (server only, via `getT`); `mcp` is
+ * the public CoinGecko RWA MCP intro.
  */
-const en = { chrome: enChrome, common: enCommon, guides: enGuides };
+const en = { chrome: enChrome, common: enCommon, guides: enGuides, mcp: enMcp };
 
 export type Messages = typeof en;
 export type Namespace = keyof Messages;
@@ -23,7 +26,7 @@ export const NAMESPACES = Object.keys(en) as Namespace[];
 
 export const CATALOGS: Readonly<Record<Locale, Messages>> = {
   en,
-  "zh-hans": { chrome: zhHansChrome, common: zhHansCommon, guides: zhHansGuides },
+  "zh-hans": { chrome: zhHansChrome, common: zhHansCommon, guides: zhHansGuides, mcp: zhHansMcp },
 };
 
 type Tree = { readonly [key: string]: string | Tree };

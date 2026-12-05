@@ -22,6 +22,7 @@ describe("coverage", () => {
       "/blog/xstocks-multiplier-explained",
       "/blog/xstocks-xpoints",
       "/faq",
+      "/mcp",
       "/docs",
       "/docs/fee-apr",
       "/docs/risks",
@@ -36,7 +37,7 @@ describe("coverage", () => {
     for (const path of ["/app/portfolio", "/app/rwa-pairs", "/terms", "/fees", "/docs/fees", "/docs/x", "/blog/x", "/learn/x", "/use-cases/x"]) {
       expect(localesFor(path), path).toEqual(["en"]);
     }
-    for (const path of ["/", "/learn", "/blog", "/faq", "/docs", "/docs/risks", "/use-cases/tsla-same-stock-lp", "/pools", "/pools/tsla-tslax", "/blog/dex-evolution"]) {
+    for (const path of ["/", "/learn", "/blog", "/faq", "/mcp", "/docs", "/docs/risks", "/use-cases/tsla-same-stock-lp", "/pools", "/pools/tsla-tslax", "/blog/dex-evolution"]) {
       expect(localesFor(path), path).toEqual(["en", "zh-hans"]);
     }
   });

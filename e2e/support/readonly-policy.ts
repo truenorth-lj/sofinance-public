@@ -5,7 +5,7 @@ import { readonlyTransportFor } from "./readonly-transport";
 const PUBLIC_PAGES = new Set([
   "/", "/app", "/app/portfolio", "/app/portfolio/recovery", "/app/plan", "/app/rwa-pairs", "/app/position-performance",
   "/app/ai", "/docs", "/docs/fee-apr", "/blog",
-  "/faq", "/learn", "/fees", "/docs/risks", "/terms",
+  "/faq", "/learn", "/fees", "/docs/risks", "/terms", "/mcp", "/zh-hans/mcp",
   "/app/sign/AAAA.BBBB", "/app/sign/justonepart",
 ]);
 const PUBLIC_READS = new Set([

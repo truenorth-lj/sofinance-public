@@ -120,6 +120,9 @@ export const GUIDE_ROUTES = {
 /** Plain-language Q&A page (public site, English). */
 export const FAQ_ROUTE = "/faq";
 
+/** Public intro for the CoinGecko RWA MCP server. */
+export const MCP_ROUTE = "/mcp";
+
 /** Plain-text site summary for AI assistants (https://llmstxt.org). */
 export const LLMS_TXT_ROUTE = "/llms.txt";
 

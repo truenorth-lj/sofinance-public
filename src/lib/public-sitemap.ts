@@ -7,13 +7,15 @@ import { poolSitemapEntries } from "@/lib/public-pool-pages";
 import { LOCALE_HTML_LANG } from "@/i18n/config";
 import { COVERAGE, indexedLocalesFor, type Coverage } from "@/i18n/coverage";
 import { localizedPath } from "@/i18n/routing";
-import { APP_ROUTES, BLOG_ROUTES, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES, getCanonicalSiteUrl } from "@/lib/public-urls";
+import { APP_ROUTES, BLOG_ROUTES, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES, MCP_ROUTE, getCanonicalSiteUrl } from "@/lib/public-urls";
 
 /**
  * Last real edit of the hand-written public copy (docs and FAQ). Bump when that copy changes; a build date would
  * claim changes that did not happen.
  */
 export const PUBLIC_COPY_UPDATED = "2026-10-30";
+/** First publish of the CoinGecko RWA MCP intro at /mcp. */
+export const MCP_PAGE_UPDATED = "2026-12-05";
 /** Last legal-copy edit of /terms (#139). Later commits only swapped the marketing header. */
 export const TERMS_UPDATED = "2026-10-24";
 
@@ -39,6 +41,7 @@ export function publicSitemapEntries(buildTime = new Date().toISOString(), extra
     { path: APP_ROUTES.rwaPairs, lastModified: buildTime, changeFrequency: "daily" },
     ...DOCS_PAGES.map((page) => ({ path: page.href, lastModified: PUBLIC_COPY_UPDATED, changeFrequency: "monthly" as const })),
     { path: FAQ_ROUTE, lastModified: PUBLIC_COPY_UPDATED, changeFrequency: "monthly" },
+    { path: MCP_ROUTE, lastModified: MCP_PAGE_UPDATED, changeFrequency: "monthly" },
     { path: LEGAL_ROUTES.terms, lastModified: TERMS_UPDATED, changeFrequency: "yearly" },
     { path: GUIDE_ROUTES.learn, lastModified: GUIDES_UPDATED, changeFrequency: "monthly" },
     ...GUIDE_PAGES.map((page) => ({ path: page.path, lastModified: page.updated, changeFrequency: "monthly" as const })),

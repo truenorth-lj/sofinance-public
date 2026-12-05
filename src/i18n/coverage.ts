@@ -32,6 +32,8 @@ export const COVERAGE: Coverage = {
     "/blog/xstocks-multiplier-explained",
     "/blog/xstocks-xpoints",
     "/faq",
+    // CoinGecko RWA MCP intro.
+    "/mcp",
     "/docs",
     "/docs/fee-apr",
     "/docs/risks",

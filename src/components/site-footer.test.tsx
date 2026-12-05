@@ -31,14 +31,14 @@ describe("SiteFooter", () => {
     expect(marketing).toContain('aria-label="Learn"');
     expect(marketing).toContain('aria-label="Legal"');
     expect(hrefs(marketing)).toEqual(expect.arrayContaining([
-      "/pools", "/app/portfolio", "/app/ai",
+      "/pools", "/app/portfolio", "/app/ai", "/mcp",
       "/learn", "/docs", "/faq", "/fees", "/blog",
       "/docs/risks", "/terms", "/llms.txt",
     ]));
     expect(marketing).toMatch(/<a[^>]*href="\/terms"[^>]*>Terms<\/a>/);
     expect(marketing).not.toContain("Terms of Service");
     expect(hrefs(app)).toEqual(expect.arrayContaining([
-      "/pools", "/app/portfolio", "/app/ai",
+      "/pools", "/app/portfolio", "/app/ai", "/mcp",
       "/learn", "/docs", "/faq", "/fees",
       "/docs/risks", "/terms", "/llms.txt",
     ]));
