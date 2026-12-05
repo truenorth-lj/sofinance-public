@@ -1,0 +1,191 @@
+import { PublicKey } from "@solana/web3.js";
+import {
+  BYREAL_AMM_CONFIG_DISCRIMINATOR, BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR, BYREAL_DYN_TICK_OFFSET_AT, BYREAL_DYN_TICK_OFFSET_LEN,
+  BYREAL_FEE_RATE_DENOMINATOR, BYREAL_PERSONAL_POSITION_LEN, BYREAL_POOL_ACCOUNT_LEN, BYREAL_POOL_DISCRIMINATOR,
+  BYREAL_POSITION_DISCRIMINATOR, BYREAL_TICK_STATE_LEN,
+} from "./constants";
+import { byrealTickArrayStartIndex } from "./pda";
+
+const discOf = (data: Uint8Array) => Buffer.from(data.subarray(0, 8));
+
+function sameDisc(data: Uint8Array, expected: Uint8Array): boolean {
+  return data.length >= 8 && discOf(data).equals(Buffer.from(expected));
+}
+
+export type ByrealPoolState = {
+  ammConfig: string;
+  mint0: string;
+  mint1: string;
+  vault0: string;
+  vault1: string;
+  observation: string;
+  decimals0: number;
+  decimals1: number;
+  tickSpacing: number;
+  liquidity: bigint;
+  sqrtPriceX64: bigint;
+  tickCurrent: number;
+  feeGrowthGlobal0X64: bigint;
+  feeGrowthGlobal1X64: bigint;
+  protocolFeesToken0: bigint;
+  protocolFeesToken1: bigint;
+  /** 0 means the amm config's trade fee applies. Hundredths of a bip (10⁻⁶). */
+  tradeFeeRate: number;
+  /** Bit set = that operation is disabled (0 = open/increase, 1 = decrease). */
+  status: number;
+};
+
+export type ByrealAmmConfig = {
+  protocolFeeRate: number;
+  tradeFeeRate: number;
+  tickSpacing: number;
+  fundFeeRate: number;
+};
+
+export type ByrealPersonalPosition = {
+  nftMint: string;
+  poolId: string;
+  tickLower: number;
+  tickUpper: number;
+  liquidity: bigint;
+  tokenFeesOwed0: bigint;
+  tokenFeesOwed1: bigint;
+  /** Sum of the three on-chain reward slots. Off-chain rewards are not in this account. */
+  rewardOwed: bigint;
+};
+
+const u128 = (data: Buffer, offset: number) => data.readBigUInt64LE(offset) | (data.readBigUInt64LE(offset + 8) << 64n);
+const key = (data: Buffer, offset: number) => new PublicKey(data.subarray(offset, offset + 32)).toBase58();
+
+export function isByrealPoolAccount(data: Uint8Array): boolean {
+  return data.length === BYREAL_POOL_ACCOUNT_LEN && sameDisc(data, BYREAL_POOL_DISCRIMINATOR);
+}
+
+export function isByrealPersonalPosition(data: Uint8Array): boolean {
+  return data.length === BYREAL_PERSONAL_POSITION_LEN && sameDisc(data, BYREAL_POSITION_DISCRIMINATOR);
+}
+
+/**
+ * Packed `PoolState` (bytemuck, plus the 8-byte discriminator). Offsets follow the Rust field order
+ * and were checked against the live SPCX/SPCXx account.
+ */
+export function decodeByrealPool(data: Uint8Array): ByrealPoolState {
+  if (!isByrealPoolAccount(data)) throw new Error("Not a Byreal pool account");
+  const buf = Buffer.from(data);
+  let o = 8;
+  o += 1; // bump
+  const ammConfig = key(buf, o); o += 32;
+  o += 32; // owner
+  const mint0 = key(buf, o); o += 32;
+  const mint1 = key(buf, o); o += 32;
+  const vault0 = key(buf, o); o += 32;
+  const vault1 = key(buf, o); o += 32;
+  const observation = key(buf, o); o += 32;
+  const decimals0 = buf.readUInt8(o); o += 1;
+  const decimals1 = buf.readUInt8(o); o += 1;
+  const tickSpacing = buf.readUInt16LE(o); o += 2;
+  const liquidity = u128(buf, o); o += 16;
+  const sqrtPriceX64 = u128(buf, o); o += 16;
+  const tickCurrent = buf.readInt32LE(o); o += 4;
+  o += 4; // padding3 + padding4
+  const feeGrowthGlobal0X64 = u128(buf, o); o += 16;
+  const feeGrowthGlobal1X64 = u128(buf, o); o += 16;
+  const protocolFeesToken0 = buf.readBigUInt64LE(o); o += 8;
+  const protocolFeesToken1 = buf.readBigUInt64LE(o); o += 8;
+  o += 16 * 4; // swap in/out accumulators
+  const status = buf.readUInt8(o); o += 1;
+  o += 3;
+  const tradeFeeRate = buf.readUInt32LE(o);
+  return {
+    ammConfig, mint0, mint1, vault0, vault1, observation, decimals0, decimals1, tickSpacing, liquidity, sqrtPriceX64,
+    tickCurrent, feeGrowthGlobal0X64, feeGrowthGlobal1X64, protocolFeesToken0, protocolFeesToken1, tradeFeeRate, status,
+  };
+}
+
+/** Borsh `AmmConfig` after its discriminator. `protocolFeeRate` / `fundFeeRate` are shares of the trade fee. */
+export function decodeByrealAmmConfig(data: Uint8Array): ByrealAmmConfig {
+  if (!sameDisc(data, BYREAL_AMM_CONFIG_DISCRIMINATOR) || data.length < 8 + 1 + 2 + 32 + 4 + 4 + 2 + 4) {
+    throw new Error("Not a Byreal amm config account");
+  }
+  const buf = Buffer.from(data);
+  let o = 8 + 1 + 2 + 32;
+  const protocolFeeRate = buf.readUInt32LE(o); o += 4;
+  const tradeFeeRate = buf.readUInt32LE(o); o += 4;
+  const tickSpacing = buf.readUInt16LE(o); o += 2;
+  const fundFeeRate = buf.readUInt32LE(o);
+  return { protocolFeeRate, tradeFeeRate, tickSpacing, fundFeeRate };
+}
+
+export function decodeByrealPersonalPosition(data: Uint8Array): ByrealPersonalPosition {
+  if (!isByrealPersonalPosition(data)) throw new Error("Not a Byreal personal position");
+  const buf = Buffer.from(data);
+  let o = 8 + 1;
+  const nftMint = key(buf, o); o += 32;
+  const poolId = key(buf, o); o += 32;
+  const tickLower = buf.readInt32LE(o); o += 4;
+  const tickUpper = buf.readInt32LE(o); o += 4;
+  const liquidity = u128(buf, o); o += 16;
+  o += 16 + 16; // fee growth checkpoints
+  const tokenFeesOwed0 = buf.readBigUInt64LE(o); o += 8;
+  const tokenFeesOwed1 = buf.readBigUInt64LE(o); o += 8;
+  let rewardOwed = 0n;
+  for (let i = 0; i < 3; i += 1) {
+    o += 16;
+    rewardOwed += buf.readBigUInt64LE(o);
+    o += 8;
+  }
+  return { nftMint, poolId, tickLower, tickUpper, liquidity, tokenFeesOwed0, tokenFeesOwed1, rewardOwed };
+}
+
+/** Trade fee as a fraction (0.00005 = 0.5 bps). A pool rate of 0 uses the amm config. */
+export function byrealTradeFeeFraction(poolTradeFeeRate: number, configTradeFeeRate: number): number | null {
+  const rate = poolTradeFeeRate > 0 ? poolTradeFeeRate : configTradeFeeRate;
+  if (!Number.isInteger(rate) || rate < 0 || rate > BYREAL_FEE_RATE_DENOMINATOR) return null;
+  return rate / BYREAL_FEE_RATE_DENOMINATOR;
+}
+
+function isDynTickArray(data: Uint8Array): boolean {
+  return data.length >= BYREAL_DYN_TICK_OFFSET_AT + BYREAL_DYN_TICK_OFFSET_LEN
+    && Buffer.from(data.subarray(0, 8)).equals(Buffer.from(BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR));
+}
+
+function dynTickAllocated(data: Uint8Array, start: number, tick: number, spacing: number): boolean {
+  const offset = (tick - start) / spacing;
+  if (!Number.isInteger(offset) || offset < 0 || offset >= BYREAL_DYN_TICK_OFFSET_LEN) return false;
+  return data[BYREAL_DYN_TICK_OFFSET_AT + offset] !== 0;
+}
+
+export type ByrealTickArrayAccount = { data: Uint8Array | null; start: number; ticks: number[] };
+
+/**
+ * Rent parts for the ticks an open touches. A missing array is created at `FIRST_CREATE_LEN`
+ * (header plus one tick). Each further new tick, and every new tick in an array that already
+ * exists, adds one `TickState` (168 bytes, no account overhead). A fixed tick array is already
+ * fully allocated, so it adds nothing.
+ */
+export function byrealTickStorageQuote(arrays: ByrealTickArrayAccount[], spacing: number): { missingArrays: number; growthBytes: number } {
+  let missingArrays = 0;
+  let growthBytes = 0;
+  for (const array of arrays) {
+    const here = array.ticks.filter((tick) => byrealTickArrayStartIndex(tick, spacing) === array.start);
+    if (here.length === 0) continue;
+    if (array.data === null) {
+      missingArrays += 1;
+      growthBytes += Math.max(0, here.length - 1) * BYREAL_TICK_STATE_LEN;
+      continue;
+    }
+    if (!isDynTickArray(array.data)) continue;
+    for (const tick of here) {
+      if (!dynTickAllocated(array.data, array.start, tick, spacing)) growthBytes += BYREAL_TICK_STATE_LEN;
+    }
+  }
+  return { missingArrays, growthBytes };
+}
+
+/** Share of the trade fee that stays with LPs. Null when the cuts are not a sane pair of rates. */
+export function byrealLpFeeFraction(protocolFeeRate: number, fundFeeRate: number): number | null {
+  if (!Number.isInteger(protocolFeeRate) || !Number.isInteger(fundFeeRate) || protocolFeeRate < 0 || fundFeeRate < 0) return null;
+  const cut = protocolFeeRate + fundFeeRate;
+  if (cut > BYREAL_FEE_RATE_DENOMINATOR) return null;
+  return (BYREAL_FEE_RATE_DENOMINATOR - cut) / BYREAL_FEE_RATE_DENOMINATOR;
+}

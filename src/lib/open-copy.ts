@@ -390,8 +390,11 @@ const ZH_HANS: OpenCopy = {
       if (match) return `新代币账户租金：约 ${match[1]} SOL。留在你的代币账户中；只有关闭该账户时才能退还。`;
       match = /^Shared account rent: about ([\d.]+) SOL, not refunded\.$/.exec(english);
       if (match) return `共享账户租金：约 ${match[1]} SOL，不退还。`;
-      match = /^Opening sets aside about ([\d.]+) SOL as position rent\. You get it back when you fully withdraw\.$/.exec(english);
-      if (match) return `开仓会预留约 ${match[1]} SOL 作为仓位账户租金。全部提取时退还给你。`;
+      match = /^Opening sets aside about ([\d.]+) SOL as position rent\. You get it back when you fully withdraw\.( Tick-array storage added for your range is shared with the pool and is not returned\.)?$/.exec(english);
+      if (match) {
+        const base = `开仓会预留约 ${match[1]} SOL 作为仓位账户租金。全部提取时退还给你。`;
+        return match[2] ? `${base}为你的区间增加的 tick 数组存储与流动性池共享，不会退还。` : base;
+      }
       match = /^This also creates your (.+) token accounts? in your wallet: about ([\d.]+) SOL rent, which comes back if you close (?:that account|them)\.$/.exec(english);
       if (match) return `这还会在你的钱包中创建 ${match[1]!.split(" and ").join(" 和 ")} 代币账户：约 ${match[2]} SOL 账户租金，关闭账户后退还。`;
       return english;

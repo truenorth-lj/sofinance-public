@@ -14,6 +14,7 @@ describe("own-pool routes", () => {
     expect(isPoolTokenPair(pool, "a", "a")).toBe(false);
     expect(ownPoolConstraints({ maxAccounts: 48 })).toEqual({ maxAccounts: 20, onlyDirectRoutes: true, dexes: "Raydium CLMM" });
     expect(ownPoolConstraints({ maxAccounts: 12 }).maxAccounts).toBe(12);
+    expect(ownPoolConstraints({ maxAccounts: 48 }, "Byreal")).toEqual({ maxAccounts: 20, onlyDirectRoutes: true, dexes: "Byreal" });
   });
   it("accepts only a single full-weight hop through the original pool", () => {
     expect(() => assertOwnPoolRoute(route(), "pool")).not.toThrow();
@@ -26,6 +27,9 @@ describe("own-pool routes", () => {
     const request = vi.fn().mockResolvedValue(route());
     await preferOwnPoolRoute("pool", request, { maxAccounts: 48 });
     expect(request).toHaveBeenCalledExactlyOnceWith(ownPoolConstraints());
+    const byreal = vi.fn().mockResolvedValue(route());
+    await preferOwnPoolRoute("pool", byreal, { maxAccounts: 48 }, "Byreal");
+    expect(byreal).toHaveBeenCalledExactlyOnceWith(ownPoolConstraints({ maxAccounts: 48 }, "Byreal"));
   });
   it.each([new JupiterNoRouteError(), new JupiterHttpError(400, "/quote", null, "No routes found")])(
     "falls back when Jupiter has no route (%s)", async error => {

@@ -94,7 +94,7 @@ describe("summarizeApr7d: the best range's APR at a $1,000 deposit, held only to
 });
 
 describe("summarizeApr7d: every protocol shows the best 7-day range", () => {
-  const protocols: UnifiedProtocol[] = ["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc"];
+  const protocols: UnifiedProtocol[] = ["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "byreal-clmm"];
 
   it.each(protocols)("%s ignores leftover size-fit metadata and shows the highest range", (protocol) => {
     const payload = fresh(cardPayloadWithAprs({ micro: 40, tight: 30, standard: 20, wide: 10 }));

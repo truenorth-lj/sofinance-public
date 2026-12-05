@@ -1,0 +1,74 @@
+import { USDC_MINT } from "@sofinance/engine/ids";
+import { isByrealMoneyOpsEnabled } from "@/lib/protocol-flags";
+import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
+import { JUPITER_SWAP_SLIPPAGE_ROW } from "../add-ui";
+import { conversionFeeLine, solanaDepositFeeHelp } from "../../solana-fee-copy";
+import type { DexDescriptor } from "../types";
+import { BYREAL_CLMM_FEE_POLICY, BYREAL_SWAP_FEE_BPS } from "./fee-policy";
+
+const NOT_YET = NOT_AVAILABLE_MESSAGE;
+
+/**
+ * Byreal CLMM, client-safe. One pool (SPCX/SPCXx). Open is two steps: an empty position,
+ * then the deposit. Add, partial reduce and full close are on when money ops are on.
+ * Claim and compound are not: a decrease already sends the position's accrued fees.
+ *
+ * `moneyOps` follows `isByrealMoneyOpsEnabled()` in the app (on in production and development,
+ * off in preview). Tests build either variant explicitly.
+ */
+export function byrealClmmDescriptorFor(moneyOps: boolean): DexDescriptor {
+  const on = (value: typeof SUPPORTED) => (moneyOps ? value : unsupported(NOT_YET));
+  return Object.freeze({
+    id: "byreal-clmm",
+    chain: "solana",
+    displayName: "Byreal",
+    meta: Object.freeze({
+      rangeUnit: "tick" as const,
+      maxRangeUnitsPerPosition: null,
+      rangeUnitBounds: Object.freeze({ min: -443_636, max: 443_636 }),
+      openSteps: moneyOps ? Object.freeze({ min: 2, max: 2 }) : Object.freeze({ min: 1, max: 1 }),
+      rent: !moneyOps ? null : Object.freeze({
+        refundableOnClose: true,
+        /** Position (281 B, 2,077,720) + NFT mint with metadata (460 B, 2,987,040) + NFT account (170 B, 1,513,840) = 6,578,600 lamports. */
+        disclosure: "Opening sets aside about 0.0066 SOL as position rent. You get it back when you fully withdraw. Tick-array storage added for your range is shared with the pool and is not returned.",
+        planEstimateSol: "0.0066",
+      }),
+      approvals: "none" as const,
+      positionCosigner: moneyOps ? "nft-mint" as const : "none" as const,
+      addressCase: "exact" as const,
+      feePolicy: BYREAL_CLMM_FEE_POLICY,
+      feeCopy: Object.freeze({
+        open: solanaDepositFeeHelp(BYREAL_SWAP_FEE_BPS),
+        add: solanaDepositFeeHelp(BYREAL_SWAP_FEE_BPS),
+        withdrawUsdc: conversionFeeLine(BYREAL_SWAP_FEE_BPS),
+      }),
+      depositInputs: moneyOps
+        ? Object.freeze({ poolTokens: true, extra: Object.freeze([{ id: USDC_MINT, symbol: "USDC", decimals: 6 }]) })
+        : Object.freeze({ poolTokens: true, extra: Object.freeze([]) }),
+      ...(moneyOps ? { addUi: Object.freeze({ fixedSwapSlippage: JUPITER_SWAP_SLIPPAGE_ROW }) } : {}),
+    }),
+    capabilities: Object.freeze({
+      open: on(SUPPORTED),
+      deposit: on(SUPPORTED),
+      withdraw: moneyOps
+        ? Object.freeze({ supported: true as const, partial: true, partialLeavesFees: false })
+        : Object.freeze({ supported: false as const, reason: NOT_YET }),
+      withdrawOutputs: moneyOps ? Object.freeze(["pool-tokens"] as const) : Object.freeze([] as const),
+      claim: unsupported(NOT_YET),
+      compound: unsupported(NOT_YET),
+      plan: unsupported(NOT_YET),
+      performance: unsupported(NOT_YET),
+      exitPreview: unsupported(NOT_YET),
+      rangeDisplay: "price" as const,
+      manualAdd: false,
+      signer: "solana-wallet" as const,
+    }),
+    ui: Object.freeze({
+      openUi: moneyOps ? "registry" as const : "none" as const,
+      useDescriptorPlanTerms: moneyOps,
+      listPositions: true,
+    }),
+  });
+}
+
+export const byrealClmmDescriptor: DexDescriptor = byrealClmmDescriptorFor(isByrealMoneyOpsEnabled());

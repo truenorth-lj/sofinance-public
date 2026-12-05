@@ -39,7 +39,7 @@ const BASELINE_CEILING = { imports: 0, branches: 8 } as const;
 
 /** Every DEX id spelling (canonical + legacy) and chain string that must not drive a branch outside src/lib/dex. */
 const DEX_BRANCH_LITERALS: ReadonlySet<string> = new Set([
-  "raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "rhc-uniswap-v4", "solana", "robinhood", "robinhood-chain",
+  "raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "byreal-clmm", "rhc-uniswap-v4", "solana", "robinhood", "robinhood-chain",
 ]);
 
 /** Third-party DEX SDKs. */

@@ -147,13 +147,15 @@ export type DepositSide<S extends string> = { side: S; mint: string; spend: bigi
  */
 export async function depositSwapLegs<S extends string>(input: {
   sides: readonly DepositSide<S>[]; inputMint: string; owner: string; legBps: number; constraints: JupiterRouteConstraints;
+  /** When set, a swap of this pool's two tokens is asked to use this pool (and its venue label). */
+  ownPool?: { poolId: string; mintA: string; mintB: string; dex?: string };
 }) {
   const legs = await Promise.all(input.sides.map(async (side) => {
     if (!side.swapped) return { side: side.side, minOut: side.spend, route: null as BuildRoute | null };
     // buildRoute validates the requested fee rate and writable fee recipient. A valid input-mint fee can floor to zero raw units.
     const leg = await feeSwapLeg({
       wallet: input.owner, inputMint: input.inputMint, outputMint: side.mint, spend: side.spend, feeBps: input.legBps,
-      inputFee: input.legBps > 0, build: true, constraints: input.constraints,
+      inputFee: input.legBps > 0, build: true, constraints: input.constraints, ...(input.ownPool ? { ownPool: input.ownPool } : {}),
     });
     return { side: side.side, minOut: leg.minOut, route: leg.route as BuildRoute | null };
   }));

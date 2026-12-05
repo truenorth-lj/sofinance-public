@@ -40,7 +40,7 @@ const BASELINE_CEILING = { tables: 1 } as const;
 
 /** Canonical DEX ids plus the one-release legacy alias; chain strings are not keys of these tables. */
 const DEX_TABLE_KEYS: ReadonlySet<string> = new Set([
-  "raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "rhc-uniswap-v4",
+  "raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "byreal-clmm", "rhc-uniswap-v4",
 ]);
 
 /** Real test files, plus the contract-suite harness. Nothing else is exempt. */

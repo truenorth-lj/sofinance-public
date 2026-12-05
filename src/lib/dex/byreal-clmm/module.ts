@@ -1,0 +1,31 @@
+import { isByrealMoneyOpsEnabled } from "@/lib/protocol-flags";
+import type { PublicPoolReads } from "../public-pool-read";
+import type { DexModule } from "../registry";
+import { byrealClmmDescriptor } from "./descriptor";
+
+/** Read ops stay on when money ops are switched off, so a wallet can still see a position. */
+export const BYREAL_READ_OPS: ReadonlySet<string> = new Set(["positions"]);
+
+/** Generic route ops that move tokens. Claim and compound stay off: a decrease already pays accrued fees. */
+export const BYREAL_MONEY_OPS: ReadonlySet<string> = new Set([
+  "quote-open", "open-ranges", "open", "quote-add", "add", "withdraw", "recovery",
+]);
+
+export const byrealClmmModule: DexModule = Object.freeze({
+  descriptor: byrealClmmDescriptor,
+  publicPoolReads: Object.freeze({
+    snapshotBacked: false,
+    rangeAprUnavailableMessage: "Byreal range APR is not available for this pool.",
+    discovery: Object.freeze({
+      enabled: () => isByrealMoneyOpsEnabled(),
+      read: async () => (await import("./pairs.server")).discoverByrealPairs(),
+    }),
+    rangeApr: Object.freeze({
+      enabled: () => false,
+      read: async () => null,
+    }),
+  } satisfies PublicPoolReads),
+  adapter: async () => (await import("./adapter.server")).createByrealClmmAdapter(),
+  portfolioAccountKeys: async (ids) => (await import("./positions.server")).byrealPortfolioAccountKeys(ids),
+  enabled: (op: string) => BYREAL_READ_OPS.has(op) || (BYREAL_MONEY_OPS.has(op) && isByrealMoneyOpsEnabled()),
+});

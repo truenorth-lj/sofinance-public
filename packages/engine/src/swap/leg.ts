@@ -3,7 +3,7 @@ import type { JupiterRouteConstraints } from "../jupiter-route-retry";
 import type { JupiterRetryBudget } from "../jupiter/client";
 import { computeSwapFee, netSwapInput, type SwapFeeConfig } from "./fee";
 import { buildRoute, quoteRoute, type QuoteRoute } from "./jupiter";
-import { isPoolTokenPair, preferOwnPoolRoute, type OwnPool } from "./own-pool";
+import { isPoolTokenPair, ownPoolDex, preferOwnPoolRoute, type OwnPool } from "./own-pool";
 
 /** Deposits reserve nothing up front: every swap leg from the input mint
  * (SOL, USDC, stock tokens) carries Jupiter `platformFeeBps` in the input mint,
@@ -69,7 +69,7 @@ export async function feeSwapLeg(input: {
     return { inputMint, outputMint, spend, feeAmount, feeInRoute, minOut: BigInt(route.otherAmountThreshold), route };
   }
   const route = input.ownPool && isPoolTokenPair(input.ownPool, inputMint, outputMint)
-    ? await preferOwnPoolRoute(input.ownPool.poolId, request, constraints)
+    ? await preferOwnPoolRoute(input.ownPool.poolId, request, constraints, ownPoolDex(input.ownPool))
     : await request();
   return { inputMint, outputMint, spend, feeAmount, feeInRoute, minOut: BigInt(route.otherAmountThreshold), route };
 }

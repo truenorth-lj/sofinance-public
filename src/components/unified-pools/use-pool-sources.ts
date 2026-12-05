@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { isByrealMoneyOpsEnabled } from "@/lib/protocol-flags";
 import { RWA_PAIRS_LIST_PATH, fetchRwaPairsList } from "@/lib/rwa-pairs-list";
 import type { SnapshotSourceTime } from "@/lib/snapshot-updated";
 import type { TokenIconMap } from "@/lib/token-icons/map";
@@ -13,13 +14,14 @@ export type UnifiedPoolFlags = {
   rhc: boolean;
 };
 
-export type PoolSourceId = "raydium" | "orca" | "meteora" | "rhc";
+export type PoolSourceId = "raydium" | "orca" | "meteora" | "rhc" | "byreal";
 
 export const SOURCE_ERROR: Record<PoolSourceId, string> = {
   raydium: "Raydium pools could not be loaded right now. Refresh to try again.",
   orca: "Orca pools could not be loaded right now.",
   meteora: "Meteora pools could not be loaded right now.",
   rhc: "Robinhood Chain pools could not be loaded right now. SoFinance could not reach the chain or its price source.",
+  byreal: "Byreal pools could not be loaded right now.",
 };
 
 /** `icons`: token icon links stored by the daily refresh, served with `/api/rwa-pairs` (`tokenIcons`). */
@@ -97,6 +99,12 @@ export const POOL_SOURCES: readonly PoolSourceSpec[] = [
     source: "meteora",
     url: "/api/protocol-pools?protocol=meteora-dlmm",
     enabled: (flags) => flags.meteora,
+    map: (raw) => ({ rows: (raw as ProtocolPoolsBody).pairs }),
+  },
+  {
+    source: "byreal",
+    url: "/api/protocol-pools?protocol=byreal-clmm",
+    enabled: () => isByrealMoneyOpsEnabled(),
     map: (raw) => ({ rows: (raw as ProtocolPoolsBody).pairs }),
   },
   {

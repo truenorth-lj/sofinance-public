@@ -10,6 +10,7 @@ import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
 import type { WalletAsset } from "@sofinance/engine/wallet-types";
 import { LocaleProvider } from "@/i18n/locale-context";
 import { JUPITER_SWAP_SLIPPAGE_ROW, dexDescriptors } from "@/lib/dex/client";
+import { byrealClmmDescriptorFor } from "@/lib/dex/byreal-clmm/descriptor";
 import { orcaWhirlpoolDescriptorFor } from "@/lib/dex/orca-whirlpool/descriptor";
 import { testKeypair } from "@/lib/test-support/send-fixtures";
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
@@ -43,7 +44,7 @@ const ASSETS = [
   walletAsset(NATIVE_SOL_MINT, 9, "2000000000", { kind: "native", tokenProgram: null }),
 ];
 
-function position(source: "meteora-dlmm" | "orca-whirlpool"): UnifiedPosition {
+function position(source: "meteora-dlmm" | "orca-whirlpool" | "byreal-clmm"): UnifiedPosition {
   return {
     key: `${source}:${POSITION}`, source, chain: "solana", nativeId: POSITION, poolId: POOL,
     tokenA: { id: MINT_A, symbol: "TSLA", decimals: 6 }, tokenB: { id: MINT_B, symbol: "TSLAx", decimals: 8 },
@@ -131,6 +132,31 @@ describe("registry Add through the shared panel", () => {
   });
 });
 
+describe("Byreal Add through the shared panel", () => {
+  it("offers USDC, dims SOL, and posts the existing quote body", async () => {
+    const descriptor = byrealClmmDescriptorFor(true);
+    await render(createElement(RegistryPositionTool, {
+      position: position("byreal-clmm"), descriptor, capabilities: descriptor.capabilities, view: "deposit",
+      balances: {}, assets: ASSETS, symbolOf: (token) => token.symbol ?? "?", onConfirmed: () => undefined,
+    }));
+    const panel = container.querySelector("[data-testid=registry-add]")!;
+    expect(panel.querySelector("input#tolerance")).toBeNull();
+    expect(panel.textContent).toContain("Advanced settings · Jupiter transaction slippage 0.5%(fixed)");
+    await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    const dialog = panel.querySelector("dialog")!;
+    const sol = dialog.querySelector(`[data-mint="${NATIVE_SOL_MINT}"]`)!;
+    expect(sol.getAttribute("aria-disabled")).toBe("true");
+    const usdc = dialog.querySelector<HTMLButtonElement>(`button[data-mint="${USDC_MINT}"]`)!;
+    await act(async () => usdc.click());
+    await typeAmount("1.5");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+    await settle();
+    expect(calls).toContainEqual(["/api/dex/byreal-clmm/quote-add", {
+      owner: WALLET, positionKey: `byreal-clmm:${POSITION}`, input: { token: USDC_MINT, amountRaw: "1500000" },
+    }]);
+  });
+});
+
 describe("Raydium Add stays on the shared panel", () => {
   it("keeps the editable tolerance, the quote preview, and every eligible wallet asset selectable", async () => {
     const descriptor = dexDescriptors.descriptorFor("raydium-clmm")!;
@@ -199,6 +225,8 @@ describe("Add descriptor data", () => {
     const meteora = dexDescriptors.descriptorFor("meteora-dlmm")!;
     const orca = orcaWhirlpoolDescriptorFor(true);
     const readOnly = orcaWhirlpoolDescriptorFor(false);
+    const byreal = byrealClmmDescriptorFor(true);
+    const byrealOff = byrealClmmDescriptorFor(false);
     expect(raydium.meta.addUi?.priceTolerance).toMatchObject({ minPercent: 0, maxPercent: 5, stepPercent: 0.1, defaultPercent: "1.0" });
     expect(raydium.meta.addUi?.fixedSwapSlippage).toBe(JUPITER_SWAP_SLIPPAGE_ROW);
     expect(meteora.meta.addUi?.priceTolerance).toBeUndefined();
@@ -212,13 +240,20 @@ describe("Add descriptor data", () => {
     expect(orca.capabilities.withdrawOutputs).toEqual(["pool-tokens"]);
     expect(meteora.meta.depositInputs.extra.map((token) => token.symbol)).toEqual(["USDC"]);
     expect(orca.meta.depositInputs.extra.map((token) => token.symbol)).toEqual(["USDC"]);
+    expect(byreal.meta.addUi?.fixedSwapSlippage).toBe(JUPITER_SWAP_SLIPPAGE_ROW);
+    expect(byreal.meta.addUi?.priceTolerance).toBeUndefined();
+    expect(byreal.meta.depositInputs.extra.map((token) => token.symbol)).toEqual(["USDC"]);
+    expect(byreal.meta.feePolicy.open).toEqual({ kind: "swap-input-bps", bps: 10 });
+    expect(byrealOff.meta.addUi).toBeUndefined();
+    expect(byrealOff.ui?.openUi).toBe("none");
+    expect(byrealOff.capabilities.open.supported).toBe(false);
   });
 
   it("does not branch the shared panel on a DEX id", () => {
     const section = readFileSync(resolve("src/components/add-liquidity-section.tsx"), "utf8");
     const form = readFileSync(resolve("src/components/unified-positions/registry-add-form.tsx"), "utf8");
     for (const source of [section, form]) {
-      expect(source).not.toMatch(/raydium-clmm|meteora-dlmm|orca-whirlpool/);
+      expect(source).not.toMatch(/raydium-clmm|meteora-dlmm|orca-whirlpool|byreal-clmm/);
       expect(source).not.toMatch(/protocol\s*===/);
     }
   });
