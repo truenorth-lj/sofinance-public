@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { AprLineChart, type AprChartSeries } from "./apr-chart";
 import type { DailyAprPoint } from "../lib/apr-series";
+import { GeckoTerminalAttribution } from "./gecko-terminal-attribution";
+import { dailySeriesUsesGeckoTerminal } from "@/lib/gecko-attribution";
 
 export type PoolDailyAprResponse = {
   poolId: string;
@@ -110,6 +112,9 @@ export function PoolDailyAprChart({
         nowSeconds={evaluatedAt}
         emptyLabel={data ? "No daily volume/TVL pair in this range." : "Loading pool daily APR…"}
       />
+      {data && dailySeriesUsesGeckoTerminal(data.sources) && data.points.some((point) => point.aprPct !== null) ? (
+        <GeckoTerminalAttribution />
+      ) : null}
       <details className="rounded-2xl border border-white/10 p-3 text-xs leading-5 text-smoke">
         <summary className="cursor-pointer font-semibold">Details: daily APR data sources</summary>
         <p className="mt-3">{[

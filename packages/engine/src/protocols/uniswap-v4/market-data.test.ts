@@ -86,7 +86,7 @@ describe("uniswap-v4-rhc market data (DexScreener / GeckoTerminal captures, 2026
     const fee = { zeroForOne: 50, oneForZero: 50 };
     expect(poolAprFromMarket({ source: "dexscreener", volume24hUsd: 1, tvlUsd: 1, txns24h: null, reserves: null }, fee).attribution).toBeNull();
     expect(poolAprFromMarket({ source: "geckoterminal", volume24hUsd: 1, tvlUsd: 1, txns24h: null, reserves: null }, fee).attribution)
-      .toEqual({ text: "Data: GeckoTerminal", url: "https://www.geckoterminal.com" });
+      .toEqual({ text: "On-chain data provided by GeckoTerminal", url: "https://www.geckoterminal.com?utm_source=sofinance&utm_medium=referral" });
   });
 });
 

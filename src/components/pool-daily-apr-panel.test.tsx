@@ -40,5 +40,22 @@ describe("PoolDailyAprChart (position page)", () => {
     expect(text).toContain("Raydium 7d feeApr 3.91%");
     expect(text).not.toMatch(/30d|2\.88/);
     expect(text).not.toMatch(/backtest|\bearn\b|yield|APY|guaranteed|open source/i);
+    expect(text).not.toContain("On-chain data provided by");
+  });
+
+  it("credits GeckoTerminal only when the daily volume came from it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({
+      poolId: "pool", label: "Pool fee APR (daily, estimated)", assumptions: "x", feeRate: 0.0005,
+      published: { dayFeeApr: null, weekFeeApr: null, monthFeeApr: null },
+      points: [{ time: 1791331200, date: "2026-10-07", aprPct: 3.14 }],
+      sources: ["https://api.geckoterminal.com/api/v2/networks/solana/pools/{pool}/ohlcv/day (USD volume)"],
+      fetchedAt: "2026-10-09T06:00:00.000Z",
+    }) })));
+    await act(async () => { root.render(createElement(PoolDailyAprChart, { poolId: "pool", nowSeconds: 1791504000 })); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+    const link = container.querySelector("[data-testid=gecko-terminal-attribution]");
+    expect(link?.textContent).toContain("On-chain data provided by");
+    expect(link?.getAttribute("href")).toBe("https://www.geckoterminal.com?utm_source=sofinance&utm_medium=referral");
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/brand/geckoterminal-lockup-on-dark.svg");
   });
 });

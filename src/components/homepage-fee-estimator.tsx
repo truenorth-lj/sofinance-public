@@ -12,6 +12,7 @@ import { usePoolYield } from "./plan/use-pool-yield";
 import { poolPlanBasis, projectOnBasis } from "./plan/pool-plan-basis";
 import { homepageCopy } from "@/lib/homepage-copy";
 import { useHomepageCopy } from "@/lib/use-homepage-copy";
+import { GeckoTerminalAttribution } from "./gecko-terminal-attribution";
 
 const EN = homepageCopy("en");
 export const ESTIMATOR_TITLE = EN.estimator.title;
@@ -129,6 +130,7 @@ export function HomepageFeeEstimator({ pools, apr, apr7d, group }: {
     {best && day && !unavailable ? <p className="mt-3 text-[12px] leading-5 text-smoke" data-testid="estimator-basis">
       {`${copy.estimator.feeAprLabel(copy.estimator.windowAvg(best))} ${formatPct(day.cappedAprPct)}`}
     </p> : null}
+    {best && day && !unavailable ? <p className="mt-2"><GeckoTerminalAttribution /></p> : null}
     <p className="mt-1 text-[12px] leading-5 text-smoke" data-testid="estimator-risk">{copy.estimator.risk}</p>
   </section>;
 }

@@ -15,6 +15,8 @@ import { rangeAprPayload } from "@/lib/range-apr/display-policy";
 import type { PoolRangeAprPayload } from "@/lib/range-apr/types";
 import { estimateForSelection, type SelectionEstimate, type TickRange } from "@/lib/range-apr/selection";
 import { BrandMark } from "../brand-mark";
+import { GeckoTerminalAttribution } from "../gecko-terminal-attribution";
+import { isGeckoTerminalVolume } from "@/lib/gecko-attribution";
 import { InfoTip } from "../info-tip";
 import type { PoolRangeAprState } from "./use-pool-range-apr";
 
@@ -96,6 +98,9 @@ function Headline({ apr, sized, preview, selection, best, others }: {
           </span>
         </p>
       )}
+      {apr.status === "ready" && isGeckoTerminalVolume(apr.data.sample.volumeSource) ? (
+        <p className="mt-3"><GeckoTerminalAttribution /></p>
+      ) : null}
     </div>
   );
 }

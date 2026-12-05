@@ -13,6 +13,7 @@ import { isThinPlanSample, type PlanYieldComparison } from "@/lib/lp-plan-yield"
 import { LEGACY_PLAN_TERMS, planCutCopy, type PlanPoolTerms } from "@/lib/lp-plan-pool-terms";
 import { bestAprCopy, completeDaysCopy, daysWord, formatAmount, formatCents, formatCost, formatPct, formatSigned, formatSignedPct } from "./format";
 import type { ChartStatus } from "./comparison-chart";
+import { GeckoTerminalAttribution } from "../gecko-terminal-attribution";
 
 const labelPill =
   "inline-flex h-6 items-center whitespace-nowrap rounded-full border px-2.5 font-data text-[10px] uppercase tracking-[0.14em]";
@@ -161,6 +162,9 @@ export function OutcomePanel({
                 : terms.tokensExitLabel ? `${terms.tokensExitLabel}; price exposure stays` : "The tokens, price exposure stays"}
             </Row>
           </dl>
+          <div className="mt-2">
+            <GeckoTerminalAttribution />
+          </div>
 
           <div className="mt-auto pt-6">
             <p className="mb-4 text-xs leading-relaxed text-smoke">

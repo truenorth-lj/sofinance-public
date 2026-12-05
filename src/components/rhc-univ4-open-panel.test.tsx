@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { OpenFlowResult } from "@sofinance/engine/protocols/uniswap-v4/open-flow";
+import { GECKOTERMINAL_ATTRIBUTION } from "@sofinance/engine/protocols/uniswap-v4/market-data";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +18,7 @@ const SPCX = "0x4a0E65A3EcceC6dBe60AE065F2e7bb85Fae35eEa", SPCXON = "0x9B8294F24
 const USER = "0x2222222222222222222222222222222222222222";
 const apr = (source: "dexscreener" | "geckoterminal") => ({
   estimated: true as const, label: { zh: "估計", en: "Estimated" }, source, estimatedPoolFeeAprPct: 7.5, volume24hUsd: 1, tvlUsd: 1, feeRatePips: 100,
-  attribution: source === "geckoterminal" ? { text: "Data: GeckoTerminal" as const, url: "https://www.geckoterminal.com" as const } : null,
+  attribution: source === "geckoterminal" ? GECKOTERMINAL_ATTRIBUTION : null,
 }) as unknown as RhcPoolView["estimatedApr"];
 const pool = (over: Partial<RhcPoolView> = {}): RhcPoolView => ({
   poolId: `0x${"ab".repeat(32)}`, status: "listed", tick: -1, price: 0.9999,

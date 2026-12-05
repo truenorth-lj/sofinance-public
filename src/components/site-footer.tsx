@@ -6,6 +6,7 @@ import { chromeMessages } from "@/i18n/chrome";
 import { localizedHref } from "@/i18n/links";
 import { APP_ROUTES, BLOG_ROUTES, DOCS_ROUTES, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES, LLMS_TXT_ROUTE } from "@/lib/public-urls";
 import { EXTERNAL_LINK_PROPS, SOCIAL_LINKS } from "@/lib/social-links";
+import { GeckoTerminalAttribution } from "./gecko-terminal-attribution";
 
 export const SITE_TAGLINE = chromeMessages(DEFAULT_LOCALE).footer.tagline;
 /** Stays English on every locale: region and legal wording is translated only in the legal PR, after LJ's review. */
@@ -61,6 +62,9 @@ export function SiteFooter({ variant = "marketing", locale = DEFAULT_LOCALE }: {
         </nav>
       </div>
       <p>{SITE_REGION_LINE}</p>
+      <p>
+        <GeckoTerminalAttribution locale={locale} />
+      </p>
     </footer>
   );
 }

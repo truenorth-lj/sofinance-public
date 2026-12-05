@@ -16,6 +16,10 @@ describe("SiteFooter", () => {
     const html = renderToStaticMarkup(createElement(SiteFooter, { variant: "marketing" }));
     expect(html).toContain(`SoFinance · ${SITE_TAGLINE}`);
     expect(html).toContain(SITE_REGION_LINE);
+    expect(html).toContain("On-chain data provided by");
+    expect(html).toContain('href="https://www.geckoterminal.com?utm_source=sofinance&amp;utm_medium=referral"');
+    expect(html).toContain('src="/brand/geckoterminal-lockup-on-dark.svg"');
+    expect(html).toContain('alt="GeckoTerminal"');
     expect(html).not.toContain("Raydium CLMM tool");
     expect(html).toContain("llms.txt");
   });
@@ -40,6 +44,9 @@ describe("SiteFooter", () => {
     ]));
     expect(hrefs(app)).not.toContain("/blog");
     expect(app).not.toContain("Blog");
+    const zh = renderToStaticMarkup(createElement(SiteFooter, { variant: "marketing", locale: "zh-hans" }));
+    expect(zh).toContain("链上数据由");
+    expect(zh).toContain('src="/brand/geckoterminal-lockup-on-dark.svg"');
   });
 
   it("is rendered on the terms page", () => {
