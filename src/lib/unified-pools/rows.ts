@@ -35,7 +35,7 @@ export type SolanaPoolRow = {
   unsupported?: { issues: string[]; mints?: string[] };
 };
 
-const SOLANA_PROTOCOLS = new Set<UnifiedProtocol>(["raydium-clmm", "orca-whirlpool", "meteora-dlmm"]);
+const SOLANA_PROTOCOLS = new Set<UnifiedProtocol>(["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "byreal-clmm"]);
 
 export function solanaPool(row: SolanaPoolRow): UnifiedPool {
   const protocol = (SOLANA_PROTOCOLS.has(row.protocol as UnifiedProtocol) ? row.protocol : "raydium-clmm") as UnifiedProtocol;

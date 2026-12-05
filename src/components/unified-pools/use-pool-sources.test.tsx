@@ -68,7 +68,7 @@ async function cleanup() {
 
 describe("POOL_SOURCES table", () => {
   it("lists each source with a url and a map, and enables optional protocols from flags", () => {
-    expect(POOL_SOURCES.map((spec) => spec.source)).toEqual(["raydium", "orca", "meteora", "rhc"]);
+    expect(POOL_SOURCES.map((spec) => spec.source)).toEqual(["raydium", "orca", "meteora", "byreal", "rhc"]);
     for (const spec of POOL_SOURCES) {
       expect(spec.url).toMatch(/^\/api\//);
       expect(typeof spec.map).toBe("function");
@@ -94,6 +94,7 @@ describe("usePoolSources", () => {
       { chain: "robinhood", fetchedAt: "2026-11-12T00:01:00.000Z", stale: false },
     ]);
     expect(requested.some((url) => url.startsWith("/api/rwa-pairs"))).toBe(true);
+    expect(requested.some((url) => url.includes("byreal-clmm"))).toBe(true);
     expect(requested.some((url) => url.includes("uniswap-v4-rhc"))).toBe(true);
     expect(requested.some((url) => url.includes("orca-whirlpool") || url.includes("meteora-dlmm"))).toBe(false);
     await cleanup();

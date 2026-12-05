@@ -119,7 +119,7 @@ beforeEach(() => {
     if (url.pathname.startsWith("/api/dex/")) {
       state.dexCalls.push([url.pathname, JSON.parse(String(init?.body))]);
       // The read-only Orca list holds nothing for this wallet.
-      if (url.pathname === "/api/dex/orca-whirlpool/positions") return Response.json({ positions: [] });
+      if (url.pathname === "/api/dex/orca-whirlpool/positions" || url.pathname === "/api/dex/byreal-clmm/positions") return Response.json({ positions: [] });
       if (url.pathname.endsWith("/performance")) return Response.json(state.performance.body, { status: state.performance.status });
       if (url.pathname.endsWith("/quote-add")) return Response.json(state.quoteAdd.body, { status: state.quoteAdd.status });
       if (!url.pathname.endsWith("/positions")) {
@@ -163,7 +163,7 @@ describe("/app My positions with registry DEXes", () => {
   it("lists the wallet's served-DEX positions in the Solana group; the row has Compound, Add, Withdraw and Activity and opens its detail", async () => {
     await render();
     // Portfolio reads the position's Performance report once for its row and totals (value, unclaimed and cumulative fees).
-    expect(state.dexCalls).toEqual([["/api/dex/meteora-dlmm/positions", { owner: WALLET }], ["/api/dex/orca-whirlpool/positions", { owner: WALLET }]]);
+    expect(state.dexCalls).toEqual([["/api/dex/meteora-dlmm/positions", { owner: WALLET }], ["/api/dex/orca-whirlpool/positions", { owner: WALLET }], ["/api/dex/byreal-clmm/positions", { owner: WALLET }]]);
     expect(portfolioCalls.map((call) => call.positions)).toEqual([[{ key: KEY }]]);
     // No tabs, panels or details under the row (LJ 11/14): the Meteora row carries its own buttons.
     expect(container.querySelector("#compound-view")).toBeNull();

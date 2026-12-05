@@ -14,7 +14,7 @@ import type { PoolSource } from "@/lib/pool-sources/types";
 
 describe("DEX ids", () => {
   it("has one canonical spelling for each DEX id and rejects the retired RHC alias", () => {
-    expect(DEX_IDS).toEqual(["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc"]);
+    expect(DEX_IDS).toEqual(["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "byreal-clmm"]);
     expect(normalizeDexId("uniswap-v4-rhc")).toBe("uniswap-v4-rhc");
     expect(normalizeDexId("rhc-uniswap-v4")).toBeNull();
     expect(normalizeDexId("toString")).toBeNull();

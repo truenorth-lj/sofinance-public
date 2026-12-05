@@ -31,6 +31,7 @@ describe("compoundAllRows: only positions that still have fees", () => {
       candidate({ source: "raydium-clmm", nativeId: "unread" }, { unclaimedFeesUsd: null }),
       candidate({ source: "raydium-clmm", nativeId: "closed", liquidity: "0" }),
       candidate({ source: "meteora-dlmm", nativeId: "nocompound" }, { compoundSupported: false }),
+      candidate({ source: "byreal-clmm", nativeId: "byreal" }),
       candidate({ source: "uniswap-v4-rhc", nativeId: "rhc" }),
     ], descriptorFor)).toEqual([]);
     // A read-only Orca (money ops off) has no compound flow, so its position stays out even with fees.

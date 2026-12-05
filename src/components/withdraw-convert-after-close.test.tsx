@@ -60,6 +60,7 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 const DEX_POSITIONS = "/api/dex/meteora-dlmm/positions";
 // The read-only Orca positions list is the other registry read on the page (no rows here).
 const ORCA_POSITIONS = "/api/dex/orca-whirlpool/positions";
+const BYREAL_POSITIONS = "/api/dex/byreal-clmm/positions";
 // Rows read their performance reports for their values; that read is not part of the withdrawal.
 const REPORTS = "/api/portfolio";
 const urlOf = (input: unknown) => new URL(String(input), "http://x").pathname;
@@ -80,7 +81,7 @@ it("prepares and prompts step 2 after step 1 confirms, even though the closed po
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
     const path = urlOf(input);
     calls.push(path);
-    if (path === DEX_POSITIONS || path === ORCA_POSITIONS) return Response.json({ positions: [] });
+    if (path === DEX_POSITIONS || path === ORCA_POSITIONS || path === BYREAL_POSITIONS) return Response.json({ positions: [] });
     if (path === "/api/withdraw-status") {
       // Step 1 confirmed: the balances refresh now reads the burned position NFT as gone.
       mocks.setState(null);
@@ -96,7 +97,7 @@ it("prepares and prompts step 2 after step 1 confirms, even though the closed po
   await click("Resume withdrawal", view);
   await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
 
-  expect(calls.filter((path) => path !== DEX_POSITIONS && path !== ORCA_POSITIONS && path !== REPORTS)).toEqual(["/api/withdraw-status", "/api/withdraw-quote", "/api/withdraw-prepare"]);
+  expect(calls.filter((path) => path !== DEX_POSITIONS && path !== ORCA_POSITIONS && path !== BYREAL_POSITIONS && path !== REPORTS)).toEqual(["/api/withdraw-status", "/api/withdraw-quote", "/api/withdraw-prepare"]);
   expect(calls).toContain(DEX_POSITIONS);
   // Step 2 reached the wallet.
   expect(mocks.sign).toHaveBeenCalledOnce();
@@ -135,7 +136,7 @@ it("releases the pinned panel once the withdrawal finishes", async () => {
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
     const path = urlOf(input);
     calls.push(path);
-    if (path === DEX_POSITIONS || path === ORCA_POSITIONS) return Response.json({ positions: [] });
+    if (path === DEX_POSITIONS || path === ORCA_POSITIONS || path === BYREAL_POSITIONS) return Response.json({ positions: [] });
     if (path === "/api/withdraw-status") { mocks.setState(null); return Response.json({ status: "success" }); }
     return Response.json({ error: `unexpected ${path}` }, { status: 500 });
   }));
@@ -159,7 +160,7 @@ it.each([["hangs", () => new Promise<Response>(() => {})], ["fails (500)", () =>
       const path = urlOf(input);
       calls.push(path);
       if (path === DEX_POSITIONS) return meteora();
-      if (path === ORCA_POSITIONS) return Response.json({ positions: [] });
+      if (path === ORCA_POSITIONS || path === BYREAL_POSITIONS) return Response.json({ positions: [] });
       if (path === "/api/withdraw-status") { mocks.setState(null); return Response.json({ status: "success" }); }
       if (path === "/api/withdraw-quote") return Response.json(withdrawPrepared("swap").summary);
       if (path === "/api/withdraw-prepare") return Response.json(withdrawPrepared("swap"));
@@ -171,6 +172,6 @@ it.each([["hangs", () => new Promise<Response>(() => {})], ["fails (500)", () =>
     expect(calls).toContain(DEX_POSITIONS);
     await click("Resume withdrawal", view);
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
-    expect(calls.filter((path) => path !== DEX_POSITIONS && path !== ORCA_POSITIONS && path !== REPORTS)).toEqual(["/api/withdraw-status", "/api/withdraw-quote", "/api/withdraw-prepare"]);
+    expect(calls.filter((path) => path !== DEX_POSITIONS && path !== ORCA_POSITIONS && path !== BYREAL_POSITIONS && path !== REPORTS)).toEqual(["/api/withdraw-status", "/api/withdraw-quote", "/api/withdraw-prepare"]);
     expect(mocks.sign).toHaveBeenCalledOnce();
   });
