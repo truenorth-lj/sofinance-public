@@ -115,6 +115,20 @@ describe("registry Add through the shared panel", () => {
     expect(panel.textContent).not.toMatch(/backtest|\bearn|yield|\bAPY\b|guarantee|open source/i);
   });
 
+  it.each(["meteora-dlmm", "orca-whirlpool"] as const)("%s: a pool whose own token is wrapped SOL still dims the wallet's native SOL", async (source) => {
+    const descriptor = source === "orca-whirlpool" ? orcaWhirlpoolDescriptorFor(true) : dexDescriptors.descriptorFor(source)!;
+    const base = position(source);
+    await render(createElement(RegistryPositionTool, {
+      position: { ...base, tokenB: { id: NATIVE_SOL_MINT, symbol: "SOL", decimals: 9 } }, descriptor, capabilities: descriptor.capabilities, view: "deposit",
+      balances: {}, assets: ASSETS, symbolOf: (token) => token.symbol ?? "?", onConfirmed: () => undefined,
+    }));
+    const panel = container.querySelector("[data-testid=registry-add]")!;
+    await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    const sol = panel.querySelector(`[data-mint="${NATIVE_SOL_MINT}"]`)!;
+    expect(sol.getAttribute("aria-disabled")).toBe("true");
+    expect(sol.closest("button")).toBeNull();
+  });
+
   it("dims an unsupported wallet token with the zh-Hans label", async () => {
     const descriptor = dexDescriptors.descriptorFor("meteora-dlmm")!;
     await render(<LocaleProvider locale="zh-hans">

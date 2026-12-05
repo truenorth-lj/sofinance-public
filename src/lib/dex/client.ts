@@ -41,16 +41,26 @@ export async function fetchOpenRanges(dexId: string, poolId: string, signal?: Ab
 export { dexTxAdapter, DEX_PREPARE_TIMEOUT_MS, type DexPreparedStep, type DexStepInput, type DexStepOp } from "./tx-adapter";
 export { dexPositionLabel, dexPositionRangeText, fetchDexPerformance, fetchDexPositions, positionDescriptorsFor } from "./positions-client";
 
+/** The server refused this Add check with a plain reason a retry cannot change (e.g. an input token the DEX does not take). */
+export class AddCheckRefusedError extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = "AddCheckRefusedError";
+  }
+}
+
 /**
  * Pre-build check of an Add (POST /api/dex/[dex]/quote-add): today the "too small for this range" minimum. Resolves
- * `{}` when the DEX has no such check; rejects with the server's plain reason otherwise.
+ * `{}` when the DEX has no such check. A refusal (a 4xx that carries a code and a plain reason, never a rate limit) rejects
+ * with `AddCheckRefusedError`; a server, upstream or network failure rejects with a generic error to retry.
  */
 export async function fetchAddQuote(dexId: string, body: { owner: string; positionKey: string; input: { token: string; amountRaw: string } },
   signal?: AbortSignal): Promise<AddQuote> {
   const response = await fetch(`/api/dex/${encodeURIComponent(dexId)}/quote-add`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store", ...(signal ? { signal } : {}),
   });
-  const parsed = await response.json().catch(() => null) as (AddQuote & { error?: string }) | null;
-  if (!response.ok || !parsed) throw new Error(parsed?.error || `The add could not be checked (server error ${response.status}). Try again in a moment.`);
-  return parsed;
+  const parsed = await response.json().catch(() => null) as (AddQuote & { error?: string; code?: string }) | null;
+  if (response.ok && parsed) return parsed;
+  if (response.status >= 400 && response.status < 500 && response.status !== 429 && parsed?.code && parsed.error) throw new AddCheckRefusedError(parsed.error);
+  throw new Error(parsed?.error || `The add could not be checked (server error ${response.status}). Try again in a moment.`);
 }

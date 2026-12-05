@@ -1,4 +1,4 @@
-import { SLIPPAGE_BPS } from "@sofinance/engine/ids";
+import { NATIVE_SOL_MINT, SLIPPAGE_BPS } from "@sofinance/engine/ids";
 import type { TokenRef } from "@/lib/unified-positions/model";
 import type { DexMeta } from "./types";
 
@@ -18,7 +18,12 @@ export function addPositionRefLabel(cosigner: DexMeta["positionCosigner"]): stri
   return null;
 }
 
-/** Tokens an Add accepts, in the order the panel prefers them: pool tokens, then `depositInputs.extra`. */
+/**
+ * Tokens an Add accepts, in the order the panel prefers them: pool tokens, then `depositInputs.extra`.
+ * A pool's wrapped-SOL side shares the native SOL mint id, but the wallet's native SOL balance is a different asset:
+ * it is offered only when the descriptor lists SOL in `extra` (the adapter wraps it). Otherwise a pool token with that
+ * id is not an input, so the panel dims SOL instead of sending a deposit the server always refuses.
+ */
 export function depositInputTokens(
   inputs: DexMeta["depositInputs"],
   position: { tokenA: TokenRef; tokenB: TokenRef },
@@ -26,5 +31,6 @@ export function depositInputTokens(
   const list: TokenRef[] = [];
   if (inputs.poolTokens) list.push(position.tokenA, position.tokenB);
   for (const token of inputs.extra) if (!list.some((item) => item.id === token.id)) list.push(token);
-  return list;
+  const takesNativeSol = inputs.extra.some((token) => token.id === NATIVE_SOL_MINT);
+  return takesNativeSol ? list : list.filter((token) => token.id !== NATIVE_SOL_MINT);
 }
