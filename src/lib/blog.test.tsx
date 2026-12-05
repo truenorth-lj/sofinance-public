@@ -261,8 +261,6 @@ describe("blog content", () => {
     const slug = "titan-equities-onchain-pools-vs-sunrise-rfq";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
-    expect(articles[0]?.slug).toBe(slug);
-    expect(articles[1]?.slug).toBe("live-passive-market-making-share-denominated-alpha");
     expect(article?.title).toBe(
       "Titan Equities Goes Live on Solana: Onchain Pools vs Sunrise RFQ for Tokenized Stocks",
     );
@@ -353,6 +351,82 @@ describe("blog content", () => {
           dateModified: "2026-12-03",
           author: { "@type": "Organization", name: "SoFinance" },
           publisher: { "@type": "Organization", name: "SoFinance" },
+          mainEntityOfPage: { "@id": `https://sofinancelab.xyz/blog/${slug}` },
+        },
+        { "@type": "BreadcrumbList" },
+      ],
+    });
+  });
+
+  it("publishes the BTC quantum article with a self canonical, sitemap lastmod, the approved copy rules and its sources", async () => {
+    const slug = "bitcoin-quantum-scare-what-holders-can-do";
+    const article = getBlogArticle(slug);
+    expect(article).not.toBeNull();
+    expect(articles[0]?.slug).toBe(slug);
+    expect(article?.title).toBe("BTC's Quantum Scare: What's Confirmed, What's Rumor, and What Holders Can Do");
+    expect(article!.description.length).toBeLessThan(155);
+    expect(article?.datePublished).toBe("2026-12-05");
+    expect(article?.dateModified).toBe("2026-12-05");
+    expect(article?.faq).toEqual([]);
+    expect(article?.hero.src).toBe(`/blog/${slug}/hero.png`);
+    expect(article?.hero.alt).toMatch(/6\.9M BTC/);
+    for (const text of [
+      "do not present an immediate and widespread threat",
+      "Can confirm we do not have this result.",
+      "We are not aware of any concrete attacks, and have no non-public information.",
+      "No public result demonstrates a practical attack on secp256k1.",
+      "Fees not guaranteed.",
+      "Not financial advice.",
+      "](/pools)",
+      "self-custodial",
+      "https://www.cnbc.com/2026/12/04/bitcoin-faces-a-race-against-time-to-prepare-for-quantum-threat.html",
+      "https://groups.google.com/g/bitcoindev/c/5f2hUqD60ic",
+      "https://arxiv.org/abs/2603.28846",
+      "https://x.com/drakefjustin/status/2128545577956782355",
+    ]) {
+      expect(article?.body, text).toContain(text);
+    }
+    expect(article?.body).toMatch(/Est\. fee APR, Best range: \d+\.\d%/);
+    expect(article?.body).toMatch(/7 days, \d+ \w+ to \d+ \w+ 00:00 UTC/);
+    expect(article?.body).not.toMatch(/\bLJ\b/);
+    const copy = [article!.title, article!.description, article!.hero.alt, article!.body].join("\n");
+    const stripped = copy.replaceAll("Fees not guaranteed", "");
+    for (const word of ["yield", "apy", "backtest", "guaranteed", "open source", "auto-rebalance", "re-center", "passive income", "risk-free", "zero fees"]) {
+      expect(stripped.toLowerCase(), word).not.toContain(word);
+    }
+    expect(stripped).not.toMatch(/\bearn(s|ed|ing|ings)?\b/i);
+    expect(copy).not.toMatch(/\b(LJ|Taiwan|Taipei|Asia)\b/);
+    expect(copy).not.toMatch(/UTC\+8/);
+    expect(getPublicPngSize(article!.hero.src)).toEqual({ width: 2000, height: 800 });
+    expect(publicSitemapPaths()).toContain(`/blog/${slug}`);
+    expect(publicSitemapEntries().find((entry) => entry.path === `/blog/${slug}`)).toMatchObject({
+      lastModified: "2026-12-05",
+      changeFrequency: "monthly",
+    });
+    const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
+    const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
+    expect(block).toBeTruthy();
+    expect(block!.indexOf("<lastmod>2026-12-05</lastmod>")).toBeGreaterThan(block!.indexOf("</loc>"));
+    const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
+    expect(html).toContain('href="/pools"');
+    expect(html).toContain('href="https://arxiv.org/abs/2603.28846"');
+    const index = renderToStaticMarkup(await BlogIndexPage({ params: Promise.resolve({ locale: "en" }) }));
+    expect(index).toContain(`href="/blog/${slug}"`);
+    expect(index).toContain(article!.title);
+    const metadata = blogArticleMetadata(article!);
+    expect(metadata.alternates).toEqual({ canonical: `https://sofinancelab.xyz/blog/${slug}` });
+    expect(metadata.openGraph).toMatchObject({
+      type: "article",
+      url: `https://sofinancelab.xyz/blog/${slug}`,
+      images: [{ url: `https://sofinancelab.xyz/blog/${slug}/hero.png`, alt: article!.hero.alt, width: 2000, height: 800 }],
+    });
+    expect(blogArticleJsonLd(article!)).toMatchObject({
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          headline: article!.title,
+          datePublished: "2026-12-05",
+          dateModified: "2026-12-05",
           mainEntityOfPage: { "@id": `https://sofinancelab.xyz/blog/${slug}` },
         },
         { "@type": "BreadcrumbList" },
