@@ -1,7 +1,7 @@
-import { USDC_MINT } from "@sofinance/engine/ids";
 import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
 import { isOrcaMoneyOpsEnabled } from "@/lib/protocol-flags";
 import { JUPITER_SWAP_SLIPPAGE_ROW } from "../add-ui";
+import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
 import { SOLANA_SWAP_FEE_BPS, SOLANA_SWAP_FEE_POLICY } from "../fees";
 import { conversionFeeLine, solanaDepositFeeHelp } from "../../solana-fee-copy";
 import type { DexDescriptor, FeePolicy } from "../types";
@@ -60,9 +60,9 @@ export function orcaWhirlpoolDescriptorFor(moneyOps: boolean): DexDescriptor {
       /** The same policy read-only or not; read-only has no money op, so nothing can charge it until LJ turns ops on. */
       feePolicy: ORCA_WHIRLPOOL_FEE_POLICY,
       feeCopy: ORCA_FEE_COPY,
-      /** Same inputs as opening (SOL is refused). */
+      /** Same inputs as opening and as Raydium, Meteora and Byreal: the pool's two, USDC, USDT and native SOL. */
       depositInputs: moneyOps
-        ? Object.freeze({ poolTokens: true, extra: Object.freeze([{ id: USDC_MINT, symbol: "USDC", decimals: 6 }]) })
+        ? Object.freeze({ poolTokens: true, extra: SOLANA_DEPOSIT_EXTRA_INPUTS })
         : Object.freeze({ poolTokens: true, extra: Object.freeze([]) }),
       /** Add prepares at the fixed Jupiter slippage. Read-only hides the control because money ops are off. */
       ...(moneyOps ? { addUi: Object.freeze({ fixedSwapSlippage: JUPITER_SWAP_SLIPPAGE_ROW }) } : {}),

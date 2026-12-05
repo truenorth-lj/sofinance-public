@@ -6,9 +6,9 @@ import { swapFeeRecipientAta } from "@sofinance/engine/swap/fee";
 import { JUPITER_PROGRAM_ID } from "@sofinance/engine/swap/instructions";
 import { setFetchReplay } from "@/lib/test-support/offline-fetch";
 import type { OpenRequest } from "../adapter";
-import { depositExtrasIncludingUsdt, SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
+import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
 import { describeDexContract } from "../__contract__/dex-contract";
-import { byrealDepositSplit, nativeSolDepositAround } from "./open.server";
+import { byrealDepositSplit } from "./open.server";
 import {
   BELOW_MINT, BELOW_RANGE, byrealJupiterReplay, createByrealFakeChain, DEPOSIT_RAW, FEE_WALLET, HELD_MINT, HELD_RANGE,
   INSIDE_RANGE, NEW_POSITION_MINT, OWNER, POOL, POOL_SQRT_X64, SPCX, SPCXX, STRANGER, type ByrealFakeChain,
@@ -44,7 +44,7 @@ describeDexContract(byrealClmmModule, {
   stranger: STRANGER,
   addInput: { token: SPCX, amountRaw: DEPOSIT_RAW },
   blockedOpens: [
-    { ...base, input: { token: NATIVE_SOL_MINT, amountRaw: "1000000" }, range: request.range },
+    { ...base, input: { token: "11111111111111111111111111111112", amountRaw: "1000000" }, range: request.range },
     { ...base, poolId: "11111111111111111111111111111111", range: request.range },
     { ...base, range: { kind: "preset", presetId: "not-a-range" } },
   ],
@@ -120,12 +120,9 @@ describe("Byreal deposit inputs and swap fee", () => {
     vi.stubEnv("JUPITER_API_KEY", "fixture-key");
   });
 
-  it("reads USDC and USDT from the shared list and does not offer SOL", () => {
-    expect(SOLANA_DEPOSIT_EXTRA_INPUTS.map((token) => token.symbol)).toEqual(["USDC", "USDT"]);
-    expect(depositExtrasIncludingUsdt()).toBe(SOLANA_DEPOSIT_EXTRA_INPUTS);
-    expect(SOLANA_DEPOSIT_EXTRA_INPUTS.some((token) => token.id === NATIVE_SOL_MINT)).toBe(false);
-    expect(nativeSolDepositAround(USDC_MINT, new PublicKey(OWNER), 1n, 0n)).toEqual({ prefix: [], suffix: [] });
-    expect(() => nativeSolDepositAround(NATIVE_SOL_MINT, new PublicKey(OWNER), 1n, 0n)).toThrow(/SOL can't be used/);
+  it("reads USDC, USDT and SOL from the shared list", () => {
+    expect(SOLANA_DEPOSIT_EXTRA_INPUTS.map((token) => token.symbol)).toEqual(["USDC", "USDT", "SOL"]);
+    expect(SOLANA_DEPOSIT_EXTRA_INPUTS.map((token) => token.id)).toEqual([USDC_MINT, USDT_MINT, NATIVE_SOL_MINT]);
   });
 
   it("can charge 1 raw unit less than a fee on the summed spend", () => {
@@ -145,6 +142,7 @@ describe("Byreal deposit inputs and swap fee", () => {
     ["SPCXx", SPCXX, TOKEN_2022_PROGRAM_ID, INSIDE],
     ["SPCX above the price", SPCX, TOKEN_2022_PROGRAM_ID, ABOVE],
     ["SPCXx below the price", SPCXX, TOKEN_2022_PROGRAM_ID, BELOW],
+    ["SOL", NATIVE_SOL_MINT, TOKEN_PROGRAM_ID, INSIDE],
   ] as const)("open %s: fee only on swapped legs; the built deposit pays the fee account", async (_label, token, program, range) => {
     const adapter = await create();
     const amount = 1_000_000n;
@@ -184,6 +182,11 @@ describe("Byreal deposit inputs and swap fee", () => {
         const jupiter = instructions.filter((ix) => ix.program === JUPITER_PROGRAM);
         expect(jupiter.length).toBeGreaterThan(0);
         expect(jupiter.some((ix) => ix.accounts.includes(account))).toBe(true);
+        if (token === NATIVE_SOL_MINT) {
+          // The wrap moves SOL into the owner's own wSOL account. It is not a swap and not a fee transfer.
+          expect(instructions.some((ix) => ix.program === "11111111111111111111111111111111")).toBe(true);
+          expect(quotes.every((quoted) => quoted.outputMint !== NATIVE_SOL_MINT)).toBe(true);
+        }
         for (const ix of instructions.filter((item) => item.program === ATA_PROGRAM)) {
           expect(ix.accounts).not.toContain(account);
           expect(ix.accounts).not.toContain(FEE_WALLET);

@@ -1,8 +1,10 @@
-import { AccountLayout, ExtensionType, getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
+import { AccountLayout, ExtensionType, getAssociatedTokenAddressSync, MintLayout, TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { Keypair, PublicKey, SystemProgram, VersionedTransaction } from "@solana/web3.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TokenPriceQuote } from "@sofinance/engine/token-prices";
 import { USDC_MINT, NATIVE_SOL_MINT } from "@sofinance/engine/ids";
+/** A token no deposit takes (not SOL, USDC or a pool token). */
+const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 import { meteoraSpotSplit } from "@sofinance/engine/protocols/meteora/open";
 import { setFetchReplay } from "@/lib/test-support/offline-fetch";
 import { METEORA_REWARD_INFOS_OFFSET } from "@sofinance/engine/protocols/meteora/accounts";
@@ -64,6 +66,9 @@ const ySpend = meteoraSpotSplit(BigInt(DEPOSIT_RAW), 46062, 46031, 46090).y;
 
 const JUPITER_PROGRAM = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+const METEORA_PROGRAM = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
+const decodedKeys = (prepared: { kind: string; transaction?: string }) =>
+  prepared.transaction ? VersionedTransaction.deserialize(Buffer.from(prepared.transaction, "base64")).message.staticAccountKeys.map((k) => k.toBase58()) : [];
 /**
  * The instructions of a prepared Solana step with their program and account addresses. Every account must resolve from
  * the static keys (the fixtures use no lookup tables), so an instruction account can never hide behind an index.
@@ -111,7 +116,7 @@ describeDexContract(meteoraDlmmModule, {
   blockedOpens: [
     { ...base, range: { kind: "preset", presetId: "wide" } }, // 200 bins > 70: not available to open yet
     { ...base, range: { kind: "units", lower: 45980, upper: 46000 } }, // needs bin array 656, which does not exist
-    { ...base, input: { token: NATIVE_SOL_MINT, amountRaw: "1000000" }, range: request.range }, // SOL input
+    { ...base, input: { token: "11111111111111111111111111111113", amountRaw: "1000000" }, range: request.range }, // not SOL, USDC, USDT or a pool token
     { ...base, poolId: SPCX_POOL, input: { token: TSLA, amountRaw: DEPOSIT_RAW }, range: request.range }, // not in the feed
   ],
   feeWallet: FEE_WALLET,
@@ -422,6 +427,19 @@ describe("Meteora DLMM adapter specifics", () => {
       expect((await adapter.quoteOpen(usdc(String(MIN_USDC_RULE - 1)))).depositMinimum).toMatchObject({ tooSmall: true });
     });
 
+    it("SOL in: the rule prices SOL from its own USD price (same lookup as the pool tokens); no SOL price leaves it to the quote", async () => {
+      const withSol = async () => new Map<string, TokenPriceQuote>([...(await prices()), [NATIVE_SOL_MINT, { price: 200, source: "jupiter", basis: "per-share" }]]);
+      const sol = (amountRaw: string) => ({ ...request, input: { token: NATIVE_SOL_MINT, amountRaw } });
+      const adapter = createMeteoraDlmmAdapter({ quoteLeg: failing, usdPrices: withSol });
+      const tiny = (await adapter.quoteOpen(sol("1"))).depositMinimum!;
+      expect(tiny).toMatchObject({ token: NATIVE_SOL_MINT, tooSmall: true, quoteChecked: false });
+      // Same USD threshold as the USDC case (~$0.0251), in lamports at $200 per SOL: ~125,405.
+      expect(Math.abs(Number(tiny.minimumRaw) - (MIN_USDC_RULE * 1000) / 200)).toBeLessThan(10);
+      expect((await adapter.quoteOpen(sol(tiny.minimumRaw!))).depositMinimum).toMatchObject({ tooSmall: false });
+      const unpriced = (await createMeteoraDlmmAdapter({ quoteLeg: failing, usdPrices: prices }).quoteOpen(sol("1000000"))).depositMinimum!;
+      expect(unpriced).toMatchObject({ token: NATIVE_SOL_MINT, minimumRaw: null, unavailable: true });
+    });
+
     it("USDC minimum uses the on-chain ×8 multiplier, not Jupiter's per-share price or conflicting ×3 config (X3-5)", async () => {
       const account = chain.current.get(TSLA)!;
       const data = Buffer.from(account.data);
@@ -471,10 +489,14 @@ describe("Meteora DLMM adapter specifics", () => {
     });
   });
 
-  it("accepts only USDC and the pool's own tokens, at the fixed 0.5% slippage", async () => {
+  it("accepts SOL, USDC, USDT and the pool's own tokens (any other token is refused with a reason), at the fixed 0.5% slippage", async () => {
     const adapter = createMeteoraDlmmAdapter();
     const sol = await adapter.quoteOpen({ ...request, input: { token: NATIVE_SOL_MINT, amountRaw: "1" } });
-    expect(sol.blockedReason).toMatch(/SOL/);
+    expect(sol.blockedReason ?? "").not.toMatch(/can't be used/);
+    const usdt = await adapter.quoteOpen({ ...request, input: { token: USDT_MINT, amountRaw: "1" } });
+    expect(usdt.blockedReason ?? "").not.toMatch(/can't be used/);
+    const other = await adapter.quoteOpen({ ...request, input: { token: "11111111111111111111111111111113", amountRaw: "1" } });
+    expect(other.blockedReason).toBe("This token can't be used to open this Meteora position. Use SOL, USDC, USDT or one of the pool's two tokens.");
     await expect(adapter.quoteOpen({ ...request, slippageBps: 100 })).rejects.toMatchObject({ code: "INVALID_REQUEST" });
   });
 
@@ -789,6 +811,88 @@ describe("Meteora DLMM adapter specifics", () => {
           expect(ix.accounts).not.toContain(FEE_WALLET);
         }
       } finally { restore(); }
+    });
+
+    /** The SPL wSOL mint and the fee wallet's pre-created wSOL ATA (Jupiter's input-mint fee account for a SOL input). */
+    function installWsol() {
+      const mint = Buffer.alloc(MintLayout.span);
+      MintLayout.encode({ mintAuthorityOption: 0, mintAuthority: PublicKey.default, supply: 0n, decimals: 9, isInitialized: true, freezeAuthorityOption: 0, freezeAuthority: PublicKey.default }, mint);
+      chain.current.set(NATIVE_SOL_MINT, { owner: TOKEN_PROGRAM_ID, data: mint, lamports: 1_461_600, executable: false, rentEpoch: 0 });
+      const feeWsol = Buffer.alloc(AccountLayout.span);
+      AccountLayout.encode({ mint: new PublicKey(NATIVE_SOL_MINT), owner: new PublicKey(FEE_WALLET), amount: 0n, delegateOption: 0, delegate: PublicKey.default, state: 1,
+        isNativeOption: 1, isNative: 2_039_280n, delegatedAmount: 0n, closeAuthorityOption: 0, closeAuthority: PublicKey.default }, feeWsol);
+      const feeAta = getAssociatedTokenAddressSync(new PublicKey(NATIVE_SOL_MINT), new PublicKey(FEE_WALLET), true, TOKEN_PROGRAM_ID).toBase58();
+      chain.current.set(feeAta, { owner: TOKEN_PROGRAM_ID, data: feeWsol, lamports: 2_039_280, executable: false, rentEpoch: 0 });
+      return { feeAta, ownWsol: getAssociatedTokenAddressSync(new PublicKey(NATIVE_SOL_MINT), new PublicKey(OWNER), false, TOKEN_PROGRAM_ID).toBase58() };
+    }
+
+    it("add with native SOL (non-SOL pool): wrap into the own wSOL ATA, Jupiter legs from wSOL at 10 bps into the fee wallet's wSOL ATA, add, close wSOL", async () => {
+      installHeldPositions();
+      const { feeAta, ownWsol } = installWsol();
+      const { quotes, restore } = recordQuotes();
+      const amount = 50_000_000n; // 0.05 SOL
+      try {
+        const adapter = createMeteoraDlmmAdapter();
+        const quote = await adapter.quoteAdd!(`meteora-dlmm:${FEED_POSITION}`, OWNER, { token: NATIVE_SOL_MINT, amountRaw: amount.toString() });
+        // The minimum check prices the SOL input (here through the Jupiter replay quote) and passes 0.05 SOL.
+        expect(quote.depositMinimum).toMatchObject({ token: NATIVE_SOL_MINT, tooSmall: false });
+        quotes.length = 0;
+        const step = await adapter.prepareAdd(`meteora-dlmm:${FEED_POSITION}`, OWNER, { token: NATIVE_SOL_MINT, amountRaw: amount.toString() }, first);
+        expect(step).toMatchObject({ step: 1, of: 1, done: true });
+        // Neither pool side is SOL, so the whole deposit is swapped (both legs from SOL), each at exactly 10 bps.
+        expect(quotes.map((q) => q.outputMint).sort()).toEqual([TSLA, TSLAX].sort());
+        for (const q of quotes) expect(q).toMatchObject({ inputMint: NATIVE_SOL_MINT, platformFeeBps: 10 });
+        expect(quotes.reduce((sum, q) => sum + q.amount, 0n)).toBe(amount);
+        const instructions = compiledInstructions(step.prepared);
+        const programs = instructions.map((ix) => ix.program);
+        const transfer = programs.indexOf(SystemProgram.programId.toBase58());
+        const syncNative = instructions.findIndex((ix) => ix.program === TOKEN_PROGRAM_ID.toBase58() && ix.accounts.length === 1 && ix.accounts[0] === ownWsol);
+        const firstJupiter = programs.indexOf(JUPITER_PROGRAM);
+        const add = programs.lastIndexOf(METEORA_PROGRAM);
+        const close = instructions.findIndex((ix) => ix.program === TOKEN_PROGRAM_ID.toBase58() && ix.accounts[0] === ownWsol && ix.accounts.length === 3);
+        expect(instructions[transfer]!.accounts).toEqual([OWNER, ownWsol]);
+        expect(programs.filter((program) => program === SystemProgram.programId.toBase58())).toHaveLength(1);
+        expect(transfer).toBeGreaterThanOrEqual(0);
+        expect([transfer < syncNative, syncNative < firstJupiter, firstJupiter < add, add < close]).toEqual([true, true, true, true]);
+        expect(close).toBe(instructions.length - 1);
+        expect(instructions[close]!.accounts).toEqual([ownWsol, OWNER, OWNER]);
+        // The own wSOL ATA is created idempotently; nothing creates or touches a fee-wallet account outside Jupiter.
+        expect(instructions.some((ix) => ix.program === ATA_PROGRAM && ix.accounts.includes(ownWsol))).toBe(true);
+        for (const ix of instructions.filter((ix) => ix.program !== JUPITER_PROGRAM)) expect(ix.accounts).not.toContain(feeAta);
+        expect(instructions.filter((ix) => ix.program === JUPITER_PROGRAM).every((ix) => ix.accounts.includes(feeAta))).toBe(true);
+        expect(decodedKeys(step.prepared)).not.toContain(FEE_WALLET);
+      } finally { restore(); }
+    });
+
+    it("open with native SOL: setup builds no wrap; the deposit step wraps, swaps from wSOL into both sides at 10 bps, adds and closes wSOL", async () => {
+      const { feeAta, ownWsol } = installWsol();
+      const { quotes, restore } = recordQuotes();
+      try {
+        const adapter = createMeteoraDlmmAdapter();
+        const solOpen: OpenRequest = { ...request, input: { token: NATIVE_SOL_MINT, amountRaw: "50000000" } };
+        const step1 = await adapter.prepareOpen(solOpen, first);
+        expect(step1).toMatchObject({ step: 1, of: 2, done: false });
+        expect(compiledInstructions(step1.prepared).some((ix) => ix.program === SystemProgram.programId.toBase58())).toBe(false);
+        if (step1.prepared.kind !== "solana-tx") throw new Error("expected a Solana step");
+        chain.current.land(VersionedTransaction.deserialize(Buffer.from(step1.prepared.transaction, "base64")));
+        quotes.length = 0;
+        const step2 = await adapter.prepareOpen(solOpen, { step: 2, priorSignatures: ["sig"], planToken: step1.planToken });
+        expect(step2).toMatchObject({ step: 2, of: 2, done: true });
+        for (const q of quotes) expect(q).toMatchObject({ inputMint: NATIVE_SOL_MINT, platformFeeBps: 10 });
+        const instructions = compiledInstructions(step2.prepared);
+        const transfers = instructions.filter((ix) => ix.program === SystemProgram.programId.toBase58());
+        expect(transfers.map((ix) => ix.accounts)).toEqual([[OWNER, ownWsol]]);
+        expect(instructions.at(-1)).toEqual({ program: TOKEN_PROGRAM_ID.toBase58(), accounts: [ownWsol, OWNER, OWNER] });
+        expect(instructions.filter((ix) => ix.program === JUPITER_PROGRAM).every((ix) => ix.accounts.includes(feeAta))).toBe(true);
+        expect(decodedKeys(step2.prepared)).not.toContain(FEE_WALLET);
+      } finally { restore(); }
+    });
+
+    it("add with native SOL refuses in plain words when the wallet's SOL cannot cover the deposit plus the step's SOL", async () => {
+      installHeldPositions();
+      installWsol();
+      await expect(createMeteoraDlmmAdapter().prepareAdd(`meteora-dlmm:${FEED_POSITION}`, OWNER, { token: NATIVE_SOL_MINT, amountRaw: "1999000000" }, first))
+        .rejects.toMatchObject({ code: "INSUFFICIENT_FUNDS", message: expect.stringMatching(/^Not enough SOL: this deposit uses 1\.9990 SOL/) });
     });
 
     it("add: no swap leg means no Jupiter call, no fee account, fee 0", async () => {

@@ -61,7 +61,7 @@ export function isOrcaMoneyOpsEnabled(target: DeployTarget = deployTarget()): bo
  * Byreal CLMM money ops (open / add / withdraw / recovery through `/api/dex/byreal-clmm/*`,
  * pool discovery, and the Open / Manage buttons). Same targets as Orca money ops: on in
  * production and development, off in preview. Flip `production` to turn the pool off.
- * Deposit fee matches Orca: 10 bps on each swapped leg, nothing on a pool token deposited directly.
+ * Deposit fee matches the other Solana venues: 10 bps on each swapped leg, nothing on a pool token deposited directly. The native SOL wrap is not a swap and is not charged.
  */
 export const BYREAL_MONEY_OPS_ENABLED: Readonly<Record<DeployTarget, boolean>> = Object.freeze({
   production: true,

@@ -11,7 +11,7 @@ import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
 import type { TokenMetadata } from "@sofinance/engine/token-metadata";
 import type { WalletAsset } from "@sofinance/engine/wallet-types";
 import { englishFeeLine } from "@/lib/open-copy";
-import { DEPOSIT_MINIMUM_UNAVAILABLE, addPositionRefLabel, depositInputTokens, depositTooSmallMessage, fetchAddQuote, type AddQuote, type DexDescriptor } from "@/lib/dex/client";
+import { AddCheckRefusedError, DEPOSIT_MINIMUM_UNAVAILABLE, addPositionRefLabel, depositInputTokens, depositTooSmallMessage, fetchAddQuote, type AddQuote, type DexDescriptor } from "@/lib/dex/client";
 import { CANCEL_CHECK_PENDING_COPY } from "@/lib/tx-pipeline";
 import type { PositionKey, TokenRef, UnifiedPosition } from "@/lib/unified-positions/model";
 import { useSolUsdcPrices } from "../use-sol-usdc-price";
@@ -22,7 +22,7 @@ const ADD_CHECK_DEBOUNCE_MS = 400;
 
 function useAddCheck(dexId: string, positionKey: string, owner: string | null, input: { token: string; amountRaw: string } | null, paused: boolean) {
   const key = owner && input ? JSON.stringify({ owner, positionKey, input }) : "";
-  const [check, setCheck] = useState<{ key: string; value?: AddQuote; failed?: boolean } | null>(null);
+  const [check, setCheck] = useState<{ key: string; value?: AddQuote; failed?: boolean; refusal?: string } | null>(null);
   useEffect(() => {
     if (!key || paused) return;
     const aborter = new AbortController();
@@ -30,12 +30,15 @@ function useAddCheck(dexId: string, positionKey: string, owner: string | null, i
       setCheck({ key });
       fetchAddQuote(dexId, JSON.parse(key) as Parameters<typeof fetchAddQuote>[1], aborter.signal)
         .then((value) => setCheck({ key, value }))
-        .catch(() => { if (!aborter.signal.aborted) setCheck({ key, failed: true }); });
+        .catch((error: unknown) => {
+          if (aborter.signal.aborted) return;
+          setCheck({ key, failed: true, ...(error instanceof AddCheckRefusedError ? { refusal: error.message } : {}) });
+        });
     }, ADD_CHECK_DEBOUNCE_MS);
     return () => { aborter.abort(); window.clearTimeout(timer); };
   }, [key, dexId, paused]);
   const current = check?.key === key ? check : null;
-  return { pending: Boolean(key) && !paused && (!current || (!current.value && !current.failed)), quote: current?.value ?? null, failed: Boolean(current?.failed) };
+  return { pending: Boolean(key) && !paused && (!current || (!current.value && !current.failed)), quote: current?.value ?? null, failed: Boolean(current?.failed), refusal: current?.refusal ?? null };
 }
 
 type Send = (fields: { descriptor: DexDescriptor; positionKey: PositionKey; input: { token: string; amountRaw: string } }) => void;
@@ -100,7 +103,8 @@ export function RegistryAddForm({
   }
   const input = token && raw !== null ? { token: token.id, amountRaw: raw.toString() } : null;
   const check = useAddCheck(descriptor.id, position.key, op.connected ? op.owner : null, input, op.locked);
-  const tooSmall = !token ? null : check.failed ? DEPOSIT_MINIMUM_UNAVAILABLE
+  // A refusal says why (and a retry cannot help); any other failed check is "try again", never skipped.
+  const tooSmall = !token ? null : check.failed ? (check.refusal ?? DEPOSIT_MINIMUM_UNAVAILABLE)
     : depositTooSmallMessage(check.quote?.depositMinimum, { id: token.id, decimals: token.decimals, symbol });
   const submit = () => {
     if (!op.connected) { op.connect(); return; }

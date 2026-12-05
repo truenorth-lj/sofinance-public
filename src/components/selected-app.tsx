@@ -3,7 +3,7 @@ import "@/lib/engine-host";
 import { notEnoughBalanceMessage } from "@sofinance/engine/balance-message";
 import { safeLocalStorage } from "@/lib/safe-storage";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { assetMetadata, assetSymbol } from "./token-picker";
 import { formatAmount } from "@sofinance/engine/amount";
@@ -50,7 +50,7 @@ import { CompoundAllDialog } from "./compound-all/compound-all-dialog";
 import { cleanupThroughHost, useCompoundAll } from "./compound-all/use-compound-all";
 import { createCompoundAllExecutors } from "./transactions/compound-all/compound-all-executors";
 import { compoundAllRows, unclaimedFeesRawFor } from "@/lib/compound-all/eligible-rows";
-import { addPositionRefLabel, dexDescriptors } from "@/lib/dex/client";
+import { addPositionRefLabel, depositInputTokens, dexDescriptors } from "@/lib/dex/client";
 import { PortfolioPositionList, rowActions, type PortfolioRow, type RowTool } from "./portfolio/portfolio-rows";
 import { usePortfolioFigures } from "./portfolio/use-portfolio-figures";
 import { cumulativeFeesUpdating as cumulativeFeesUpdatingOf, portfolioTotals, type FiguresState, type PositionFigures } from "@/lib/portfolio/figures";
@@ -263,6 +263,16 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   };
   const anyBusy = busy || Boolean(external?.busy);
   const assetOptions = discovery?.assets || [];
+  // Same closed set as Meteora, Orca and Byreal: the pool's two tokens, SOL, USDC and USDT.
+  const walletAssets = discovery?.assets;
+  const addUnsupportedMints = useMemo(() => {
+    const descriptor = dexDescriptors.descriptorFor("raydium-clmm");
+    const allowed = new Set(depositInputTokens(descriptor?.meta.depositInputs ?? { poolTokens: true, extra: [] }, state
+      ? { tokenA: { id: state.mintA, symbol: "", decimals: state.decimalsA }, tokenB: { id: state.mintB, symbol: "", decimals: state.decimalsB } }
+      : { tokenA: { id: "", symbol: "", decimals: 0 }, tokenB: { id: "", symbol: "", decimals: 0 } }).map((token) => token.id));
+    allowed.delete("");
+    return new Set((walletAssets ?? []).filter((asset) => !allowed.has(asset.mint)).map((asset) => asset.mint));
+  }, [state, walletAssets]);
   const poolLabel = (mint: string) => {
     const asset = assetOptions.find((item) => item.mint === mint);
     return asset ? assetSymbol(asset, assetMetadata(asset, metadata)) : metadata[mint]?.symbol || tokenLabel(mint);
@@ -474,6 +484,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
           hidden={false}
           description={<>Choose an asset from your wallet. We swap it into the pool tokens as needed, then add liquidity to the existing LP position selected above in one transaction. Your position keeps its current price range.</>}
           assetOptions={assetOptions}
+          unsupportedMints={addUnsupportedMints}
           selectedAsset={selectedAsset}
           metadata={metadata}
           busy={busy}

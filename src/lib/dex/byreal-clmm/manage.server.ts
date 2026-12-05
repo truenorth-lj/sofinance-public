@@ -11,13 +11,14 @@ import { assertOpenTransactionSize, compileCompactOpenTransaction } from "@sofin
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import type { DexDepositInput, WithdrawRequest } from "../adapter";
 import { DexError, DexUnsupportedError } from "../errors";
+import { assertDepositInputBalance, nativeSolSpend } from "../native-sol-input";
 import { withSwapLegSimulationRetry } from "../swap-sim-retry";
 import {
   SIGNATURE_LAMPORTS, accountData, assertSwapOnlyFeeRule, compileV0, cuLimit, depositIntermediateRentAllowance, encode, missingTokenAccountRents, simulate, sol, sumRent, tokenAccount,
   type BuiltStep, type NewTokenAccount,
 } from "../solana-step.server";
 import {
-  compileByrealDeposit, planByrealDeposit, poolTokenAccounts, readByrealPool, readOwnedByrealPosition, type ByrealOpenDeps,
+  assertSimulatedByrealDeposit, compileByrealDeposit, planByrealDeposit, poolTokenAccounts, readByrealPool, readOwnedByrealPosition, type ByrealOpenDeps,
 } from "./open.server";
 
 const BPS = 10_000n;
@@ -43,14 +44,13 @@ export async function buildByrealAdd(deps: ByrealOpenDeps, positionMint: string,
     : getAssociatedTokenAddressSync(new PublicKey(input.token), wallet, true, new PublicKey(inputProgram));
   const inputInfo = inputAta.equals(ata0) ? ata0Info : inputAta.equals(ata1) ? ata1Info : await deps.connection.getAccountInfo(inputAta, "confirmed");
   const balance = tokenAccount(inputInfo ?? null, inputAta, wallet, input.token, inputProgram);
-  if (balance.amount < plan.amount) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Your wallet holds ${balance.amount} raw units of the input token but this deposit needs ${plan.amount}. Lower the amount or add more.`);
-  }
+  const walletLamports = BigInt(walletInfo?.lamports ?? 0);
+  assertDepositInputBalance({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: balance.amount, walletLamports, solNeedLamports: 0n });
   const created = await missingTokenAccountRents(deps.connection, [...(exists.ata0 ? [] : [pool.state.mint0]), ...(exists.ata1 ? [] : [pool.state.mint1])]);
   const allowance = await depositIntermediateRentAllowance(deps.connection) + sumRent(created);
-  const walletLamports = BigInt(walletInfo?.lamports ?? 0);
-  if (walletLamports < allowance + SIGNATURE_LAMPORTS) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL to add: add about ${sol(allowance + SIGNATURE_LAMPORTS - walletLamports)} SOL for token accounts and network fees.`);
+  const solNeed = allowance + SIGNATURE_LAMPORTS + nativeSolSpend(plan.inputMint, plan.amount);
+  if (walletLamports < solNeed) {
+    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL to add: add about ${sol(solNeed - walletLamports)} SOL for token accounts and network fees.`);
   }
   const latest = await deps.connection.getLatestBlockhash("confirmed");
   const accounts = {
@@ -64,20 +64,18 @@ export async function buildByrealAdd(deps: ByrealOpenDeps, positionMint: string,
   const { built, sim } = await withSwapLegSimulationRetry({
     dex: "byreal-clmm", op: "add",
     build: async (excludeDexes) => {
-      const compiled = await compileByrealDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes);
+      const compiled = await compileByrealDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes, balance.amount);
       const instructions = [compiled.instructions[0]!, ...creates, ...compiled.instructions.slice(1)];
       const transaction = compileCompactOpenTransaction({ payerKey: wallet, recentBlockhash: latest.blockhash, instructions }, compiled.tables).transaction;
       return { built: { transaction, instructions }, programIds: instructions.map((ix) => ix.programId.toBase58()) };
     },
-    simulate: (next) => simulate(deps.connection, next.transaction, [owned.positionAddress, wallet], owned.slot, "add"),
+    simulate: (next) => simulate(deps.connection, next.transaction, [owned.positionAddress, wallet, inputAta], owned.slot, "add"),
   });
   const after = accountData(sim.accounts?.[0]);
   if (!after || !isByrealPersonalPosition(after) || decodeByrealPersonalPosition(after).liquidity <= owned.position.liquidity) {
     throw new DexError("UPSTREAM", "The add simulation added no liquidity to the position, so nothing was sent.");
   }
-  if (walletLamports - BigInt(sim.accounts?.[1]?.lamports ?? 0) > allowance + SIGNATURE_LAMPORTS) {
-    throw new DexError("UPSTREAM", "The add simulation spends more SOL than allowed, so nothing was sent.");
-  }
+  assertSimulatedByrealDeposit(plan, { inputAta, inputBalance: balance.amount, walletLamports }, sim, allowance, "add");
   assertOpenTransactionSize(built.transaction);
   return { transaction: encode(built.transaction), lastValidBlockHeight: latest.lastValidBlockHeight, createdTokenAccounts: created };
 }

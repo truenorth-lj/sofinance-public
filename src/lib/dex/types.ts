@@ -112,7 +112,7 @@ export type DexMeta = {
   /**
    * Tokens an Add (deposit into an existing position) accepts: the pool's own two (`poolTokens`) plus any other token
    * the adapter swaps in (`extra`, e.g. USDC on Solana). Registry Add offers exactly these and dims every other
-   * wallet token. The selected Raydium flow quotes any eligible wallet mint, so it does not dim from this list.
+   * wallet token. Native SOL is offered only when `extra` lists it: a wrapped-SOL pool token does not imply it. Raydium Add uses the same closed set and dims every other wallet mint.
    */
   depositInputs: { poolTokens: boolean; extra: readonly TokenRef[] };
   /**

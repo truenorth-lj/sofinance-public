@@ -8,9 +8,12 @@
  * ATA by its `inAmount`, credits the output ATA with the minimum out), and the Orca instructions
  * (`open_position_with_token_extensions` creates the position, its Token-2022 NFT mint and NFT account; increase /
  * decrease move liquidity and the encoded max / min amounts; `collect_fees_v2` pays fee_owed; close removes all three
- * accounts and refunds their rent). Jupiter is answered by `orcaJupiterReplay` (quote + swap-instructions).
+ * accounts and refunds their rent). Native SOL wraps are played too: a System transfer moves lamports, SPL `SyncNative`
+ * sets a wSOL account's amount to its lamports above rent, and SPL `CloseAccount` refunds an emptied-or-native account.
+ * Jupiter is answered by `orcaJupiterReplay` (quote + swap-instructions).
  */
 import { AccountLayout, getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { NATIVE_SOL_MINT } from "@sofinance/engine/ids";
 import { Keypair, PublicKey, SystemProgram, type AccountInfo, type VersionedTransaction } from "@solana/web3.js";
 import capture from "../../../../packages/engine/src/fixtures/orca-positions-cbbtc-wbtc.json";
 import { ORCA_WHIRLPOOL_PROGRAM_ID } from "@sofinance/engine/protocols/orca/constants";
@@ -150,6 +153,9 @@ export function createOrcaFakeChain(options: { autoLand?: boolean } = {}) {
   accounts.set(ata(CBBTC, OWNER), tokenAccount(CBBTC, OWNER, OWNER_CBBTC_RAW));
   accounts.set(ata(CBBTC, FEE_WALLET), tokenAccount(CBBTC, FEE_WALLET, 0n));
   accounts.set(ata(WBTC, FEE_WALLET), tokenAccount(WBTC, FEE_WALLET, 0n));
+  // The wSOL mint and the fee wallet's pre-created wSOL account (the input-mint fee account of a native SOL deposit).
+  accounts.set(NATIVE_SOL_MINT, mintAccount(9));
+  accounts.set(ata(NATIVE_SOL_MINT, FEE_WALLET), tokenAccount(NATIVE_SOL_MINT, FEE_WALLET, 0n));
   installPosition(accounts, HELD_MINT, OWNER, HELD_LIQUIDITY, HELD_FEES);
 
   const simulations: string[] = [];
@@ -184,6 +190,24 @@ export function createOrcaFakeChain(options: { autoLand?: boolean } = {}) {
         const created = tokenAccount(mint, owner, 0n, new PublicKey(tokenProgram));
         next.set(address, created);
         lamports(next, payer, -created.lamports);
+      } else if (program === SystemProgram.programId.toBase58() && data.length >= 12 && data.readUInt32LE(0) === 2) {
+        const amount = Number(data.readBigUInt64LE(4));
+        lamports(next, at(0), -amount);
+        lamports(next, at(1), amount);
+      } else if (program === TOKEN_PROGRAM_ID.toBase58() && data[0] === 17) {
+        // SyncNative: a wSOL account's amount follows its lamports above rent.
+        const info = next.get(at(0))!;
+        const decoded = AccountLayout.decode(info.data);
+        const out = Buffer.from(info.data);
+        AccountLayout.encode({ ...decoded, amount: BigInt(info.lamports - rentFor(165)) }, out);
+        next.set(at(0), { ...info, data: out });
+      } else if (program === TOKEN_PROGRAM_ID.toBase58() && data[0] === 9) {
+        // CloseAccount: only an empty account or a wSOL one (its SOL comes back); lamports go to the destination.
+        const info = next.get(at(0))!;
+        const decoded = AccountLayout.decode(info.data);
+        if (decoded.amount !== 0n && decoded.mint.toBase58() !== NATIVE_SOL_MINT) throw new Error("NonNativeHasBalance");
+        next.delete(at(0));
+        lamports(next, at(1), info.lamports);
       } else if (program === JUPITER_PROGRAM && data.subarray(0, 8).toString("hex") === SWAP_TAG) {
         simulations.push("jupiter_swap");
         credit(next, at(1), -data.readBigUInt64LE(8));

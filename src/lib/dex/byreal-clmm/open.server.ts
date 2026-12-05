@@ -8,7 +8,7 @@ import { BYREAL_ALLOWLISTED_POOLS, BYREAL_CLMM_PROGRAM_ID, BYREAL_JUPITER_DEX, B
 import { byrealClosePositionInstruction, byrealIncreaseLiquidityInstruction, byrealOpenPositionInstruction, type ByrealLiquidityAccounts } from "@sofinance/engine/protocols/byreal/instructions";
 import { byrealTickStorageQuote, decodeByrealAmmConfig, decodeByrealPersonalPosition, decodeByrealPool, isByrealPersonalPosition, type ByrealPersonalPosition, type ByrealPoolState } from "@sofinance/engine/protocols/byreal/layout";
 import { byrealBitmapExtensionPda, byrealPersonalPositionPda, byrealTickArrayNeedsExtension, byrealTickArrayPda, byrealTickArrayStartIndex } from "@sofinance/engine/protocols/byreal/pda";
-import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, SLIPPAGE_BPS } from "@sofinance/engine/ids";
+import { MIN_SOL_LAMPORTS, SLIPPAGE_BPS } from "@sofinance/engine/ids";
 import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
 import { requireInputFeeAccount, SwapFeeAccountMissingError } from "@sofinance/engine/swap/fee-accounts";
 import type { OwnPool } from "@sofinance/engine/swap/own-pool";
@@ -20,7 +20,8 @@ import { padAmountMax, toleranceLiquidity } from "@sofinance/engine/quote-math";
 import { dedupePresetsByWidth } from "@/lib/meteora-range-apr";
 import { resolvePresetRanges } from "@/lib/range-apr/preset-ranges";
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
-import { depositExtrasIncludingUsdt } from "../deposit-inputs";
+import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
+import { assertDepositInputBalance, assertSimulatedInputSpend, isNativeSolInput, nativeSolDepositInstructions, nativeSolSpend } from "../native-sol-input";
 import { DexError } from "../errors";
 import { assertFeeWalletConfigured } from "../fee-wallet.server";
 import { openSolNeed, type OpenSolParts } from "../sol-need";
@@ -153,11 +154,9 @@ export function byrealRequestRange(request: Pick<OpenRequest, "range">, pool: By
 }
 
 function assertDepositInput(input: OpenRequest["input"], pool: ByrealPoolSnapshot, slippageBps: number) {
-  const allowed = [pool.state.mint0, pool.state.mint1, ...depositExtrasIncludingUsdt().map((token) => token.id)];
+  const allowed = [pool.state.mint0, pool.state.mint1, ...SOLANA_DEPOSIT_EXTRA_INPUTS.map((token) => token.id)];
   if (!allowed.includes(input.token)) {
-    throw new DexError("INPUT_TOKEN_UNSUPPORTED", input.token === NATIVE_SOL_MINT
-      ? "SOL can't be used to fund a Byreal position yet. Use USDC, USDT or one of the pool's two tokens."
-      : "This token can't be used for this Byreal position. Use USDC, USDT or one of the pool's two tokens.");
+    throw new DexError("INPUT_TOKEN_UNSUPPORTED", "This token can't be used for this Byreal position. Use SOL, USDC, USDT or one of the pool's two tokens.");
   }
   if (!/^\d+$/.test(input.amountRaw) || BigInt(input.amountRaw) <= 0n) {
     throw new DexError("INVALID_REQUEST", "The deposit amount must be a whole number of the token's smallest units, above zero.");
@@ -304,10 +303,25 @@ async function readWallet(connection: Connection, plan: ByrealDepositPlan, owner
   };
 }
 
-function assertInputBalance(plan: ByrealDepositPlan, state: WalletState) {
-  if (state.inputBalance < plan.amount) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Your wallet holds ${state.inputBalance} raw units of the input token but this deposit needs ${plan.amount}. Lower the amount or add more.`);
-  }
+/** The input covers the amount: the token account, or for native SOL the wallet's SOL (plus `solNeedLamports`). */
+function assertInputBalance(plan: ByrealDepositPlan, state: WalletState, solNeedLamports = 0n) {
+  assertDepositInputBalance({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: state.inputBalance, walletLamports: state.walletLamports, solNeedLamports });
+}
+
+/** After simulation: the SOL debit cap (plus the deposit itself for native SOL) and the input-account spend. */
+export function assertSimulatedByrealDeposit(
+  plan: Pick<ByrealDepositPlan, "amount" | "inputMint" | "inputProgram">,
+  state: { inputAta: PublicKey; inputBalance: bigint; walletLamports: bigint },
+  sim: { accounts?: ({ lamports: number; data: string[] } | null)[] | null },
+  allowance: bigint,
+  what: string,
+) {
+  const solDebit = state.walletLamports - BigInt(sim.accounts?.[1]?.lamports ?? 0);
+  if (solDebit > allowance + nativeSolSpend(plan.inputMint, plan.amount)) throw new DexError("UPSTREAM", `The ${what} simulation spends more SOL than allowed, so nothing was sent.`);
+  const inputAfter = accountData(sim.accounts?.[2]);
+  const inputProgram = new PublicKey(plan.inputProgram);
+  const remaining = inputAfter ? unpackAccount(state.inputAta, { data: inputAfter, owner: inputProgram, lamports: 0, executable: false }, inputProgram).amount : 0n;
+  assertSimulatedInputSpend({ inputMint: plan.inputMint, amount: plan.amount, before: state.inputBalance, after: remaining, what });
 }
 
 function liquidityAccounts(plan: ByrealDepositPlan, owner: PublicKey, nftMint: PublicKey, nftAccount: PublicKey, atas: { ata0: PublicKey; ata1: PublicKey }): ByrealLiquidityAccounts {
@@ -335,33 +349,18 @@ export function byrealIncreaseFor(plan: ByrealDepositPlan, accounts: ByrealLiqui
 }
 
 /**
- * SOL wrap around a deposit. Empty until PR #589 lands `native-sol-input.ts`.
- *
- * When `SOLANA_DEPOSIT_EXTRA_INPUTS` includes native SOL, replace the throw with
- * `nativeSolDepositInstructions(wallet, amount, heldBefore)` from `../native-sol-input`
- * (the module and the call #589 adds for the other venues) and keep #589's own-wrap
- * exemption in `assertSwapOnlyFeeRule`. Do not emit a SystemProgram wrap before that
- * exemption exists: the fee rule rejects it. `heldBefore` is the owner's wSOL balance
- * before the wrap; passing 0 closes a wSOL account the wallet already held.
+ * Assembles a deposit (open 2/2 and add): swap legs, then increase_liquidity_v2.
+ * Native SOL input: wrap the amount first, close the wSOL account last. `inputBefore` is the
+ * wSOL the wallet held before this deposit; 0 closes the account afterwards. The wrap is not a
+ * swap and is not charged. `assertSwapOnlyFeeRule` allows that one own-account transfer.
  */
-export function nativeSolDepositAround(
-  inputMint: string, wallet: PublicKey, amount: bigint, heldBefore: bigint,
-): { prefix: TransactionInstruction[]; suffix: TransactionInstruction[] } {
-  if (inputMint !== NATIVE_SOL_MINT) return { prefix: [], suffix: [] };
-  void wallet;
-  void amount;
-  void heldBefore;
-  throw new DexError("INPUT_TOKEN_UNSUPPORTED", "SOL can't be used to fund a Byreal position yet. Use USDC, USDT or one of the pool's two tokens.");
-}
-
 export async function compileByrealDeposit(
-  deps: ByrealOpenDeps, plan: ByrealDepositPlan, owner: string, accounts: ByrealLiquidityAccounts, blockhash: string, compactAtas: boolean, excludeDexes?: string,
+  deps: ByrealOpenDeps, plan: ByrealDepositPlan, owner: string, accounts: ByrealLiquidityAccounts, blockhash: string, compactAtas: boolean, excludeDexes?: string, inputBefore = 0n,
 ) {
   let lastError: unknown;
   const lookupTables = openLookupTableReader(deps.connection);
   const wallet = new PublicKey(owner);
-  // 0n is only safe while native SOL throws above. The #589 wiring must pass the wSOL balance read before the wrap.
-  const native = nativeSolDepositAround(plan.inputMint, wallet, plan.amount, 0n);
+  const native = isNativeSolInput(plan.inputMint) ? nativeSolDepositInstructions(wallet, plan.amount, inputBefore) : { prefix: [], suffix: [] };
   for (const attempt of JUPITER_ROUTE_ATTEMPTS) {
     const constraints = excludeDexes ? { ...attempt, excludeDexes: mergeExcludeDexes(attempt.excludeDexes, excludeDexes) } : attempt;
     const legs = await depositSwapLegs({ sides: plan.sides, inputMint: plan.inputMint, owner, legBps: plan.legBps, constraints, ownPool: plan.ownPool });
@@ -409,10 +408,11 @@ export async function buildByrealSetup(deps: ByrealOpenDeps, plan: ByrealDeposit
     connection.getLatestBlockhash("confirmed"),
   ]);
   const nftAccount = getAssociatedTokenAddressSync(mint, wallet, true, TOKEN_2022_PROGRAM_ID);
-  await compileByrealDeposit(deps, plan, owner, liquidityAccounts(plan, wallet, mint, nftAccount, state), latest.blockhash, false);
-  const required = openSolNeed(byrealOpenSolParts(rent.totalLamports, allowance));
+  await compileByrealDeposit(deps, plan, owner, liquidityAccounts(plan, wallet, mint, nftAccount, state), latest.blockhash, false, undefined, state.inputBalance);
+  const deposited = nativeSolSpend(plan.inputMint, plan.amount);
+  const required = openSolNeed(byrealOpenSolParts(rent.totalLamports, allowance)) + deposited;
   if (state.walletLamports < required) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL: this open needs about ${sol(required)} SOL (position rent ${sol(rent.positionLamports)} SOL, refunded when you fully withdraw, plus ${sol(rent.tokenAccountLamports)} SOL for new token accounts, ${sol(rent.tickArrayLamports)} SOL for shared tick-array storage, ${sol(allowance)} SOL for temporary swap accounts, network fees and a ${sol(BigInt(MIN_SOL_LAMPORTS))} SOL reserve), and your wallet has ${sol(state.walletLamports)} SOL. Add about ${sol(required - state.walletLamports)} SOL to open. Your wallet may also add a priority fee to each step, which must fit in your SOL.`);
+    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL: this open needs about ${sol(required)} SOL (${deposited ? `the ${sol(deposited)} SOL you deposit, ` : ""}position rent ${sol(rent.positionLamports)} SOL, refunded when you fully withdraw, plus ${sol(rent.tokenAccountLamports)} SOL for new token accounts, ${sol(rent.tickArrayLamports)} SOL for shared tick-array storage, ${sol(allowance)} SOL for temporary swap accounts, network fees and a ${sol(BigInt(MIN_SOL_LAMPORTS))} SOL reserve), and your wallet has ${sol(state.walletLamports)} SOL. Add about ${sol(required - state.walletLamports)} SOL to open. Your wallet may also add a priority fee to each step, which must fit in your SOL.`);
   }
   const instructions = setupInstructions(plan, state, owner, positionMint);
   assertSwapOnlyFeeRule(instructions, deps.feeConfig());
@@ -471,7 +471,7 @@ export async function buildByrealDeposit(deps: ByrealOpenDeps, plan: ByrealDepos
   assertInputBalance(plan, state);
   if (!state.ata0Exists || !state.ata1Exists) throw new DexError("POSITION_NOT_FOUND", "Your pool token accounts from step 1 of 2 are missing. Wait for step 1 to confirm and try again.");
   const allowance = await depositIntermediateRentAllowance(connection);
-  const depositNeed = allowance + SIGNATURE_LAMPORTS;
+  const depositNeed = allowance + SIGNATURE_LAMPORTS + nativeSolSpend(plan.inputMint, plan.amount);
   if (state.walletLamports < depositNeed) {
     throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL to finish step 2 of 2: add about ${sol(depositNeed - state.walletLamports)} SOL, or close the empty position to get its rent back.`);
   }
@@ -481,7 +481,7 @@ export async function buildByrealDeposit(deps: ByrealOpenDeps, plan: ByrealDepos
   const { built, sim } = await withSwapLegSimulationRetry({
     dex: "byreal-clmm", op: "open-2/2",
     build: async (excludeDexes) => {
-      const next = await compileByrealDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes);
+      const next = await compileByrealDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes, state.inputBalance);
       return { built: next, programIds: next.instructions.map((ix) => ix.programId.toBase58()) };
     },
     simulate: (next) => simulate(connection, next.transaction, [owned.positionAddress, wallet, state.inputAta], state.slot, "deposit"),
@@ -490,6 +490,7 @@ export async function buildByrealDeposit(deps: ByrealOpenDeps, plan: ByrealDepos
   if (!after || !isByrealPersonalPosition(after) || decodeByrealPersonalPosition(after).liquidity !== built.liquidity) {
     throw new DexError("UPSTREAM", "The deposit simulation did not add the liquidity, so nothing was sent.");
   }
+  assertSimulatedByrealDeposit(plan, state, sim, allowance, "deposit");
   return { transaction: encode(built.transaction), lastValidBlockHeight: latest.lastValidBlockHeight };
 }
 

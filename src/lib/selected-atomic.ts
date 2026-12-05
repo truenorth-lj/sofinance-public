@@ -102,8 +102,9 @@ async function buildAndSimulateSelectedZapOnce(
     ...(state.ataBExists || wrappedAta === state.ataB ? [] : [createAssociatedTokenAccountIdempotentInstruction(wallet, new PublicKey(state.ataB), wallet,
       new PublicKey(state.mintB), new PublicKey(state.programB))]),
   ];
-  const cleanupInstructions = nativeAta && ![state.mintA, state.mintB].includes(NATIVE_SOL_MINT)
-    ? [createCloseAccountInstruction(nativeAta, wallet, wallet)] : [];
+  // Close the wSOL account after the add (it held no wSOL before: checked in the quote and the simulation), so a SOL
+  // pool's kept-side remainder and the account rent come back as SOL too.
+  const cleanupInstructions = nativeAta ? [createCloseAccountInstruction(nativeAta, wallet, wallet)] : [];
   const tables = [...new Map([...routeTables, ...raydiumTables]
     .map((table) => [table.key.toBase58(), table])).values()];
   const { blockhash: simulationBlockhash } = await connection.getLatestBlockhash("confirmed");

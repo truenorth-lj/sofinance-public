@@ -3,8 +3,9 @@ import type { FeePolicy } from "../types";
 /**
  * Byreal's swap fee. The rate lives only in this file.
  *
- * Deposit (open and add) matches Orca: 10 bps on each swapped leg, and nothing on a
- * pool token deposited directly. The charge is the sum of the per-leg fees, not one fee
+ * Deposit (open and add) matches the other Solana venues: 10 bps on each swapped leg, and
+ * nothing on a pool token deposited directly. Wrapping native SOL into the wallet's own wSOL
+ * is not a swap and is not charged. The charge is the sum of the per-leg fees, not one fee
  * on the summed spend. Withdrawing the pool tokens is not charged. Withdrawing to USDC
  * would charge 10 bps on each converted leg; Byreal withdraws the pool tokens only today,
  * so that rule has no path. Compound stays uncharged because Byreal has no compound.

@@ -86,6 +86,15 @@ describe("simulatedInputSpend", () => {
       ...pool, solDebit: 998n,
     })).toThrow("Simulated native SOL expenditure below selected input amount");
   });
+  it("native SOL into a pool holding SOL (kept side): the unused part of the kept side comes back, so any positive debit passes", () => {
+    const SOL = "So11111111111111111111111111111111111111112";
+    expect(simulatedInputSpend({ inputBefore: null, inputAfter: null, requested: 1_000n, inputMint: SOL, mintA: "A", mintB: SOL, solDebit: 600n })).toBeNull();
+    expect(() => simulatedInputSpend({ inputBefore: null, inputAfter: null, requested: 1_000n, inputMint: SOL, mintA: "A", mintB: SOL, solDebit: 0n }))
+      .toThrow("Simulated native SOL expenditure below selected input amount");
+    // Not a SOL pool: the full amount must still leave the wallet.
+    expect(() => simulatedInputSpend({ inputBefore: null, inputAfter: null, requested: 1_000n, inputMint: SOL, mintA: "A", mintB: "B", solDebit: 600n }))
+      .toThrow("Simulated native SOL expenditure below selected input amount");
+  });
 });
 
 describe("simulationTokenDust", () => {

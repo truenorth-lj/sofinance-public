@@ -6,7 +6,8 @@
  * Wallets, the fee wallet, the held position and the blockhash are synthetic. Nothing here
  * touches the network or holds a secret.
  *
- * `simulateTransaction` plays ATA creates, a Jupiter swap (tag + in amount + min out) and the
+ * `simulateTransaction` plays ATA creates, a native-SOL wrap (system transfer, SyncNative, close),
+ * a Jupiter swap (tag + in amount + min out) and the
  * Byreal instructions: open creates an empty personal position plus its Token-2022 NFT;
  * increase / decrease move the encoded liquidity and the encoded max / min amounts; close
  * removes the position, the NFT mint and the NFT account and refunds their rent. The shared
@@ -17,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { AccountLayout, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Keypair, PublicKey, SystemProgram, type AccountInfo, type VersionedTransaction } from "@solana/web3.js";
-import { USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
+import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import { JUPITER_API_HOST } from "@sofinance/engine/jupiter/urls";
 import { BYREAL_ALLOWLISTED_POOLS, BYREAL_AMM_CONFIG_DISCRIMINATOR, BYREAL_CLMM_PROGRAM_ID, BYREAL_IX, BYREAL_PERSONAL_POSITION_LEN, BYREAL_POOL_ACCOUNT_LEN, BYREAL_POSITION_DISCRIMINATOR } from "@sofinance/engine/protocols/byreal/constants";
 import { decodeByrealPool } from "@sofinance/engine/protocols/byreal/layout";
@@ -155,6 +156,7 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
   accounts.set(SPCXX, mintAccount(POOL_STATE.decimals1));
   accounts.set(USDC_MINT, mintAccount(6, TOKEN_PROGRAM_ID));
   accounts.set(USDT_MINT, mintAccount(6, TOKEN_PROGRAM_ID));
+  accounts.set(NATIVE_SOL_MINT, mintAccount(9, TOKEN_PROGRAM_ID));
   accounts.set(OWNER, account(SystemProgram.programId.toBase58(), Buffer.alloc(0), Number(OWNER_LAMPORTS)));
   accounts.set(STRANGER, account(SystemProgram.programId.toBase58(), Buffer.alloc(0), Number(OWNER_LAMPORTS)));
   accounts.set(ata(SPCX, OWNER, TOKEN_2022_PROGRAM_ID), tokenAccount(SPCX, OWNER, OWNER_SPCX_RAW, TOKEN_2022_PROGRAM_ID));
@@ -165,6 +167,7 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
   accounts.set(ata(SPCXX, FEE_WALLET, TOKEN_2022_PROGRAM_ID), tokenAccount(SPCXX, FEE_WALLET, 0n, TOKEN_2022_PROGRAM_ID));
   accounts.set(ata(USDC_MINT, FEE_WALLET), tokenAccount(USDC_MINT, FEE_WALLET, 0n));
   accounts.set(ata(USDT_MINT, FEE_WALLET), tokenAccount(USDT_MINT, FEE_WALLET, 0n));
+  accounts.set(ata(NATIVE_SOL_MINT, FEE_WALLET), tokenAccount(NATIVE_SOL_MINT, FEE_WALLET, 0n));
   installPosition(accounts, HELD_MINT, OWNER, HELD_LIQUIDITY, HELD_FEES);
 
   const simulations: string[] = [];
@@ -200,6 +203,22 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
         const created = tokenAccount(mint, owner, 0n, new PublicKey(tokenProgram));
         next.set(address, created);
         lamports(next, payer, -created.lamports);
+      } else if (program === SystemProgram.programId.toBase58() && data.length >= 12 && data.readUInt32LE(0) === 2) {
+        const amount = Number(data.readBigUInt64LE(4));
+        lamports(next, at(0), -amount);
+        lamports(next, at(1), amount);
+      } else if (program === TOKEN_PROGRAM_ID.toBase58() && data[0] === 17) {
+        const info = next.get(at(0))!;
+        const decoded = AccountLayout.decode(info.data);
+        const out = Buffer.from(info.data);
+        AccountLayout.encode({ ...decoded, amount: BigInt(info.lamports - rentFor(165)) }, out);
+        next.set(at(0), { ...info, data: out });
+      } else if (program === TOKEN_PROGRAM_ID.toBase58() && data[0] === 9) {
+        const info = next.get(at(0))!;
+        const decoded = AccountLayout.decode(info.data);
+        if (decoded.amount !== 0n && decoded.mint.toBase58() !== NATIVE_SOL_MINT) throw new Error("NonNativeHasBalance");
+        next.delete(at(0));
+        lamports(next, at(1), info.lamports);
       } else if (program === JUPITER_PROGRAM && data.subarray(0, 8).toString("hex") === SWAP_TAG) {
         simulations.push("jupiter_swap");
         credit(next, at(1), -data.readBigUInt64LE(8));

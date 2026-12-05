@@ -1,7 +1,7 @@
 import { isByrealMoneyOpsEnabled } from "@/lib/protocol-flags";
 import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
 import { JUPITER_SWAP_SLIPPAGE_ROW } from "../add-ui";
-import { depositExtrasIncludingUsdt } from "../deposit-inputs";
+import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
 import { conversionFeeLine, solanaDepositFeeHelp } from "../../solana-fee-copy";
 import type { DexDescriptor } from "../types";
 import { BYREAL_CLMM_FEE_POLICY, BYREAL_SWAP_FEE_BPS } from "./fee-policy";
@@ -42,8 +42,9 @@ export function byrealClmmDescriptorFor(moneyOps: boolean): DexDescriptor {
         add: solanaDepositFeeHelp(BYREAL_SWAP_FEE_BPS),
         withdrawUsdc: conversionFeeLine(BYREAL_SWAP_FEE_BPS),
       }),
+      /** Same inputs as Raydium, Meteora and Orca: the pool's two, USDC, USDT and native SOL. */
       depositInputs: moneyOps
-        ? Object.freeze({ poolTokens: true, extra: depositExtrasIncludingUsdt() })
+        ? Object.freeze({ poolTokens: true, extra: SOLANA_DEPOSIT_EXTRA_INPUTS })
         : Object.freeze({ poolTokens: true, extra: Object.freeze([]) }),
       ...(moneyOps ? { addUi: Object.freeze({ fixedSwapSlippage: JUPITER_SWAP_SLIPPAGE_ROW }) } : {}),
     }),

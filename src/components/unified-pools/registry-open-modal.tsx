@@ -95,14 +95,17 @@ export function preferredOpenPresetId(
   return winner && available.some((item) => item.id === winner.id) ? winner.id : first;
 }
 
-/** Tokens the open accepts: the pool's two plus the descriptor's extra inputs, never native SOL. */
+/**
+ * Tokens the open accepts: the pool's two plus the descriptor's extra inputs. Native SOL (the wrapped SOL mint id) is
+ * offered only when the descriptor lists it as an input; it then also stands for a pool's own wSOL side.
+ */
 export function openInputs(pool: Pick<UnifiedPool, "mintA" | "mintB" | "symbolA" | "symbolB">, descriptor: Pick<DexDescriptor, "meta">,
   decimals: { a: number; b: number } | null): TokenRef[] {
   const list: TokenRef[] = [];
   const { poolTokens, extra } = descriptor.meta.depositInputs;
   if (poolTokens && decimals) list.push({ id: pool.mintA, symbol: pool.symbolA, decimals: decimals.a }, { id: pool.mintB, symbol: pool.symbolB, decimals: decimals.b });
   for (const token of extra) if (!list.some((item) => item.id === token.id)) list.push(token);
-  return list.filter((token) => token.id !== NATIVE_SOL_MINT);
+  return extra.some((token) => token.id === NATIVE_SOL_MINT) ? list : list.filter((token) => token.id !== NATIVE_SOL_MINT);
 }
 
 type Balances = { sol: bigint | null; byMint: Record<string, string> };
@@ -158,7 +161,12 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
   const payload = ranges instanceof Error ? null : ranges;
   const tokens = useMemo(() => openInputs(pool, descriptor, payload && payload.decimals[pool.mintA] !== undefined && payload.decimals[pool.mintB] !== undefined
     ? { a: payload.decimals[pool.mintA]!, b: payload.decimals[pool.mintB]! } : null), [pool, descriptor, payload]);
-  const solIsPoolToken = descriptor.meta.depositInputs.poolTokens && (pool.mintA === NATIVE_SOL_MINT || pool.mintB === NATIVE_SOL_MINT);
+  const takesSol = descriptor.meta.depositInputs.extra.some((item) => item.id === NATIVE_SOL_MINT);
+  const solRefused = !takesSol && descriptor.meta.depositInputs.poolTokens && (pool.mintA === NATIVE_SOL_MINT || pool.mintB === NATIVE_SOL_MINT);
+  // What the wallet holds of an input: native SOL from the SOL balance (the open also pays its rent and fees from it).
+  const haveOf = (id: string): string | undefined => (id === NATIVE_SOL_MINT && takesSol
+    ? (balances?.sol !== null && balances?.sol !== undefined ? balances.sol.toString() : undefined)
+    : balances?.byMint[id]);
   const presets = useMemo(() => (payload ? presetOptions(payload.presets, descriptor, apr) : []), [payload, descriptor, apr]);
   const [tokenId, setTokenId] = useState("");
   const [presetId, setPresetId] = useState<RangeAprPresetId | "">("");
@@ -186,7 +194,7 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
   if (token && amount.trim()) {
     try { raw = parseTokenAmount(amount.trim(), token.decimals); } catch { problem = copy.modal.decimals(token.decimals); }
     if (raw !== null && raw <= 0n) { problem = copy.modal.aboveZero; raw = null; }
-    const have = balances?.byMint[token.id];
+    const have = haveOf(token.id);
     if (raw !== null && have !== undefined && raw > BigInt(have)) { problem = copy.modal.notEnough(String(token.symbol), formatAmount(have, token.decimals)); raw = null; }
   }
 
@@ -232,7 +240,9 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
   const solParts = quoted ? openSolPartsFromQuote(rent.totalLamports, quoted.sol) : null;
   const solUnknown = solParts && !solParts.ok && !quoted?.blockedReason ? solParts.reason : null;
   const solNeed = solParts?.ok ? openSolNeed(solParts.parts) : 0n;
-  const solShort = Boolean(solParts?.ok && !quoted?.blockedReason && balances?.sol !== null && balances?.sol !== undefined && balances.sol < solNeed);
+  // Native SOL input: the deposit comes out of the same SOL as the rent and fees.
+  const solDeposit = token?.id === NATIVE_SOL_MINT && takesSol && raw !== null ? raw : 0n;
+  const solShort = Boolean(solParts?.ok && !quoted?.blockedReason && balances?.sol !== null && balances?.sol !== undefined && balances.sol < solNeed + solDeposit);
 
   const [prepared, setPrepared] = useState<DexPreparedStep["result"] | null>(null);
   const submit = async () => {
@@ -262,7 +272,7 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
   const stepText = tx.step?.of && tx.step.of > 1 && tx.locked ? copy.modal.step(tx.step.step, tx.step.of) : null;
 
   const assets = tokens.map((item) => {
-    const have = balances?.byMint[item.id];
+    const have = haveOf(item.id);
     const symbol = item.symbol || "token";
     return {
       id: item.id,
@@ -287,14 +297,18 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
       onAssetChange={(id) => { setTokenId(id); setAmount(""); }}
       assetSelectId="registry-open-token"
       assetDisabled={tx.locked}
-      assetNote={solIsPoolToken ? <p data-testid="registry-open-sol" className="mt-2 text-xs text-smoke">{copy.modal.solRefused}</p> : null}
+      assetNote={solRefused ? <p data-testid="registry-open-sol" className="mt-2 text-xs text-smoke">{copy.modal.solRefused}</p> : null}
       amount={amount}
       onAmountChange={setAmount}
       amountInputId="registry-open-amount"
       amountDisabled={tx.locked}
       amountProblem={problem ? <p role="alert" className="mt-2 text-xs text-cream/80">{problem}</p> : null}
       onFillMax={() => {
-        if (token && balances?.byMint[token.id]) setAmount(formatAmount(balances.byMint[token.id]!, token.decimals, token.decimals).replace(/,/g, ""));
+        const have = token ? haveOf(token.id) : undefined;
+        if (!token || !have) return;
+        // Native SOL keeps what the open itself needs (rent, fees, reserve) once the quote has priced it.
+        const max = token.id === NATIVE_SOL_MINT && takesSol ? BigInt(have) - solNeed : BigInt(have);
+        if (max > 0n) setAmount(formatAmount(max.toString(), token.decimals, token.decimals).replace(/,/g, ""));
       }}
       maxDisabled={tx.locked}
       range={{
@@ -330,7 +344,7 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
           <p>{copy === OPEN_COPY.en ? `${NETWORK_FEE_COPY} ${SOL_RESERVE_COPY}` : `${copy.modal.networkFee}${copy.modal.solReserve}`}</p>
           {steps > 1 ? <p>{copy.modal.approveSteps(steps)}</p> : null}
           {solUnknown ? <p role="alert" data-testid="registry-open-sol-unknown">{copy.reason(solUnknown)}</p> : null}
-          {solShort ? <p role="alert" data-testid="registry-open-sol-short">{solShortCopy(solNeed, balances!.sol!, copy)}</p> : null}
+          {solShort ? <p role="alert" data-testid="registry-open-sol-short">{solShortCopy(solNeed + solDeposit, balances!.sol!, copy)}</p> : null}
           {blocked ? <p role="alert" data-testid="registry-open-blocked">{copy.reason(blocked)}</p> : null}
           {tooSmall ? <p role="alert" data-testid="registry-open-too-small">{copy.reason(tooSmall)}</p> : null}
         </div>
