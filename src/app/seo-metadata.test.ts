@@ -6,8 +6,8 @@ import { localizedPath } from "@/i18n/routing";
 import { articleCanonicalPath, listBlogArticles } from "@/lib/blog";
 import { DOCS_PAGES } from "@/lib/docs-nav";
 import { GUIDE_PAGES } from "@/lib/guides";
-import { APP_ROUTES, BLOG_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES } from "@/lib/public-urls";
-import { SITEMAP_REVALIDATE_SECONDS, PUBLIC_COPY_UPDATED, TERMS_UPDATED, publicSitemapEntries, publicSitemapPaths, renderSitemapXml, toSitemapUrls } from "@/lib/public-sitemap";
+import { APP_ROUTES, BLOG_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES, MCP_ROUTE } from "@/lib/public-urls";
+import { SITEMAP_REVALIDATE_SECONDS, PUBLIC_COPY_UPDATED, MCP_PAGE_UPDATED, TERMS_UPDATED, publicSitemapEntries, publicSitemapPaths, renderSitemapXml, toSitemapUrls } from "@/lib/public-sitemap";
 import { localizedAlternates } from "@/lib/seo";
 import { config as proxyConfig } from "@/proxy";
 import robots, { AI_CRAWLER_USER_AGENTS } from "./robots";
@@ -54,6 +54,7 @@ describe("SEO metadata routes", () => {
       APP_ROUTES.rwaPairs,
       ...DOCS_PAGES.map((page) => page.href),
       FAQ_ROUTE,
+      MCP_ROUTE,
       LEGAL_ROUTES.terms,
       ...guidePaths,
       ...blogPaths,
@@ -76,6 +77,7 @@ describe("SEO metadata routes", () => {
       `${CANONICAL_SITE_URL}/pools`,
       ...DOCS_PAGES.map((page) => `${CANONICAL_SITE_URL}${page.href}`),
       `${CANONICAL_SITE_URL}/faq`,
+      `${CANONICAL_SITE_URL}/mcp`,
       `${CANONICAL_SITE_URL}/terms`,
       ...guidePaths.map((path) => `${CANONICAL_SITE_URL}${path}`),
       ...blogPaths.map((path) => `${CANONICAL_SITE_URL}${path}`),
@@ -93,6 +95,7 @@ describe("SEO metadata routes", () => {
     }
     const byUrl = new Map(entries.map((entry) => [entry.url, entry]));
     expect(byUrl.get(`${CANONICAL_SITE_URL}/faq`)?.lastModified).toBe(PUBLIC_COPY_UPDATED);
+    expect(byUrl.get(`${CANONICAL_SITE_URL}/mcp`)?.lastModified).toBe(MCP_PAGE_UPDATED);
     expect(byUrl.get(`${CANONICAL_SITE_URL}/terms`)?.lastModified).toBe(TERMS_UPDATED);
     expect(byUrl.get(`${CANONICAL_SITE_URL}/docs/fee-apr`)?.lastModified).toBe(PUBLIC_COPY_UPDATED);
     for (const article of listBlogArticles()) {

@@ -94,7 +94,7 @@ const renderZh = (node: ReactNode) => renderToStaticMarkup(<LocaleProvider local
 
 describe("zh-hans coverage", () => {
   it("lists exactly the translated pages: the homepage, the /learn and /blog indexes, every zh guide and blog article, the FAQ, the docs except fees, and the pools list and pool pages", () => {
-    const content = ["/", "/learn", "/blog", "/faq", "/pools", "/pools/*", ...ZH_HANS_DOCS_PATHS, ...ZH_HANS_GUIDES.map((page) => page.path), ...zhBlog.map((article) => articleCanonicalPath(article.slug))];
+    const content = ["/", "/learn", "/blog", "/faq", "/mcp", "/pools", "/pools/*", ...ZH_HANS_DOCS_PATHS, ...ZH_HANS_GUIDES.map((page) => page.path), ...zhBlog.map((article) => articleCanonicalPath(article.slug))];
     expect([...COVERAGE["zh-hans"]].sort()).toEqual(content.sort());
   });
 

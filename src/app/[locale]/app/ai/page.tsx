@@ -7,6 +7,7 @@ import { SiteHeader } from "@/components/site-header";
 import { useWalletConnection } from "@/components/wallet-connection";
 import { McpConnectionCard } from "@/components/mcp-connection-card";
 import { MCP_TOOL_COUNT } from "@/mcp/tool-names";
+import Link from "next/link";
 import { Wallet, Code, Link as LinkIcon } from "lucide-react";
 
 export default function AIManagementPage() {
@@ -21,6 +22,11 @@ export default function AIManagementPage() {
         title="Manage positions with AI"
         subline="Connect your wallet to get started with AI-powered position management via MCP"
       />
+      <p className="mt-3 px-1 text-sm leading-6 text-smoke">
+        <Link href="/mcp" className="text-cream underline underline-offset-2">CoinGecko RWA MCP</Link>
+        {" "}
+        is the public intro: CoinGecko and GeckoTerminal pool discovery, range picks from historical fee data, and open, add, reduce and close, signed in Phantom.
+      </p>
 
       {!connected ? (
         <InkCard className="mt-3">

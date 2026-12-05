@@ -71,6 +71,7 @@ export function buildLlmsTxt(): string {
     // The pools list only: the zh pool pages are noindex (coverage NOINDEX), so they are not listed.
     `- [${poolsCopy("zh-hans").meta.title}](${zh(APP_ROUTES.rwaPairs)}): ${poolsCopy("zh-hans").meta.description}`,
     `- [${ZH_HANS_FAQ_PAGE.title}](${zh(FAQ_ROUTE)}): ${ZH_HANS_FAQ_PAGE.metaDescription}`,
+    `- [${getT("zh-hans", "mcp")("metaTitle")}](${zh("/mcp")}): ${getT("zh-hans", "mcp")("metaDescription")}`,
     ...DOCS_PAGES.flatMap((page) => {
       const own = ZH_HANS_DOCS_PAGES[page.slug];
       return own ? [`- [文档：${own.title}](${zh(page.href)}): ${own.metaDescription}`] : [];
@@ -152,6 +153,7 @@ ${docs.join("\n")}
 
 - [App: same-stock pools](${url(APP_ROUTES.rwaPairs)})
 - [Use with an AI agent (MCP)](${url(APP_ROUTES.ai)})
+- [SoFinance CoinGecko RWA MCP](${url("/mcp")}): ${getT("en", "mcp")("metaDescription")}
 ${blog.join("\n")}
 - [X: @SoFinancelab](${SOCIAL_LINKS.x.href})
 
