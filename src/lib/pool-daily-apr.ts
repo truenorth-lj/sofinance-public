@@ -144,7 +144,7 @@ async function safeJson(
 }
 
 /** GeckoTerminal through the shared per-instance gate: a cooldown after any 429 skips the call. */
-async function geckoJson(fetcher: typeof fetch, url: string): Promise<{ ok: true; body: unknown } | { ok: false; reason: string }> {
+export async function geckoJson(fetcher: typeof fetch, url: string): Promise<{ ok: true; body: unknown } | { ok: false; reason: string }> {
   const run = await geckoGate.run(async () => {
     const result = await safeJson(fetcher, url, 20_000, { next: { revalidate: 3_600 } });
     if (!result.ok && /\b429\b/.test(result.reason)) geckoGate.block();

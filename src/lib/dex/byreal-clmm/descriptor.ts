@@ -33,6 +33,8 @@ export function byrealClmmDescriptorFor(moneyOps: boolean): DexDescriptor {
         disclosure: "Opening sets aside about 0.0066 SOL as position rent. You get it back when you fully withdraw. Tick-array storage added for your range is shared with the pool and is not returned.",
         planEstimateSol: "0.0066",
       }),
+      /** Byreal's amm config keeps 20% of each swap fee (protocol + fund cuts, read on chain): LPs keep 80%. Plan scales a gross fee window by it. */
+      planLpFeeShare: 0.8,
       approvals: "none" as const,
       positionCosigner: moneyOps ? "nft-mint" as const : "none" as const,
       addressCase: "exact" as const,
@@ -57,7 +59,8 @@ export function byrealClmmDescriptorFor(moneyOps: boolean): DexDescriptor {
       withdrawOutputs: moneyOps ? Object.freeze(["pool-tokens"] as const) : Object.freeze([] as const),
       claim: unsupported(NOT_YET),
       compound: unsupported(NOT_YET),
-      plan: unsupported(NOT_YET),
+      /** /app/plan and the Calculate dialog: the daily fee APR series from GeckoTerminal volume and the pool's on-chain fee (module `poolDailyApr`). */
+      plan: on(SUPPORTED),
       performance: unsupported(NOT_YET),
       exitPreview: unsupported(NOT_YET),
       rangeDisplay: "price" as const,

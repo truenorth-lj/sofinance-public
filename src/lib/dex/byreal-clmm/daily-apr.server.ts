@@ -1,0 +1,90 @@
+import "@/lib/engine-host";
+import "server-only";
+
+import type { Connection } from "@solana/web3.js";
+import { rpcConnection } from "@sofinance/engine/rpc";
+import { byrealAllowlistedPool } from "@sofinance/engine/protocols/byreal/constants";
+import { lastCompleteUtcDayStart, SECONDS_PER_DAY, utcDate } from "@/lib/apr-series";
+import { buildByrealDailyAprPoints, byrealDailyAprAssumptions } from "@/lib/byreal-daily-apr";
+import { geckoOhlcvUrl, geckoPoolsUrl } from "@/lib/pool-metrics/gecko";
+import { geckoJson, type PoolDailyAprResult } from "@/lib/pool-daily-apr";
+import { parseGeckoDailyVolumes, POOL_DAILY_APR_LABEL } from "@/lib/pool-daily-apr-math";
+import { lpFeeFraction } from "@/lib/range-apr/build-model";
+import { DexError } from "../errors";
+import { readByrealPool } from "./open.server";
+import { byrealPoolEconomics } from "./range-apr.server";
+import { byrealReadDeps, geckoPool, vaultBalances, vaultUsd } from "./pairs.server";
+
+const DAILY_APR_DAYS = 90;
+
+export type ByrealDailyAprDeps = {
+  fetcher?: typeof fetch;
+  connection?: Connection;
+  nowSeconds?: number;
+  /** Stored daily TVL (`date` → USD) for the pool between two UTC days; a throw means "unavailable", never a failure. */
+  storedTvl?: (poolId: string, from: string, to: string) => Promise<ReadonlyMap<string, number>>;
+};
+
+/**
+ * /api/pool-daily-apr for Byreal CLMM: only the listed pool gets this series (anything else is null so the registry moves
+ * on). GeckoTerminal's daily volume, the pool's on-chain fee and LP share, and TVL (stored per day where the store has it,
+ * today's otherwise). Nothing is invented: a source that did not answer is named in `degraded` and the series keeps what
+ * the others returned; with neither volume nor economics there is no series and the call fails.
+ */
+export async function byrealPoolDailyApr(poolId: string, deps: ByrealDailyAprDeps = {}): Promise<PoolDailyAprResult | null> {
+  if (!byrealAllowlistedPool(poolId)) return null;
+  const fetcher = deps.fetcher ?? fetch;
+  const nowSeconds = deps.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const connection = deps.connection ?? rpcConnection();
+  const lastDay = lastCompleteUtcDayStart(nowSeconds);
+  const firstDay = lastDay - (DAILY_APR_DAYS - 1) * SECONDS_PER_DAY;
+  const economics = async () => {
+    const pool = await readByrealPool(byrealReadDeps(connection), poolId);
+    const [gecko, balances] = await Promise.all([geckoPool(poolId, fetcher), vaultBalances(connection, pool)]);
+    const priced = gecko ? await vaultUsd(connection, pool, gecko.priceByMint) : null;
+    return { economics: byrealPoolEconomics(pool, balances, priced ?? gecko?.reserveUsd ?? null), createdAtSeconds: gecko?.createdAtSeconds ?? null };
+  };
+  const storedTvl = async (): Promise<{ tvl: ReadonlyMap<string, number>; problem?: string }> => {
+    if (!deps.storedTvl) return { tvl: new Map() };
+    try {
+      return { tvl: await deps.storedTvl(poolId, utcDate(firstDay), utcDate(lastDay)) };
+    } catch {
+      return { tvl: new Map(), problem: "the stored daily TVL could not be read" };
+    }
+  };
+  const [pool, volume, stored] = await Promise.all([
+    economics().then((value) => ({ ok: true as const, ...value }), (error: unknown) => ({ ok: false as const, reason: error instanceof Error ? error.message : "pool read failed" })),
+    geckoJson(fetcher, geckoOhlcvUrl("solana", poolId, "day", { limit: DAILY_APR_DAYS, currency: "usd" })),
+    storedTvl(),
+  ]);
+  const economicsValue = pool.ok ? pool.economics : null;
+  const volumes = volume.ok ? parseGeckoDailyVolumes(volume.body) : [];
+  if (!economicsValue && volumes.length === 0) {
+    throw new DexError("UPSTREAM", `Byreal pool data did not answer (pool: ${pool.ok ? "no TVL or fee" : pool.reason}; volume: ${volume.ok ? "no daily volume" : volume.reason})`);
+  }
+  const lp = economicsValue ? lpFeeFraction(economicsValue.protocolFeeRate, economicsValue.fundFeeRate) : null;
+  const points = buildByrealDailyAprPoints({
+    volumes, feeRate: economicsValue?.feeRate ?? null, lpFeeFraction: lp, tvlUsd: economicsValue?.tvlUsd ?? null,
+    createdAtSeconds: pool.ok ? pool.createdAtSeconds : null, nowSeconds, storedTvl: stored.tvl,
+  });
+  const storedDays = points.filter((point) => stored.tvl.has(point.date)).length;
+  const sources = [
+    ...(economicsValue ? ["Solana RPC: Byreal pool and fee config accounts, vault balances; GeckoTerminal pool (token prices, reserve)"] : []),
+    ...(volumes.length ? [`${geckoPoolsUrl("solana")}/{pool}/ohlcv/day (USD volume)`] : []),
+    ...(storedDays ? [`SoFinance store: the Byreal pool TVL saved once per UTC day (${storedDays} ${storedDays === 1 ? "day" : "days"})`] : []),
+  ];
+  const degraded = [
+    !economicsValue && `the Byreal pool fee and TVL could not be read (${pool.ok ? "no TVL" : pool.reason})`,
+    !volumes.length && `GeckoTerminal daily volume did not answer (${volume.ok ? "no days" : volume.reason})`,
+    stored.problem,
+  ].filter((reason): reason is string => Boolean(reason));
+  return {
+    poolId, label: POOL_DAILY_APR_LABEL,
+    assumptions: byrealDailyAprAssumptions({ storedDays, days: points.length, ...(stored.problem ? { storeProblem: stored.problem } : {}) }),
+    feeRate: economicsValue?.feeRate ?? null,
+    // Byreal's own published APR is not used.
+    published: { dayFeeApr: null, weekFeeApr: null, monthFeeApr: null },
+    points, sources, fetchedAt: new Date(nowSeconds * 1000).toISOString(),
+    ...(degraded.length ? { degraded: degraded.join("; ") } : {}),
+  };
+}
