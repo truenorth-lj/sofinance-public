@@ -5,10 +5,11 @@ vi.mock("server-only", () => ({}));
 
 const { addSolNeed, assertAddSolBudget } = await import("./add-sol-need.server");
 const { SIGNATURE_LAMPORTS } = await import("./solana-step.server");
-const { ADD_DEFAULT_ALLOWANCE_LAMPORTS, ADD_SIGNATURE_LAMPORTS } = await import("./add-sol-budget");
+const { ADD_SIGNATURE_LAMPORTS, CLASSIC_165_BYTE_ATA_RENT_LAMPORTS } = await import("./add-sol-budget");
 
 const RESERVE = BigInt(MIN_SOL_LAMPORTS);
-const ALLOWANCE = ADD_DEFAULT_ALLOWANCE_LAMPORTS;
+// Server tests use a concrete allowance (two classic 165-byte ATAs). The client Max safety ceiling is separate.
+const ALLOWANCE = 2n * CLASSIC_165_BYTE_ATA_RENT_LAMPORTS;
 const NEED = ALLOWANCE + SIGNATURE_LAMPORTS + RESERVE;
 
 describe("Add SOL need (shared by Meteora, Orca and Byreal)", () => {

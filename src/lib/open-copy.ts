@@ -42,6 +42,7 @@ export type OpenCopy = {
     networkFee: string; solReserve: string; approveSteps: (steps: number) => string;
     solShort: (need: string, have: string, missing: string) => string;
     decimals: (decimals: number) => string; aboveZero: string; notEnough: (symbol: string, have: string) => string;
+    addSolShortfall: (have: string) => string;
     success: string; step: (step: number, of: number) => string; create: string;
     rent: (english: string) => string;
   };
@@ -152,6 +153,7 @@ const EN: OpenCopy = {
     solShort: (need, have, missing) => `Not enough SOL: this open needs about ${need} SOL (rent, network fees, temporary swap accounts and a small reserve), and your wallet has ${have} SOL. Add about ${missing} SOL to open.`,
     decimals: (decimals) => `Enter an amount with at most ${decimals} decimals.`, aboveZero: "Enter an amount above zero.",
     notEnough: (symbol, have) => `Not enough ${symbol}: your wallet has ${have}.`,
+    addSolShortfall: (have) => `Not enough SOL: this add needs the 0.01 SOL reserve plus fees, and your wallet has ${have} SOL.`,
     success: "Position opened. It shows under My positions.", step: (step, of) => `Step ${step} of ${of}`, create: "Create position",
     rent: (english) => english,
   },
@@ -388,6 +390,7 @@ const ZH_HANS: OpenCopy = {
     solShort: (need, have, missing) => `SOL 不足：本次开仓约需 ${need} SOL（账户租金、网络费、临时兑换账户和少量预留），你的钱包有 ${have} SOL。请再添加约 ${missing} SOL 后开仓。`,
     decimals: (decimals) => `请输入最多 ${decimals} 位小数的数量。`, aboveZero: "请输入大于零的数量。",
     notEnough: (symbol, have) => `${symbol} 不足：你的钱包有 ${have}。`,
+    addSolShortfall: (have) => `SOL 不足：本次追加需预留 0.01 SOL 以及手续费，你的钱包有 ${have} SOL。`,
     success: "已开仓。可以在“我的仓位”中查看。", step: (step, of) => `第 ${step} 步（共 ${of} 步）`, create: "开仓",
     rent: (english) => {
       let match = /^Position rent: about ([\d.]+) SOL, refunded when you close the position\.$/.exec(english);
