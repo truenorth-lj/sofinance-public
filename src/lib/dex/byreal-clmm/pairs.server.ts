@@ -22,7 +22,7 @@ import { bpsFeeStrategy } from "../fees";
 const GECKO = "https://api.geckoterminal.com/api/v2/networks/solana/pools";
 const SOURCE = `Solana RPC: Byreal pool account; ${GECKO}/{address} (24h volume and token prices). Byreal's published fee APR is not used.`;
 
-type GeckoPool = {
+export type GeckoPool = {
   volume24hUsd: number | null;
   reserveUsd: number | null;
   priceByMint: Map<string, number>;
@@ -58,7 +58,7 @@ export function byrealFeeAprPct(input: {
   return poolFeeAprPct({ feeRate, dailyVolumeUsd: input.volume24hUsd, tvlUsd: input.tvlUsd, lpFeeFraction });
 }
 
-async function geckoPool(poolId: string, fetcher: typeof fetch, signal?: AbortSignal): Promise<GeckoPool | null> {
+export async function geckoPool(poolId: string, fetcher: typeof fetch, signal?: AbortSignal): Promise<GeckoPool | null> {
   try {
     const response = await fetcher(`${GECKO}/${poolId}`, { headers: { Accept: "application/json" }, signal });
     if (!response.ok) return null;
@@ -68,17 +68,29 @@ async function geckoPool(poolId: string, fetcher: typeof fetch, signal?: AbortSi
   }
 }
 
-async function vaultUsd(connection: ByrealOpenDeps["connection"], pool: ByrealPoolSnapshot, prices: Map<string, number>): Promise<number | null> {
+/** Pool vault balances in UI units, or null when either vault cannot be read. */
+export async function vaultBalances(connection: ByrealOpenDeps["connection"], pool: ByrealPoolSnapshot): Promise<{ ui0: number; ui1: number } | null> {
   const accounts = await Promise.all([
     connection.getTokenAccountBalance(new PublicKey(pool.state.vault0), "confirmed").catch(() => null),
     connection.getTokenAccountBalance(new PublicKey(pool.state.vault1), "confirmed").catch(() => null),
   ]);
-  const price0 = prices.get(pool.state.mint0);
-  const price1 = prices.get(pool.state.mint1);
   const ui0 = accounts[0] ? Number(accounts[0].value.uiAmountString ?? accounts[0].value.uiAmount) : NaN;
   const ui1 = accounts[1] ? Number(accounts[1].value.uiAmountString ?? accounts[1].value.uiAmount) : NaN;
-  if (price0 === undefined || price1 === undefined || !Number.isFinite(ui0) || !Number.isFinite(ui1)) return null;
-  return ui0 * price0 + ui1 * price1;
+  return Number.isFinite(ui0) && Number.isFinite(ui1) ? { ui0, ui1 } : null;
+}
+
+export async function vaultUsd(connection: ByrealOpenDeps["connection"], pool: ByrealPoolSnapshot, prices: Map<string, number>): Promise<number | null> {
+  const balances = await vaultBalances(connection, pool);
+  const price0 = prices.get(pool.state.mint0);
+  const price1 = prices.get(pool.state.mint1);
+  if (!balances || price0 === undefined || price1 === undefined) return null;
+  return balances.ui0 * price0 + balances.ui1 * price1;
+}
+
+/** Read-only deps for pool reads: the swap fee strategy is never used, so it is the no-fee one. */
+export function byrealReadDeps(connection: ByrealOpenDeps["connection"]): ByrealOpenDeps {
+  const noFee: SwapFeeConfig = { wallet: null, bps: 0 };
+  return { connection, fees: bpsFeeStrategy(NO_FEE_POLICY), feeConfig: () => noFee };
 }
 
 function rowOf(pool: ByrealPoolSnapshot, gecko: GeckoPool | null, tvlUsd: number | null): RwaPairRow {
@@ -128,8 +140,7 @@ function rowOf(pool: ByrealPoolSnapshot, gecko: GeckoPool | null, tvlUsd: number
 export async function discoverByrealPairs(options: { fetcher?: typeof fetch; connection?: ByrealOpenDeps["connection"] | null; signal?: AbortSignal } = {}): Promise<ByrealPairsResult> {
   const connection = options.connection === null ? null : options.connection ?? rpcConnection();
   const fetcher = options.fetcher ?? fetch;
-  const noFee: SwapFeeConfig = { wallet: null, bps: 0 };
-  const deps: ByrealOpenDeps = { connection: connection ?? rpcConnection(), fees: bpsFeeStrategy(NO_FEE_POLICY), feeConfig: () => noFee };
+  const deps = byrealReadDeps(connection ?? rpcConnection());
   const pairs: RwaPairRow[] = [];
   for (const spec of BYREAL_ALLOWLISTED_POOLS) {
     if (!connection) break;

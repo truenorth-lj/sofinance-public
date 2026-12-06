@@ -29,6 +29,12 @@ export const BYREAL_TICK_ARRAY_FIRST_LEN = 384;
 export const BYREAL_TICK_STATE_LEN = 168;
 /** sha256("account:DynTickArrayState")[0..8]. */
 export const BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR = Uint8Array.from([106, 139, 152, 36, 117, 153, 184, 56]);
+/** sha256("account:TickArrayState")[0..8]: the older fixed layout (all 60 ticks stored). */
+export const BYREAL_FIXED_TICK_ARRAY_DISCRIMINATOR = Uint8Array.from([192, 155, 85, 205, 49, 249, 129, 42]);
+/** Fixed layout: discriminator, pool id (32), start index (i32), then 60 `TickState`. */
+export const BYREAL_FIXED_TICK_ARRAY_TICKS_AT = 44;
+/** Dynamic layout: the stored `TickState`s start after discriminator + 208-byte header. */
+export const BYREAL_DYN_TICK_ARRAY_TICKS_AT = 216;
 /** Byte offset of `tick_offset_index` (discriminator + pool id + start index + padding). */
 export const BYREAL_DYN_TICK_OFFSET_AT = 48;
 export const BYREAL_DYN_TICK_OFFSET_LEN = 60;

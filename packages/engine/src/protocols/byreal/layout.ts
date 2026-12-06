@@ -1,6 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
 import {
-  BYREAL_AMM_CONFIG_DISCRIMINATOR, BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR, BYREAL_DYN_TICK_OFFSET_AT, BYREAL_DYN_TICK_OFFSET_LEN,
+  BYREAL_AMM_CONFIG_DISCRIMINATOR, BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR, BYREAL_DYN_TICK_ARRAY_TICKS_AT, BYREAL_DYN_TICK_OFFSET_AT, BYREAL_DYN_TICK_OFFSET_LEN,
+  BYREAL_FIXED_TICK_ARRAY_DISCRIMINATOR, BYREAL_FIXED_TICK_ARRAY_TICKS_AT, BYREAL_TICK_ARRAY_SIZE,
   BYREAL_FEE_RATE_DENOMINATOR, BYREAL_PERSONAL_POSITION_LEN, BYREAL_POOL_ACCOUNT_LEN, BYREAL_POOL_DISCRIMINATOR,
   BYREAL_POSITION_DISCRIMINATOR, BYREAL_TICK_STATE_LEN,
 } from "./constants";
@@ -188,4 +189,46 @@ export function byrealLpFeeFraction(protocolFeeRate: number, fundFeeRate: number
   const cut = protocolFeeRate + fundFeeRate;
   if (cut > BYREAL_FEE_RATE_DENOMINATOR) return null;
   return (BYREAL_FEE_RATE_DENOMINATOR - cut) / BYREAL_FEE_RATE_DENOMINATOR;
+}
+
+export type ByrealTickLiquidity = { tick: number; liquidityNet: bigint; liquidityGross: bigint };
+export type ByrealTickArrayLiquidity = { poolId: string; startTickIndex: number; ticks: ByrealTickLiquidity[] };
+
+const i128 = (data: Buffer, offset: number) => BigInt.asIntN(128, u128(data, offset));
+
+/** `TickState` bytes 0..36: tick (i32), liquidity_net (i128), liquidity_gross (u128). */
+function tickAt(buf: Buffer, offset: number): ByrealTickLiquidity {
+  return { tick: buf.readInt32LE(offset), liquidityNet: i128(buf, offset + 4), liquidityGross: u128(buf, offset + 20) };
+}
+
+/**
+ * Initialised ticks of one tick array account, for reading liquidity (never for building transactions).
+ * Dynamic arrays store only the ticks in use (each carries its own index); fixed arrays store all 60.
+ * Ticks with no gross liquidity are dropped. Any other discriminator, or a length that does not fit
+ * the layout, throws.
+ */
+export function decodeByrealTickArrayLiquidity(data: Uint8Array): ByrealTickArrayLiquidity {
+  const buf = Buffer.from(data);
+  if (buf.length < 44) throw new Error("Not a Byreal tick array");
+  const poolId = key(buf, 8);
+  const startTickIndex = buf.readInt32LE(40);
+  let first: number, count: number;
+  if (isDynTickArray(buf)) {
+    first = BYREAL_DYN_TICK_ARRAY_TICKS_AT;
+    const bytes = buf.length - first;
+    if (bytes < 0 || bytes % BYREAL_TICK_STATE_LEN !== 0) throw new Error("Byreal tick array length does not fit its layout");
+    count = bytes / BYREAL_TICK_STATE_LEN;
+  } else if (sameDisc(buf, BYREAL_FIXED_TICK_ARRAY_DISCRIMINATOR)) {
+    first = BYREAL_FIXED_TICK_ARRAY_TICKS_AT;
+    if (buf.length < first + BYREAL_TICK_ARRAY_SIZE * BYREAL_TICK_STATE_LEN) throw new Error("Byreal tick array length does not fit its layout");
+    count = BYREAL_TICK_ARRAY_SIZE;
+  } else {
+    throw new Error("Not a Byreal tick array");
+  }
+  const ticks: ByrealTickLiquidity[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const tick = tickAt(buf, first + index * BYREAL_TICK_STATE_LEN);
+    if (tick.liquidityGross > 0n) ticks.push(tick);
+  }
+  return { poolId, startTickIndex, ticks };
 }
