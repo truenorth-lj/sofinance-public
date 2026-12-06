@@ -44,6 +44,7 @@ describeDexContract(byrealClmmModule, {
     chain.current = createByrealFakeChain({ autoLand: true });
     vi.stubEnv("SOFINANCE_FEE_WALLET", FEE_WALLET);
     vi.stubEnv("SOFINANCE_FEE_BPS", "10");
+    vi.stubEnv("JUPITER_API_KEY", "fixture-key");
     return () => vi.unstubAllEnvs();
   },
   expectedPositionKeys: [`byreal-clmm:${HELD_MINT}`],
