@@ -2,7 +2,7 @@
 import type { GetPositionPerformanceOptions, PositionPerformanceResult, NativePositionRangeFacts } from "@/lib/position-read-types";
 import type { DexId } from "./types";
 import type { NativeWalletListing } from "./wallet-read";
-export type NativePositionSource = "orca" | "meteora" | "raydium";
+export type NativePositionSource = "orca" | "meteora" | "byreal" | "raydium";
 export type PositionPerformanceCommand = { positionMint: string; wallet?: string; maxSignatures?: number; skipPricing?: boolean;
   refreshHistory?: boolean; historyAfterSignatures?: string[] };
 export type PositionRangeCommand = { positionMint: string; wallet?: string; poolId?: string };

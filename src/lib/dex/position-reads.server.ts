@@ -43,7 +43,7 @@ export async function nativePositionRangeStatus(input: PositionRangeCommand) {
   const status = rangeStatusFromPrice({ priceBPerA: facts.onChainPriceBPerA, tickLower: facts.tickLower, tickUpper: facts.tickUpper,
     decimalsA: facts.decimalsA, decimalsB: facts.decimalsB, priceSource: "on-chain" });
   return {
-    ...(selected && source === "orca" ? { protocol: reader!.protocol } : {}),
+    ...(selected && (source === "orca" || source === "byreal") ? { protocol: reader!.protocol } : {}),
     wallet: command.wallet ?? null,
     ...facts,
     ...(selected && source === "meteora" ? { protocol: reader!.protocol } : {}),

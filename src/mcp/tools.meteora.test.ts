@@ -4,6 +4,13 @@ vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/wallet-discovery", () => ({ discoverWallet: vi.fn() }));
 vi.mock("../lib/position-performance", () => ({ getPositionPerformance: vi.fn() }));
 vi.mock("../lib/position-range-onchain", () => ({ readPositionRangeFacts: vi.fn() }));
+// Byreal's MCP reads are covered in byreal-clmm/position-reads.server.test.ts; here it finds nothing.
+vi.mock("../lib/dex/byreal-clmm/position-reads.server", () => ({
+  listByrealWalletPositions: vi.fn(async () => []),
+  positionMintLooksLikeByreal: vi.fn(async () => false),
+  readByrealRangeFacts: vi.fn(async () => null),
+  getByrealPositionPerformance: vi.fn(async () => null),
+}));
 vi.mock("../lib/orca-positions", () => ({
   ORCA_PROTOCOL: "orca-whirlpool",
   listOrcaPositions: vi.fn(async () => []),

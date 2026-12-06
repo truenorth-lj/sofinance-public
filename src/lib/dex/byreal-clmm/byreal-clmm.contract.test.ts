@@ -23,6 +23,14 @@ vi.mock("@sofinance/engine/rpc", async (importOriginal) => ({
   rpcConnection: () => chain.current!.connection,
 }));
 
+// Performance reads the position's own history (none on the fake chain); offline: no Jupiter prices, no token metadata.
+vi.mock("./position-reads.server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./position-reads.server")>();
+  return { ...actual, getByrealPositionPerformance: (mint: string, options: Parameters<typeof actual.getByrealPositionPerformance>[1] = {}) =>
+    actual.getByrealPositionPerformance(mint, { ...options, connection: chain.current!.connection as never, skipPricing: true,
+      fetcher: (async () => Response.json([])) as typeof fetch }) };
+});
+
 /**
  * Byreal CLMM against the shared DEX contract, offline. The open is a one-sided deposit of SPCX
  * into a range above the pool price, so the swap fee applies to a zero base.

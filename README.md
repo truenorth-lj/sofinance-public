@@ -460,7 +460,7 @@ This is **not** Raydium's pool `day.feeApr`. Read-only UI: `/app/position-perfor
 
 ## Limitations
 
-- Raydium **CLMM** positions held directly by the wallet only (not staked, not Orca/Meteora)
+- Raydium **CLMM** positions held directly by the wallet only (not staked, not Orca/Meteora/Byreal; those have their own readers)
 - Single-signer v0 transactions; routes that write unrelated non-zero token accounts are rejected
 - Quotes and permits expire; blockhash / state changes void a prepare
 - Phase-one compound rejects positions with a third reward token lacking a verifiable isolated swap path

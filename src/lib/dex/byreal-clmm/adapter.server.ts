@@ -8,7 +8,8 @@ import { isJupiterUpstreamError, asJupiterUserError } from "@sofinance/engine/ju
 import { readSwapFeeConfig, type SwapFeeConfig } from "@sofinance/engine/swap/fee";
 import { priceAtTick } from "@/lib/unified-positions/range";
 import { positionKey, type PositionKey, type RangeStatus, type UnifiedPosition } from "@/lib/unified-positions/model";
-import type { DexAdapter, DexDepositInput, OpenQuote, OpenRanges, OpenRequest, StepContext, StepResult, WithdrawRequest } from "../adapter";
+import type { DexAdapter, DexDepositInput, OpenQuote, OpenRanges, OpenRequest, PerformanceReadOptions, PositionPerformance, StepContext, StepResult, WithdrawRequest } from "../adapter";
+import { withSharedAccountReads } from "@/lib/portfolio/account-batch";
 import type { DexDescriptor, FeePolicy } from "../types";
 import { depositIntermediateRentAllowance } from "../solana-step.server";
 import { DexError, DexUnsupportedError } from "../errors";
@@ -25,6 +26,8 @@ import {
 } from "./open.server";
 import { buildByrealAdd, buildByrealWithdraw } from "./manage.server";
 import { buildByrealClaim, buildByrealCompound } from "./harvest.server";
+import { getByrealPositionPerformance, type ByrealPerformanceOptions } from "./position-reads.server";
+import { positionPerformanceOf } from "../performance-report";
 
 export type ByrealClmmNative = {
   positionMint: string; positionAccount: string; poolId: string; mintA: string; mintB: string;
@@ -34,6 +37,8 @@ export type ByrealClmmNative = {
 export type ByrealAdapterOptions = {
   connection?: () => Connection;
   feeConfig?: () => SwapFeeConfig;
+  /** Reads a position's performance report (default `getByrealPositionPerformance`: chain history + Jupiter prices). */
+  readPerformance?: typeof getByrealPositionPerformance;
   descriptor?: DexDescriptor;
   feePolicy?: FeePolicy;
 };
@@ -203,7 +208,18 @@ export function createByrealClmmAdapter(options: ByrealAdapterOptions = {}): Dex
       const pool = await readByrealPool(deps(), position.poolId);
       return unified({ positionMint: mint, positionAccount: address.toBase58(), position }, pool, await readByrealUncollectedFees(connection, pool, position));
     }),
-    performance: () => Promise.reject(new DexUnsupportedError()),
+    // The same report as MCP `position_get_performance` (cashflows from the position's own history, current prices).
+    performance: (key: PositionKey, readOptions?: PerformanceReadOptions) => guarded(async (): Promise<PositionPerformance> => {
+      const id = nativeIdOf(key);
+      const connection = options.connection?.() ?? (readOptions?.accountReads
+        ? withSharedAccountReads(readOptions.accountReads, rpcConnection(undefined, readOptions.signal ? { signal: readOptions.signal } : undefined), readOptions.signal)
+        : undefined);
+      const report = await (options.readPerformance ?? getByrealPositionPerformance)(id, {
+        ...(connection ? { connection: connection as unknown as NonNullable<ByrealPerformanceOptions["connection"]> } : {}),
+      });
+      if (!report) throw new DexError("POSITION_NOT_FOUND", "No Byreal position exists for that NFT.");
+      return positionPerformanceOf(key, report);
+    }),
     quoteOpen: (request: OpenRequest) => allowed(caps.open).then(() => guarded(() => quote(request))),
     openRanges: (poolId: string) => allowed(caps.open).then(() => guarded(async (): Promise<OpenRanges> => {
       const pool = await readByrealPool(deps(), poolId);
