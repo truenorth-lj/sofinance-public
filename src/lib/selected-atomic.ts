@@ -17,6 +17,7 @@ import { getSelectedQuoteBundle } from "./selected-quote";
 import { selectedNoRouteError } from "./selected-no-route";
 import { withSelectedRouteRetries } from "./selected-route-retry";
 import { simulateAndVerifySelectedTransaction } from "./selected-simulation";
+import { raydiumAddReadOptions } from "@/lib/dex/raydium-clmm/input-policy";
 import { readSelectedPositionState, type PositionSelection, type SelectedPositionState } from "@sofinance/engine/selected-state";
 import { atomicComputeUnitLimitInstruction, exceedsTxSizeLimit, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import { restampVersionedTransaction } from "@sofinance/engine/fresh-blockhash";
@@ -27,7 +28,7 @@ export async function buildAndSimulateSelectedZap(
   toleranceBps?: number, options?: { enforceResaleFloor?: boolean; signal?: AbortSignal; budget?: JupiterRetryBudget },
 ) {
   const connection = rpcConnection(undefined, { signal: options?.signal });
-  const state = await readSelectedPositionState(walletAddress, selection, connection, false, { displayPrices: false });
+  const state = await readSelectedPositionState(walletAddress, selection, connection, false, raydiumAddReadOptions(selection));
   try {
     return await withSelectedRouteRetries((jupiter) => {
       options?.signal?.throwIfAborted();

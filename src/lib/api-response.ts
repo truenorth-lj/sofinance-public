@@ -8,9 +8,12 @@ import { AmountTooSmallError, SmallLegMovesPriceError } from "./selected-amount-
 import { captureApiRouteError, shouldCaptureApiError } from "./sentry/capture";
 import { logSafeError } from "./safe-error-log";
 import { NO_STORE_HEADERS } from "@/lib/http/no-store";
+import { DexError } from "./dex/errors";
 
 /** Selected upstream failures are availability errors, not invalid user input. */
 export function selectedApiError(error: unknown, fallback: string) {
+  // The browser asked for a deposit token the DEX does not take: 422 like the generic DEX routes (`STATUS` in api/dex/[dex]/[op]).
+  if (error instanceof DexError && error.code === "INPUT_TOKEN_UNSUPPORTED") return apiError(error, fallback, 422);
   const unavailable = upstreamUnavailable(error);
   if (!unavailable) return apiError(error, fallback);
   if (shouldCaptureApiError(error, 503)) {

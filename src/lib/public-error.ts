@@ -24,6 +24,7 @@ import {
   SmallLegMovesPriceError,
 } from "./selected-amount-error";
 import { SolInputDisabledError } from "./sol-input-policy";
+import { DexError } from "./dex/errors";
 
 const PUBLIC_ERROR_LIMIT = 220;
 
@@ -119,6 +120,8 @@ export function publicErrorCode(error: unknown): string | undefined {
   if (isAmountTooSmallError(error)) return AMOUNT_TOO_SMALL_CODE;
   if (error instanceof SmallLegMovesPriceError) return error.code;
   if (error instanceof SolInputDisabledError) return error.code;
+  // The deposit token is not on the DEX's allowed list (the selected Add routes check it server-side).
+  if (error instanceof DexError && error.code === "INPUT_TOKEN_UNSUPPORTED") return error.code;
   // Engine CompoundInsufficientSolError; matched by code so client bundles need not load the simulator.
   if (error instanceof Error && (error as { code?: unknown }).code === INSUFFICIENT_SOL_CODE) return INSUFFICIENT_SOL_CODE;
   if (error instanceof Error && ((error as { code?: unknown }).code === POSITION_NOT_FOUND_CODE || error.name === "PositionAccountInvalidError")) {

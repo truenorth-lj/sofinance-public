@@ -92,6 +92,20 @@ describe("direct selected position state", () => {
     const result = await readSelectedPositionState(wallet.toBase58(), { ...selection, inputMint: NATIVE_SOL_MINT, inputKind: "native" }, connection, false, { displayPrices: false });
     expect(result.inputBalance).toBe(String(100_000_000 - MIN_SOL_LAMPORTS)); expect(result.wsolBalance).toBe("99");
   });
+  it("runs an input policy with the pool's two mints before any input check, and its refusal stops the read", async () => {
+    const inputPolicy = vi.fn(() => { throw new Error("policy refused"); });
+    // Even with the input ATA gone (which would otherwise answer "selected investable asset"), the policy answers first.
+    accounts.delete(inputAta.toBase58());
+    await expect(readSelectedPositionState(wallet.toBase58(), selection, connection, false, { displayPrices: false, inputPolicy })).rejects.toThrow("policy refused");
+    expect(inputPolicy).toHaveBeenCalledTimes(1);
+    expect(inputPolicy).toHaveBeenCalledWith({ mintA: mintA.toBase58(), mintB: mintB.toBase58() });
+  });
+  it("a policy that accepts changes nothing about the state", async () => {
+    const inputPolicy = vi.fn();
+    const result = await readSelectedPositionState(wallet.toBase58(), selection, connection, false, { displayPrices: false, inputPolicy });
+    expect(result).toEqual({ ...(await state()), fetchedAt: expect.any(Number) });
+    expect(inputPolicy).toHaveBeenCalledTimes(1);
+  });
   it("rejects a native SOL selection with a different mint", async () => {
     await expect(readSelectedPositionState(wallet.toBase58(), { ...selection, inputKind: "native" }, connection)).rejects.toThrow("Native SOL mint mismatch");
   });

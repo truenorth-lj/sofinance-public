@@ -43,9 +43,19 @@ function tokenAmount(info: AccountInfo<Buffer> | null, key: PublicKey, program: 
   return { amount: account.amount, frozen: account.isFrozen };
 }
 
+export type SelectedStateReadOptions = {
+  displayPrices?: boolean;
+  /**
+   * Server-side input allowlist for an Add: called with the pool's two mints as soon as the pool is decoded, before the
+   * input mint, its balance or any other input check, and it throws to refuse the selected input. The read stays
+   * generic (withdraw and compound read the same state); the Add paths pass their descriptor's list here.
+   */
+  inputPolicy?: (pool: { mintA: string; mintB: string }) => void;
+};
+
 export async function readSelectedPositionState(
   walletAddress: string, selection: PositionSelection, connection: Connection = rpcConnection(),
-  allowEmptyInput = false, options: { displayPrices?: boolean } = {},
+  allowEmptyInput = false, options: SelectedStateReadOptions = {},
 ) {
   const wallet = new PublicKey(walletAddress);
   const nftMint = new PublicKey(selection.positionMint);
@@ -74,6 +84,7 @@ export async function readSelectedPositionState(
   const poolDiscriminator = createHash("sha256").update("account:PoolState").digest().subarray(0, 8);
   if (!poolInfo || !poolInfo.owner.equals(CLMM_PROGRAM_ID) || !poolInfo.data.subarray(0, 8).equals(poolDiscriminator)) throw new Error("Position or pool account has changed");
   const pool = PoolInfoLayout.decode(poolInfo.data);
+  options.inputPolicy?.({ mintA: pool.mintA.toBase58(), mintB: pool.mintB.toBase58() });
   const nft = checkedMint(nftMint, nftMintInfo ?? null);
   if (nft.mint.decimals !== 0 || nft.mint.supply !== 1n) throw new Error("Position NFT mint has changed");
   const poolAssets = await read([pool.mintA, pool.mintB, pool.vaultA, pool.vaultB]);

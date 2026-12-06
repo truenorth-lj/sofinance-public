@@ -14,6 +14,7 @@ import type { Connection } from "@solana/web3.js";
 import type { JupiterRouteConstraints } from "@sofinance/engine/jupiter-route-retry";
 import { jupiterRelayHint, setJupiterRelayHint, type JupiterRetryBudget } from "@sofinance/engine/jupiter/client";
 import { isJupiterNoRouteError } from "@sofinance/engine/swap/jupiter";
+import { raydiumAddReadOptions } from "@/lib/dex/raydium-clmm/input-policy";
 import { readSelectedPositionState, type PositionSelection, type SelectedPositionState } from "@sofinance/engine/selected-state";
 import { selectedNoRouteError } from "./selected-no-route";
 import { AmountTooSmallError, formatAmountTooSmallMessage, formatSmallLegMovesPriceMessage, isJupiterAmountTooSmallHttp,
@@ -187,7 +188,7 @@ async function getSelectedQuoteBundleOnce(
 ) {
   const floorBps = parseResaleFloorBps(requestedFloorBps);
   const toleranceBps = parseAddToleranceBps(requestedToleranceBps);
-  const state = options.state ?? await readSelectedPositionState(wallet, selection, options.connection, false, { displayPrices: false });
+  const state = options.state ?? await readSelectedPositionState(wallet, selection, options.connection, false, raydiumAddReadOptions(selection));
   if (state.inputKind === "native" && state.wsolBalance !== "0") throw new Error("Native SOL input already has WSOL ATA balance, please handle separately to avoid using existing WSOL");
   const feeConfig = readSwapFeeConfig();
   // Sizing rounds are quote-only. Once converged, the final legs are built from
@@ -350,7 +351,7 @@ export async function searchSelectedQuoteBundle(
   options: { buildTransactions?: boolean; includeResale?: boolean; signal?: AbortSignal;
     budget?: JupiterRetryBudget; connection?: Connection; state?: SelectedPositionState } = {},
 ) {
-  const state = options.state ?? await readSelectedPositionState(wallet, selection, options.connection, false, { displayPrices: false });
+  const state = options.state ?? await readSelectedPositionState(wallet, selection, options.connection, false, raydiumAddReadOptions(selection));
   try {
     return await withSelectedRouteRetries((jupiter) => getSelectedQuoteBundle(
       wallet, selection, amount, requestedFloorBps, requestedToleranceBps, jupiter, { ...options, state }));

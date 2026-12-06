@@ -8,6 +8,7 @@ import { searchSelectedQuoteBundle } from "@/lib/selected-quote";
 import { SelectedNoRouteError } from "@/lib/selected-no-route";
 import { jupiterRelayActive, jupiterRequest, setJupiterRelayHint } from "@sofinance/engine/jupiter/client";
 import { AmountTooSmallError } from "@/lib/selected-amount-error";
+import { DexError } from "@/lib/dex/errors";
 import { POST as quote } from "./route";
 
 const selection = { positionMint: "position", inputMint: "mint", inputKind: "token" as const };
@@ -28,6 +29,14 @@ it("returns a coded amount-too-small body without treating it as Jupiter HTTP 40
     error: "Amount too small to swap into this position — try a larger amount",
     code: "amount_too_small",
   });
+});
+
+it("answers an input token the server does not allow with 422 and the DEX contract's code", async () => {
+  vi.mocked(searchSelectedQuoteBundle).mockRejectedValue(new DexError("INPUT_TOKEN_UNSUPPORTED", "Use one of the pool's tokens, SOL, USDC or USDT for this deposit."));
+  const response = await quote(new Request("http://localhost/api/selected-quote", { method: "POST" }));
+  expect(response.status).toBe(422);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(await response.json()).toEqual({ error: "Use one of the pool's tokens, SOL, USDC or USDT for this deposit.", code: "INPUT_TOKEN_UNSUPPORTED" });
 });
 
 it("returns a coded no-route body without treating it as Jupiter HTTP 400", async () => {

@@ -15,6 +15,7 @@ import { assertFeeWalletConfigured } from "../fee-wallet.server";
 import { feeRuleBps } from "../types";
 import { raydiumClmmDescriptor } from "./descriptor";
 import { buildRaydiumAdd } from "./build-add.server";
+import { raydiumAddReadOptions } from "./input-policy";
 
 const KEY_PREFIX = `${raydiumClmmDescriptor.id}:`;
 const NOT_OWNER = "Wallet does not currently hold this Raydium CLMM position NFT";
@@ -59,10 +60,7 @@ export async function prepareRaydiumAdd(key: PositionKey, owner: string, input: 
     // Empty input is allowed only for this ownership / precision read: a non-owner is refused even
     // when it has no input ATA. The full builder reads again with allowEmptyInput=false, so the
     // fresh ownership, token restrictions and spendable balance checks remain on the execution path.
-    const state = await readSelectedPositionState(wallet, selection, undefined, true, { displayPrices: false });
-    if (inputMint !== state.mintA && inputMint !== state.mintB && !raydiumClmmDescriptor.meta.depositInputs.extra.some(token => token.id === inputMint)) {
-      throw new DexError("INPUT_TOKEN_UNSUPPORTED", "Use one of the pool's tokens, SOL, USDC or USDT for this deposit.");
-    }
+    const state = await readSelectedPositionState(wallet, selection, undefined, true, raydiumAddReadOptions(selection));
     if (!Number.isInteger(state.inputDecimals) || state.inputDecimals < 0 || state.inputDecimals > 18) {
       throw new DexError("INPUT_TOKEN_UNSUPPORTED", "This token's precision is not supported for deposits.");
     }
