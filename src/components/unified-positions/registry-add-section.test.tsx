@@ -6,7 +6,9 @@ import { resolve } from "node:path";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
+import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
+import { formatAmount } from "@sofinance/engine/amount";
+import { addSolNeed, maxNativeSolAddLamports } from "@/lib/dex/add-sol-budget";
 import type { WalletAsset } from "@sofinance/engine/wallet-types";
 import { LocaleProvider } from "@/i18n/locale-context";
 import { JUPITER_SWAP_SLIPPAGE_ROW, depositInputTokens, dexDescriptors } from "@/lib/dex/client";
@@ -139,6 +141,50 @@ describe("registry Add through the shared panel", () => {
     expect(calls).toContainEqual([`/api/dex/${source}/quote-add`, {
       owner: WALLET, positionKey: `${source}:${POSITION}`, input: { token: NATIVE_SOL_MINT, amountRaw: "250000000" },
     }]);
+  });
+
+  it.each(["meteora-dlmm", "orca-whirlpool", "byreal-clmm"] as const)("%s: native SOL Max subtracts the reserved SOL and fees, so it is not rejected", async (source) => {
+    const descriptor = source === "orca-whirlpool" ? orcaWhirlpoolDescriptorFor(true)
+      : source === "byreal-clmm" ? byrealClmmDescriptorFor(true)
+      : dexDescriptors.descriptorFor(source)!;
+    const total = "2000000000";
+    const assets = ASSETS.map((asset) => asset.mint === NATIVE_SOL_MINT ? { ...asset, balance: "1990000000", totalBalance: total } : asset);
+    await render(createElement(RegistryPositionTool, {
+      position: position(source), descriptor, capabilities: descriptor.capabilities, view: "deposit",
+      balances: {}, assets, symbolOf: (token) => token.symbol ?? "?", onConfirmed: () => undefined,
+    }));
+    const panel = container.querySelector("[data-testid=registry-add]")!;
+    await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    await act(async () => panel.querySelector<HTMLButtonElement>(`button[data-mint="${NATIVE_SOL_MINT}"]`)!.click());
+    const expectedRaw = maxNativeSolAddLamports(BigInt(total));
+    expect(expectedRaw).toBe(2_000_000_000n - addSolNeed(4_078_560n));
+    expect(expectedRaw).toBeLessThan(2_000_000_000n - BigInt(MIN_SOL_LAMPORTS));
+    await act(async () => [...panel.querySelectorAll("button")].find((button) => button.textContent === "MAX")!.click());
+    const input = panel.querySelector<HTMLInputElement>("input#amount")!;
+    expect(input.value).toBe(formatAmount(expectedRaw.toString(), 9, 9));
+    expect(panel.textContent).toContain(`Available for input balance: ${formatAmount(expectedRaw.toString(), 9, 9)} SOL`);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+    await settle();
+    expect(calls).toContainEqual([`/api/dex/${source}/quote-add`, {
+      owner: WALLET, positionKey: `${source}:${POSITION}`, input: { token: NATIVE_SOL_MINT, amountRaw: expectedRaw.toString() },
+    }]);
+  });
+
+  it("a native SOL amount that would spend the reserve is refused in the panel before a quote is sent", async () => {
+    const descriptor = orcaWhirlpoolDescriptorFor(true);
+    const assets = ASSETS.map((asset) => asset.mint === NATIVE_SOL_MINT ? { ...asset, balance: "1990000000", totalBalance: "2000000000" } : asset);
+    await render(createElement(RegistryPositionTool, {
+      position: position("orca-whirlpool"), descriptor, capabilities: descriptor.capabilities, view: "deposit",
+      balances: {}, assets, symbolOf: (token) => token.symbol ?? "?", onConfirmed: () => undefined,
+    }));
+    const panel = container.querySelector("[data-testid=registry-add]")!;
+    await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    await act(async () => panel.querySelector<HTMLButtonElement>(`button[data-mint="${NATIVE_SOL_MINT}"]`)!.click());
+    await typeAmount("1.995"); // 1.995 SOL leaves only 0.005, below the 0.01 reserve
+    expect(panel.textContent).toContain("Not enough SOL: your wallet has 2");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+    await settle();
+    expect(calls.filter((call) => String(call[0]).endsWith("/quote-add"))).toEqual([]);
   });
 
   it("dims an unsupported wallet token with the zh-Hans label", async () => {

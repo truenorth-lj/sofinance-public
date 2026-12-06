@@ -11,7 +11,7 @@ import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
 import type { TokenMetadata } from "@sofinance/engine/token-metadata";
 import type { WalletAsset } from "@sofinance/engine/wallet-types";
 import { englishFeeLine } from "@/lib/open-copy";
-import { AddCheckRefusedError, DEPOSIT_MINIMUM_UNAVAILABLE, addPositionRefLabel, depositInputTokens, depositTooSmallMessage, fetchAddQuote, type AddQuote, type DexDescriptor } from "@/lib/dex/client";
+import { AddCheckRefusedError, DEPOSIT_MINIMUM_UNAVAILABLE, addPositionRefLabel, depositInputTokens, depositTooSmallMessage, fetchAddQuote, maxNativeSolAddLamports, type AddQuote, type DexDescriptor } from "@/lib/dex/client";
 import { CANCEL_CHECK_PENDING_COPY } from "@/lib/tx-pipeline";
 import type { PositionKey, TokenRef, UnifiedPosition } from "@/lib/unified-positions/model";
 import { useSolUsdcPrices } from "../use-sol-usdc-price";
@@ -19,6 +19,13 @@ import { AddLiquiditySection, addAvailableText } from "../add-liquidity-section"
 import { registryAddPreview } from "../add-liquidity-preview";
 
 const ADD_CHECK_DEBOUNCE_MS = 400;
+
+/** Spendable raw units for Max and the available line: native SOL withholds the reserve and the add's fees. */
+function spendableDepositRaw(asset: { kind: string; mint: string; balance: string; totalBalance: string }): bigint {
+  if (asset.kind === "native" || asset.mint === NATIVE_SOL_MINT) return maxNativeSolAddLamports(BigInt(asset.totalBalance));
+  return BigInt(asset.balance);
+}
+
 
 function useAddCheck(dexId: string, positionKey: string, owner: string | null, input: { token: string; amountRaw: string } | null, paused: boolean) {
   const key = owner && input ? JSON.stringify({ owner, positionKey, input }) : "";
@@ -96,8 +103,9 @@ export function RegistryAddForm({
   if (token && amount.trim()) {
     try { raw = parseTokenAmount(amount.trim(), token.decimals); } catch { problem = `Enter an amount with at most ${token.decimals} decimals.`; }
     if (raw !== null && raw <= 0n) { problem = "Enter an amount above zero."; raw = null; }
-    if (raw !== null && selected && raw > BigInt(selected.balance)) {
-      problem = `Not enough ${symbol}: your wallet has ${formatAmount(selected.balance, token.decimals)}.`;
+    if (raw !== null && selected && raw > spendableDepositRaw(selected)) {
+      const held = selected.kind === "native" || selected.mint === NATIVE_SOL_MINT ? selected.totalBalance : selected.balance;
+      problem = `Not enough ${symbol}: your wallet has ${formatAmount(held, token.decimals)}.`;
       raw = null;
     }
   }
@@ -144,10 +152,10 @@ export function RegistryAddForm({
     inputUsdPerRawUnit={selected ? inputUsd(selected.mint, prices) : null}
     amount={amount}
     onChangeAmount={setAmount}
-    onFillMax={() => { if (selected && token) setAmount(formatAmount(selected.balance, token.decimals, token.decimals)); }}
+    onFillMax={() => { if (selected && token) setAmount(formatAmount(spendableDepositRaw(selected).toString(), token.decimals, token.decimals)); }}
     inputLabel={symbol}
     amountDisabled={op.locked || !selected}
-    availableText={selected ? addAvailableText(selected.balance, selected.decimals) : null}
+    availableText={selected ? addAvailableText(spendableDepositRaw(selected).toString(), selected.decimals) : null}
     priceTolerance={null}
     fixedSlippage={slippage}
     actionDisabled={op.connected && (op.locked || raw === null || Boolean(tooSmall) || check.pending)}

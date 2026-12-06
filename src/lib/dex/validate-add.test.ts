@@ -74,7 +74,7 @@ it.each([APP_SELECTED_SUBMIT, MCP_SELECTED_SUBMIT] as const)("preserves %s state
   expect(await submitSelected(command, profile)).toBe(signature);
   expect(backend.rpc).toHaveBeenCalledOnce();
   expect(backend.state).toHaveBeenCalledWith(command.permitInput.wallet, command.permitInput.selection, connection,
-    ...(profile === APP_SELECTED_SUBMIT ? [false, { displayPrices: false }] : []));
+    false, expect.objectContaining({ displayPrices: false, inputPolicy: expect.any(Function) }));
   expect(backend.simulate).toHaveBeenCalledWith({ connection, transaction: command.transaction, wallet: command.wallet,
     state, requested: 9007199254740993n, expectedLiquidity: 5n, sigVerify: true, prepared: command.prepared,
     ...(profile === APP_SELECTED_SUBMIT ? { useStateSnapshot: true } : {}) });
