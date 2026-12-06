@@ -49,6 +49,9 @@ export function getRwaConfig() {
     throw new Error("RWA lease must outlive one APR job step");
   return {
     databaseUrl,
+    // Optional Railway private-network name (e.g. postgres.railway.internal) the runtime connects to instead of the
+    // public TCP proxy host in `databaseUrl`. Unset = keep the URL as is (local, e2e, rollback).
+    databasePrivateHost: process.env.SOFINANCE_RWA_DB_PRIVATE_HOST?.trim() || undefined,
     storeMode,
     expectedRole: getRwaExpectedRole(),
     databaseCaPem: getRwaDatabaseCaPem(),

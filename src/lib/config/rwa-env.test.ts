@@ -52,6 +52,14 @@ describe("store rollout configuration", () => {
     vi.stubEnv("SOFINANCE_RWA_DB_IDLE_TIMEOUT_S", "30");
     expect(getRwaConfig().idleTimeoutSeconds).toBe(30);
   });
+  it("reads the optional Railway private host and treats blank as unset", () => {
+    vi.stubEnv("SOFINANCE_RWA_DB_PRIVATE_HOST", undefined);
+    expect(getRwaConfig().databasePrivateHost).toBeUndefined();
+    vi.stubEnv("SOFINANCE_RWA_DB_PRIVATE_HOST", "  ");
+    expect(getRwaConfig().databasePrivateHost).toBeUndefined();
+    vi.stubEnv("SOFINANCE_RWA_DB_PRIVATE_HOST", "postgres.railway.internal");
+    expect(getRwaConfig().databasePrivateHost).toBe("postgres.railway.internal");
+  });
   it.each(["4", "56", "abc"])("rejects idle timeout %s", (raw) => {
     vi.stubEnv("SOFINANCE_RWA_DB_IDLE_TIMEOUT_S", raw);
     expect(() => getRwaConfig()).toThrow();

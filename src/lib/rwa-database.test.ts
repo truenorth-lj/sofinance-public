@@ -33,6 +33,23 @@ describe("bounded shared direct Neon pool", () => {
     vi.stubEnv("DATABASE_URL", direct.replace("ep-public-test", "ep-public-test-pooler"));
     expect(() => getRwaDatabase()).toThrow("direct Neon");
   });
+  it("connects through the Railway private network when a private host is set, and through the proxy when it is not", async () => {
+    const proxy = "postgresql://sofinance:dummy@nozomi.proxy.rlwy.net:24169/sofinance";
+    vi.stubEnv("DATABASE_URL", proxy);
+    vi.stubEnv("SOFINANCE_RWA_DB_CA_PEM", "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----");
+    const viaProxy = getRwaDatabase();
+    expect(viaProxy.options.host).toEqual(["nozomi.proxy.rlwy.net"]);
+    expect(viaProxy.options.port).toEqual([24169]);
+    vi.stubEnv("SOFINANCE_RWA_DB_PRIVATE_HOST", "postgres.railway.internal");
+    const viaPrivate = getRwaDatabase();
+    expect(viaPrivate).not.toBe(viaProxy);
+    expect(viaPrivate.options.host).toEqual(["postgres.railway.internal"]);
+    expect(viaPrivate.options.port).toEqual([5432]);
+    expect(viaPrivate.options.ssl).toMatchObject({ rejectUnauthorized: true, servername: "postgres.railway.internal" });
+    // A private host cannot redirect a Neon URL.
+    vi.stubEnv("DATABASE_URL", direct);
+    expect(() => getRwaDatabase()).toThrow("applies only to a Railway proxy URL");
+  });
   it.each([
     "?sslmode=disable", "?sslmode=prefer", "?ssl=false", "?options=-c%20statement_timeout=0",
     "?search_path=evil", "?host=attacker.invalid", "?sslrootcert=untrusted", "?sslmode=require&sslmode=disable",

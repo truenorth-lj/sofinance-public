@@ -1,7 +1,7 @@
 import "server-only";
 import { Socket } from "node:net";
 import postgres from "postgres";
-import { rwaConnectionTarget } from "../db/connection";
+import { railwayPrivateRuntimeUrl, rwaConnectionTarget } from "../db/connection";
 import type { RwaDatabaseRole } from "../db/target";
 import { getRwaConfig } from "./config/rwa-env";
 
@@ -36,7 +36,8 @@ function openSocket(target: URL, state: PoolState, timeoutMs: number): Promise<S
     socket.on("error", failed);
     socket.once("close", () => { clearTimeout(timer); state.sockets.delete(socket); failed(); });
     socket.once("connect", () => { clearTimeout(timer); resolve(socket); });
-    socket.connect(Number(target.port || 5432), target.hostname);
+    // Railway's private network is IPv6 (dual-stack on newer environments): resolve every address family and race them.
+    socket.connect({ port: Number(target.port || 5432), host: target.hostname, autoSelectFamily: true });
   });
 }
 
@@ -131,10 +132,10 @@ export function getRwaDatabase() {
   // Validate on every selection, including cache hits; no gateway/insecure fallback on Neon failure.
   rwaConnectionTarget(config.databaseUrl, config.expectedRole, config.storeMode === "neon" || config.isVercel, config.databaseCaPem);
   const key = JSON.stringify([config.databaseUrl, config.storeMode, config.expectedRole, config.databaseCaPem, config.isVercel,
-    config.poolMax, config.idleTimeoutSeconds, config.connectTimeoutMs, config.queryTimeoutMs, config.jobTimeoutMs]);
+    config.databasePrivateHost, config.poolMax, config.idleTimeoutSeconds, config.connectTimeoutMs, config.queryTimeoutMs, config.jobTimeoutMs]);
   if (!runtime || runtime.key !== key) {
     const previous = runtime;
-    runtime = { key, db: createRwaDatabase(config.databaseUrl) };
+    runtime = { key, db: createRwaDatabase(railwayPrivateRuntimeUrl(config.databaseUrl, config.databasePrivateHost)) };
     // Config is immutable in deployed functions; close a replaced pool during local config changes.
     if (previous) void retireRwaDatabase(previous.db, pools.get(previous.db)!);
   }

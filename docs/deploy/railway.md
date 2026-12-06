@@ -94,7 +94,8 @@ pages fill in on their normal 15-minute ISR window.
 | `CRON_SECRET` | runtime | ≥ 32 characters; the cron service references it |
 | `DATABASE_URL` | runtime | Neon. Keep as is: `SOFINANCE_RWA_DATABASE_URL` takes precedence |
 | `SOFINANCE_RWA_DATABASE_URL` | runtime | Railway Postgres TCP-proxy URL (as on Vercel) |
-| `SOFINANCE_RWA_DB_CA_PEM` | runtime | Railway CA, pinned for the TCP proxy |
+| `SOFINANCE_RWA_DB_CA_PEM` | runtime | Railway CA, pinned for the TCP proxy and the private network |
+| `SOFINANCE_RWA_DB_PRIVATE_HOST` | runtime, optional | `postgres.railway.internal`: connect to the same database through Railway's private network (port 5432) instead of the proxy host in the URL. Credentials stay in the URL; same pinned-CA TLS. Unset = proxy (local, e2e, rollback). Needs web and Postgres in one project and environment. The driver resolves IPv6 (`autoSelectFamily`), which the private network needs. |
 | `SOFINANCE_RWA_DB_ENABLED` | runtime | |
 | `SOFINANCE_RWA_DB_EXPECTED_ROLE` | runtime | |
 | `SOFINANCE_RWA_STORE_MODE` | runtime | |
