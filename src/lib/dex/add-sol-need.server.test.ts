@@ -5,13 +5,15 @@ vi.mock("server-only", () => ({}));
 
 const { addSolNeed, assertAddSolBudget } = await import("./add-sol-need.server");
 const { SIGNATURE_LAMPORTS } = await import("./solana-step.server");
+const { ADD_DEFAULT_ALLOWANCE_LAMPORTS, ADD_SIGNATURE_LAMPORTS } = await import("./add-sol-budget");
 
 const RESERVE = BigInt(MIN_SOL_LAMPORTS);
-const ALLOWANCE = 4_078_560n; // two temporary token accounts' rent
+const ALLOWANCE = ADD_DEFAULT_ALLOWANCE_LAMPORTS;
 const NEED = ALLOWANCE + SIGNATURE_LAMPORTS + RESERVE;
 
 describe("Add SOL need (shared by Meteora, Orca and Byreal)", () => {
   it("is the swap and token-account allowance, one signature and the MIN_SOL_LAMPORTS reserve", () => {
+    expect(SIGNATURE_LAMPORTS).toBe(ADD_SIGNATURE_LAMPORTS);
     expect(addSolNeed(0n)).toBe(SIGNATURE_LAMPORTS + RESERVE);
     expect(addSolNeed(ALLOWANCE)).toBe(NEED);
     expect(RESERVE).toBe(10_000_000n);

@@ -3,6 +3,7 @@ import "server-only";
 import { readSelectedPositionState } from "@sofinance/engine/selected-state";
 import { simulateAndVerifySelectedTransaction } from "@/lib/selected-simulation";
 import { APP_SELECTED_SUBMIT, type ValidateSignedAdd } from "../add-submit";
+import { raydiumAddReadOptions } from "./input-policy";
 
 /** Protocol admission and simulation only; the common sender retains broadcast ownership. */
 export const validateRaydiumSignedAdd: ValidateSignedAdd = async (
@@ -11,9 +12,8 @@ export const validateRaydiumSignedAdd: ValidateSignedAdd = async (
   const app = profile === APP_SELECTED_SUBMIT;
   const [height, state] = await Promise.all([
     connection.getBlockHeight("confirmed"),
-    app
-      ? readSelectedPositionState(input.wallet, input.selection, connection, false, { displayPrices: false })
-      : readSelectedPositionState(input.wallet, input.selection, connection),
+    // Second line of defense: the same input allowlist as quote/prepare/build-add, so a signed submit cannot bypass it.
+    readSelectedPositionState(input.wallet, input.selection, connection, false, raydiumAddReadOptions(input.selection)),
   ]);
   if (height > input.lastValidBlockHeight) throw new Error("Transaction blockhash expired");
   if (app && state.inputKind === "native" && state.wsolBalance !== "0") {

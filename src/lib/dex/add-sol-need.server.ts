@@ -1,18 +1,12 @@
 import "server-only";
 
 import { MIN_SOL_LAMPORTS } from "@sofinance/engine/ids";
+import { addSolNeed } from "./add-sol-budget";
 import { DexError } from "./errors";
 import { assertDepositInputBalance } from "./native-sol-input";
-import { SIGNATURE_LAMPORTS, sol } from "./solana-step.server";
+import { sol } from "./solana-step.server";
 
-/**
- * SOL an Add-to-position needs in the wallet before it is built: the new token accounts' rent and the temporary swap
- * accounts (`allowanceLamports`), the base fee of the one signature, and the {@link MIN_SOL_LAMPORTS} reserve every
- * check leaves in the wallet. One shared sum, so Meteora, Orca and Byreal cannot drift apart again (PR #594 follow-up).
- * A native-SOL deposit comes out of the same SOL on top of this (see {@link assertAddSolBudget}).
- */
-export const addSolNeed = (allowanceLamports: bigint, reserveLamports: bigint = BigInt(MIN_SOL_LAMPORTS)): bigint =>
-  allowanceLamports + SIGNATURE_LAMPORTS + reserveLamports;
+export { addSolNeed } from "./add-sol-budget";
 
 /**
  * The Add's balance check: the input covers the amount (the token account, or for native SOL the wallet's SOL plus

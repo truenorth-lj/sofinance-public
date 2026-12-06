@@ -88,7 +88,7 @@ describe("submitSignedTransaction (MCP add-liquidity submit)", () => {
     expect(connection.sendRawTransaction).toHaveBeenCalledWith(expect.any(Uint8Array), {
       skipPreflight: false, preflightCommitment: "confirmed", maxRetries: 3,
     });
-    expect(readSelectedPositionState).toHaveBeenCalledWith(wallet, selection, connection);
+    expect(readSelectedPositionState).toHaveBeenCalledWith(wallet, selection, connection, false, expect.objectContaining({ displayPrices: false, inputPolicy: expect.any(Function) }));
     expect(simulateAndVerifySelectedTransaction).toHaveBeenCalledWith(expect.objectContaining({
       connection, requested: 1_000_000n, expectedLiquidity: 500n, sigVerify: true,
     }));

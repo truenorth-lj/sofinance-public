@@ -88,7 +88,13 @@ exports[`http-mcp > NFT missing in additional read 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -207,7 +213,13 @@ exports[`http-mcp > duplicate calls are still separate sends, not new idempotenc
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -298,7 +310,13 @@ exports[`http-mcp > duplicate calls are still separate sends, not new idempotenc
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -444,7 +462,13 @@ exports[`http-mcp > expiry after sim skips final height 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator-expiry",
@@ -537,7 +561,13 @@ exports[`http-mcp > floor lower endpoint 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -682,7 +712,13 @@ exports[`http-mcp > floor upper endpoint 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -827,7 +863,13 @@ exports[`http-mcp > height equal accepted 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -946,7 +988,13 @@ exports[`http-mcp > height expired before sim 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -992,7 +1040,13 @@ exports[`http-mcp > height expires after sim 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -1178,7 +1232,13 @@ exports[`http-mcp > native WSOL and changed state precedence 1`] = `
         "inputMint": "So11111111111111111111111111111111111111112",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -1224,7 +1284,13 @@ exports[`http-mcp > native WSOL before simulation 1`] = `
         "inputMint": "So11111111111111111111111111111111111111112",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -1289,7 +1355,13 @@ exports[`http-mcp > native success 1`] = `
         "inputMint": "So11111111111111111111111111111111111111112",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -1462,7 +1534,13 @@ exports[`http-mcp > raw beyond u64 remains simulator bounded 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -1528,7 +1606,13 @@ exports[`http-mcp > raw bigint beyond safe Number 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -1594,7 +1678,13 @@ exports[`http-mcp > raw u64 maximum 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -1661,7 +1751,13 @@ exports[`http-mcp > real retry wrapper: timeout then preflight rejection preserv
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -1840,7 +1936,13 @@ exports[`http-mcp > simulation I/O failure 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -1922,7 +2024,13 @@ exports[`http-mcp > state balances 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -1968,7 +2076,13 @@ exports[`http-mcp > state frozen 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -2014,7 +2128,13 @@ exports[`http-mcp > state inputKind 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -2060,7 +2180,13 @@ exports[`http-mcp > state inputMint 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -2106,7 +2232,13 @@ exports[`http-mcp > state liquidity 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -2152,7 +2284,13 @@ exports[`http-mcp > state ownsNft 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -2198,7 +2336,13 @@ exports[`http-mcp > state paused 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -2244,7 +2388,13 @@ exports[`http-mcp > state positionMint 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -2290,7 +2440,13 @@ exports[`http-mcp > state rangeSide 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -2375,7 +2531,13 @@ exports[`http-mcp > state sufficientSol 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -2421,7 +2583,13 @@ exports[`http-mcp > state transferFee 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -2467,7 +2635,13 @@ exports[`http-mcp > state unsupportedExtensions 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -2539,7 +2713,13 @@ exports[`http-mcp > success 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -2712,7 +2892,13 @@ exports[`http-mcp > wrong nonzero signature 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -2812,7 +2998,13 @@ exports[`http-mcp > wrong returned signature 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -2973,7 +3165,13 @@ exports[`sdk > NFT missing in additional read 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -3068,7 +3266,13 @@ exports[`sdk > duplicate calls are still separate sends, not new idempotency 1`]
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -3159,7 +3363,13 @@ exports[`sdk > duplicate calls are still separate sends, not new idempotency 1`]
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -3289,7 +3499,13 @@ exports[`sdk > expiry after sim skips final height 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator-expiry",
@@ -3374,7 +3590,13 @@ exports[`sdk > floor lower endpoint 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -3503,7 +3725,13 @@ exports[`sdk > floor upper endpoint 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -3632,7 +3860,13 @@ exports[`sdk > height equal accepted 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -3743,7 +3977,13 @@ exports[`sdk > height expired before sim 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -3781,7 +4021,13 @@ exports[`sdk > height expires after sim 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -3935,7 +4181,13 @@ exports[`sdk > native WSOL and changed state precedence 1`] = `
         "inputMint": "So11111111111111111111111111111111111111112",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -3973,7 +4225,13 @@ exports[`sdk > native WSOL before simulation 1`] = `
         "inputMint": "So11111111111111111111111111111111111111112",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -4030,7 +4288,13 @@ exports[`sdk > native success 1`] = `
         "inputMint": "So11111111111111111111111111111111111111112",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -4179,7 +4443,13 @@ exports[`sdk > raw beyond u64 remains simulator bounded 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -4237,7 +4507,13 @@ exports[`sdk > raw bigint beyond safe Number 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -4295,7 +4571,13 @@ exports[`sdk > raw u64 maximum 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -4354,7 +4636,13 @@ exports[`sdk > real retry wrapper: timeout then preflight rejection preserves or
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -4509,7 +4797,13 @@ exports[`sdk > simulation I/O failure 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -4583,7 +4877,13 @@ exports[`sdk > state balances 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -4621,7 +4921,13 @@ exports[`sdk > state frozen 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -4659,7 +4965,13 @@ exports[`sdk > state inputKind 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -4697,7 +5009,13 @@ exports[`sdk > state inputMint 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -4735,7 +5053,13 @@ exports[`sdk > state liquidity 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -4773,7 +5097,13 @@ exports[`sdk > state ownsNft 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -4811,7 +5141,13 @@ exports[`sdk > state paused 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -4849,7 +5185,13 @@ exports[`sdk > state positionMint 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -4887,7 +5229,13 @@ exports[`sdk > state rangeSide 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -4956,7 +5304,13 @@ exports[`sdk > state sufficientSol 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -4994,7 +5348,13 @@ exports[`sdk > state transferFee 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -5032,7 +5392,13 @@ exports[`sdk > state unsupportedExtensions 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
   ],
 }
@@ -5088,7 +5454,13 @@ exports[`sdk > success 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -5237,7 +5609,13 @@ exports[`sdk > wrong nonzero signature 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
@@ -5329,7 +5707,13 @@ exports[`sdk > wrong returned signature 1`] = `
         "inputMint": "Gq2ZG2URrWhVFeWRua7PnRuipDytEXyh26VgCo7cBm46",
         "positionMint": "FMUEmtxhU46GzhKF4FW9MLJdQWiLgjiXP9TYRWSrqTpV",
       },
-      [],
+      [
+        false,
+        {
+          "displayPrices": false,
+          "inputPolicy": [Function],
+        },
+      ],
     ],
     [
       "simulator",
