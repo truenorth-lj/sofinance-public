@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
-import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
+import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import { swapFeeRecipientAta } from "@sofinance/engine/swap/fee";
 import { JUPITER_PROGRAM_ID } from "@sofinance/engine/swap/instructions";
 import { setFetchReplay } from "@/lib/test-support/offline-fetch";
@@ -216,6 +216,44 @@ describe("Byreal deposit inputs and swap fee", () => {
     await expect(quoteAdd(`byreal-clmm:${HELD_MINT}`, OWNER, { token: USDC_MINT, amountRaw: "1000000" })).rejects.toMatchObject({ code: "INPUT_TOKEN_UNSUPPORTED" });
     // A direct pool-token add swaps nothing, so it does not need the fee account.
     await quoteAdd(`byreal-clmm:${HELD_MINT}`, OWNER, { token: SPCX, amountRaw: "1000000" });
+  });
+
+  describe("add keeps the MIN_SOL_LAMPORTS reserve (same SOL rule as Meteora's add)", () => {
+    const key = `byreal-clmm:${HELD_MINT}` as const;
+    const first = { step: 1, priorSignatures: [] } as const;
+    const setWalletLamports = (lamports: number) => chain.current!.set(OWNER, { ...chain.current!.get(OWNER)!, lamports });
+
+    it.each([["pool token", SPCX], ["USDC", USDC_MINT]])("refuses a %s add when the wallet holds only the reserve, before any simulation", async (_name, token) => {
+      const adapter = await create();
+      setWalletLamports(MIN_SOL_LAMPORTS);
+      await expect(adapter.prepareAdd(key, OWNER, { token, amountRaw: DEPOSIT_RAW }, first)).rejects.toMatchObject({
+        code: "INSUFFICIENT_FUNDS", message: expect.stringMatching(/^Not enough SOL: this add needs about \d+\.\d{4} SOL \(network fees, temporary swap accounts and a 0\.0100 SOL reserve\); your wallet has 0\.0100 SOL\.$/),
+      });
+      expect(chain.current!.simulations).toEqual([]);
+    });
+    it("adds when the wallet has room for the fees and the reserve", async () => {
+      const adapter = await create();
+      setWalletLamports(MIN_SOL_LAMPORTS + 20_000_000);
+      await expect(adapter.prepareAdd(key, OWNER, { token: SPCX, amountRaw: DEPOSIT_RAW }, first)).resolves.toMatchObject({ done: true });
+    });
+    it("open step 1 already keeps the same reserve (regression guard)", async () => {
+      const adapter = await create();
+      setWalletLamports(MIN_SOL_LAMPORTS);
+      await expect(adapter.prepareOpen(request, first)).rejects.toMatchObject({
+        code: "INSUFFICIENT_FUNDS", message: expect.stringMatching(/a 0\.0100 SOL reserve\), and your wallet has 0\.0100 SOL/),
+      });
+      expect(chain.current!.simulations).toEqual([]);
+    });
+    it("native SOL: the deposit and the reserve both have to fit in the wallet's SOL", async () => {
+      const adapter = await create();
+      const deposit = 40_000_000n;
+      // Room for the deposit and the account/fee costs, but not for the reserve on top.
+      setWalletLamports(Number(deposit) + MIN_SOL_LAMPORTS);
+      await expect(adapter.prepareAdd(key, OWNER, { token: NATIVE_SOL_MINT, amountRaw: deposit.toString() }, first)).rejects.toMatchObject({
+        code: "INSUFFICIENT_FUNDS", message: expect.stringMatching(/^Not enough SOL: this deposit uses 0\.0400 SOL plus about \d+\.\d{4} SOL for network fees, token accounts and the reserve/),
+      });
+      expect(chain.current!.simulations).toEqual([]);
+    });
   });
 
   it("adds a pool token with no Jupiter swap, and a swapped add pays the fee account", async () => {

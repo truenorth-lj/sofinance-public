@@ -7,6 +7,7 @@ vi.mock("@/lib/selected-permit", () => ({ issueSelectedPermit: vi.fn(() => "perm
 import { parseSelectedQuoteRequest } from "@sofinance/engine/api-input";
 import { buildAndSimulateSelectedZap } from "@/lib/selected-atomic";
 import { JupiterHttpError } from "@sofinance/engine/jupiter/errors";
+import { DexError } from "@/lib/dex/errors";
 import { POST as prepare } from "./route";
 import { POST as preflight } from "../selected-preflight/route";
 const selection = { positionMint: "position", inputMint: "mint", inputKind: "token" as const };
@@ -36,4 +37,12 @@ it.each([["preflight", preflight], ["prepare", prepare]])("%s returns typed avai
   const options = vi.mocked(buildAndSimulateSelectedZap).mock.calls[0]?.[5];
   expect(options?.signal?.aborted).toBe(true);
   expect(options?.budget?.retriesLeft).toBe(1);
+});
+
+it.each([["preflight", preflight], ["prepare", prepare]])("%s answers an input token the server does not allow with 422 and INPUT_TOKEN_UNSUPPORTED", async (_, handler) => {
+  vi.mocked(buildAndSimulateSelectedZap).mockRejectedValue(new DexError("INPUT_TOKEN_UNSUPPORTED", "Use one of the pool's tokens, SOL, USDC or USDT for this deposit."));
+  const response = await handler(new Request("http://localhost/api/selected", { method: "POST" }));
+  expect(response.status).toBe(422);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(await response.json()).toEqual({ error: "Use one of the pool's tokens, SOL, USDC or USDT for this deposit.", code: "INPUT_TOKEN_UNSUPPORTED" });
 });

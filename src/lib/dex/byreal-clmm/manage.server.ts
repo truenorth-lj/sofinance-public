@@ -11,7 +11,8 @@ import { assertOpenTransactionSize, compileCompactOpenTransaction } from "@sofin
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import type { DexDepositInput, WithdrawRequest } from "../adapter";
 import { DexError, DexUnsupportedError } from "../errors";
-import { assertDepositInputBalance, nativeSolSpend } from "../native-sol-input";
+import { assertAddSolBudget } from "../add-sol-need.server";
+import { assertDepositInputBalance } from "../native-sol-input";
 import { withSwapLegSimulationRetry } from "../swap-sim-retry";
 import {
   SIGNATURE_LAMPORTS, accountData, assertSwapOnlyFeeRule, compileV0, cuLimit, depositIntermediateRentAllowance, encode, missingTokenAccountRents, simulate, sol, sumRent, tokenAccount,
@@ -48,10 +49,8 @@ export async function buildByrealAdd(deps: ByrealOpenDeps, positionMint: string,
   assertDepositInputBalance({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: balance.amount, walletLamports, solNeedLamports: 0n });
   const created = await missingTokenAccountRents(deps.connection, [...(exists.ata0 ? [] : [pool.state.mint0]), ...(exists.ata1 ? [] : [pool.state.mint1])]);
   const allowance = await depositIntermediateRentAllowance(deps.connection) + sumRent(created);
-  const solNeed = allowance + SIGNATURE_LAMPORTS + nativeSolSpend(plan.inputMint, plan.amount);
-  if (walletLamports < solNeed) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL to add: add about ${sol(solNeed - walletLamports)} SOL for token accounts and network fees.`);
-  }
+  // The same SOL rule as Meteora's add: fees, new token accounts, temporary swap accounts and the MIN_SOL_LAMPORTS reserve.
+  assertAddSolBudget({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: balance.amount, walletLamports, allowanceLamports: allowance });
   const latest = await deps.connection.getLatestBlockhash("confirmed");
   const accounts = {
     pool: new PublicKey(pool.poolId), owner: wallet, nftMint: new PublicKey(positionMint), nftAccount: owned.positionTokenAccount,

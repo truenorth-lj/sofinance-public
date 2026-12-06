@@ -9,13 +9,14 @@ import { meteoraClaimFee2Instruction, meteoraRemoveLiquidityByRange2Instruction,
 import { meteoraBitmapExtensionAddress, meteoraClosePosition2Instruction, meteoraRangeNeedsBitmapExtension } from "@sofinance/engine/protocols/meteora/open";
 import { decodeMeteoraPosition, isMeteoraPositionAccount, meteoraPositionLiquidity, meteoraRangeSide, type MeteoraPosition } from "@sofinance/engine/protocols/meteora/position";
 import { meteoraAddLiquidityByStrategy2Instruction, meteoraMaxActiveBinSlippage } from "@sofinance/engine/protocols/meteora/open";
-import { MIN_SOL_LAMPORTS, SLIPPAGE_BPS } from "@sofinance/engine/ids";
+import { SLIPPAGE_BPS } from "@sofinance/engine/ids";
 import { assertOpenTransactionSize, compileCompactOpenTransaction } from "@sofinance/engine/open-transaction";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import { assertMeteoraFeeRule } from "@/lib/meteora-open";
 import type { AddQuote, DexDepositInput, WithdrawRequest } from "../adapter";
 import { meteoraDepositMinimum, type MeteoraLegQuote, type MeteoraUsdPrices } from "./minimum.server";
 import { DexError, DexUnsupportedError } from "../errors";
+import { assertAddSolBudget } from "../add-sol-need.server";
 import { assertSimulatedInputSpend, nativeSolSpend } from "../native-sol-input";
 import {
   accountData, assertInputBalance, compileDeposit, compileV0, cuLimit, depositIntermediateRentAllowance, encode, missingPoolTokenAccounts, planMeteoraOpen, publicKey,
@@ -258,12 +259,7 @@ export async function buildMeteoraAdd(deps: MeteoraOpenDeps, position: string, o
   const creates = ataCreates(pool, tokens);
   const { lamports: ataRent } = await tokenAccountRent(deps, pool, tokens);
   const allowance = await depositIntermediateRentAllowance(deps.connection);
-  const need = allowance + ataRent + SIGNATURE_LAMPORTS + BigInt(MIN_SOL_LAMPORTS);
-  // Native SOL: the deposit itself comes out of the same SOL (the error names both parts).
-  assertInputBalance(plan, state, need);
-  if (state.walletLamports < need) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL: this add needs about ${sol(need)} SOL (network fees, temporary swap accounts and a ${sol(BigInt(MIN_SOL_LAMPORTS))} SOL reserve); your wallet has ${sol(state.walletLamports)} SOL.`);
-  }
+  assertAddSolBudget({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: state.inputBalance, walletLamports: state.walletLamports, allowanceLamports: allowance + ataRent });
   const wallet = new PublicKey(owner);
   const latest = await deps.connection.getLatestBlockhash("confirmed");
   const built = await compileDeposit(deps, plan, state, owner, position, latest.blockhash, true, creates);

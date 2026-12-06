@@ -2,7 +2,7 @@ import { AccountLayout, ExtensionType, getAssociatedTokenAddressSync, MintLayout
 import { Keypair, PublicKey, SystemProgram, VersionedTransaction } from "@solana/web3.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TokenPriceQuote } from "@sofinance/engine/token-prices";
-import { USDC_MINT, NATIVE_SOL_MINT } from "@sofinance/engine/ids";
+import { MIN_SOL_LAMPORTS, USDC_MINT, NATIVE_SOL_MINT } from "@sofinance/engine/ids";
 /** A token no deposit takes (not SOL, USDC or a pool token). */
 const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 import { meteoraSpotSplit } from "@sofinance/engine/protocols/meteora/open";
@@ -893,6 +893,18 @@ describe("Meteora DLMM adapter specifics", () => {
       installWsol();
       await expect(createMeteoraDlmmAdapter().prepareAdd(`meteora-dlmm:${FEED_POSITION}`, OWNER, { token: NATIVE_SOL_MINT, amountRaw: "1999000000" }, first))
         .rejects.toMatchObject({ code: "INSUFFICIENT_FUNDS", message: expect.stringMatching(/^Not enough SOL: this deposit uses 1\.9990 SOL/) });
+    });
+
+    it("add keeps the MIN_SOL_LAMPORTS reserve through the shared SOL rule (the reference the Orca and Byreal adds follow)", async () => {
+      installHeldPositions();
+      const adapter = createMeteoraDlmmAdapter();
+      const key = `meteora-dlmm:${FEED_POSITION}` as const;
+      chain.current.set(OWNER, { ...chain.current.get(OWNER)!, lamports: MIN_SOL_LAMPORTS });
+      await expect(adapter.prepareAdd(key, OWNER, { token: TSLA, amountRaw: DEPOSIT_RAW }, first)).rejects.toMatchObject({
+        code: "INSUFFICIENT_FUNDS", message: expect.stringMatching(/^Not enough SOL: this add needs about \d+\.\d{4} SOL \(network fees, temporary swap accounts and a 0\.0100 SOL reserve\); your wallet has 0\.0100 SOL\.$/),
+      });
+      chain.current.set(OWNER, { ...chain.current.get(OWNER)!, lamports: MIN_SOL_LAMPORTS + 20_000_000 });
+      await expect(adapter.prepareAdd(key, OWNER, { token: TSLA, amountRaw: DEPOSIT_RAW }, first)).resolves.toMatchObject({ done: true });
     });
 
     it("add: no swap leg means no Jupiter call, no fee account, fee 0", async () => {

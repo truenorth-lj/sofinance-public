@@ -1,7 +1,7 @@
 import { AccountLayout, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { PublicKey, SystemProgram, VersionedTransaction } from "@solana/web3.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
+import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
 import { orcaPositionPda } from "@sofinance/engine/protocols/orca/instructions";
 import { ORCA_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/orca/constants";
 import { setFetchReplay } from "@/lib/test-support/offline-fetch";
@@ -247,6 +247,36 @@ describe("Orca Whirlpool money ops specifics", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(warn.mock.calls[0]![0]))).toMatchObject({ op: "add", step: "add", excludeDex: "Raydium CLMM", retrying: true });
     warn.mockRestore(); restore();
+  });
+
+  describe("add keeps the MIN_SOL_LAMPORTS reserve (same SOL rule as Meteora's add)", () => {
+    const key = `orca-whirlpool:${HELD_MINT}` as const;
+    const setWalletLamports = (lamports: number) => fake.set(OWNER, { ...fake.get(OWNER)!, lamports });
+
+    it("refuses a token add when the wallet holds only the reserve, before any simulation", async () => {
+      setWalletLamports(MIN_SOL_LAMPORTS);
+      await expect(adapter().prepareAdd(key, OWNER, { token: CBBTC, amountRaw: DEPOSIT_RAW }, ctx1)).rejects.toMatchObject({
+        code: "INSUFFICIENT_FUNDS", message: expect.stringMatching(/^Not enough SOL: this add needs about \d+\.\d{4} SOL \(network fees, temporary swap accounts and a 0\.0100 SOL reserve\); your wallet has 0\.0100 SOL\.$/),
+      });
+    });
+    it("adds when the wallet has room for the fees and the reserve", async () => {
+      setWalletLamports(MIN_SOL_LAMPORTS + 20_000_000);
+      await expect(adapter().prepareAdd(key, OWNER, { token: CBBTC, amountRaw: DEPOSIT_RAW }, ctx1)).resolves.toMatchObject({ done: true });
+    });
+    it("open step 1 already keeps the same reserve (regression guard)", async () => {
+      setWalletLamports(MIN_SOL_LAMPORTS);
+      await expect(adapter().prepareOpen(request, ctx1)).rejects.toMatchObject({
+        code: "INSUFFICIENT_FUNDS", message: expect.stringMatching(/a 0\.0100 SOL reserve\), and your wallet has 0\.0100 SOL/),
+      });
+    });
+    it("native SOL: the deposit and the reserve both have to fit in the wallet's SOL", async () => {
+      const deposit = 40_000_000;
+      // Room for the deposit and the account/fee costs, but not for the reserve on top.
+      setWalletLamports(deposit + MIN_SOL_LAMPORTS);
+      await expect(adapter().prepareAdd(key, OWNER, { token: NATIVE_SOL_MINT, amountRaw: String(deposit) }, ctx1)).rejects.toMatchObject({
+        code: "INSUFFICIENT_FUNDS", message: expect.stringMatching(/^Not enough SOL: this deposit uses 0\.0400 SOL plus about \d+\.\d{4} SOL for network fees, token accounts and the reserve/),
+      });
+    });
   });
 
   describe("native SOL input (LJ 12/5: add with SOL on every DEX)", () => {

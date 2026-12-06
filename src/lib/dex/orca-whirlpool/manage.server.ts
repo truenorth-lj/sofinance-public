@@ -13,6 +13,7 @@ import { feeSwapLeg } from "@sofinance/engine/swap/leg";
 import { swapRouteInstructions } from "@sofinance/engine/swap/instructions";
 import type { BuildRoute } from "@sofinance/engine/swap/jupiter";
 import { JUPITER_ROUTE_ATTEMPTS, isTxOversizeError } from "@sofinance/engine/jupiter-route-retry";
+import { assertAddSolBudget } from "../add-sol-need.server";
 import { withSwapLegSimulationRetry } from "../swap-sim-retry";
 import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader } from "@sofinance/engine/open-transaction";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
@@ -20,7 +21,7 @@ import type { DexDepositInput, WithdrawRequest } from "../adapter";
 import { DexError, DexUnsupportedError } from "../errors";
 import { assertFeeWalletConfigured } from "../fee-wallet.server";
 import {
-  SIGNATURE_LAMPORTS, accountData, assertSwapOnlyFeeRule, compileV0, cuLimit, depositIntermediateRentAllowance, encode, simulate, sol, sumRent, tokenAccount,
+  SIGNATURE_LAMPORTS, accountData, assertSwapOnlyFeeRule, compileV0, cuLimit, depositIntermediateRentAllowance, encode, simulate, sumRent, tokenAccount,
   type BuiltStep, type NewTokenAccount,
 } from "../solana-step.server";
 import { feeRuleBps } from "../types";
@@ -156,11 +157,8 @@ export async function buildOrcaAdd(deps: OrcaOpenDeps, positionMint: string, own
   assertInputBalance(plan, state);
   const created = await missingOrcaPoolTokenAccounts(deps.connection, ctx.pool, ctx.exists);
   const allowance = await depositIntermediateRentAllowance(deps.connection) + sumRent(created);
-  // Native SOL: the deposit itself comes out of the same SOL (the error names both parts).
-  assertInputBalance(plan, state, allowance + SIGNATURE_LAMPORTS);
-  if (state.walletLamports < allowance + SIGNATURE_LAMPORTS) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL to add: add about ${sol(allowance + SIGNATURE_LAMPORTS - state.walletLamports)} SOL for token accounts and network fees.`);
-  }
+  // The same SOL rule as Meteora's add: fees, new token accounts, temporary swap accounts and the MIN_SOL_LAMPORTS reserve.
+  assertAddSolBudget({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: state.inputBalance, walletLamports: state.walletLamports, allowanceLamports: allowance });
   const latest = await deps.connection.getLatestBlockhash("confirmed");
   // A swap leg that fails in simulation gets one fresh quote (without the failing AMM when the logs name it).
   const { built: { withAtas, compile }, sim } = await withSwapLegSimulationRetry({

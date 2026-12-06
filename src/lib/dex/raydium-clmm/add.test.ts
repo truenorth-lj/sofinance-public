@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_ADD_TOLERANCE_BPS, DEFAULT_RESALE_FLOOR_BPS, USDC_MINT } from "@sofinance/engine/ids";
+import { Keypair } from "@solana/web3.js";
+import { DEFAULT_ADD_TOLERANCE_BPS, DEFAULT_RESALE_FLOOR_BPS, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
+import { readSelectedPositionState } from "@sofinance/engine/selected-state";
+import { getSelectedQuoteBundle, searchSelectedQuoteBundle } from "@/lib/selected-quote";
 import { buildAndSimulateSelectedZap } from "@/lib/selected-atomic";
 import type { PositionKey } from "@/lib/unified-positions/model";
 import { createRaydiumClmmAdapter } from "./adapter.server";
-import { ata, createRaydiumAddChain, FEE_WALLET, OWNER, POSITION_MINT, raydiumClmmFixtures, STRANGER, tokenAccount } from "./raydium-clmm.fixtures";
+import { raydiumAddReadOptions } from "./input-policy";
+import { ata, createRaydiumAddChain, FEE_WALLET, MINT_B, OWNER, POSITION_MINT, raydiumClmmFixtures, STRANGER, tokenAccount } from "./raydium-clmm.fixtures";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/sentry/capture", () => ({ captureDexMisconfiguration: vi.fn() }));
@@ -105,3 +109,55 @@ describe("Raydium add admission", () => {
     expect(current.chain.simulations).toHaveLength(2);
   });
 });
+
+/** PM hardening follow-up to #594: the server, not the browser, decides which input tokens an Add may start from. */
+describe("Raydium add input allowlist (server side)", () => {
+  const OTHER_MINT = Keypair.fromSeed(new Uint8Array(32).fill(40)).publicKey.toBase58();
+  const selectionFor = (inputMint: string) => ({ positionMint: POSITION_MINT, inputMint, inputKind: "token" as const });
+  const unlisted = () => {
+    // A real, funded SPL mint the wallet holds: only the allowlist stands between it and a Jupiter swap.
+    current.chain.accounts.set(OTHER_MINT, current.chain.accounts.get(USDC_MINT)!);
+    current.chain.accounts.set(ata(OTHER_MINT), tokenAccount(OTHER_MINT, OWNER, 10_000_000n));
+    return selectionFor(OTHER_MINT);
+  };
+  const expectRefused = async (run: () => Promise<unknown>) => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    await expect(run()).rejects.toMatchObject({ name: "DexError", code: "INPUT_TOKEN_UNSUPPORTED", message: "Use one of the pool's tokens, SOL, USDC or USDT for this deposit." });
+    expect(current.chain.simulations).toHaveLength(0);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  };
+
+  it("refuses an unlisted input in the generic prepare", async () => {
+    unlisted();
+    await expectRefused(() => createRaydiumClmmAdapter().prepareAdd(positionKey, OWNER, { token: OTHER_MINT, amountRaw: "1000000" }, FIRST_STEP));
+  });
+  it("refuses an unlisted input in the build-add path (selected-prepare and selected-preflight)", async () => {
+    const selection = unlisted();
+    await expectRefused(() => buildAndSimulateSelectedZap(OWNER, selection, "1", DEFAULT_RESALE_FLOOR_BPS, DEFAULT_ADD_TOLERANCE_BPS, { enforceResaleFloor: false }));
+  });
+  it("refuses an unlisted input in the selected quote (searched and direct)", async () => {
+    const selection = unlisted();
+    await expectRefused(() => searchSelectedQuoteBundle(OWNER, selection, "1", DEFAULT_RESALE_FLOOR_BPS, DEFAULT_ADD_TOLERANCE_BPS,
+      { connection: current.chain.connection, buildTransactions: false, includeResale: false }));
+    await expectRefused(() => getSelectedQuoteBundle(OWNER, selection, "1", DEFAULT_RESALE_FLOOR_BPS, DEFAULT_ADD_TOLERANCE_BPS, undefined,
+      { connection: current.chain.connection, buildTransactions: false, includeResale: false }));
+  });
+  it("refuses an unlisted input even when the wallet holds none of it (no 'not held' answer first)", async () => {
+    await expectRefused(() => buildAndSimulateSelectedZap(OWNER, selectionFor(OTHER_MINT), "1", DEFAULT_RESALE_FLOOR_BPS, DEFAULT_ADD_TOLERANCE_BPS, { enforceResaleFloor: false }));
+  });
+  it("refuses the native-SOL kind with a different mint (a malformed selection)", async () => {
+    await expect(readSelectedPositionState(OWNER, { positionMint: POSITION_MINT, inputMint: OTHER_MINT, inputKind: "native" }, current.chain.connection, false, raydiumAddReadOptions({ inputMint: OTHER_MINT, inputKind: "native" })))
+      .rejects.toThrow();
+  });
+  it.each([
+    ["pool token A (USDC)", USDC_MINT, "token"], ["pool token B", MINT_B, "token"], ["USDT", USDT_MINT, "token"], ["native SOL", NATIVE_SOL_MINT, "native"],
+  ] as const)("lets %s through the state read", async (_name, inputMint, inputKind) => {
+    current.chain.accounts.set(USDT_MINT, current.chain.accounts.get(USDC_MINT)!);
+    current.chain.accounts.set(ata(USDT_MINT), tokenAccount(USDT_MINT, OWNER, 10_000_000n));
+    current.chain.accounts.set(ata(MINT_B), tokenAccount(MINT_B, OWNER, 10_000_000n));
+    const selection = { positionMint: POSITION_MINT, inputMint, inputKind };
+    const state = await readSelectedPositionState(OWNER, selection, current.chain.connection, false, raydiumAddReadOptions(selection));
+    expect(state.inputMint).toBe(inputMint);
+  });
+});
+
