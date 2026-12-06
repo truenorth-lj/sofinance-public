@@ -26,6 +26,8 @@ export type GeckoPool = {
   volume24hUsd: number | null;
   reserveUsd: number | null;
   priceByMint: Map<string, number>;
+  /** Pool creation time (unix seconds) when GeckoTerminal reports it. */
+  createdAtSeconds: number | null;
 };
 
 function numberOrNull(value: unknown): number | null {
@@ -44,7 +46,11 @@ export function parseGeckoPool(body: unknown): GeckoPool {
   const quotePrice = numberOrNull(attributes.quote_token_price_usd);
   if (baseId && basePrice !== null) priceByMint.set(baseId, basePrice);
   if (quoteId && quotePrice !== null) priceByMint.set(quoteId, quotePrice);
-  return { volume24hUsd: numberOrNull(volume?.h24), reserveUsd: numberOrNull(attributes.reserve_in_usd), priceByMint };
+  const created = typeof attributes.pool_created_at === "string" ? Date.parse(attributes.pool_created_at) : NaN;
+  return {
+    volume24hUsd: numberOrNull(volume?.h24), reserveUsd: numberOrNull(attributes.reserve_in_usd), priceByMint,
+    createdAtSeconds: Number.isFinite(created) && created > 0 ? Math.floor(created / 1000) : null,
+  };
 }
 
 export function byrealFeeAprPct(input: {

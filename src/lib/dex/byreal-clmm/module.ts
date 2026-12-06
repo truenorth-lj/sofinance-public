@@ -28,6 +28,8 @@ export const byrealClmmModule: DexModule = Object.freeze({
       },
     }),
   } satisfies PublicPoolReads),
+  /** /api/pool-daily-apr: GeckoTerminal daily volume x the on-chain fee and LP share over today's TVL (module `daily-apr.server`). */
+  poolDailyApr: async (poolId: string) => (isByrealMoneyOpsEnabled() ? (await import("./daily-apr.server")).byrealPoolDailyApr(poolId) : null),
   adapter: async () => (await import("./adapter.server")).createByrealClmmAdapter(),
   portfolioAccountKeys: async (ids) => (await import("./positions.server")).byrealPortfolioAccountKeys(ids),
   enabled: (op: string) => BYREAL_READ_OPS.has(op) || (BYREAL_MONEY_OPS.has(op) && isByrealMoneyOpsEnabled()),

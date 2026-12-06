@@ -49,4 +49,24 @@ describe("Byreal module op gate", () => {
     expect(spy).toHaveBeenCalledWith("7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN");
     spy.mockRestore();
   });
+
+  it("serves the daily APR series for the listed pool while the flag is on, and not otherwise", async () => {
+    const series = await import("./daily-apr.server");
+    const spy = vi.spyOn(series, "byrealPoolDailyApr").mockResolvedValue({ poolId: "p" } as never);
+    flag.money = true;
+    expect(await byrealClmmModule.poolDailyApr!("7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN")).toEqual({ poolId: "p" });
+    flag.money = false;
+    spy.mockClear();
+    expect(await byrealClmmModule.poolDailyApr!("7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN")).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("supports Plan with the 80% LP fee share while money ops are on, and not when they are off", async () => {
+    const { byrealClmmDescriptorFor } = await import("./descriptor");
+    const on = byrealClmmDescriptorFor(true);
+    expect(on.capabilities.plan.supported).toBe(true);
+    expect(on.meta.planLpFeeShare).toBe(0.8);
+    expect(byrealClmmDescriptorFor(false).capabilities.plan.supported).toBe(false);
+  });
 });
