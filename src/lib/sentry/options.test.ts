@@ -532,8 +532,10 @@ describe("span volume and browser noise wiring", () => {
   it("ignores Next lifecycle spans and keeps the default 10% trace sample rate", () => {
     const options = sentryInitOptions();
     expect(options.tracesSampleRate).toBe(0.1);
-    expect(options.ignoreSpans.some((pattern) => pattern.test("prepare route module"))).toBe(true);
-    expect(options.ignoreSpans.some((pattern) => pattern.test("executing api route (app) /api/mcp"))).toBe(false);
+    const matches = (name: string) => options.ignoreSpans.some((filter) => (filter instanceof RegExp ? filter : filter.name).test(name));
+    expect(matches("prepare route module")).toBe(true);
+    expect(matches("GET /_not-found")).toBe(true);
+    expect(matches("executing api route (app) /api/mcp")).toBe(false);
   });
 
   it("drops an extension-injected rejection and a failed <link> load, keeps other non-Error rejections", () => {

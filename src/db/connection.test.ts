@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect, createServer, type ConnectionOptions } from "node:tls";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { rwaConnectionTarget } from "./connection";
+import { railwayPrivateRuntimeUrl, rwaConnectionTarget } from "./connection";
 
 const railway = "postgresql://sofinance_owner:dummy@nozomi.proxy.rlwy.net:24169/sofinance";
 const neon = "postgresql://sofinance_owner:dummy@ep-public-test.ap-southeast-1.aws.neon.tech/sofinance";
@@ -38,6 +38,49 @@ describe("Railway TCP proxy target", () => {
   });
 });
 
+const privateUrl = "postgresql://sofinance_owner:dummy@postgres.railway.internal:5432/sofinance";
+
+describe("Railway private-network target", () => {
+  it("is refused on a managed runtime without a pinned CA, like the proxy", () => {
+    expect(() => rwaConnectionTarget(privateUrl, "sofinance_owner", true)).toThrow("direct Neon");
+  });
+  it("is admitted with a pinned CA: always TLS, CA-only trust, identity checked against the leaf's localhost name", () => {
+    const target = rwaConnectionTarget(`${privateUrl}?sslmode=require`, "sofinance_owner", true, pem);
+    expect(target.url).toBe(privateUrl);
+    expect(target.ssl).toMatchObject({ ca: pem, rejectUnauthorized: true, servername: "postgres.railway.internal" });
+    expect(target.ssl && typeof target.ssl.checkServerIdentity).toBe("function");
+  });
+  it.each([
+    "postgresql://sofinance_owner:dummy@postgres.railway.internal.attacker.invalid:5432/sofinance",
+    "postgresql://sofinance_owner:dummy@a.b.railway.internal:5432/sofinance",
+    "postgresql://sofinance_owner:dummy@railway.internal:5432/sofinance",
+    "postgresql://sofinance_owner:dummy@postgres.railway.internal.evil.com:5432/sofinance",
+  ])("does not let a pinned CA admit a lookalike host on a managed runtime: %s", (url) => {
+    expect(() => rwaConnectionTarget(url, "sofinance_owner", true, pem)).toThrow("direct Neon");
+  });
+});
+
+describe("railwayPrivateRuntimeUrl", () => {
+  it("returns the URL untouched when no private host is set (local, e2e, rollback)", () => {
+    expect(railwayPrivateRuntimeUrl(railway)).toBe(railway);
+    expect(railwayPrivateRuntimeUrl(railway, "  ")).toBe(railway);
+  });
+  it("swaps only the endpoint of a Railway proxy URL, keeping role, password and database", () => {
+    const swapped = railwayPrivateRuntimeUrl(railway, "Postgres.railway.internal");
+    expect(swapped).toBe(privateUrl);
+    // The swapped URL still passes the same managed-runtime check with the pinned CA.
+    expect(rwaConnectionTarget(swapped, "sofinance_owner", true, pem).ssl).toMatchObject({ ca: pem, rejectUnauthorized: true });
+  });
+  it.each(["postgres.proxy.rlwy.net", "attacker.invalid", "a.b.railway.internal", "postgres.railway.internal:5432", "postgres.railway.internal/x"])(
+    "refuses private host %j that is not a single-label railway.internal name", (host) => {
+      expect(() => railwayPrivateRuntimeUrl(railway, host)).toThrow("Invalid RWA database private host");
+    });
+  it("refuses to redirect a Neon or already-private URL", () => {
+    expect(() => railwayPrivateRuntimeUrl(neon, "postgres.railway.internal")).toThrow("applies only to a Railway proxy URL");
+    expect(() => railwayPrivateRuntimeUrl(privateUrl, "postgres.railway.internal")).toThrow("applies only to a Railway proxy URL");
+  });
+});
+
 // Real TLS handshakes against a Railway-shaped server: root-ca -> leaf (SAN localhost only).
 let dir = "";
 const hasOpenssl = (() => { try { execFileSync("openssl", ["version"]); return true; } catch { return false; } })();
@@ -67,6 +110,10 @@ describe.skipIf(!hasOpenssl)("pinned CA handshake", () => {
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   it("connects to the server signed by the pinned CA through the proxy hostname", async () => {
     const { ssl } = rwaConnectionTarget(railway, "sofinance_owner", true, good.ca);
+    expect(await handshake(good, ssl as ConnectionOptions)).toBe("ok");
+  });
+  it("connects through the private hostname too: the leaf's localhost name is what is checked", async () => {
+    const { ssl } = rwaConnectionTarget(privateUrl, "sofinance_owner", true, good.ca);
     expect(await handshake(good, ssl as ConnectionOptions)).toBe("ok");
   });
   it("refuses a server signed by any other CA", async () => {
