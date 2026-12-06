@@ -63,8 +63,8 @@ export function byrealClmmDescriptorFor(moneyOps: boolean): DexDescriptor {
       compound: on(SUPPORTED),
       /** /app/plan and the Calculate dialog: the daily fee APR series from GeckoTerminal volume and the pool's on-chain fee (module `poolDailyApr`). */
       plan: on(SUPPORTED),
-      /** MCP/API position performance: receipts parsed with the Raydium event reader (module `positionReads`). */
-      performance: on(SUPPORTED),
+      /** Position performance (Portfolio figures, Performance tab, MCP): receipts parsed with the Raydium event reader. Read-only, so on even when money ops are off, like Orca's. */
+      performance: SUPPORTED,
       exitPreview: unsupported(NOT_YET),
       rangeDisplay: "price" as const,
       manualAdd: false,

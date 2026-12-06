@@ -17,10 +17,20 @@ const ROUTE_OPS = [...readFileSync(path.join(process.cwd(), "src/app/api/dex/[de
 describe("Byreal module op gate", () => {
   beforeEach(() => { flag.money = true; });
 
-  it("covers the route ops it serves, including claim and compound, and leaves performance off", () => {
-    expect([...BYREAL_READ_OPS, ...BYREAL_MONEY_OPS].sort()).toEqual(
-      ROUTE_OPS.filter((op) => op !== "performance").sort(),
-    );
+  it("covers every route op, including claim, compound and performance (the Portfolio and Performance tab read it)", () => {
+    expect([...BYREAL_READ_OPS, ...BYREAL_MONEY_OPS].sort()).toEqual([...ROUTE_OPS].sort());
+  });
+
+  it("keeps serving positions and performance when money ops are off, so a wallet still sees its position and figures", () => {
+    flag.money = false;
+    expect(byrealClmmModule.enabled!("performance")).toBe(true);
+    expect(byrealClmmModule.enabled!("positions")).toBe(true);
+  });
+
+  it("reports performance as supported read-only too (Portfolio prepares its reader from it)", async () => {
+    const { byrealClmmDescriptorFor } = await import("./descriptor");
+    expect(byrealClmmDescriptorFor(false).capabilities.performance.supported).toBe(true);
+    expect(byrealClmmDescriptorFor(true).capabilities.performance.supported).toBe(true);
   });
 
   it("serves money ops only while the flag is on, and always serves positions", () => {
