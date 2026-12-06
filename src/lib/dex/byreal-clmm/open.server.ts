@@ -335,7 +335,7 @@ function liquidityAccounts(plan: ByrealDepositPlan, owner: PublicKey, nftMint: P
   };
 }
 
-export function byrealIncreaseFor(plan: ByrealDepositPlan, accounts: ByrealLiquidityAccounts, available0: bigint, available1: bigint) {
+export function byrealIncreaseFor(plan: Pick<ByrealDepositPlan, "pool" | "tickLower" | "tickUpper">, accounts: ByrealLiquidityAccounts, available0: bigint, available1: bigint) {
   const { sqrtPriceX64 } = plan.pool.state;
   const full = byrealLiquidityForAmounts(sqrtPriceX64, plan.tickLower, plan.tickUpper, available0, available1);
   const liquidity = toleranceLiquidity(full, SLIPPAGE_BPS);

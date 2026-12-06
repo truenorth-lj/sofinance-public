@@ -20,7 +20,7 @@ import { AccountLayout, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getAssociatedTo
 import { Keypair, PublicKey, SystemProgram, type AccountInfo, type VersionedTransaction } from "@solana/web3.js";
 import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import { JUPITER_API_HOST } from "@sofinance/engine/jupiter/urls";
-import { BYREAL_ALLOWLISTED_POOLS, BYREAL_AMM_CONFIG_DISCRIMINATOR, BYREAL_CLMM_PROGRAM_ID, BYREAL_IX, BYREAL_PERSONAL_POSITION_LEN, BYREAL_POOL_ACCOUNT_LEN, BYREAL_POSITION_DISCRIMINATOR } from "@sofinance/engine/protocols/byreal/constants";
+import { BYREAL_ALLOWLISTED_POOLS, BYREAL_AMM_CONFIG_DISCRIMINATOR, BYREAL_CLMM_PROGRAM_ID, BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR, BYREAL_DYN_TICK_ARRAY_TICKS_AT, BYREAL_IX, BYREAL_TICK_STATE_LEN, BYREAL_PERSONAL_POSITION_LEN, BYREAL_POOL_ACCOUNT_LEN, BYREAL_POSITION_DISCRIMINATOR } from "@sofinance/engine/protocols/byreal/constants";
 import { decodeByrealPool } from "@sofinance/engine/protocols/byreal/layout";
 import { byrealBitmapExtensionPda, byrealPersonalPositionPda, byrealTickArrayPda, byrealTickArrayStartIndex } from "@sofinance/engine/protocols/byreal/pda";
 import { JUPITER_PROGRAM_ID } from "@sofinance/engine/swap/instructions";
@@ -107,6 +107,25 @@ export function positionAccount(pool: string, mint: string, lower: number, upper
   return account(BYREAL_CLMM_PROGRAM_ID, data, rentFor(BYREAL_PERSONAL_POSITION_LEN));
 }
 
+/**
+ * A dynamic tick array holding the given initialised ticks (liquidity gross 1, fee growth outside 0, so a position over them
+ * accrues no fees beyond what it has settled). `outside` overrides one tick's fee growth outside.
+ */
+export function dynTickArray(start: number, ticks: number[], outside: Record<number, { a: bigint; b: bigint }> = {}): Buffer {
+  const data = Buffer.alloc(BYREAL_DYN_TICK_ARRAY_TICKS_AT + ticks.length * BYREAL_TICK_STATE_LEN);
+  Buffer.from(BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR).copy(data, 0);
+  new PublicKey(POOL).toBuffer().copy(data, 8);
+  data.writeInt32LE(start, 40);
+  ticks.forEach((tick, index) => {
+    const at = BYREAL_DYN_TICK_ARRAY_TICKS_AT + index * BYREAL_TICK_STATE_LEN;
+    data.writeInt32LE(tick, at);
+    writeU128(data, 1n, at + 20);
+    writeU128(data, outside[tick]?.a ?? 0n, at + 36);
+    writeU128(data, outside[tick]?.b ?? 0n, at + 52);
+  });
+  return data;
+}
+
 /** Position NFT mint with the metadata extension (`with_metadata` true): 460 bytes on byreal.app. */
 const nftMint = () => {
   const data = Buffer.alloc(460);
@@ -147,10 +166,14 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
   accounts.set(POOL, account(BYREAL_CLMM_PROGRAM_ID, Buffer.from(POOL_BYTES), rentFor(POOL_BYTES.length)));
   accounts.set(POOL_STATE.ammConfig, ammConfigAccount());
   accounts.set(byrealBitmapExtensionPda(new PublicKey(POOL)).toBase58(), account(BYREAL_CLMM_PROGRAM_ID, Buffer.alloc(8), rentFor(8)));
+  const initialised = new Map<number, number[]>();
   for (const tick of [HELD_RANGE.tickLower, HELD_RANGE.tickUpper, INSIDE_RANGE.tickLower, INSIDE_RANGE.tickUpper, BELOW_RANGE.tickLower, BELOW_RANGE.tickUpper]) {
     const start = byrealTickArrayStartIndex(tick, POOL_STATE.tickSpacing);
-    const key = byrealTickArrayPda(new PublicKey(POOL), start).toBase58();
-    if (!accounts.has(key)) accounts.set(key, account(BYREAL_CLMM_PROGRAM_ID, Buffer.alloc(384), rentFor(384)));
+    initialised.set(start, [...(initialised.get(start) ?? []), tick]);
+  }
+  for (const [start, ticks] of initialised) {
+    const data = dynTickArray(start, ticks);
+    accounts.set(byrealTickArrayPda(new PublicKey(POOL), start).toBase58(), account(BYREAL_CLMM_PROGRAM_ID, data, rentFor(data.length)));
   }
   accounts.set(SPCX, mintAccount(POOL_STATE.decimals0));
   accounts.set(SPCXX, mintAccount(POOL_STATE.decimals1));
@@ -254,7 +277,9 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
             out.writeBigUInt64LE(0n, 137);
           }
           next.set(position, { ...info, data: out });
-          const [a, b] = [data.readBigUInt64LE(24), data.readBigUInt64LE(32)];
+          // A decrease pays the encoded minimum plus the fees the position owes (a claim is a decrease of zero liquidity).
+          const paidA = info.data.readBigUInt64LE(129), paidB = info.data.readBigUInt64LE(137);
+          const [a, b] = [data.readBigUInt64LE(24) + (increase ? 0n : paidA), data.readBigUInt64LE(32) + (increase ? 0n : paidB)];
           const tokenA = at(increase ? 7 : 9);
           const tokenB = at(increase ? 8 : 10);
           credit(next, tokenA, increase ? -a : a);
@@ -317,8 +342,8 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
       if (info) accounts.set(address, info); else accounts.delete(address);
     },
     /** An owned position in `range` (the shared contract position stays on `HELD_RANGE`). */
-    installOwnedPosition(mint: string, range: { tickLower: number; tickUpper: number }, liquidity = 1_000n) {
-      installPosition(accounts, mint, OWNER, liquidity, { a: 0n, b: 0n }, range);
+    installOwnedPosition(mint: string, range: { tickLower: number; tickUpper: number }, liquidity = 1_000n, fees: { a: bigint; b: bigint } = { a: 0n, b: 0n }) {
+      installPosition(accounts, mint, OWNER, liquidity, fees, range);
     },
   };
 }

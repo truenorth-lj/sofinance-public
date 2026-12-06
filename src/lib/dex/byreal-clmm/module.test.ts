@@ -17,9 +17,9 @@ const ROUTE_OPS = [...readFileSync(path.join(process.cwd(), "src/app/api/dex/[de
 describe("Byreal module op gate", () => {
   beforeEach(() => { flag.money = true; });
 
-  it("covers the route ops it serves, and leaves claim and compound off", () => {
+  it("covers the route ops it serves, including claim and compound, and leaves performance off", () => {
     expect([...BYREAL_READ_OPS, ...BYREAL_MONEY_OPS].sort()).toEqual(
-      ROUTE_OPS.filter((op) => op !== "claim" && op !== "compound" && op !== "performance").sort(),
+      ROUTE_OPS.filter((op) => op !== "performance").sort(),
     );
   });
 

@@ -12,7 +12,8 @@ describe("Byreal fee policy", () => {
     expect(BYREAL_CLMM_FEE_POLICY.open).toEqual({ kind: "swap-input-bps", bps: BYREAL_SWAP_FEE_BPS });
     expect(BYREAL_CLMM_FEE_POLICY.add).toEqual({ kind: "swap-input-bps", bps: 10 });
     expect(BYREAL_CLMM_FEE_POLICY.withdrawPoolTokens).toEqual({ kind: "none" });
-    expect(BYREAL_CLMM_FEE_POLICY.compound).toEqual({ kind: "none" });
+    expect(BYREAL_CLMM_FEE_POLICY.compound).toEqual({ kind: "swap-input-bps", bps: 10 });
+    expect(BYREAL_CLMM_FEE_POLICY.claim).toEqual({ kind: "none" });
   });
 });
 

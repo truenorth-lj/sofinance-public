@@ -49,6 +49,7 @@ describeDexContract(byrealClmmModule, {
     { ...base, range: { kind: "preset", presetId: "not-a-range" } },
   ],
   feeWallet: FEE_WALLET,
+  fetch: byrealJupiterReplay,
   mintPrograms: { [SPCX]: "token-2022", [SPCXX]: "token-2022", [USDC_MINT]: "spl-token" },
 });
 
