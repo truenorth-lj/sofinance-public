@@ -48,6 +48,17 @@ describe("orcaPoolDailyApr (read-only, SPCX/SPCXx)", () => {
     expect(result!.points.map((point) => point.date)).toEqual(["2026-12-02", "2026-12-03"]);
   });
 
+  it("asks GeckoTerminal for the creation time only when it has fewer candles than the window, so an old pool costs one call", async () => {
+    const calls: string[] = [];
+    const watching = fetcher();
+    await run({ fetcher: async (input, init) => { calls.push(String(input)); return watching(input, init); } });
+    expect(calls.filter((url) => url.includes("geckoterminal.com") && !url.includes("/ohlcv/"))).toHaveLength(1);
+    calls.length = 0;
+    const full = [...Array(90)].map((_, i) => [D0 - (i + 1) * DAY, 1, 1, 1, 1, 100]);
+    await run({ fetcher: async (input, init) => { calls.push(String(input)); return String(input).includes("/ohlcv/day") ? json({ data: { attributes: { ohlcv_list: full } } }) : watching(input, init); } });
+    expect(calls.filter((url) => url.includes("geckoterminal.com"))).toHaveLength(1);
+  });
+
   it("uses stored daily TVL where it exists, and says so", async () => {
     const result = await run({ storedTvl: async () => new Map([["2026-12-02", TVL * 2]]) });
     expect(result!.points.map((point) => point.tvlUsd)).toEqual([TVL, TVL * 2, TVL]);
