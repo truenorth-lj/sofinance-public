@@ -9,9 +9,10 @@ import { dexDescriptors } from "./client";
  */
 const REGISTRY_VENUES = ["meteora-dlmm", "orca-whirlpool", "byreal-clmm"] as const;
 const MONEY_CAPABILITIES = ["open", "deposit", "withdraw", "claim", "compound"] as const;
+/** Read side every venue serves: Plan / Calculate (each venue's `poolDailyApr` series). */
+const READ_CAPABILITIES = ["plan"] as const;
 /** Capability -> venues that do not have it yet, with why. */
 const KNOWN_GAPS: Record<string, readonly string[]> = {
-  plan: ["orca-whirlpool"], // Orca has no daily APR series route yet, so the Plan tool stays off for it
   performance: ["byreal-clmm"], // Byreal has no position-history reader yet
 };
 
@@ -19,6 +20,12 @@ describe("registry venue parity", () => {
   const descriptors = REGISTRY_VENUES.map((id) => [id, dexDescriptors.descriptorFor(id)!] as const);
 
   it.each(MONEY_CAPABILITIES)("every registry venue supports %s", (capability) => {
+    for (const [id, descriptor] of descriptors) {
+      expect(descriptor.capabilities[capability].supported, `${id} ${capability}`).toBe(true);
+    }
+  });
+
+  it.each(READ_CAPABILITIES)("every registry venue supports %s", (capability) => {
     for (const [id, descriptor] of descriptors) {
       expect(descriptor.capabilities[capability].supported, `${id} ${capability}`).toBe(true);
     }
