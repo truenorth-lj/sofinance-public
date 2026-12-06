@@ -21,8 +21,11 @@ export const byrealClmmModule: DexModule = Object.freeze({
       read: async () => (await import("./pairs.server")).discoverByrealPairs(),
     }),
     rangeApr: Object.freeze({
-      enabled: () => false,
-      read: async () => null,
+      enabled: () => isByrealMoneyOpsEnabled(),
+      read: async (poolId: string) => {
+        const reader = await import("./range-apr.server");
+        return reader.isAllowlistedByrealPool(poolId) ? reader.fetchByrealRangeApr(poolId) : null;
+      },
     }),
   } satisfies PublicPoolReads),
   adapter: async () => (await import("./adapter.server")).createByrealClmmAdapter(),

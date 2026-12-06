@@ -5,12 +5,12 @@ import { fileURLToPath } from "node:url";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { getPdaExBitmapAccount, getPdaPersonalPositionAddress, getPdaProtocolPositionAddress, getPdaTickArrayAddress } from "@raydium-io/raydium-sdk-v2";
 import { describe, expect, it } from "vitest";
-import { BYREAL_ALLOWLISTED_POOLS, BYREAL_CLMM_PROGRAM_ID, BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR, BYREAL_DYN_TICK_OFFSET_AT, BYREAL_IX, BYREAL_MAX_TICK, BYREAL_MIN_TICK, BYREAL_TICK_STATE_LEN } from "./constants";
+import { BYREAL_ALLOWLISTED_POOLS, BYREAL_CLMM_PROGRAM_ID, BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR, BYREAL_DYN_TICK_OFFSET_AT, BYREAL_FIXED_TICK_ARRAY_DISCRIMINATOR, BYREAL_IX, BYREAL_MAX_TICK, BYREAL_MIN_TICK, BYREAL_TICK_STATE_LEN } from "./constants";
 import { byrealAmountsForLiquidity, byrealLiquidityForAmounts, byrealRangeSide, byrealSqrtPriceAtTick } from "./amounts";
 import {
   byrealClosePositionInstruction, byrealDecreaseLiquidityInstruction, byrealIncreaseLiquidityInstruction, byrealOpenPositionInstruction,
 } from "./instructions";
-import { byrealLpFeeFraction, byrealTickStorageQuote, byrealTradeFeeFraction, decodeByrealPool } from "./layout";
+import { byrealLpFeeFraction, byrealTickStorageQuote, byrealTradeFeeFraction, decodeByrealPool, decodeByrealTickArrayLiquidity } from "./layout";
 import {
   byrealBitmapExtensionPda, byrealDefaultBitmapBoundary, byrealPersonalPositionPda, byrealProtocolPositionPda, byrealTickArrayNeedsExtension,
   byrealTickArrayPda, byrealTickArrayStartIndex,
@@ -215,5 +215,61 @@ describe("Byreal pool layout", () => {
     expect(byrealTradeFeeFraction(100, 50)).toBe(0.0001);
     expect(byrealLpFeeFraction(200_000, 0)).toBe(0.8);
     expect(byrealLpFeeFraction(900_000, 200_000)).toBeNull();
+  });
+});
+
+describe("Byreal tick array liquidity", () => {
+  const fixture = JSON.parse(readFileSync(join(here, "fixtures/spcx-liquidity-accounts.json"), "utf8")) as {
+    pool: string; starts: number[]; accounts: Record<string, { owner: string; data: string } | null>;
+  };
+  const array = (start: number) => {
+    const account = fixture.accounts[byrealTickArrayPda(POOL, start).toBase58()];
+    if (!account) throw new Error(`fixture has no array at ${start}`);
+    return Buffer.from(account.data, "base64");
+  };
+
+  it("reads the initialised ticks of a recorded dynamic array (liquidity_net signed, gross unsigned)", () => {
+    const decoded = decodeByrealTickArrayLiquidity(array(46_020));
+    expect(decoded.poolId).toBe(POOL.toBase58());
+    expect(decoded.startTickIndex).toBe(46_020);
+    // 6,936 bytes = 216 + 40 ticks; the 22 ticks with gross 0 are dropped.
+    expect(array(46_020).length).toBe(216 + 40 * BYREAL_TICK_STATE_LEN);
+    const byTick = new Map(decoded.ticks.map((tick) => [tick.tick, tick]));
+    expect(byTick.get(46_060)).toMatchObject({ liquidityNet: -327_142_963_799n, liquidityGross: 327_142_963_799n });
+    expect(byTick.get(46_048)).toMatchObject({ liquidityNet: 400_238_606_322n, liquidityGross: 400_238_606_322n });
+    expect(decoded.ticks.every((tick) => tick.liquidityGross > 0n && tick.tick >= 46_020 && tick.tick < 46_080)).toBe(true);
+  });
+
+  it("rebuilds the active liquidity from the recorded pool and arrays (sum of nets at or below the current tick)", () => {
+    const pool = decodeByrealPool(Buffer.from(fixture.accounts[POOL.toBase58()]!.data, "base64"));
+    let active = 0n;
+    for (const start of fixture.starts) {
+      const account = fixture.accounts[byrealTickArrayPda(POOL, start).toBase58()];
+      if (!account) continue;
+      for (const tick of decodeByrealTickArrayLiquidity(Buffer.from(account.data, "base64")).ticks) {
+        if (tick.tick <= pool.tickCurrent) active += tick.liquidityNet;
+      }
+    }
+    // Ticks below the analysed window are not in the fixture, so the walk may fall short by their (tiny) net.
+    const gap = Number(pool.liquidity - active) / Number(pool.liquidity);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(0.001);
+  });
+
+  it("reads a fixed-layout array (all 60 ticks stored) and rejects anything else", () => {
+    const fixed = Buffer.alloc(44 + 60 * BYREAL_TICK_STATE_LEN + 128);
+    Buffer.from(BYREAL_FIXED_TICK_ARRAY_DISCRIMINATOR).copy(fixed, 0);
+    POOL.toBuffer().copy(fixed, 8);
+    fixed.writeInt32LE(-180, 40);
+    const at = 44 + 5 * BYREAL_TICK_STATE_LEN;
+    fixed.writeInt32LE(-175, at);
+    fixed.writeBigInt64LE(-7n, at + 4); fixed.writeBigInt64LE(-1n, at + 12); // i128 -7
+    fixed.writeBigUInt64LE(7n, at + 20);
+    expect(decodeByrealTickArrayLiquidity(fixed)).toEqual({
+      poolId: POOL.toBase58(), startTickIndex: -180, ticks: [{ tick: -175, liquidityNet: -7n, liquidityGross: 7n }],
+    });
+    expect(() => decodeByrealTickArrayLiquidity(Buffer.alloc(500))).toThrow(/Not a Byreal tick array/);
+    expect(() => decodeByrealTickArrayLiquidity(array(46_020).subarray(0, 300))).toThrow(/length/);
+    expect(() => decodeByrealTickArrayLiquidity(fixed.subarray(0, 1000))).toThrow(/length/);
   });
 });

@@ -1,0 +1,156 @@
+import { PublicKey, type AccountInfo, type Connection } from "@solana/web3.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("./open.server", async (importOriginal) => ({ ...await importOriginal<typeof import("./open.server")>(), readByrealPool: vi.fn() }));
+
+import liquidityFixture from "../../../../packages/engine/src/protocols/byreal/fixtures/spcx-liquidity-accounts.json";
+import { BYREAL_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/byreal/constants";
+import { decodeByrealPool } from "@sofinance/engine/protocols/byreal/layout";
+import { clearPoolRangeAprCache } from "@/lib/pool-range-apr";
+import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
+import { summarizeApr7d } from "@/lib/unified-pools/apr7d";
+import { readByrealPool, type ByrealPoolSnapshot } from "./open.server";
+import {
+  BYREAL_RANGE_APR_ASSUMPTIONS, byrealPoolEconomics, byrealPriceOf, clearByrealRangeAprCache, fetchByrealRangeApr, isAllowlistedByrealPool,
+} from "./range-apr.server";
+
+const ACCOUNTS = liquidityFixture.accounts as Record<string, { owner: string; data: string } | null>;
+const SPEC = BYREAL_ALLOWLISTED_POOLS[0]!;
+const POOL = SPEC.poolAddress;
+const state = decodeByrealPool(Buffer.from(ACCOUNTS[POOL]!.data, "base64"));
+const snapshot = (overrides: Partial<ByrealPoolSnapshot["config"]> = {}, tradeFeeRate = 0): ByrealPoolSnapshot => ({
+  poolId: POOL, spec: SPEC, state: { ...state, tradeFeeRate },
+  config: { protocolFeeRate: 200_000, tradeFeeRate: 50, fundFeeRate: 0, ...overrides },
+  tokenProgram0: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", tokenProgram1: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+});
+
+const DAY = 86_400;
+const D0 = 1_796_342_400; // 2026-12-04T00:00Z
+const NOW = D0 + 5 * 3_600;
+const NO_WAIT = { sleep: async (ms: number) => { void ms; } };
+const gate = () => new ThrottleGate({ minSpacingMs: 0, sleep: async (ms: number) => { void ms; } });
+const PRICE = byrealPriceOf(state.sqrtPriceX64, 6, 8);
+
+const daily = { data: { attributes: { ohlcv_list: [1, 2, 3, 4, 5, 6, 7].map((offset) => [D0 - offset * DAY, 1, 1, 1, 1, 400_000]) } } };
+const hourly = {
+  data: { attributes: { ohlcv_list: [1, 2, 3, 4, 5, 6, 7].flatMap((offset) => [2, 8, 14, 20].map((hour) => {
+    const price = PRICE * (1 + (hour - 11) * 0.00002);
+    return [D0 - offset * DAY + hour * 3_600, price, price * 1.00005, price * 0.99995, price, 10];
+  })) } },
+  meta: { base: { address: SPEC.mintA }, quote: { address: SPEC.mintB } },
+};
+const geckoPoolBody = {
+  data: {
+    attributes: { volume_usd: { h24: "150000" }, reserve_in_usd: "34800", base_token_price_usd: "2.17", quote_token_price_usd: "2.17" },
+    relationships: { base_token: { data: { id: `solana_${SPEC.mintA}` } }, quote_token: { data: { id: `solana_${SPEC.mintB}` } } },
+  },
+};
+
+function fakeConnection() {
+  const info = (key: PublicKey): AccountInfo<Buffer> | null => {
+    const entry = ACCOUNTS[key.toBase58()];
+    return entry ? { owner: new PublicKey(entry.owner), data: Buffer.from(entry.data, "base64"), lamports: 1, executable: false, rentEpoch: 0 } : null;
+  };
+  return {
+    getAccountInfo: async (key: PublicKey) => info(key),
+    getMultipleAccountsInfo: async (keys: PublicKey[]) => keys.map(info),
+    getTokenAccountBalance: async () => ({ value: { uiAmountString: "8000", uiAmount: 8000 } }),
+  } as unknown as Connection;
+}
+
+function fetcher(options: { gecko?: number; hourly?: number } = {}) {
+  const calls: string[] = [];
+  const impl: typeof fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    if (url.includes("/ohlcv/day")) return json(daily);
+    if (url.includes("/ohlcv/hour")) return json(hourly, options.hourly ?? 200);
+    if (url.endsWith(`/pools/${POOL}`)) return json(geckoPoolBody, options.gecko ?? 200);
+    return json({}, 404);
+  };
+  return { impl, calls };
+}
+
+const run = (f = fetcher()) => fetchByrealRangeApr(POOL, {
+  fetcher: f.impl, connection: fakeConnection(), nowSeconds: NOW, bypassCache: true, retry: NO_WAIT, gate: gate(),
+});
+
+afterEach(() => { clearByrealRangeAprCache(); clearPoolRangeAprCache(); vi.mocked(readByrealPool).mockReset(); });
+const useSnapshot = (value = snapshot()) => vi.mocked(readByrealPool).mockResolvedValue(value);
+
+describe("byrealPoolEconomics", () => {
+  it("maps the on-chain fee, cuts, vaults and TVL onto the shared shape", () => {
+    expect(byrealPoolEconomics(snapshot(), { ui0: 8000, ui1: 9000 }, 34_800)).toEqual({
+      mintA: SPEC.mintA, mintB: SPEC.mintB, decimalsA: 6, decimalsB: 8,
+      // Pool rate 0 falls back to the amm config: 50 / 1e6 = 0.5 bps.
+      feeRate: 0.00005, tvlUsd: 34_800, price: PRICE, mintAmountA: 8000, mintAmountB: 9000,
+      protocolFeeRate: 200_000, fundFeeRate: 0, weekVolumeUsd: null, dayFeeApr: null, weekFeeApr: null,
+    });
+    expect(PRICE).toBeGreaterThan(0);
+    expect(byrealPoolEconomics(snapshot({}, 100), { ui0: 1, ui1: 1 }, 10)!.feeRate).toBe(0.0001);
+  });
+
+  it("returns null instead of guessing when TVL, vaults or the fee are missing", () => {
+    expect(byrealPoolEconomics(snapshot(), null, 34_800)).toBeNull();
+    expect(byrealPoolEconomics(snapshot(), { ui0: 1, ui1: 1 }, null)).toBeNull();
+    expect(byrealPoolEconomics(snapshot(), { ui0: 1, ui1: 1 }, 0)).toBeNull();
+    expect(byrealPoolEconomics(snapshot({ tradeFeeRate: 2_000_000 }), { ui0: 1, ui1: 1 }, 10)).toBeNull();
+  });
+
+  it("converts sqrt price to token1 per token0 with both decimals", () => {
+    expect(byrealPriceOf(2n ** 64n, 6, 6)).toBe(1);
+    expect(byrealPriceOf(2n ** 64n, 6, 8)).toBeCloseTo(0.01, 12);
+  });
+});
+
+describe("fetchByrealRangeApr (read-only, SPCX/SPCXx)", () => {
+  it("returns the shared range-APR payload with Byreal economics and liquidity, and the card gets an APR and range", async () => {
+    useSnapshot();
+    const f = fetcher();
+    const payload = await run(f);
+    expect(payload).toMatchObject({
+      poolId: POOL, protocol: "byreal-clmm", readOnly: true, assumptions: BYREAL_RANGE_APR_ASSUMPTIONS,
+      pool: { tickSpacing: 1, tickCurrent: state.tickCurrent, decimalsA: 6, decimalsB: 8, feeRate: 0.00005, tvlUsd: 34_720 }, // 2 vaults x 8,000 x $2.17
+      sample: { days: 7, volumeSource: "geckoterminal-daily", occupancySource: "hourly-candles", degraded: false },
+    });
+    expect(payload.pool.lpFeeFraction).toBeCloseTo(0.8, 12);
+    expect(payload.model.avgDailyVolumeUsd).toBe(400_000);
+    expect(payload.model.bins).toHaveLength(601);
+    expect(payload.presets.length).toBeGreaterThan(0);
+    for (const preset of payload.presets) expect(preset.estimate.status).toBe("ok");
+    expect(payload.sources.at(-1)).toMatch(/Byreal pool account \+ tick arrays/);
+    expect(payload.sources[0]).toMatch(/Byreal pool and fee config/);
+    expect(payload.assumptions).not.toMatch(/Raydium|Orca/);
+    expect(f.calls.some((url) => url.includes("raydium") || url.includes("orca.so") || url.includes("byreal.io"))).toBe(false);
+    expect(JSON.parse(JSON.stringify(payload))).toEqual(payload);
+    // What /pools shows: an APR and the highest range, not "No 7-day estimate".
+    const card = summarizeApr7d(payload, "byreal-clmm", NOW * 1000);
+    expect(card.status).toBe("ready");
+    if (card.status === "ready") {
+      expect(card.aprPct).toBeGreaterThan(0);
+      expect(card.rangeLabel).toBeTruthy();
+      expect(card.days).toBe(7);
+    }
+  });
+
+  it("is degraded (no estimates) when hourly price history is missing", async () => {
+    useSnapshot();
+    const payload = await run(fetcher({ hourly: 429 }));
+    expect(payload.sample.degraded).toBe(true);
+    expect(payload.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
+  });
+
+  it("fails clearly when no USD TVL can be established (GeckoTerminal pool missing)", async () => {
+    useSnapshot();
+    await expect(run(fetcher({ gecko: 404 }))).rejects.toThrow(/Pool economics unavailable from Byreal/);
+  });
+
+  it("refuses non-allowlisted pools without any upstream call", async () => {
+    const f = fetcher();
+    expect(isAllowlistedByrealPool("5MBpNcWTqiWy3pZX17pYfgP2ZxrSkok4naQWLj3XLDLY")).toBe(false);
+    await expect(fetchByrealRangeApr("5MBpNcWTqiWy3pZX17pYfgP2ZxrSkok4naQWLj3XLDLY", { fetcher: f.impl })).rejects.toThrow(/allowlisted/);
+    expect(f.calls).toHaveLength(0);
+  });
+});
