@@ -72,3 +72,12 @@ describe("Byreal module op gate", () => {
     expect(byrealClmmDescriptorFor(false).capabilities.plan.supported).toBe(false);
   });
 });
+
+describe("Byreal range APR client policy", () => {
+  it("reads the saved snapshot for listed rows and the live route for the rest, like Orca and Meteora", async () => {
+    const { rangeAprRequestTarget } = await import("../range-apr-client-policy");
+    const pool = "7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN";
+    expect(rangeAprRequestTarget(pool, "byreal-clmm", { rwaList: true }).url).toBe(`/api/pool-range-apr?poolId=${pool}`);
+    expect(rangeAprRequestTarget(pool, "byreal-clmm").url).toBe(`/api/protocol-pools/range-apr?protocol=byreal-clmm&poolId=${pool}`);
+  });
+});
