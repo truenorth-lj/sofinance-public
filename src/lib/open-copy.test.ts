@@ -53,6 +53,8 @@ describe("open dialog copy", () => {
   });
 
   it("words the native SOL deposit messages (Meteora / Orca SOL input) in zh, deposit share included", () => {
+    expect(en.modal.addSolShortfall("2")).toBe("Not enough SOL: this add needs the 0.01 SOL reserve plus fees, and your wallet has 2 SOL.");
+    expect(zh.modal.addSolShortfall("2")).toBe("SOL 不足：本次追加需预留 0.01 SOL 以及手续费，你的钱包有 2 SOL。");
     expect(zh.reason("Not enough SOL: this deposit uses 0.5000 SOL plus about 0.0200 SOL for network fees, token accounts and the reserve, and your wallet has 0.5100 SOL. Lower the amount or add about 0.0100 SOL."))
       .toBe("SOL 不足：这笔存入使用 0.5000 SOL，另需约 0.0200 SOL 支付网络费、代币账户和预留，你的钱包有 0.5100 SOL。请降低数量或再添加约 0.0100 SOL。");
     const open = (deposit: string) => `Not enough SOL: this open needs about 0.5600 SOL (${deposit}position rent 0.0570 SOL, refunded when you fully withdraw, plus 0.0021 SOL for new token accounts, 0.0042 SOL for temporary swap accounts, network fees and a 0.0100 SOL reserve), and your wallet has 0.3000 SOL. Add about 0.2600 SOL to open. Your wallet may also add a priority fee to each step, which must fit in your SOL.`;
@@ -65,7 +67,7 @@ describe("open dialog copy", () => {
   it("has no banned words in any zh string", () => {
     const sampled = [
       ...strings(zh),
-      zh.picker.inRange("80", true, "$1,000"), zh.picker.bestExplainer("Tight", "$1,000"), zh.modal.solShort("0.05", "0.04", "0.01"),
+      zh.picker.inRange("80", true, "$1,000"), zh.picker.bestExplainer("Tight", "$1,000"), zh.modal.solShort("0.05", "0.04", "0.01"), zh.modal.addSolShortfall("2"),
       zh.modal.rent("Opening sets aside about 0.0066 SOL as position rent. You get it back when you fully withdraw."),
       zh.modal.rent("Opening sets aside about 0.0066 SOL as position rent. You get it back when you fully withdraw. Tick-array storage added for your range is shared with the pool and is not returned."),
       zh.rhc.fee("1", "B"), zh.rhc.noSwap("A"), zh.modal.feeLine({ kind: "swap-output-bps", bps: 10 }, ""),

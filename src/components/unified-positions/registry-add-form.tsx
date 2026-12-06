@@ -10,8 +10,9 @@ import { formatAmount, parseTokenAmount } from "@sofinance/engine/amount";
 import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
 import type { TokenMetadata } from "@sofinance/engine/token-metadata";
 import type { WalletAsset } from "@sofinance/engine/wallet-types";
-import { englishFeeLine } from "@/lib/open-copy";
-import { AddCheckRefusedError, DEPOSIT_MINIMUM_UNAVAILABLE, addPositionRefLabel, depositInputTokens, depositTooSmallMessage, fetchAddQuote, maxNativeSolAddLamports, type AddQuote, type DexDescriptor } from "@/lib/dex/client";
+import { useLocale } from "@/i18n/locale-context";
+import { englishFeeLine, OPEN_COPY } from "@/lib/open-copy";
+import { AddCheckRefusedError, DEPOSIT_MINIMUM_UNAVAILABLE, addMaxAllowanceLamports, addPositionRefLabel, depositInputTokens, depositTooSmallMessage, fetchAddQuote, maxNativeSolAddLamports, type AddQuote, type DexDescriptor } from "@/lib/dex/client";
 import { CANCEL_CHECK_PENDING_COPY } from "@/lib/tx-pipeline";
 import type { PositionKey, TokenRef, UnifiedPosition } from "@/lib/unified-positions/model";
 import { useSolUsdcPrices } from "../use-sol-usdc-price";
@@ -20,9 +21,9 @@ import { registryAddPreview } from "../add-liquidity-preview";
 
 const ADD_CHECK_DEBOUNCE_MS = 400;
 
-/** Spendable raw units for Max and the available line: native SOL withholds the reserve and the add's fees. */
-function spendableDepositRaw(asset: { kind: string; mint: string; balance: string; totalBalance: string }): bigint {
-  if (asset.kind === "native" || asset.mint === NATIVE_SOL_MINT) return maxNativeSolAddLamports(BigInt(asset.totalBalance));
+/** Spendable raw units for Max and the available line: only native SOL withholds the reserve, fees and new ATA rent. A wSOL token balance is not treated as lamports. */
+function spendableDepositRaw(asset: { kind: string; mint: string; balance: string; totalBalance: string }, allowanceLamports: bigint): bigint {
+  if (asset.kind === "native") return maxNativeSolAddLamports(BigInt(asset.totalBalance), allowanceLamports);
   return BigInt(asset.balance);
 }
 
@@ -84,18 +85,23 @@ export function RegistryAddForm({
   op: RegistryAddSend;
 }) {
   const prices = useSolUsdcPrices();
+  const copy = OPEN_COPY[useLocale()];
+  const allowance = useMemo(
+    () => addMaxAllowanceLamports([position.tokenA.id, position.tokenB.id], assets),
+    [position.tokenA.id, position.tokenB.id, assets],
+  );
   const tokens = useMemo(() => depositInputTokens(descriptor.meta.depositInputs, position), [descriptor, position]);
   const supported = useMemo(() => new Set(tokens.map((token) => token.id)), [tokens]);
   const unsupportedMints = useMemo(() => new Set(assets.filter((asset) => !supported.has(asset.mint)).map((asset) => asset.mint)), [assets, supported]);
   const held = useMemo(() => assets.filter((asset) => asset.eligible && supported.has(asset.mint)), [assets, supported]);
-  const defaultMint = tokens.map((token) => held.find((asset) => asset.mint === token.id)).find(Boolean)?.mint ?? "";
-  const [pick, setPick] = useState<{ key: string; mint: string } | null>(null);
-  const [amountState, setAmountState] = useState<{ key: string; mint: string; amount: string }>({ key: "", mint: "", amount: "" });
-  const pickedMint = pick?.key === position.key ? pick.mint : null;
-  const mint = pickedMint && held.some((asset) => asset.mint === pickedMint) ? pickedMint : defaultMint;
-  const amount = amountState.key === position.key && amountState.mint === mint ? amountState.amount : "";
-  const setAmount = (next: string) => setAmountState({ key: position.key, mint, amount: next });
-  const selected = held.find((asset) => asset.mint === mint);
+  const defaultAsset = tokens.map((token) => held.find((asset) => asset.mint === token.id)).find(Boolean) ?? null;
+  const [pick, setPick] = useState<{ key: string; kind: WalletAsset["kind"]; mint: string } | null>(null);
+  const [amountState, setAmountState] = useState<{ key: string; kind: string; mint: string; amount: string }>({ key: "", kind: "", mint: "", amount: "" });
+  const picked = pick?.key === position.key ? pick : null;
+  const selected = (picked && held.find((asset) => asset.kind === picked.kind && asset.mint === picked.mint)) ?? defaultAsset ?? undefined;
+  const mint = selected?.mint ?? "";
+  const amount = amountState.key === position.key && amountState.kind === (selected?.kind ?? "") && amountState.mint === mint ? amountState.amount : "";
+  const setAmount = (next: string) => { if (selected) setAmountState({ key: position.key, kind: selected.kind, mint, amount: next }); };
   const token = tokens.find((item) => item.id === mint);
   const symbol = selected ? symbolOf({ id: selected.mint, symbol: token?.symbol ?? null, decimals: selected.decimals }) : token ? symbolOf(token) : "Input asset";
   let raw: bigint | null = null;
@@ -103,9 +109,12 @@ export function RegistryAddForm({
   if (token && amount.trim()) {
     try { raw = parseTokenAmount(amount.trim(), token.decimals); } catch { problem = `Enter an amount with at most ${token.decimals} decimals.`; }
     if (raw !== null && raw <= 0n) { problem = "Enter an amount above zero."; raw = null; }
-    if (raw !== null && selected && raw > spendableDepositRaw(selected)) {
-      const held = selected.kind === "native" || selected.mint === NATIVE_SOL_MINT ? selected.totalBalance : selected.balance;
-      problem = `Not enough ${symbol}: your wallet has ${formatAmount(held, token.decimals)}.`;
+    if (raw !== null && selected && raw > spendableDepositRaw(selected, allowance)) {
+      if (selected.kind === "native") {
+        problem = copy.modal.addSolShortfall(formatAmount(selected.totalBalance, token.decimals));
+      } else {
+        problem = copy.modal.notEnough(symbol, formatAmount(selected.balance, token.decimals));
+      }
       raw = null;
     }
   }
@@ -147,15 +156,15 @@ export function RegistryAddForm({
     selectedAsset={selected}
     metadata={metadata}
     busy={op.locked}
-    onSelectAsset={(_kind, next) => { if (!supported.has(next) || !held.some((asset) => asset.mint === next)) return; setPick({ key: position.key, mint: next }); }}
+    onSelectAsset={(kind, next) => { if (!supported.has(next) || !held.some((asset) => asset.kind === kind && asset.mint === next)) return; setPick({ key: position.key, kind, mint: next }); }}
     unsupportedMints={unsupportedMints}
     inputUsdPerRawUnit={selected ? inputUsd(selected.mint, prices) : null}
     amount={amount}
     onChangeAmount={setAmount}
-    onFillMax={() => { if (selected && token) setAmount(formatAmount(spendableDepositRaw(selected).toString(), token.decimals, token.decimals)); }}
+    onFillMax={() => { if (selected && token) setAmount(formatAmount(spendableDepositRaw(selected, allowance).toString(), token.decimals, token.decimals)); }}
     inputLabel={symbol}
     amountDisabled={op.locked || !selected}
-    availableText={selected ? addAvailableText(spendableDepositRaw(selected).toString(), selected.decimals) : null}
+    availableText={selected ? addAvailableText(spendableDepositRaw(selected, allowance).toString(), selected.decimals) : null}
     priceTolerance={null}
     fixedSlippage={slippage}
     actionDisabled={op.connected && (op.locked || raw === null || Boolean(tooSmall) || check.pending)}

@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import { formatAmount } from "@sofinance/engine/amount";
-import { addSolNeed, maxNativeSolAddLamports } from "@/lib/dex/add-sol-budget";
+import { addMaxAllowanceLamports, addSolNeed, maxNativeSolAddLamports } from "@/lib/dex/add-sol-budget";
 import type { WalletAsset } from "@sofinance/engine/wallet-types";
 import { LocaleProvider } from "@/i18n/locale-context";
 import { JUPITER_SWAP_SLIPPAGE_ROW, depositInputTokens, dexDescriptors } from "@/lib/dex/client";
@@ -156,8 +156,8 @@ describe("registry Add through the shared panel", () => {
     const panel = container.querySelector("[data-testid=registry-add]")!;
     await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
     await act(async () => panel.querySelector<HTMLButtonElement>(`button[data-mint="${NATIVE_SOL_MINT}"]`)!.click());
-    const expectedRaw = maxNativeSolAddLamports(BigInt(total));
-    expect(expectedRaw).toBe(2_000_000_000n - addSolNeed(4_078_560n));
+    const expectedRaw = maxNativeSolAddLamports(BigInt(total), addMaxAllowanceLamports([MINT_A, MINT_B], assets));
+    expect(expectedRaw).toBe(2_000_000_000n - addSolNeed(addMaxAllowanceLamports([MINT_A, MINT_B], assets)));
     expect(expectedRaw).toBeLessThan(2_000_000_000n - BigInt(MIN_SOL_LAMPORTS));
     await act(async () => [...panel.querySelectorAll("button")].find((button) => button.textContent === "MAX")!.click());
     const input = panel.querySelector<HTMLInputElement>("input#amount")!;
@@ -181,10 +181,82 @@ describe("registry Add through the shared panel", () => {
     await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
     await act(async () => panel.querySelector<HTMLButtonElement>(`button[data-mint="${NATIVE_SOL_MINT}"]`)!.click());
     await typeAmount("1.995"); // 1.995 SOL leaves only 0.005, below the 0.01 reserve
-    expect(panel.textContent).toContain("Not enough SOL: your wallet has 2");
+    expect(panel.textContent).toContain("Not enough SOL: this add needs the 0.01 SOL reserve plus fees, and your wallet has 2");
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
     await settle();
     expect(calls.filter((call) => String(call[0]).endsWith("/quote-add"))).toEqual([]);
+  });
+
+  it("a native SOL shortfall is worded in zh-Hans with the 0.01 SOL reserve and fees", async () => {
+    const descriptor = orcaWhirlpoolDescriptorFor(true);
+    const assets = ASSETS.map((asset) => asset.mint === NATIVE_SOL_MINT ? { ...asset, balance: "1990000000", totalBalance: "2000000000" } : asset);
+    await render(<LocaleProvider locale="zh-hans">
+      <RegistryPositionTool
+        position={position("orca-whirlpool")} descriptor={descriptor} capabilities={descriptor.capabilities} view="deposit"
+        balances={{}} assets={assets} symbolOf={(token) => token.symbol ?? "?"} onConfirmed={() => undefined}
+      />
+    </LocaleProvider>);
+    const panel = container.querySelector("[data-testid=registry-add]")!;
+    await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    await act(async () => panel.querySelector<HTMLButtonElement>(`button[data-kind="native"][data-mint="${NATIVE_SOL_MINT}"]`)!.click());
+    await typeAmount("1.995");
+    expect(panel.textContent).toContain("SOL 不足：本次追加需预留 0.01 SOL 以及手续费，你的钱包有 2");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+    await settle();
+    expect(calls.filter((call) => String(call[0]).endsWith("/quote-add"))).toEqual([]);
+  });
+
+  it("a wSOL token balance is not treated as native SOL lamports", async () => {
+    const descriptor = orcaWhirlpoolDescriptorFor(true);
+    const wsol = walletAsset(NATIVE_SOL_MINT, 9, "1500000000", { kind: "token", account: "wsol-ata" });
+    const assets = [
+      ...ASSETS.map((asset) => asset.mint === NATIVE_SOL_MINT ? { ...asset, balance: "1990000000", totalBalance: "2000000000" } : asset),
+      wsol,
+    ];
+    await render(createElement(RegistryPositionTool, {
+      position: position("orca-whirlpool"), descriptor, capabilities: descriptor.capabilities, view: "deposit",
+      balances: {}, assets, symbolOf: (token) => token.symbol ?? "?", onConfirmed: () => undefined,
+    }));
+    const panel = container.querySelector("[data-testid=registry-add]")!;
+    await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    const tokenButtons = [...panel.querySelectorAll<HTMLButtonElement>(`button[data-mint="${NATIVE_SOL_MINT}"]`)];
+    const wsolBtn = tokenButtons.find((button) => button.getAttribute("data-kind") === "token");
+    expect(wsolBtn).toBeTruthy();
+    await act(async () => wsolBtn!.click());
+    await act(async () => [...panel.querySelectorAll("button")].find((button) => button.textContent === "MAX")!.click());
+    const input = panel.querySelector<HTMLInputElement>("input#amount")!;
+    expect(input.value).toBe(formatAmount("1500000000", 9, 9));
+    expect(input.value).not.toBe(formatAmount(maxNativeSolAddLamports(2_000_000_000n).toString(), 9, 9));
+    await typeAmount("1.6");
+    expect(panel.textContent).toContain("Not enough SOL: your wallet has 1.5");
+    expect(panel.textContent).not.toContain("0.01 SOL reserve");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+    await settle();
+    expect(calls.filter((call) => String(call[0]).endsWith("/quote-add"))).toEqual([]);
+  });
+
+  it("native SOL Max also subtracts rent for pool-token ATAs the add will create", async () => {
+    const descriptor = orcaWhirlpoolDescriptorFor(true);
+    const total = "2000000000";
+    const assets = ASSETS.filter((asset) => asset.mint !== MINT_A && asset.mint !== MINT_B)
+      .map((asset) => asset.mint === NATIVE_SOL_MINT ? { ...asset, balance: "1990000000", totalBalance: total } : asset);
+    const expectedRaw = maxNativeSolAddLamports(BigInt(total), addMaxAllowanceLamports([MINT_A, MINT_B], assets));
+    expect(addMaxAllowanceLamports([MINT_A, MINT_B], assets)).toBeGreaterThan(addMaxAllowanceLamports([MINT_A, MINT_B], ASSETS));
+    await render(createElement(RegistryPositionTool, {
+      position: position("orca-whirlpool"), descriptor, capabilities: descriptor.capabilities, view: "deposit",
+      balances: {}, assets, symbolOf: (token) => token.symbol ?? "?", onConfirmed: () => undefined,
+    }));
+    const panel = container.querySelector("[data-testid=registry-add]")!;
+    await act(async () => panel.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click());
+    await act(async () => panel.querySelector<HTMLButtonElement>(`button[data-kind="native"][data-mint="${NATIVE_SOL_MINT}"]`)!.click());
+    await act(async () => [...panel.querySelectorAll("button")].find((button) => button.textContent === "MAX")!.click());
+    const input = panel.querySelector<HTMLInputElement>("input#amount")!;
+    expect(input.value).toBe(formatAmount(expectedRaw.toString(), 9, 9));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+    await settle();
+    expect(calls).toContainEqual([`/api/dex/orca-whirlpool/quote-add`, {
+      owner: WALLET, positionKey: `orca-whirlpool:${POSITION}`, input: { token: NATIVE_SOL_MINT, amountRaw: expectedRaw.toString() },
+    }]);
   });
 
   it("dims an unsupported wallet token with the zh-Hans label", async () => {

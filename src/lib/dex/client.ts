@@ -19,7 +19,7 @@ export type { AddQuote, DepositMinimum, OpenQuote, OpenRangePreset, OpenRanges, 
 export { DEPOSIT_MINIMUM_UNAVAILABLE, DEPOSIT_TOO_SMALL_PREFIX, depositTooSmallMessage, minimumDisplay } from "./deposit-minimum";
 import type { AddQuote, OpenRanges } from "./adapter";
 export { openSolNeed, openSolPartsFromQuote, openSolShortfall, SOL_NEED_UNKNOWN_COPY, type OpenSolParts, type OpenSolPartsResult, type OpenSolQuote } from "./sol-need";
-export { addSolNeed, maxNativeSolAddLamports, ADD_DEFAULT_ALLOWANCE_LAMPORTS, ADD_SIGNATURE_LAMPORTS } from "./add-sol-budget";
+export { addSolNeed, addMaxAllowanceLamports, maxNativeSolAddLamports, ADD_DEFAULT_ALLOWANCE_LAMPORTS, ADD_SIGNATURE_LAMPORTS } from "./add-sol-budget";
 
 /**
  * The preset ranges a pool can be opened with, worked out by the server from on-chain state (POST
