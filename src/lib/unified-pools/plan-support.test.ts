@@ -16,9 +16,9 @@ describe("poolSupportsCalculator", () => {
     expect(poolSupportsCalculator(pool("uniswap-v4-rhc"))).toBe(false);
   });
 
-  it("is false for Orca (plan is registered but unsupported; the card greys the control)", () => {
+  it("is true for Orca (its daily series is registered, so the card shows Calculate)", () => {
     const plan = poolPlanCapability(pool("orca-whirlpool"));
-    expect(plan?.supported).toBe(false);
-    expect(poolSupportsCalculator(pool("orca-whirlpool"))).toBe(false);
+    expect(plan?.supported).toBe(true);
+    expect(poolSupportsCalculator(pool("orca-whirlpool"))).toBe(true);
   });
 });

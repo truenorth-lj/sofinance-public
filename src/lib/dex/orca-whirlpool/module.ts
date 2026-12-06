@@ -39,6 +39,11 @@ export const orcaWhirlpoolModule: DexModule = Object.freeze({
       },
     }),
   } satisfies PublicPoolReads),
+  /** /api/pool-daily-apr: GeckoTerminal daily volume x Orca's fee and LP share over TVL (stored per day where the store has it; module `daily-apr.server`). */
+  poolDailyApr: async (poolId: string) => {
+    const { orcaPoolDailyApr } = await import("./daily-apr.server");
+    return orcaPoolDailyApr(poolId, { storedTvl: async (...range) => (await import("@/lib/rwa-stored-tvl")).storedPoolTvl(...range) });
+  },
   positionReads: Object.freeze({
     source: "orca" as const, order: 0, protocol: orcaWhirlpoolDescriptor.id,
     listing: Object.freeze({

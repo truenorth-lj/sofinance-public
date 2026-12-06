@@ -53,6 +53,8 @@ export function orcaWhirlpoolDescriptorFor(moneyOps: boolean): DexDescriptor {
         /** Plan / Calculate state the same rent (not subtracted: it is refunded on a full withdraw). */
         planEstimateSol: "0.0071",
       }),
+      /** Orca keeps 13% of each swap fee (protocolFeeRate 1300 on every curated pool, from Orca's API): LPs keep 87%. Plan scales a gross fee window by it. */
+      planLpFeeShare: 0.87,
       approvals: "none" as const,
       /** The position NFT mint is a fresh keypair the browser creates and signs with (never sent to the server). */
       positionCosigner: moneyOps ? "nft-mint" as const : "none" as const,
@@ -76,7 +78,8 @@ export function orcaWhirlpoolDescriptorFor(moneyOps: boolean): DexDescriptor {
       claim: on(SUPPORTED),
       /** Claim, swap the lopsided part of the fees (fee rule `compound`), increase liquidity: one transaction. */
       compound: on(SUPPORTED),
-      plan: unsupported(NOT_YET),
+      /** /app/plan and the Calculate dialog: the daily fee APR series from GeckoTerminal volume and Orca's fee (module `poolDailyApr`). */
+      plan: on(SUPPORTED),
       /** The Performance tab: the position's own on-chain history and current prices (`getOrcaPositionPerformance`). */
       performance: SUPPORTED,
       exitPreview: unsupported(NOT_YET),

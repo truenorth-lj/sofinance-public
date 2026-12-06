@@ -14,6 +14,10 @@ export const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 export const NVDA_BACKPACK_MINT = "NVDAVuiB7hwd3m5Wa1JuHNovPaPG6BH1QNztbKFxNjv";
 /** NVIDIA xStock, Backed (Token-2022). */
 export const NVDAX_MINT = "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh";
+/** SpaceX, Backpack Securities (Token-2022). */
+export const SPCX_BACKPACK_MINT = "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb";
+/** SpaceX xStock, Backed (Token-2022). */
+export const SPCXX_MINT = "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8";
 
 export type OrcaAllowlistedPool = {
   poolAddress: string;
@@ -32,6 +36,7 @@ export type OrcaAllowlistedPool = {
  * mint pair and WhirlpoolsConfig all match and Orca does not flag it. Order here is display order (wrapped first).
  * - cbBTC/WBTC 1 bp, tick spacing 1: the deepest same-asset Orca pool (~$1.26M TVL as of 2026-10-29).
  * - SOL/JupSOL, USDC/USDT 1 bp and NVDA/NVDAx 4 bp (adaptive fee): LJ 2026-11-30 (weekly LP scan, "add all four").
+ * - SPCX/SPCXx 4 bp, tick spacing 4: LJ 2026-12-06 (add to the curated list so it appears on /pools, full parity with the other Orca pools).
  */
 export const ORCA_ALLOWLISTED_POOLS: readonly OrcaAllowlistedPool[] = Object.freeze([
   Object.freeze({
@@ -68,6 +73,15 @@ export const ORCA_ALLOWLISTED_POOLS: readonly OrcaAllowlistedPool[] = Object.fre
     baseSymbol: "NVDA",
     wrappedSymbol: "NVDAx",
     plainSymbol: "NVDA",
+    wrapKind: "suffix-x" as const,
+  }),
+  Object.freeze({
+    poolAddress: "F4nKWCptpuhXPhCaFFyWsiqNsUvVd6xVaE4HKpxmUADm",
+    mintA: SPCX_BACKPACK_MINT,
+    mintB: SPCXX_MINT,
+    baseSymbol: "SPCX",
+    wrappedSymbol: "SPCXx",
+    plainSymbol: "SPCX",
     wrapKind: "suffix-x" as const,
   }),
 ]);
