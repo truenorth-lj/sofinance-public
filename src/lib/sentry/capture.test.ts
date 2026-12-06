@@ -70,6 +70,15 @@ describe("shouldCaptureApiError", () => {
     expect(shouldCaptureApiError(new RpcUnavailableError(), 400)).toBe(true);
   });
 
+  it("does not report a client that hung up mid-request (ResponseAborted), even wrapped or inside an RPC message", () => {
+    const aborted = Object.assign(new Error(""), { name: "ResponseAborted" });
+    expect(shouldCaptureApiError(aborted, 503)).toBe(false);
+    expect(shouldCaptureApiError(new Error("failed to get info about account X: ResponseAborted"), 503)).toBe(false);
+    expect(shouldCaptureApiError(new Error("preview failed", { cause: aborted }), 503)).toBe(false);
+    // Our own deadlines are real failures.
+    expect(shouldCaptureApiError(Object.assign(new Error("signal timed out"), { name: "TimeoutError" }), 503)).toBe(true);
+  });
+
   it("does not report user-facing selected 4xx even if status is 5xx", () => {
     const noRoute = new SelectedNoRouteError("SPCX", "INTC", "spcx", "intc");
     const dust = new AmountTooSmallError();

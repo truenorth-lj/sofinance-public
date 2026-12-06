@@ -62,6 +62,9 @@ export function getRwaConfig() {
     isPreview:
       !!process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production",
     poolMax: number(process.env.SOFINANCE_RWA_DB_POOL_MAX, 3, 1, 10),
+    // Seconds an unused connection stays open. Each new one pays TCP + TLS + auth through the Railway proxy (about
+    // 1s in Sentry's "Slow DB Query" events, one per cold connection), so keep it just under the 60s socket keepalive.
+    idleTimeoutSeconds: number(process.env.SOFINANCE_RWA_DB_IDLE_TIMEOUT_S, 55, 5, 55),
     connectTimeoutMs: number(
       process.env.SOFINANCE_RWA_DB_CONNECT_TIMEOUT_MS,
       5000,

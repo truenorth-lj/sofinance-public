@@ -46,6 +46,16 @@ describe("store rollout configuration", () => {
     vi.stubEnv("SOFINANCE_RWA_JOB_LEASE_MS", "80000");
     expect(getRwaConfig()).toMatchObject({ leaseMs: 80_000 });
   });
+  it("keeps idle DB connections for 55 s by default, so low-traffic reads skip the proxy handshake", () => {
+    vi.stubEnv("SOFINANCE_RWA_DB_IDLE_TIMEOUT_S", undefined);
+    expect(getRwaConfig().idleTimeoutSeconds).toBe(55);
+    vi.stubEnv("SOFINANCE_RWA_DB_IDLE_TIMEOUT_S", "30");
+    expect(getRwaConfig().idleTimeoutSeconds).toBe(30);
+  });
+  it.each(["4", "56", "abc"])("rejects idle timeout %s", (raw) => {
+    vi.stubEnv("SOFINANCE_RWA_DB_IDLE_TIMEOUT_S", raw);
+    expect(() => getRwaConfig()).toThrow();
+  });
   it.each(["auto", "Neon", "direct", " "])("fails closed for mode %s", (mode) => {
     vi.stubEnv("SOFINANCE_RWA_STORE_MODE", mode);
     expect(() => getRwaConfig()).toThrow("Invalid RWA store mode");

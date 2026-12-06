@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/nextjs";
 import { isJupiterUpstreamError, JupiterHttpError, JupiterUnavailableError, JUPITER_NO_ROUTE_CODE } from "@sofinance/engine/jupiter/errors";
 import { isMinContextSlotError, RpcHttpError, RpcUnavailableError } from "@sofinance/engine/rpc/errors";
 import { RPC_BEHIND_CODE } from "@sofinance/engine/rpc/context-slot";
+import { isClientAbortError } from "@/lib/client-abort";
 import { isWalletRejection } from "@/lib/tx-pipeline/errors";
 import { classifyObservedError } from "../observed-error";
 import { exceptionForCapture, messageIfSanitized } from "../refresh-monitoring";
@@ -69,9 +70,10 @@ export function isRpcBehindError(error: unknown): boolean {
   return publicErrorCode(error) === RPC_BEHIND_CODE || isMinContextSlotError(error);
 }
 
-/** 5xx / Jupiter+RPC upstream only. Never validation 4xx or user-rejected. */
+/** 5xx / Jupiter+RPC upstream only. Never validation 4xx, user-rejected, or a client that hung up mid-request. */
 export function shouldCaptureApiError(error: unknown, status = 500): boolean {
   if (isUserRejectedError(error)) return false;
+  if (isClientAbortError(error)) return false;
   if (isUserFacingSelectedError(error)) return false;
   if (isUpstreamAvailabilityError(error)) return true;
   return status >= 500;
