@@ -21,10 +21,13 @@ describe("Orca and Plan", () => {
     expect(terms.open.supported).toBe(true);
   });
 
-  it("keeps the plan capability off (Calculate hidden; Plan shows no projection), and sets no LP fee share", () => {
-    expect(poolPlanCapability({ protocol: "orca-whirlpool" })?.supported).toBe(false);
-    expect(poolSupportsCalculator({ protocol: "orca-whirlpool" })).toBe(false);
-    // Every Orca APR we show is already net of the 13% protocol fee (see the PR notes), so no extra share applies.
-    expect(orcaWhirlpoolDescriptor.meta.planLpFeeShare).toBeUndefined();
+  it("supports Plan and Calculate with the 87% LP fee share while money ops are on, and not when they are off", () => {
+    expect(poolPlanCapability({ protocol: "orca-whirlpool" })?.supported).toBe(true);
+    expect(poolSupportsCalculator({ protocol: "orca-whirlpool" })).toBe(true);
+    // Orca keeps 13% of every curated pool's swap fee (Orca API protocolFeeRate 1300), so LPs keep 87%.
+    expect(orcaWhirlpoolDescriptor.meta.planLpFeeShare).toBe(0.87);
+    const terms = planPoolTerms({ descriptor: orcaWhirlpoolDescriptor, useDescriptorPlanTerms: orcaWhirlpoolDescriptor.ui!.useDescriptorPlanTerms, listOpenReason: null });
+    expect(terms.lpFeeShare).toBe(0.87);
+    expect(orcaWhirlpoolDescriptorFor(false).capabilities.plan.supported).toBe(false);
   });
 });
