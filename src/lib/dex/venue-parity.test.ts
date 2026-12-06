@@ -44,7 +44,7 @@ describe("registry venue parity", () => {
 
   it.each(Object.entries(KNOWN_GAPS))("%s is on everywhere except the listed gaps", (capability, gaps) => {
     for (const [id, descriptor] of descriptors) {
-      const supported = (descriptor.capabilities as Record<string, { supported: boolean }>)[capability]!.supported;
+      const supported = (descriptor.capabilities as unknown as Record<string, { supported: boolean }>)[capability]!.supported;
       expect(supported, `${id} ${capability}`).toBe(!gaps.includes(id));
     }
   });
