@@ -6,9 +6,9 @@ import { byrealClmmDescriptor } from "./descriptor";
 /** Read ops stay on when money ops are switched off, so a wallet can still see a position. */
 export const BYREAL_READ_OPS: ReadonlySet<string> = new Set(["positions"]);
 
-/** Generic route ops that move tokens. Claim and compound stay off: a decrease already pays accrued fees. */
+/** Generic route ops that move tokens. Claim is a zero-liquidity decrease; compound adds the claimed fees back. */
 export const BYREAL_MONEY_OPS: ReadonlySet<string> = new Set([
-  "quote-open", "open-ranges", "open", "quote-add", "add", "withdraw", "recovery",
+  "quote-open", "open-ranges", "open", "quote-add", "add", "withdraw", "claim", "compound", "recovery",
 ]);
 
 export const byrealClmmModule: DexModule = Object.freeze({

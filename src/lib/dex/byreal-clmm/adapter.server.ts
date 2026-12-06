@@ -18,12 +18,13 @@ import { byrealRangeSide } from "@sofinance/engine/protocols/byreal/amounts";
 import { isByrealPersonalPosition, decodeByrealPersonalPosition } from "@sofinance/engine/protocols/byreal/layout";
 import { byrealPersonalPositionPda } from "@sofinance/engine/protocols/byreal/pda";
 import { BYREAL_CLMM_PROGRAM_ID } from "@sofinance/engine/protocols/byreal/constants";
-import { byrealPositionAmounts, byrealPositionSide, listByrealPositions, type ByrealPositionRow } from "./positions.server";
+import { byrealPositionAmounts, byrealPositionSide, listByrealPositions, readByrealUncollectedFees, type ByrealPositionRow } from "./positions.server";
 import {
   buildByrealCloseRefund, buildByrealDeposit, buildByrealSetup, byrealOpenPresets, byrealOpenRent, byrealOpenSolParts, byrealRequestRange,
   ownerTokenAccountsExist, planByrealDeposit, readByrealPool, readOwnedByrealPosition, type ByrealOpenDeps, type ByrealPoolSnapshot,
 } from "./open.server";
 import { buildByrealAdd, buildByrealWithdraw } from "./manage.server";
+import { buildByrealClaim, buildByrealCompound } from "./harvest.server";
 
 export type ByrealClmmNative = {
   positionMint: string; positionAccount: string; poolId: string; mintA: string; mintB: string;
@@ -82,7 +83,7 @@ function cosignerOf(request: OpenRequest) {
   return cosigner;
 }
 
-function unified(row: ByrealPositionRow, pool: ByrealPoolSnapshot): UnifiedPosition<ByrealClmmNative> {
+function unified(row: ByrealPositionRow, pool: ByrealPoolSnapshot, fees: { a: bigint; b: bigint }): UnifiedPosition<ByrealClmmNative> {
   const price = (tick: number) => priceAtTick(tick, pool.state.decimals0, pool.state.decimals1);
   const amounts = byrealPositionAmounts(row.position, pool.state.sqrtPriceX64);
   const native: ByrealClmmNative = {
@@ -99,7 +100,7 @@ function unified(row: ByrealPositionRow, pool: ByrealPoolSnapshot): UnifiedPosit
     liquidity: native.liquidity,
     holdings: {
       liquidityRaw: { a: amounts.amount0.toString(), b: amounts.amount1.toString() },
-      unclaimedFeesRaw: { a: row.position.tokenFeesOwed0.toString(), b: row.position.tokenFeesOwed1.toString() },
+      unclaimedFeesRaw: { a: fees.a.toString(), b: fees.b.toString() },
     },
     native,
   };
@@ -187,7 +188,7 @@ export function createByrealClmmAdapter(options: ByrealAdapterOptions = {}): Dex
       for (const row of rows) {
         const pool = pools.get(row.position.poolId) ?? await readByrealPool(deps(), row.position.poolId);
         pools.set(row.position.poolId, pool);
-        out.push(unified(row, pool));
+        out.push(unified(row, pool, await readByrealUncollectedFees(connection, pool, row.position)));
       }
       return out;
     }),
@@ -200,7 +201,7 @@ export function createByrealClmmAdapter(options: ByrealAdapterOptions = {}): Dex
       const position = decodeByrealPersonalPosition(info.data);
       if (position.nftMint !== mint) return null;
       const pool = await readByrealPool(deps(), position.poolId);
-      return unified({ positionMint: mint, positionAccount: address.toBase58(), position }, pool);
+      return unified({ positionMint: mint, positionAccount: address.toBase58(), position }, pool, await readByrealUncollectedFees(connection, pool, position));
     }),
     performance: () => Promise.reject(new DexUnsupportedError()),
     quoteOpen: (request: OpenRequest) => allowed(caps.open).then(() => guarded(() => quote(request))),
@@ -234,8 +235,24 @@ export function createByrealClmmAdapter(options: ByrealAdapterOptions = {}): Dex
         : `Withdraw ${(built.bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}% of the position. Accrued pool fees are sent to your wallet with the tokens.`;
       return { step: 1, of: 1, label, done: true, ...createdList(built.createdTokenAccounts), prepared: { kind: "solana-tx", transaction: built.transaction, lastValidBlockHeight: built.lastValidBlockHeight, positionMint: nativeIdOf(key) } };
     })),
-    prepareClaim: () => Promise.reject(new DexUnsupportedError()),
-    prepareCompound: () => Promise.reject(new DexUnsupportedError()),
+    prepareClaim: (key: PositionKey, owner: string, context: StepContext) => allowed(caps.claim).then(() => guarded(async (): Promise<StepResult> => {
+      if (context.step !== 1) throw new DexError("INVALID_REQUEST", "A Byreal claim is a single step.");
+      const positionMint = nativeIdOf(key);
+      const { createdTokenAccounts, ...built } = await buildByrealClaim(deps(), positionMint, owner);
+      return { step: 1, of: 1, label: "Claim unclaimed fees to your wallet", done: true, prepared: { kind: "solana-tx", ...built, positionMint }, ...createdList(createdTokenAccounts) };
+    })),
+    prepareCompound: (key: PositionKey, owner: string, context: StepContext) => allowed(caps.compound).then(() => guarded(async (): Promise<StepResult> => {
+      if (context.step !== 1) throw new DexError("INVALID_REQUEST", "A Byreal compound is a single step.");
+      const positionMint = nativeIdOf(key);
+      const built = await buildByrealCompound(deps(), positionMint, owner);
+      const label = built.swap
+        ? "Claim the position's fees, swap part of them so they match the range, and add them back into it."
+        : "Claim the position's fees and add them back into it.";
+      return {
+        step: 1, of: 1, label, done: true, walletLamports: built.walletLamports.toString(), ...createdList(built.createdTokenAccounts),
+        prepared: { kind: "solana-tx", transaction: built.transaction, lastValidBlockHeight: built.lastValidBlockHeight, positionMint },
+      };
+    })),
     prepareRecovery: (key: PositionKey, owner: string, context: StepContext) => allowed(caps.open).then(() => guarded(async (): Promise<StepResult> => {
       if (context.step !== 1) throw new DexError("INVALID_REQUEST", "Closing an empty Byreal position is a single step.");
       const built = await buildByrealCloseRefund(deps(), nativeIdOf(key), owner);

@@ -36,6 +36,7 @@ describeDexContract(byrealClmmModule, {
     chain.current = createByrealFakeChain({ autoLand: true });
     vi.stubEnv("SOFINANCE_FEE_WALLET", FEE_WALLET);
     vi.stubEnv("SOFINANCE_FEE_BPS", "10");
+    vi.stubEnv("JUPITER_API_KEY", "fixture-key");
     return () => vi.unstubAllEnvs();
   },
   expectedPositionKeys: [`byreal-clmm:${HELD_MINT}`],
@@ -49,6 +50,7 @@ describeDexContract(byrealClmmModule, {
     { ...base, range: { kind: "preset", presetId: "not-a-range" } },
   ],
   feeWallet: FEE_WALLET,
+  fetch: byrealJupiterReplay,
   mintPrograms: { [SPCX]: "token-2022", [SPCXX]: "token-2022", [USDC_MINT]: "spl-token" },
 });
 

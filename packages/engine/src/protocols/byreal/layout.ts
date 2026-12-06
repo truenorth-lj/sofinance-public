@@ -49,6 +49,9 @@ export type ByrealPersonalPosition = {
   tickLower: number;
   tickUpper: number;
   liquidity: bigint;
+  /** Fee growth inside the range when the fees owed were last settled (Q64.64, per unit of liquidity). */
+  feeGrowthInside0LastX64: bigint;
+  feeGrowthInside1LastX64: bigint;
   tokenFeesOwed0: bigint;
   tokenFeesOwed1: bigint;
   /** Sum of the three on-chain reward slots. Off-chain rewards are not in this account. */
@@ -126,7 +129,8 @@ export function decodeByrealPersonalPosition(data: Uint8Array): ByrealPersonalPo
   const tickLower = buf.readInt32LE(o); o += 4;
   const tickUpper = buf.readInt32LE(o); o += 4;
   const liquidity = u128(buf, o); o += 16;
-  o += 16 + 16; // fee growth checkpoints
+  const feeGrowthInside0LastX64 = u128(buf, o); o += 16;
+  const feeGrowthInside1LastX64 = u128(buf, o); o += 16;
   const tokenFeesOwed0 = buf.readBigUInt64LE(o); o += 8;
   const tokenFeesOwed1 = buf.readBigUInt64LE(o); o += 8;
   let rewardOwed = 0n;
@@ -135,7 +139,7 @@ export function decodeByrealPersonalPosition(data: Uint8Array): ByrealPersonalPo
     rewardOwed += buf.readBigUInt64LE(o);
     o += 8;
   }
-  return { nftMint, poolId, tickLower, tickUpper, liquidity, tokenFeesOwed0, tokenFeesOwed1, rewardOwed };
+  return { nftMint, poolId, tickLower, tickUpper, liquidity, feeGrowthInside0LastX64, feeGrowthInside1LastX64, tokenFeesOwed0, tokenFeesOwed1, rewardOwed };
 }
 
 /** Trade fee as a fraction (0.00005 = 0.5 bps). A pool rate of 0 uses the amm config. */
@@ -231,4 +235,37 @@ export function decodeByrealTickArrayLiquidity(data: Uint8Array): ByrealTickArra
     if (tick.liquidityGross > 0n) ticks.push(tick);
   }
   return { poolId, startTickIndex, ticks };
+}
+
+export type ByrealTickFeeGrowth = { tick: number; feeGrowthOutside0X64: bigint; feeGrowthOutside1X64: bigint };
+
+/**
+ * The fee growth outside one initialised tick of a tick array account (`TickState` bytes 36..68: fee_growth_outside_0_x64 and
+ * _1_x64), or null when the array does not hold that tick. Dynamic arrays store only the ticks in use, each with its own
+ * index, so the tick is found by that index in both layouts. For reading fees owed, never for building transactions.
+ */
+export function decodeByrealTickFeeGrowth(data: Uint8Array, tick: number): ByrealTickFeeGrowth | null {
+  const buf = Buffer.from(data);
+  if (buf.length < 44) throw new Error("Not a Byreal tick array");
+  let first: number, count: number;
+  if (isDynTickArray(buf)) {
+    first = BYREAL_DYN_TICK_ARRAY_TICKS_AT;
+    const bytes = buf.length - first;
+    if (bytes < 0 || bytes % BYREAL_TICK_STATE_LEN !== 0) throw new Error("Byreal tick array length does not fit its layout");
+    count = bytes / BYREAL_TICK_STATE_LEN;
+  } else if (sameDisc(buf, BYREAL_FIXED_TICK_ARRAY_DISCRIMINATOR)) {
+    first = BYREAL_FIXED_TICK_ARRAY_TICKS_AT;
+    if (buf.length < first + BYREAL_TICK_ARRAY_SIZE * BYREAL_TICK_STATE_LEN) throw new Error("Byreal tick array length does not fit its layout");
+    count = BYREAL_TICK_ARRAY_SIZE;
+  } else {
+    throw new Error("Not a Byreal tick array");
+  }
+  for (let index = 0; index < count; index += 1) {
+    const offset = first + index * BYREAL_TICK_STATE_LEN;
+    if (buf.readInt32LE(offset) !== tick) continue;
+    // A fixed array lists every slot; a slot that was never initialised has no liquidity and no growth to report.
+    if (u128(buf, offset + 20) === 0n) return null;
+    return { tick, feeGrowthOutside0X64: u128(buf, offset + 36), feeGrowthOutside1X64: u128(buf, offset + 52) };
+  }
+  return null;
 }

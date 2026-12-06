@@ -5,12 +5,12 @@ import { fileURLToPath } from "node:url";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { getPdaExBitmapAccount, getPdaPersonalPositionAddress, getPdaProtocolPositionAddress, getPdaTickArrayAddress } from "@raydium-io/raydium-sdk-v2";
 import { describe, expect, it } from "vitest";
-import { BYREAL_ALLOWLISTED_POOLS, BYREAL_CLMM_PROGRAM_ID, BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR, BYREAL_DYN_TICK_OFFSET_AT, BYREAL_FIXED_TICK_ARRAY_DISCRIMINATOR, BYREAL_IX, BYREAL_MAX_TICK, BYREAL_MIN_TICK, BYREAL_TICK_STATE_LEN } from "./constants";
+import { BYREAL_ALLOWLISTED_POOLS, BYREAL_CLMM_PROGRAM_ID, BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR, BYREAL_DYN_TICK_OFFSET_AT, BYREAL_FIXED_TICK_ARRAY_DISCRIMINATOR, BYREAL_IX, BYREAL_MAX_TICK, BYREAL_MIN_TICK, BYREAL_PERSONAL_POSITION_LEN, BYREAL_POSITION_DISCRIMINATOR, BYREAL_TICK_STATE_LEN } from "./constants";
 import { byrealAmountsForLiquidity, byrealLiquidityForAmounts, byrealRangeSide, byrealSqrtPriceAtTick } from "./amounts";
 import {
   byrealClosePositionInstruction, byrealDecreaseLiquidityInstruction, byrealIncreaseLiquidityInstruction, byrealOpenPositionInstruction,
 } from "./instructions";
-import { byrealLpFeeFraction, byrealTickStorageQuote, byrealTradeFeeFraction, decodeByrealPool, decodeByrealTickArrayLiquidity } from "./layout";
+import { byrealLpFeeFraction, byrealTickStorageQuote, byrealTradeFeeFraction, decodeByrealPersonalPosition, decodeByrealPool, decodeByrealTickArrayLiquidity, decodeByrealTickFeeGrowth } from "./layout";
 import {
   byrealBitmapExtensionPda, byrealDefaultBitmapBoundary, byrealPersonalPositionPda, byrealProtocolPositionPda, byrealTickArrayNeedsExtension,
   byrealTickArrayPda, byrealTickArrayStartIndex,
@@ -271,5 +271,49 @@ describe("Byreal tick array liquidity", () => {
     expect(() => decodeByrealTickArrayLiquidity(Buffer.alloc(500))).toThrow(/Not a Byreal tick array/);
     expect(() => decodeByrealTickArrayLiquidity(array(46_020).subarray(0, 300))).toThrow(/length/);
     expect(() => decodeByrealTickArrayLiquidity(fixed.subarray(0, 1000))).toThrow(/length/);
+  });
+});
+
+describe("Byreal tick fee growth and position fee checkpoints", () => {
+  const fixture = JSON.parse(readFileSync(join(here, "fixtures/spcx-liquidity-accounts.json"), "utf8")) as { accounts: Record<string, { data: string } | null> };
+  const array = Buffer.from(fixture.accounts[byrealTickArrayPda(POOL, 46_020).toBase58()]!.data, "base64");
+
+  it("reads fee_growth_outside of an initialised tick from a live dynamic array (below the pool's global growth)", () => {
+    const pool = decodeByrealPool(Buffer.from(fixture.accounts[POOL.toBase58()]!.data, "base64"));
+    const growth = decodeByrealTickFeeGrowth(array, 46_043);
+    expect(growth).toEqual({ tick: 46_043, feeGrowthOutside0X64: 117_302_696_859_811n, feeGrowthOutside1X64: 8_200_099_561_184_993n });
+    expect(growth!.feeGrowthOutside0X64).toBeLessThanOrEqual(pool.feeGrowthGlobal0X64);
+    expect(growth!.feeGrowthOutside1X64).toBeLessThanOrEqual(pool.feeGrowthGlobal1X64);
+  });
+
+  it("returns null for a tick the array does not hold or never initialised, and rejects other accounts", () => {
+    expect(decodeByrealTickFeeGrowth(array, 46_021)).toBeNull();
+    expect(decodeByrealTickFeeGrowth(array, 46_053)).toBeNull(); // slot present, no gross liquidity
+    expect(() => decodeByrealTickFeeGrowth(Buffer.alloc(500), 1)).toThrow(/Not a Byreal tick array/);
+    expect(() => decodeByrealTickFeeGrowth(array.subarray(0, 300), 1)).toThrow(/length/);
+  });
+
+  it("reads a fixed array's tick by its own index", () => {
+    const fixed = Buffer.alloc(44 + 60 * BYREAL_TICK_STATE_LEN);
+    Buffer.from(BYREAL_FIXED_TICK_ARRAY_DISCRIMINATOR).copy(fixed, 0);
+    const at = 44 + 5 * BYREAL_TICK_STATE_LEN;
+    fixed.writeInt32LE(35, at);
+    fixed.writeBigUInt64LE(9n, at + 20);
+    fixed.writeBigUInt64LE(7n, at + 36);
+    fixed.writeBigUInt64LE(3n, at + 52);
+    expect(decodeByrealTickFeeGrowth(fixed, 35)).toEqual({ tick: 35, feeGrowthOutside0X64: 7n, feeGrowthOutside1X64: 3n });
+    expect(decodeByrealTickFeeGrowth(fixed, 36)).toBeNull();
+  });
+
+  it("decodes the personal position's fee growth checkpoints and fees owed at their account offsets", () => {
+    const data = Buffer.alloc(BYREAL_PERSONAL_POSITION_LEN);
+    Buffer.from(BYREAL_POSITION_DISCRIMINATOR).copy(data, 0);
+    const o = 8 + 1 + 32 + 32 + 4 + 4 + 16;
+    data.writeBigUInt64LE(11n, o);
+    data.writeBigUInt64LE(22n, o + 16);
+    data.writeBigUInt64LE(33n, o + 32);
+    data.writeBigUInt64LE(44n, o + 40);
+    const position = decodeByrealPersonalPosition(data);
+    expect(position).toMatchObject({ feeGrowthInside0LastX64: 11n, feeGrowthInside1LastX64: 22n, tokenFeesOwed0: 33n, tokenFeesOwed1: 44n });
   });
 });
