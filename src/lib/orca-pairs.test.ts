@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 import solJupsol from "../../packages/engine/src/fixtures/orca-pool-sol-jupsol.json";
 import usdcUsdt from "../../packages/engine/src/fixtures/orca-pool-usdc-usdt.json";
 import nvdaNvdax from "../../packages/engine/src/fixtures/orca-pool-nvda-nvdax.json";
+import spcxSpcxx from "../../packages/engine/src/fixtures/orca-pool-spcx-spcxx.json";
 import { discoverOrcaPairs, discoverOrcaRwaPairs, orcaPairRow } from "./orca-pairs";
 import { fakeOrcaConnection } from "./range-apr/orca-chain.fixture";
 
@@ -36,6 +37,7 @@ describe("Orca pair rows", () => {
     expect(fetcher.mock.calls.map(call => String((call as unknown[])[0]))).toEqual([
       "4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72", "DtYKbQELgMZ3ihFUrCcCs9gy4djcUuhwgR7UpxVpP2Tg",
       "4fuUiYxTQ6QCrdSq9ouBYcTM7bqSwYTSyLueGZLTy4T4", "45wDxVxFoN9zCtnQKpBN2eRbKSHb6oggRs84hMa4eTdW",
+      "F4nKWCptpuhXPhCaFFyWsiqNsUvVd6xVaE4HKpxmUADm",
     ].map((id) => `https://api.orca.so/v2/solana/pools/${id}`));
     // Same mints as the Meteora row: cbBTC still has a freeze authority, WBTC does not.
     expect(result.pairs[0]).toMatchObject({ freezeRiskA: true, freezeRiskB: false, freezeRisk: true });
@@ -52,7 +54,7 @@ describe("Orca pair rows", () => {
 });
 
 describe("Orca RWA feed scan (curated allowlist)", () => {
-  const bodies = Object.fromEntries([fixture, solJupsol, usdcUsdt, nvdaNvdax].map((body) => [body.data.address, body]));
+  const bodies = Object.fromEntries([fixture, solJupsol, usdcUsdt, nvdaNvdax, spcxSpcxx].map((body) => [body.data.address, body]));
   const served = (override?: (address: string, body: { data: Record<string, unknown> }) => Response | null) =>
     vi.fn(async (url: string) => {
       const address = url.slice(url.lastIndexOf("/") + 1);
@@ -60,26 +62,28 @@ describe("Orca RWA feed scan (curated allowlist)", () => {
       return override?.(address, body) ?? Response.json(body);
     });
 
-  it("lists the four curated pools with their wrap kinds and consistent coverage metadata", async () => {
+  it("lists the curated pools with their wrap kinds and consistent coverage metadata", async () => {
     const result = await discoverOrcaRwaPairs({ fetcher: served() as unknown as typeof fetch, connection: null });
     const byPair = Object.fromEntries(result.pairs.map((pair) => [`${pair.symbolA}/${pair.symbolB}`, pair]));
-    expect(Object.keys(byPair).sort()).toEqual(["NVDA/NVDAx", "SOL/JupSOL", "USDC/USDT", "cbBTC/WBTC"]);
+    expect(Object.keys(byPair).sort()).toEqual(["NVDA/NVDAx", "SOL/JupSOL", "SPCX/SPCXx", "USDC/USDT", "cbBTC/WBTC"]);
     expect(byPair["SOL/JupSOL"]).toMatchObject({ protocol: "orca-whirlpool", wrapKind: "lst", baseSymbol: "SOL", relatedness: "allowlisted" });
     expect(byPair["USDC/USDT"]).toMatchObject({ wrapKind: "stable", baseSymbol: "USD" });
     expect(byPair["NVDA/NVDAx"]).toMatchObject({ wrapKind: "suffix-x", baseSymbol: "NVDA", wrappedSymbol: "NVDAx", plainSymbol: "NVDA",
       feeTierBps: 4, token2022A: true, token2022B: true, adaptiveFee: true });
+    expect(byPair["SPCX/SPCXx"]).toMatchObject({ wrapKind: "suffix-x", baseSymbol: "SPCX", wrappedSymbol: "SPCXx", plainSymbol: "SPCX",
+      feeTierBps: 4, token2022A: true, token2022B: true });
     expect(byPair["cbBTC/WBTC"]).toMatchObject({ wrapKind: "same-asset" });
     // Only the adaptive-fee pool carries the flag (its tier is the base fee).
-    for (const pair of ["SOL/JupSOL", "USDC/USDT", "cbBTC/WBTC"]) expect(byPair[pair], pair).not.toHaveProperty("adaptiveFee");
+    for (const pair of ["SOL/JupSOL", "USDC/USDT", "cbBTC/WBTC", "SPCX/SPCXx"]) expect(byPair[pair], pair).not.toHaveProperty("adaptiveFee");
     // The store's publish checks: page counts sum to the scanned pools, every row has a page and an observed time.
-    expect(result.scannedPools).toBe(4);
+    expect(result.scannedPools).toBe(5);
     expect(result.discovery!.pageCounts.reduce((a, b) => a + b, 0)).toBe(result.scannedPools);
     expect(result.pagesFetched).toBe(result.discovery!.pageCounts.length);
     for (const pair of result.pairs) {
       expect(result.discovery!.sourcePages[pair.poolAddress]).toBe(1);
       expect(result.discovery!.poolObservedAt[pair.poolAddress]).toBe(result.fetchedAt);
     }
-    expect(result.scanStats).toEqual({ allowlisted: 4, listed: 4, gated: 0, blocked: 0 });
+    expect(result.scanStats).toEqual({ allowlisted: 5, listed: 5, gated: 0, blocked: 0 });
     // Default order: estimated fee APR, highest first.
     const aprs = result.pairs.map((pair) => pair.estimatedFeeAprPct ?? -1);
     expect(aprs).toEqual([...aprs].sort((a, b) => b - a));
@@ -94,6 +98,6 @@ describe("Orca RWA feed scan (curated allowlist)", () => {
     });
     const result = await discoverOrcaRwaPairs({ fetcher: warned as unknown as typeof fetch, connection: null });
     expect(result.pairs.map((pair) => pair.poolAddress)).not.toContain(nvdaNvdax.data.address);
-    expect(result.scanStats).toMatchObject({ allowlisted: 4, listed: 3, gated: 1 });
+    expect(result.scanStats).toMatchObject({ allowlisted: 5, listed: 4, gated: 1 });
   });
 });
