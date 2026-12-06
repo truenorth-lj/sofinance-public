@@ -1,4 +1,6 @@
 import type { Breadcrumb, ErrorEvent } from "@sentry/nextjs";
+import { NEXT_INTERNAL_IGNORED_SPANS } from "./ignored-spans";
+import { isIgnoredNoise } from "./noise-filter";
 import { applyRouteFromEvent } from "./route";
 import { resolveSentryDsn, sentryTracesSampleRate } from "./runtime";
 import { minimalSentryEvent, scrubBreadcrumb, scrubRouteTag, scrubSentryEvent } from "./scrub";
@@ -23,38 +25,8 @@ function lastResortSentryEvent(event: ErrorEvent): ErrorEvent {
   } as ErrorEvent;
 }
 
-/** Environmental: the document blocked Web Storage. Not a product bug; common in headless probes and cookie-blocking. */
-export function isStorageSecurityError(event: ErrorEvent): boolean {
-  try {
-    const pieces: string[] = [];
-    try {
-      if (typeof event.message === "string") pieces.push(event.message);
-    } catch { /* event.message may be an instrumented getter */ }
-    let values: Array<{ type?: string; value?: string }> = [];
-    try {
-      values = event.exception?.values ?? [];
-    } catch {
-      return false;
-    }
-    for (const value of values) {
-      try {
-        if (value.type) pieces.push(value.type);
-      } catch { /* ignore */ }
-      try {
-        if (value.value) pieces.push(value.value);
-      } catch { /* tests (and some SDKs) expose throwing exception values */ }
-    }
-    const text = pieces.join(" ");
-    if (!/SecurityError/i.test(text)) return false;
-    // Only when the message names Web Storage. Generic Firefox/Safari "The operation is insecure" is not storage-specific.
-    return /localStorage|sessionStorage/i.test(text);
-  } catch {
-    return false;
-  }
-}
-
 function safeBeforeSend(event: ErrorEvent): ErrorEvent | null {
-  if (isStorageSecurityError(event)) return null;
+  if (isIgnoredNoise(event)) return null;
   try {
     return prepareSentryEvent(event);
   } catch {
@@ -82,6 +54,7 @@ export function sentryInitOptions() {
     enabled: Boolean(dsn),
     sendDefaultPii: false,
     tracesSampleRate: sentryTracesSampleRate(),
+    ignoreSpans: NEXT_INTERNAL_IGNORED_SPANS,
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 0,
     dataCollection: {

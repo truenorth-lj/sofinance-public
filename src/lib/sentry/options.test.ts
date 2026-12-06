@@ -527,3 +527,26 @@ describe("beforeSend drops Web Storage SecurityError", () => {
     expect(event?.message).toBe("Wallet scan failed");
   });
 });
+
+describe("span volume and browser noise wiring", () => {
+  it("ignores Next lifecycle spans and keeps the default 10% trace sample rate", () => {
+    const options = sentryInitOptions();
+    expect(options.tracesSampleRate).toBe(0.1);
+    expect(options.ignoreSpans.some((pattern) => pattern.test("prepare route module"))).toBe(true);
+    expect(options.ignoreSpans.some((pattern) => pattern.test("executing api route (app) /api/mcp"))).toBe(false);
+  });
+
+  it("drops an extension-injected rejection and a failed <link> load, keeps other non-Error rejections", () => {
+    const options = sentryInitOptions();
+    const rejection = (value: string, extra?: unknown) => ({
+      type: undefined,
+      exception: { values: [{ type: "UnhandledRejection", value,
+        mechanism: { type: "auto.browser.global_handlers.onunhandledrejection", handled: false } }] },
+      ...(extra === undefined ? {} : { extra }),
+    }) as unknown as ErrorEvent;
+    expect(options.beforeSend(rejection("Non-Error promise rejection captured with value: Object Not Found Matching Id:2, MethodName:update, ParamCount:4"))).toBeNull();
+    expect(options.beforeSend(rejection("Event `Event` (type=error) captured as promise rejection",
+      { __serialized__: { type: "error", target: "[HTMLElement: head > link]" } }))).toBeNull();
+    expect(options.beforeSend(rejection("Non-Error promise rejection captured with value: {\"code\":1}"))).not.toBeNull();
+  });
+});

@@ -87,7 +87,7 @@ export function createRwaDatabase(url: string, schemaName = "public") {
   const options: SocketOptions = {
     ssl: target.ssl,
     max: config.poolMax, connect_timeout: config.connectTimeoutMs / 1000,
-    idle_timeout: 20, max_lifetime: 600, prepare: false,
+    idle_timeout: config.idleTimeoutSeconds, max_lifetime: 600, prepare: false,
     connection: { options: `-c search_path=${schemaName} -c statement_timeout=${config.queryTimeoutMs} -c lock_timeout=3000 -c transaction_timeout=8000` },
     onnotice: () => {}, debug: false,
     socket: () => openSocket(new URL(target.url), state, config.connectTimeoutMs),
@@ -131,7 +131,7 @@ export function getRwaDatabase() {
   // Validate on every selection, including cache hits; no gateway/insecure fallback on Neon failure.
   rwaConnectionTarget(config.databaseUrl, config.expectedRole, config.storeMode === "neon" || config.isVercel, config.databaseCaPem);
   const key = JSON.stringify([config.databaseUrl, config.storeMode, config.expectedRole, config.databaseCaPem, config.isVercel,
-    config.poolMax, config.connectTimeoutMs, config.queryTimeoutMs, config.jobTimeoutMs]);
+    config.poolMax, config.idleTimeoutSeconds, config.connectTimeoutMs, config.queryTimeoutMs, config.jobTimeoutMs]);
   if (!runtime || runtime.key !== key) {
     const previous = runtime;
     runtime = { key, db: createRwaDatabase(config.databaseUrl) };
