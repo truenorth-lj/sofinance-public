@@ -334,6 +334,8 @@ export type SnapshotHistory = {
   points: Array<{
     date: string; capturedAt: string | null; status: string;
     poolFeeAprPct: number | null; highestRangeAprPct: number | null; highestRangeId: string | null;
+    /** The pool's TVL (USD) the day's row was written with; null when none was saved. A gateway on an older build omits it. */
+    tvlUsd?: number | null;
     presets: PoolRangeAprPayload["presets"]; referenceCapitalUsd: number;
     algorithmVersion: string; sample: Partial<PoolRangeAprPayload["sample"]>; reason: string | null;
   }>;
