@@ -5,3 +5,4 @@ export type { PositionPerformanceResult, GetPositionPerformanceOptions } from ".
 export type NativePositionRangeFacts = PositionRangeFacts | MeteoraPositionRangeFacts;
 export type { OrcaListedPosition } from "./orca-positions";
 export type { MeteoraListedPosition } from "./meteora-positions";
+export type { ByrealListedPosition } from "./dex/byreal-clmm/position-reads.server";

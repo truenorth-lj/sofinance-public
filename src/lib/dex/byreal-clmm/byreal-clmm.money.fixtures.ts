@@ -307,6 +307,9 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
     async getAccountInfo(key: PublicKey) { return get(key); },
     async getAccountInfoAndContext(key: PublicKey) { return { context: { slot: SLOT }, value: get(key) }; },
     async getMinimumBalanceForRentExemption(size: number) { return rentFor(size); },
+    /** A position with no landed history (performance reads find no open and report partial). */
+    async getSignaturesForAddress() { return []; },
+    async getParsedTransaction() { return null; },
     async getLatestBlockhash() { return { blockhash: BLOCKHASH, lastValidBlockHeight: 1_000 }; },
     async getAddressLookupTable() { return { context: { slot: SLOT }, value: null }; },
     async getTokenAccountsByOwner(wallet: PublicKey, filter: { programId: PublicKey }) {

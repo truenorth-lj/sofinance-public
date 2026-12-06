@@ -12,7 +12,6 @@ const MONEY_CAPABILITIES = ["open", "deposit", "withdraw", "claim", "compound"] 
 /** Capability -> venues that do not have it yet, with why. */
 const KNOWN_GAPS: Record<string, readonly string[]> = {
   plan: ["orca-whirlpool"], // Orca has no daily APR series route yet, so the Plan tool stays off for it
-  performance: ["byreal-clmm"], // Byreal has no position-history reader yet
 };
 
 describe("registry venue parity", () => {
