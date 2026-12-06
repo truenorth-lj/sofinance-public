@@ -9,15 +9,22 @@ import { dexDescriptors } from "./client";
  */
 const REGISTRY_VENUES = ["meteora-dlmm", "orca-whirlpool", "byreal-clmm"] as const;
 const MONEY_CAPABILITIES = ["open", "deposit", "withdraw", "claim", "compound"] as const;
+/** Read side every venue serves: Plan / Calculate (each venue's `poolDailyApr` series) and the position Performance tab. */
+const READ_CAPABILITIES = ["plan", "performance"] as const;
 /** Capability -> venues that do not have it yet, with why. */
 const KNOWN_GAPS: Record<string, readonly string[]> = {
-  plan: ["orca-whirlpool"], // Orca has no daily APR series route yet, so the Plan tool stays off for it
 };
 
 describe("registry venue parity", () => {
   const descriptors = REGISTRY_VENUES.map((id) => [id, dexDescriptors.descriptorFor(id)!] as const);
 
   it.each(MONEY_CAPABILITIES)("every registry venue supports %s", (capability) => {
+    for (const [id, descriptor] of descriptors) {
+      expect(descriptor.capabilities[capability].supported, `${id} ${capability}`).toBe(true);
+    }
+  });
+
+  it.each(READ_CAPABILITIES)("every registry venue supports %s", (capability) => {
     for (const [id, descriptor] of descriptors) {
       expect(descriptor.capabilities[capability].supported, `${id} ${capability}`).toBe(true);
     }
@@ -41,7 +48,9 @@ describe("registry venue parity", () => {
     }
   });
 
-  it.each(Object.entries(KNOWN_GAPS))("%s is on everywhere except the listed gaps", (capability, gaps) => {
+  // Empty while every venue has everything; a new gap goes in KNOWN_GAPS with its reason and this pins it.
+  it.each(Object.entries(KNOWN_GAPS).length > 0 ? Object.entries(KNOWN_GAPS) : [["(none)", [] as readonly string[]] as const])("%s is on everywhere except the listed gaps", (capability, gaps) => {
+    if (capability === "(none)") return;
     for (const [id, descriptor] of descriptors) {
       const supported = (descriptor.capabilities as unknown as Record<string, { supported: boolean }>)[capability]!.supported;
       expect(supported, `${id} ${capability}`).toBe(!gaps.includes(id));

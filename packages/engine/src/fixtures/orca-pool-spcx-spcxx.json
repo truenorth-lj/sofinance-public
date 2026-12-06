@@ -1,0 +1,135 @@
+{
+  "data": {
+    "address": "F4nKWCptpuhXPhCaFFyWsiqNsUvVd6xVaE4HKpxmUADm",
+    "whirlpoolsConfig": "2LecshUwdy9xi7meFgHtFJQNSKk4KdTrcpvaB56dP2NQ",
+    "whirlpoolBump": [
+      255
+    ],
+    "tickSpacing": 4,
+    "tickSpacingSeed": [
+      4,
+      0
+    ],
+    "feeRate": 400,
+    "protocolFeeRate": 1300,
+    "liquidity": "122728830893",
+    "sqrtPrice": "184525864486239235592",
+    "tickCurrentIndex": 46060,
+    "protocolFeeOwedA": "25798",
+    "protocolFeeOwedB": "2652953",
+    "tokenMintA": "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb",
+    "tokenVaultA": "HT1yHdL5A7xzE533Pxf4NYKUQFNeA7gHXx3AsQT2oDc5",
+    "feeGrowthGlobalA": "68601312909061",
+    "tokenMintB": "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
+    "tokenVaultB": "FxJT1AKESnwm9ogAShp4JP6auix2xkxSEfbv3oWPaFKW",
+    "feeGrowthGlobalB": "6724278192567090",
+    "rewardLastUpdatedTimestamp": "2026-12-06T02:00:57Z",
+    "updatedAt": "2026-12-06T02:00:58.128268Z",
+    "updatedSlot": 478005244,
+    "writeVersion": 143542190,
+    "hasWarning": false,
+    "poolType": "whirlpool",
+    "tokenA": {
+      "address": "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb",
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "imageUrl": "https://backpack.exchange/api/stock-logo/SPCX",
+      "name": "SpaceX - Backpack Securities",
+      "symbol": "SPCX",
+      "decimals": 6,
+      "tags": [
+        "confidentialTransferMint",
+        "defaultAccountState",
+        "metadataPointer",
+        "pausableConfig",
+        "permanentDelegate",
+        "scaledUiAmountConfig",
+        "tokenMetadata",
+        "transferHook"
+      ]
+    },
+    "tokenB": {
+      "address": "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "imageUrl": "https://xstocks-metadata.backed.fi/logos/tokens/SPCXx.png",
+      "name": "SpaceX xStock",
+      "symbol": "SPCXx",
+      "decimals": 8,
+      "tags": [
+        "confidentialTransferMint",
+        "defaultAccountState",
+        "metadataPointer",
+        "pausableConfig",
+        "permanentDelegate",
+        "scaledUiAmountConfig",
+        "tokenMetadata",
+        "transferHook"
+      ]
+    },
+    "price": "1.00063353186634817800",
+    "tvlUsdc": "7060.3408694531951526",
+    "yieldOverTvl": "0.00010305852541173400",
+    "tokenBalanceA": "21718516",
+    "tokenBalanceB": "3171950665",
+    "stats": {
+      "24h": {
+        "volume": "1819.070797275120",
+        "fees": "0.72831212854342157290",
+        "rewards": null,
+        "yieldOverTvl": "0.00010301804312972800",
+        "volumeDelta": "0.4278413785600260",
+        "feesDelta": "0.42559563698158444780",
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": "0.410868903814885366816666",
+        "tvlDelta": "0.00909282639368933352",
+        "priceDelta": "0.000344062478358481886950993186193000"
+      },
+      "7d": {
+        "volume": "36795.842715941200",
+        "fees": "14.72013780214025259594",
+        "rewards": null,
+        "yieldOverTvl": "0.00208383077645122000",
+        "volumeDelta": "-0.2893533109963900",
+        "feesDelta": "-0.28941441329756511336",
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": "-0.28978042932737445632",
+        "tvlDelta": null,
+        "priceDelta": null
+      },
+      "30d": {
+        "volume": "254566.882406123000",
+        "fees": "101.80359666816347037703",
+        "rewards": null,
+        "yieldOverTvl": "0.0144166912636926",
+        "volumeDelta": null,
+        "feesDelta": null,
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": null,
+        "tvlDelta": null,
+        "priceDelta": null
+      }
+    },
+    "rewards": [],
+    "lockedLiquidityPercent": [],
+    "addressLookupTable": "7rGezjyGCkJa7GULSituSZGKTpaz7zNcopq7nSr9adVB",
+    "feeTierIndex": 4,
+    "adaptiveFeeEnabled": false,
+    "adaptiveFee": null,
+    "tradeEnableTimestamp": "1970-01-01T00:00:00Z",
+    "priceHistory7d": [
+      "1.00036978197883779000",
+      "1.00069337574738199700",
+      "0.99989709699941903600",
+      "1.00045227594567631700",
+      "1.00026254591242663100",
+      "1.00006310394426481600",
+      "0.99980615953967558800",
+      "0.99981432846235762900",
+      "1.00034603166490472000",
+      "1.00039909800787101100",
+      "1.00112044110010779600",
+      "1.00028936982668996300",
+      "1.00102526215357052900",
+      "1.00063353186634817800"
+    ]
+  }
+}

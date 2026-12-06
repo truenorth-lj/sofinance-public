@@ -434,7 +434,7 @@ describe("PlanApp", () => {
     expect(new URLSearchParams(window.location.search).get("protocol")).toBe("meteora-dlmm");
   });
 
-  it("read-only Orca pool: no projection, no legacy ~1% cost and no Create link, even if a fee series answers", async () => {
+  it("Orca pool: projects from its daily series with Orca's terms (87% LP share, 0.0071 SOL rent), never the legacy ~1% cost or Raydium's cut", async () => {
     fetcher.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/api/rwa-pairs")) {
@@ -445,14 +445,16 @@ describe("PlanApp", () => {
       throw new Error(`unexpected ${url}`);
     });
     await render(`pool=${ORCA}`);
-    await waitForText("Planning isn't available for Orca pools yet, so there is no estimate.");
-    expect(text()).toContain("No average fee rate for this pool.");
-    expect(text()).not.toContain("Opening cost, day 0");
-    expect(text()).not.toMatch(/about 1%|around 1%|Raydium/);
-    expect([...node.querySelectorAll("a")].some((a) => a.textContent?.includes("Create a position in this pool"))).toBe(false);
+    await waitForText("Est. best fee APR used (compounded daily) · not a prediction");
+    expect(text()).not.toContain("Planning isn't available");
+    expect(text()).toContain("Opening cost, day 0");
+    expect(text()).not.toMatch(/about 1%\)|around 1%|Raydium/);
+    expect(text()).toMatch(/Orca/);
+    expect(node.querySelector('[data-testid="plan-open-rent"]')).not.toBeNull();
+    expect(aprFetches()).toBe(1);
   });
 
-  it("Orca link while the pool list is still loading: blocked from `protocol` alone", async () => {
+  it("Orca link while the pool list is still loading: reads the series from `protocol` alone", async () => {
     fetcher.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/api/rwa-pairs")) return new Promise(() => {});
@@ -460,9 +462,28 @@ describe("PlanApp", () => {
       throw new Error(`unexpected ${url}`);
     });
     await render(`pool=${ORCA}&protocol=orca-whirlpool`);
-    await waitForText("Planning isn't available for Orca pools yet, so there is no estimate.");
-    expect(text()).not.toContain("Opening cost, day 0");
-    expect(aprFetches()).toBe(0);
+    await waitForText("Est. best fee APR used (compounded daily) · not a prediction");
+    expect(text()).not.toContain("Planning isn't available");
+    expect(aprFetches()).toBe(1);
+  });
+
+  it("a DEX whose plan capability is off (e.g. money ops off in preview): no projection and no fee series is read, whatever the pool list says", async () => {
+    const support = await import("@/lib/unified-pools/plan-support");
+    const spy = vi.spyOn(support, "poolPlanCapability").mockReturnValue({ supported: false, reason: "Not available yet" } as never);
+    try {
+      fetcher.mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/rwa-pairs")) return new Promise(() => {});
+        if (url.includes("/api/pool-daily-apr")) return { ok: true, json: async () => aprPayload() };
+        throw new Error(`unexpected ${url}`);
+      });
+      await render(`pool=${ORCA}&protocol=orca-whirlpool`);
+      await waitForText("Planning isn't available for Orca pools yet, so there is no estimate.");
+      expect(text()).not.toContain("Opening cost, day 0");
+      expect(aprFetches()).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("Raydium pool (no descriptor): the original ~1% cost, USDC exit and Create link", async () => {

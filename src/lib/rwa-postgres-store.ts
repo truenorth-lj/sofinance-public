@@ -126,7 +126,7 @@ export class PostgresRwaStore implements RwaStore {
         between(daily.snapshotDate, input.from, input.to))).orderBy(asc(daily.snapshotDate));
       return { poolId: input.poolId, timezone: "Asia/Taipei", points: rows.map((row) => ({
         date: row.snapshotDate, capturedAt: row.capturedAt ? iso(row.capturedAt) : null,
-        status: row.status, poolFeeAprPct: row.poolFeeAprPct, highestRangeAprPct: row.highestRangeAprPct,
+        status: row.status, poolFeeAprPct: row.poolFeeAprPct, tvlUsd: row.tvlUsd, highestRangeAprPct: row.highestRangeAprPct,
         highestRangeId: row.highestRangeId, presets: row.presets, referenceCapitalUsd: row.referenceCapitalUsd,
         algorithmVersion: row.algorithmVersion, sample: row.sample, reason: row.failureReason,
       })) };

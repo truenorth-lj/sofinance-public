@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
 const flag = vi.hoisted(() => ({ money: true }));
 vi.mock("@/lib/protocol-flags", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/protocol-flags")>(),
@@ -48,5 +49,16 @@ describe("Orca module op gate", () => {
   it("an unknown op is never served", () => {
     expect(orcaWhirlpoolModule.enabled!("__proto__")).toBe(false);
     expect(orcaWhirlpoolModule.enabled!("sign")).toBe(false);
+  });
+});
+
+describe("Orca daily APR series (module poolDailyApr)", () => {
+  it("answers through the daily-apr module with the stored-TVL reader, for the curated pools only", async () => {
+    const series = await import("./daily-apr.server");
+    const spy = vi.spyOn(series, "orcaPoolDailyApr").mockResolvedValue({ poolId: "p" } as never);
+    expect(await orcaWhirlpoolModule.poolDailyApr!("F4nKWCptpuhXPhCaFFyWsiqNsUvVd6xVaE4HKpxmUADm")).toEqual({ poolId: "p" });
+    expect(spy).toHaveBeenCalledWith("F4nKWCptpuhXPhCaFFyWsiqNsUvVd6xVaE4HKpxmUADm", { storedTvl: expect.any(Function) });
+    spy.mockRestore();
+    expect(await orcaWhirlpoolModule.poolDailyApr!("11111111111111111111111111111111")).toBeNull();
   });
 });
