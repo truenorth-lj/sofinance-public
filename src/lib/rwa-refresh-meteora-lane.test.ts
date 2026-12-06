@@ -21,7 +21,7 @@ import { METEORA_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/meteora/c
 import { MeteoraDatapiError } from "./range-apr/meteora-datapi-history";
 import { METEORA_APR_POOL_TIMEOUT_MS, METEORA_APR_POOLS_PER_RUN, runJob } from "./rwa-refresh";
 import { ThrottleGate } from "./range-apr/throttle-gate";
-import { FEED_KEY, FEED_KEY_METEORA, FEED_KEY_ORCA, storeRequestSchema, type ActivePool, type RwaStore } from "./rwa-store-types";
+import { FEED_KEY, FEED_KEY_BYREAL, FEED_KEY_METEORA, FEED_KEY_ORCA, storeRequestSchema, type ActivePool, type RwaStore } from "./rwa-store-types";
 
 const now = Date.parse("2026-11-01T04:00:00Z");
 const profile = { economics: { mintA: "x", mintB: "y" }, candles: [{ timestamp: 1 }], stale: false, daily: null, issues: [],
@@ -78,9 +78,9 @@ describe("APR job: Meteora lane", () => {
       pool(`m${i}`, 10_000, `2026-11-01T0${i < 5 ? 3 : 2}:${String(10 + i).padStart(2, "0")}:00Z`))];
     const { s, calls, saved } = store(pools);
     const result = await run(s);
-    // Every pool-cron feed gets daily rows; the shared GeckoTerminal queue reads Raydium's and Orca's (no own lane).
-    expect(calls.find((c) => c.op === "prepareDaily")).toMatchObject({ feedKeys: [FEED_KEY, FEED_KEY_METEORA, FEED_KEY_ORCA] });
-    expect(calls.filter((c) => c.op === "activePools").map((c) => c.feedKeys)).toContainEqual([FEED_KEY, FEED_KEY_ORCA]);
+    // Every pool-cron feed gets daily rows; the shared GeckoTerminal queue reads Raydium's, Orca's and Byreal's (no own lane).
+    expect(calls.find((c) => c.op === "prepareDaily")).toMatchObject({ feedKeys: [FEED_KEY, FEED_KEY_METEORA, FEED_KEY_ORCA, FEED_KEY_BYREAL] });
+    expect(calls.filter((c) => c.op === "activePools").map((c) => c.feedKeys)).toContainEqual([FEED_KEY, FEED_KEY_ORCA, FEED_KEY_BYREAL]);
     expect(result.meteoraQueue).toEqual({ pools: 10, selected: METEORA_APR_POOLS_PER_RUN, done: 8, stoppedBy: null, failed: 0 });
     expect(saved().map((d) => d.poolId).sort()).toEqual(["m0", "m1", "m2", "m5", "m6", "m7", "m8", "m9"]);
     expect(saved().every((d) => d.protocol === "meteora-dlmm" && d.payload)).toBe(true);

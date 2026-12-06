@@ -55,6 +55,8 @@ describe("Byreal module op gate", () => {
     const spy = vi.spyOn(series, "byrealPoolDailyApr").mockResolvedValue({ poolId: "p" } as never);
     flag.money = true;
     expect(await byrealClmmModule.poolDailyApr!("7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN")).toEqual({ poolId: "p" });
+    // The stored daily TVL reader is wired in, so each day uses the TVL the cron saved for it.
+    expect(spy).toHaveBeenCalledWith("7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN", { storedTvl: (await import("./tvl.server")).storedByrealTvl });
     flag.money = false;
     spy.mockClear();
     expect(await byrealClmmModule.poolDailyApr!("7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN")).toBeNull();

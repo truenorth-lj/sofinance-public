@@ -30,6 +30,7 @@ it("reads policy and rejects unbound DEX ids without loading a cron implementati
   expect(dexRegistry.poolCronFeeds()).toEqual([
     { id: "meteora-dlmm", displayName: "Meteora", feedKey: "meteora-dlmm-rwa-v1", ownLane: true },
     { id: "orca-whirlpool", displayName: "Orca", feedKey: "orca-whirlpool-rwa-v1", ownLane: false },
+    { id: "byreal-clmm", displayName: "Byreal", feedKey: "byreal-clmm-rwa-v1", ownLane: false },
   ]);
   for (const id of ["unknown", "raydium-clmm", "uniswap-v4-rhc", "rhc-uniswap-v4"]) {
     expect(() => poolCronPolicyFor(id)).toThrow(DexUnsupportedError);

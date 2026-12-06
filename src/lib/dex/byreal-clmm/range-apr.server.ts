@@ -74,7 +74,7 @@ async function loadByrealEconomics(
   return byrealPoolEconomics(pool, balances, priced ?? gecko?.reserveUsd ?? null);
 }
 
-function byrealEconomicsSource(connection?: Connection): LoadedPoolEconomicsSource {
+export function byrealEconomicsSource(connection?: Connection): LoadedPoolEconomicsSource {
   return {
     name: "Byreal", protocol: "byreal-clmm", source: BYREAL_ECONOMICS_SOURCE_TEXT,
     load: (poolId, fetcher, signal) => loadByrealEconomics(poolId, fetcher, signal, connection),

@@ -13,11 +13,12 @@ import { dexRegistry } from "@/lib/dex";
 import { raydiumPoolSource } from "./raydium";
 
 describe("pool source registry", () => {
-  it("registers Raydium (existing feed key), Meteora and Orca (their own feeds)", async () => {
+  it("registers Raydium (existing feed key), Meteora, Orca and Byreal (their own feeds)", async () => {
     const sources = await scanPoolSources();
-    expect(sources.map((source) => source.id)).toEqual(["raydium-clmm", "meteora-dlmm", "orca-whirlpool"]);
+    expect(sources.map((source) => source.id)).toEqual(["raydium-clmm", "meteora-dlmm", "orca-whirlpool", "byreal-clmm"]);
     expect(sources[1]).toMatchObject({ feedKey: "meteora-dlmm-rwa-v1", displayName: "Meteora" });
     expect(sources[2]).toMatchObject({ feedKey: "orca-whirlpool-rwa-v1", displayName: "Orca", chain: "solana" });
+    expect(sources[3]).toMatchObject({ feedKey: "byreal-clmm-rwa-v1", displayName: "Byreal", chain: "solana" });
     expect(Object.isFrozen(sources)).toBe(true);
     expect(sources).toEqual(await dexRegistry.poolSources());
     expect(sources[0]).toBe(raydiumPoolSource);
@@ -25,10 +26,11 @@ describe("pool source registry", () => {
     expect(raydiumPoolSource.presets).toBeUndefined();
   });
 
-  it("refreshes Meteora and Orca rows on their own paths, every other protocol (and rows without one) on the Raydium path", async () => {
+  it("refreshes Meteora, Orca and Byreal rows on their own paths, every other protocol (and rows without one) on the Raydium path", async () => {
     expect((await poolSourceFor("meteora-dlmm")).id).toBe("meteora-dlmm");
     expect((await poolSourceFor("orca-whirlpool")).id).toBe("orca-whirlpool");
-    for (const protocol of [...POOL_PROTOCOL_IDS.filter((id) => id !== "meteora-dlmm" && id !== "orca-whirlpool"), undefined]) expect(await poolSourceFor(protocol)).toBe(raydiumPoolSource);
+    expect((await poolSourceFor("byreal-clmm")).id).toBe("byreal-clmm");
+    for (const protocol of [...POOL_PROTOCOL_IDS.filter((id) => id !== "meteora-dlmm" && id !== "orca-whirlpool" && id !== "byreal-clmm"), undefined]) expect(await poolSourceFor(protocol)).toBe(raydiumPoolSource);
   });
 });
 
