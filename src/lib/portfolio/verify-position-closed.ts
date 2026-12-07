@@ -1,4 +1,6 @@
-import { isVenueProgram, positionAccountLiquidity, type ObservedTransaction } from "@/lib/dex/venue-programs";
+import { isVenueProgram, observeTransaction, positionAccountLiquidity, type ObservedTransaction } from "@/lib/dex/venue-programs";
+
+export { observeTransaction };
 
 export type CloseRejection = "bad_signature" | "wrong_signer" | "wrong_program" | "position_still_open";
 

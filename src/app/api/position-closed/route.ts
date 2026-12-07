@@ -2,11 +2,10 @@ import { PublicKey } from "@solana/web3.js";
 import { rpcConnection } from "@sofinance/engine/rpc";
 import { z } from "zod";
 import "server-only";
-import { observeTransaction } from "@/lib/dex/venue-programs";
 import { NO_STORE_HEADERS } from "@/lib/http/no-store";
 import { POSITION_CLOSED_RETRY_AFTER_SECONDS, positionClosedIpLimited, positionClosedWalletLimited } from "@/lib/portfolio/position-closed-rate-limit";
 import { readPositionCloseTarget, recordVerifiedClose } from "@/lib/portfolio/update-position-tracking";
-import { assessPositionClose, type CloseRejection } from "@/lib/portfolio/verify-position-closed";
+import { assessPositionClose, observeTransaction, type CloseRejection } from "@/lib/portfolio/verify-position-closed";
 
 export const dynamic = "force-dynamic";
 
