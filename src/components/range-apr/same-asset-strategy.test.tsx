@@ -50,7 +50,7 @@ describe("Same-asset strategy selection", () => {
     const onMaxPrice = vi.fn();
 
     act(() => {
-      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
+      root.render(createElement(LocaleProvider, { locale: "en" }, createElement(RangePresetPicker, {
         presets: OPEN_RANGE_UI_PRESETS,
         selected: "tight",
         onSelect: vi.fn(),
@@ -87,7 +87,7 @@ describe("Same-asset strategy selection", () => {
     const onMaxPrice = vi.fn();
 
     act(() => {
-      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
+      root.render(createElement(LocaleProvider, { locale: "en" }, createElement(RangePresetPicker, {
         presets: OPEN_RANGE_UI_PRESETS,
         selected: "tight",
         onSelect: vi.fn(),
@@ -119,7 +119,7 @@ describe("Same-asset strategy selection", () => {
     const onMaxPrice = vi.fn();
 
     act(() => {
-      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
+      root.render(createElement(LocaleProvider, { locale: "en" }, createElement(RangePresetPicker, {
         presets: OPEN_RANGE_UI_PRESETS,
         selected: "tight",
         onSelect: vi.fn(),
@@ -152,7 +152,7 @@ describe("Same-asset strategy selection", () => {
     const onMaxPrice = vi.fn();
 
     act(() => {
-      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
+      root.render(createElement(LocaleProvider, { locale: "en" }, createElement(RangePresetPicker, {
         presets: OPEN_RANGE_UI_PRESETS,
         selected: "tight",
         onSelect: vi.fn(),
@@ -165,7 +165,7 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: false,
         sameAssetContext: METEORA_CONTEXT,
-      }) }));
+      })));
     });
 
     const button = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
@@ -184,7 +184,7 @@ describe("Same-asset strategy selection", () => {
 
   it("strategy buttons are disabled when custom range is selected", () => {
     act(() => {
-      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
+      root.render(createElement(LocaleProvider, { locale: "en" }, createElement(RangePresetPicker, {
         presets: OPEN_RANGE_UI_PRESETS,
         selected: "custom",
         onSelect: vi.fn(),
@@ -214,7 +214,7 @@ describe("Same-asset strategy selection", () => {
     const onMaxPrice = vi.fn();
 
     act(() => {
-      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
+      root.render(createElement(LocaleProvider, { locale: "en" }, createElement(RangePresetPicker, {
         presets: OPEN_RANGE_UI_PRESETS,
         selected: "custom",
         onSelect: vi.fn(),
