@@ -1,6 +1,7 @@
 import "@/lib/engine-host";
 
 import { matchWrapPairShape } from "@/lib/rwa-pairing";
+import { logSafeError } from "@/lib/safe-error-log";
 import { computeFairPriceBPerA, computePremiumBps, type SameAssetPairContext } from "./same-asset-presets";
 
 /**
@@ -93,7 +94,7 @@ export function readSameAssetContext(
   try {
     return sameAssetContextFromRangeApr(symbols, apr);
   } catch (error) {
-    console.error(`[same-asset] Detection failed for ${symbols.symbolA}/${symbols.symbolB}:`, error);
+    logSafeError(`[same-asset] Detection failed for ${symbols.symbolA}/${symbols.symbolB}`, error);
     return null;
   }
 }
