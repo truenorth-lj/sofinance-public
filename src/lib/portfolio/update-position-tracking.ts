@@ -2,7 +2,9 @@ import "server-only";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "../../db/schema";
+import { getRwaConfig } from "@/lib/config/rwa-env";
 import { programIdForVenue } from "@/lib/dex/venue-programs";
+import { POSITION_HISTORY_PARSER_VERSION, type PositionContext } from "@/lib/position-history-store-types";
 import { getRwaDatabase } from "../rwa-database";
 
 const pubkey = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -55,11 +57,12 @@ export function markPositionClosed(positionMint: string, closedAt: Date, wallet?
       const orm = drizzle(getRwaDatabase(), { schema });
       await orm.update(schema.positionHistoryState).set({
         closedAt: closedAt.toISOString(),
-        ...(wallet ? { wallet: sql`COALESCE(${schema.positionHistoryState.wallet}, ${wallet})` } : {}),
+        ...(wallet ? { wallet } : {}),
         updatedAt: sql`CURRENT_TIMESTAMP`,
       }).where(and(
         eq(schema.positionHistoryState.positionMint, positionMint),
         isNull(schema.positionHistoryState.closedAt),
+        ...(wallet ? [or(isNull(schema.positionHistoryState.wallet), eq(schema.positionHistoryState.wallet, wallet))] : []),
       ));
     } catch { /* A close toast must not fail because the history row is missing. */ }
   });
@@ -90,8 +93,9 @@ export async function readPositionCloseTarget(positionMint: string): Promise<Pos
 }
 
 /**
- * Set closed_at from a verified transaction. Refuses when the row already names a different
- * wallet, and never replaces that wallet. Returns conflict instead of freezing the row.
+ * Set closed_at from a verified close. `wallet` must already be the transaction signer and
+ * the close or burn authority. A null owner is filled with that wallet. A different owner
+ * is left untouched and reported as a conflict.
  */
 export async function recordVerifiedClose(
   positionMint: string, closedAt: Date, wallet: string,
@@ -107,7 +111,7 @@ export async function recordVerifiedClose(
   if (row.closedAt) return "recorded";
   const updated = await orm.update(schema.positionHistoryState).set({
     closedAt: closedAt.toISOString(),
-    wallet: sql`COALESCE(${schema.positionHistoryState.wallet}, ${wallet})`,
+    wallet,
     updatedAt: sql`CURRENT_TIMESTAMP`,
   }).where(and(
     eq(schema.positionHistoryState.positionMint, positionMint),
@@ -115,4 +119,47 @@ export async function recordVerifiedClose(
     or(isNull(schema.positionHistoryState.wallet), eq(schema.positionHistoryState.wallet, wallet)),
   )).returning({ positionMint: schema.positionHistoryState.positionMint });
   return updated.length ? "recorded" : "conflict";
+}
+
+/**
+ * Insert the history row Meteora, Orca and Byreal performance reads were missing, so a later
+ * burn can be marked closed. Does not set closed_at: this read only runs while the account exists.
+ * An existing closed row is left frozen. A wallet already stored is not replaced.
+ */
+export async function trackVenuePosition(input: {
+  venue: string;
+  wallet: string | null;
+  context: PositionContext;
+  openedAt: Date | null;
+}): Promise<void> {
+  const programId = programIdForVenue(input.venue);
+  const positionMint = input.context.positionMint;
+  if (!programId || !pubkey.test(positionMint)) return;
+  if (input.wallet && !pubkey.test(input.wallet)) return;
+  try {
+    if (!getRwaConfig().positionHistoryEnabled) return;
+  } catch { return; }
+  const openedAt = input.openedAt && !Number.isNaN(input.openedAt.getTime()) ? input.openedAt.toISOString() : null;
+  try {
+    const orm = drizzle(getRwaDatabase(), { schema });
+    await orm.insert(schema.positionHistoryState).values({
+      positionMint,
+      programId,
+      context: input.context,
+      parserVersion: POSITION_HISTORY_PARSER_VERSION,
+      wallet: input.wallet,
+      venue: input.venue,
+      openedAt,
+    }).onConflictDoUpdate({
+      target: schema.positionHistoryState.positionMint,
+      set: {
+        venue: sql`COALESCE(${schema.positionHistoryState.venue}, ${input.venue})`,
+        programId: sql`CASE WHEN ${schema.positionHistoryState.venue} IS NULL THEN ${programId} ELSE ${schema.positionHistoryState.programId} END`,
+        wallet: sql`CASE WHEN ${schema.positionHistoryState.wallet} IS NULL THEN ${input.wallet} ELSE ${schema.positionHistoryState.wallet} END`,
+        openedAt: sql`COALESCE(${schema.positionHistoryState.openedAt}, ${openedAt})`,
+        updatedAt: sql`CURRENT_TIMESTAMP`,
+      },
+      setWhere: isNull(schema.positionHistoryState.closedAt),
+    });
+  } catch { /* A performance read must not fail because the history row could not be written. */ }
 }

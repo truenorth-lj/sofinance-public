@@ -9,7 +9,7 @@ import { METEORA_DLMM_PROGRAM_ID } from "@sofinance/engine/protocols/meteora/con
 import { METEORA_POSITION_V2_DISCRIMINATOR, decodeMeteoraPosition } from "@sofinance/engine/protocols/meteora/position";
 import { ORCA_WHIRLPOOL_PROGRAM_ID } from "@sofinance/engine/protocols/orca/constants";
 import { ORCA_POSITION_ACCOUNT_LEN, ORCA_POSITION_DISCRIMINATOR, decodeOrcaPosition } from "@sofinance/engine/protocols/orca/position";
-import { VENUE_PROGRAM_IDS, observeTransaction, positionAccountLiquidity, programIdForVenue, transactionClosesPosition } from "./venue-programs";
+import { VENUE_PROGRAM_IDS, observeTransaction, positionAccountLiquidity, programIdForVenue, transactionCloseAuthority, transactionClosesPosition } from "./venue-programs";
 
 const anchor = (name: string) => createHash("sha256").update(`global:${name}`).digest().subarray(0, 8);
 
@@ -56,6 +56,27 @@ describe("venue programs", () => {
     expect(close).toBe(true);
     expect(burn).toBe(true);
     expect(other).toBe(false);
+    expect(transactionCloseAuthority({
+      transaction: { message: { instructions: [{
+        programId: VENUE_PROGRAM_IDS["raydium-clmm"],
+        data: Buffer.from(anchor("close_position")),
+        accounts: ["owner", mint],
+      }] } },
+    }, mint)).toBe("owner");
+    expect(transactionCloseAuthority({
+      transaction: { message: { instructions: [{
+        programId: VENUE_PROGRAM_IDS["meteora-dlmm"],
+        data: Buffer.from(anchor("close_position2")),
+        accounts: [mint, "sender"],
+      }] } },
+    }, mint)).toBe("sender");
+    expect(transactionCloseAuthority({
+      transaction: { message: { instructions: [{
+        programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        data: Buffer.from([8]),
+        accounts: ["token-account", mint, "burner"],
+      }] } },
+    }, mint)).toBe("burner");
   });
 
   it("reads liquidity from the same bytes each venue decoder uses", () => {
@@ -101,6 +122,7 @@ describe("venue programs", () => {
     expect(observed?.blockTime).toBe(1_700_000_000);
     expect(observed?.signers).toEqual(["Signer11111111111111111111111111111111111111"]);
     expect(observed?.closesPosition(mint)).toBe(true);
+    expect(observed?.closeAuthority(mint)).toBe("Signer11111111111111111111111111111111111111");
     expect(observeTransaction({ blockTime: 1, meta: { err: { InstructionError: [0, ""] } }, transaction: { message: { header: { numRequiredSignatures: 1 }, staticAccountKeys: ["a"] } } })).toBeNull();
   });
 });

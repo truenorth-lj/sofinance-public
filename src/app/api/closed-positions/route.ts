@@ -10,6 +10,7 @@ import { NO_STORE_HEADERS } from "@/lib/http/no-store";
 import {
   backfillCandidates, CLOSED_BACKFILL_CANDIDATE_LIMIT, findBurnedPositionCloses, noteBackfillAttempts,
 } from "@/lib/portfolio/backfill-closed-positions";
+import { closedPositionsIpLimited, POSITION_CLOSED_RETRY_AFTER_SECONDS } from "@/lib/portfolio/position-closed-rate-limit";
 import { collectedFeesUsd, summarizeClosedPosition, type ClosedFeePrice } from "@/lib/portfolio/closed-position-summary";
 import { recordVerifiedClose } from "@/lib/portfolio/update-position-tracking";
 import type { PositionCashflowEvent } from "@/lib/position-performance-events";
@@ -52,7 +53,13 @@ const pubkey = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
  * one). Discovery still shows an emptied account (liquidity 0) until the account is burned.
  */
 export async function POST(request: Request) {
-  const json = (body: unknown, status = 200) => Response.json(body, { status, headers: NO_STORE_HEADERS });
+  const json = (body: unknown, status = 200, extra?: Record<string, string>) =>
+    Response.json(body, { status, headers: { ...NO_STORE_HEADERS, ...extra } });
+  if (closedPositionsIpLimited(request)) {
+    return json({ error: "Too many requests. Please wait a minute." }, 429, {
+      "Retry-After": String(POSITION_CLOSED_RETRY_AFTER_SECONDS),
+    });
+  }
   try {
     const { wallet } = requestSchema.parse(await request.json());
     const orm = drizzle(getRwaDatabase(), { schema });
@@ -71,9 +78,9 @@ export async function POST(request: Request) {
       if (due.length) {
         const connection = rpcConnection();
         const found = await findBurnedPositionCloses(due, {
-          getMultipleAccountsInfo: (accounts) => connection.getMultipleAccountsInfo(accounts.map((account) => new PublicKey(account)), "confirmed"),
-          getSignaturesForAddress: (account) => connection.getSignaturesForAddress(new PublicKey(account), { limit: 12 }, "confirmed"),
-          getTransaction: (signature) => connection.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }),
+          getMultipleAccountsInfo: (accounts) => connection.getMultipleAccountsInfo(accounts.map((account) => new PublicKey(account)), "finalized"),
+          getSignaturesForAddress: (account) => connection.getSignaturesForAddress(new PublicKey(account), { limit: 12 }, "finalized"),
+          getTransaction: (signature) => connection.getTransaction(signature, { commitment: "finalized", maxSupportedTransactionVersion: 0 }),
         });
         const recorded = new Set<string>();
         for (const hit of found) {

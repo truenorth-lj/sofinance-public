@@ -19,6 +19,7 @@ import { parseMeteoraPositionCashflowEvents, type MeteoraEventContext } from "./
 import { aggregateCashflowsForPosition } from "./position-performance-events";
 import { capitalTimelineFromHistory } from "./position-capital-flows";
 import { fetchPositionHistoryTransactions, toChronological, type HistoryConnection } from "./position-performance-history";
+import { scheduleVenueTracking } from "./portfolio/schedule-venue-tracking";
 import { type PositionHistoryEvent, type PositionPerformanceResult } from "./position-performance";
 import {
   assemblePerformanceResult, capMaxSignatures, PERFORMANCE_READ_TIMEOUT_MS,
@@ -399,6 +400,12 @@ export async function getMeteoraPositionPerformance(positionAccount: string, opt
   });
 
   const incomplete = fetched.truncated || !opened;
+  scheduleVenueTracking({
+    venue: "meteora-dlmm",
+    wallet: options.wallet ?? null,
+    context,
+    openedAt: openedAt && openedAt > 0 ? new Date(openedAt * 1000) : null,
+  });
   return assemblePerformanceResult({
     identity: {
       wallet: options.wallet ?? null,

@@ -216,6 +216,7 @@ export function createByrealClmmAdapter(options: ByrealAdapterOptions = {}): Dex
         : undefined);
       const report = await (options.readPerformance ?? getByrealPositionPerformance)(id, {
         ...(connection ? { connection: connection as unknown as NonNullable<ByrealPerformanceOptions["connection"]> } : {}),
+        ...(readOptions?.wallet ? { wallet: readOptions.wallet } : {}),
       });
       if (!report) throw new DexError("POSITION_NOT_FOUND", "No Byreal position exists for that NFT.");
       return positionPerformanceOf(key, report);

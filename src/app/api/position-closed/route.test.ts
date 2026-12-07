@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,15 +31,16 @@ const ACCOUNT = account.toBase58();
 const PROGRAM = program.toBase58();
 const SIG = bs58.encode(Buffer.alloc(64, 7));
 const BLOCK_TIME = 1_600_000_000;
+const disc = (name: string) => createHash("sha256").update(`global:${name}`).digest().subarray(0, 8);
 
-function rawTx(signer: PublicKey = wallet, programId: PublicKey = program) {
+function rawTx(signer: PublicKey = wallet, programId: PublicKey = program, data: Buffer = disc("close_position")) {
   return {
     blockTime: BLOCK_TIME,
     meta: { err: null, loadedAddresses: null, innerInstructions: [] },
     transaction: { message: {
       staticAccountKeys: [signer, mint, account, programId].map((key) => key.toBase58()),
       header: { numRequiredSignatures: 1 },
-      compiledInstructions: [{ programIdIndex: 3, accountKeyIndexes: [0, 2, 1], data: Buffer.alloc(8) }],
+      compiledInstructions: [{ programIdIndex: 3, accountKeyIndexes: [0, 2, 1], data }],
     } },
   };
 }
@@ -76,21 +78,22 @@ describe("POST /api/position-closed", () => {
   it("records the transaction block time when the account is gone", async () => {
     expect(await call(body())).toEqual({ status: 200, json: { ok: true }, retry: null });
     expect(record).toHaveBeenCalledWith(MINT, new Date(BLOCK_TIME * 1000), WALLET);
-    expect(connection.getTransaction).toHaveBeenCalledWith(SIG, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    expect(connection.getTransaction).toHaveBeenCalledWith(SIG, { commitment: "finalized", maxSupportedTransactionVersion: 0 });
+    expect(connection.getAccountInfo).toHaveBeenCalledWith(account, "finalized");
   });
 
   it("rejects a bad signature before reading the position account", async () => {
     connection.getTransaction.mockResolvedValue(null);
-    expect(await call(body())).toEqual({ status: 400, json: { error: "Transaction is not confirmed" }, retry: null });
+    expect(await call(body())).toEqual({ status: 400, json: { error: "Transaction is not finalized" }, retry: null });
     connection.getTransaction.mockResolvedValue({ ...rawTx(), meta: { err: { InstructionError: [0, "Custom"] } } });
-    expect(await call(body())).toEqual({ status: 400, json: { error: "Transaction is not confirmed" }, retry: null });
+    expect(await call(body())).toEqual({ status: 400, json: { error: "Transaction is not finalized" }, retry: null });
     expect(connection.getAccountInfo).not.toHaveBeenCalled();
     expect(record).not.toHaveBeenCalled();
   });
 
   it("rejects a transaction signed by a different wallet", async () => {
     connection.getTransaction.mockResolvedValue(rawTx(other));
-    expect(await call(body())).toEqual({ status: 400, json: { error: "Transaction was not signed by this wallet" }, retry: null });
+    expect(await call(body())).toEqual({ status: 400, json: { error: "Transaction was not signed by this position's owner" }, retry: null });
     expect(record).not.toHaveBeenCalled();
   });
 
@@ -100,8 +103,32 @@ describe("POST /api/position-closed", () => {
     expect(record).not.toHaveBeenCalled();
   });
 
-  it("rejects a position that still holds liquidity", async () => {
+  it("rejects a touch-only instruction, junk bytes, and a replayed open or add", async () => {
+    for (const data of [disc("increase_liquidity"), Buffer.alloc(8), disc("open_position"), disc("open_position_v2")]) {
+      connection.getTransaction.mockResolvedValue(rawTx(wallet, program, data));
+      expect(await call(body())).toEqual({ status: 400, json: { error: "Transaction does not close this position" }, retry: null });
+    }
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("rejects a co-signer who is not the position owner", async () => {
+    connection.getTransaction.mockResolvedValue({
+      blockTime: BLOCK_TIME,
+      meta: { err: null, loadedAddresses: null, innerInstructions: [] },
+      transaction: { message: {
+        staticAccountKeys: [wallet, other, mint, account, program].map((key) => key.toBase58()),
+        header: { numRequiredSignatures: 2 },
+        compiledInstructions: [{ programIdIndex: 4, accountKeyIndexes: [1, 3, 2], data: disc("close_position") }],
+      } },
+    });
+    expect(await call(body())).toEqual({ status: 400, json: { error: "Transaction was not signed by this position's owner" }, retry: null });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("rejects a position account that still exists, including zero liquidity", async () => {
     connection.getAccountInfo.mockResolvedValue(openPosition(5n));
+    expect(await call(body())).toEqual({ status: 400, json: { error: "Position is still open" }, retry: null });
+    connection.getAccountInfo.mockResolvedValue(openPosition(0n));
     expect(await call(body())).toEqual({ status: 400, json: { error: "Position is still open" }, retry: null });
     expect(record).not.toHaveBeenCalled();
   });

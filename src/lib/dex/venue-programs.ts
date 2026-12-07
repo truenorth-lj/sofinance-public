@@ -35,6 +35,14 @@ const CLOSE_DISCRIMINATORS = new Map<string, Buffer[]>(
   Object.entries(CLOSE_INSTRUCTION_NAMES).map(([programId, names]) => [programId, names.map(anchorDiscriminator)]),
 );
 
+/** Account index of the owner on each venue's close instruction. A burn's authority is accounts[2]. */
+const CLOSE_AUTHORITY_INDEX: Record<string, number> = {
+  [VENUE_PROGRAM_IDS["raydium-clmm"]]: 0,
+  [VENUE_PROGRAM_IDS["meteora-dlmm"]]: 1,
+  [VENUE_PROGRAM_IDS["orca-whirlpool"]]: 0,
+  [VENUE_PROGRAM_IDS["byreal-clmm"]]: 0,
+};
+
 const VENUE_PROGRAM_SET = new Set<string>(Object.values(VENUE_PROGRAM_IDS));
 
 export function programIdForVenue(venue: string): string | null {
@@ -66,13 +74,40 @@ function instructionData(instruction: InstructionLike): Buffer | null {
   return typeof instruction.data === "string" ? Buffer.from(bs58.decode(instruction.data)) : Buffer.from(instruction.data);
 }
 
-/** True when this transaction closes or burns `positionMint` on a registry venue. */
-export function transactionClosesPosition(tx: TransactionLike, positionMint: string): boolean {
-  const groups = tx.transaction.message.instructions.map((instruction, index) => [
+function eachInstruction(tx: TransactionLike): InstructionLike[] {
+  return tx.transaction.message.instructions.flatMap((instruction, index) => [
     instruction,
     ...(tx.meta?.innerInstructions?.find((group) => group.index === index)?.instructions ?? []),
   ]);
-  for (const instruction of groups.flat()) {
+}
+
+/**
+ * Owner of a venue close, or the burn authority, when this transaction closes `positionMint`.
+ * Raydium, Orca and Byreal put that signer first. Meteora's `close_position2` puts the sender second.
+ * An SPL burn's authority is the third account.
+ */
+export function transactionCloseAuthority(tx: TransactionLike, positionMint: string): string | null {
+  for (const instruction of eachInstruction(tx)) {
+    const accounts = (instruction.accounts ?? []).map(asString);
+    if (!accounts.includes(positionMint)) continue;
+    const programId = asString(instruction.programId);
+    const data = instructionData(instruction);
+    if (!data) continue;
+    const discriminators = CLOSE_DISCRIMINATORS.get(programId);
+    if (discriminators?.some((discriminator) => data.subarray(0, 8).equals(discriminator))) {
+      const authority = accounts[CLOSE_AUTHORITY_INDEX[programId] ?? -1];
+      if (authority) return authority;
+    }
+    if (TOKEN_PROGRAMS.has(programId) && accounts[1] === positionMint && BURN_TAGS.has(data[0] ?? -1) && accounts[2]) {
+      return accounts[2];
+    }
+  }
+  return null;
+}
+
+/** True when this transaction closes or burns `positionMint` on a registry venue. */
+export function transactionClosesPosition(tx: TransactionLike, positionMint: string): boolean {
+  for (const instruction of eachInstruction(tx)) {
     const accounts = (instruction.accounts ?? []).map(asString);
     if (!accounts.includes(positionMint)) continue;
     const programId = asString(instruction.programId);
@@ -199,9 +234,11 @@ export type ObservedTransaction = {
   accountKeys: readonly string[];
   instructions: readonly { programId: string; accounts: readonly string[] }[];
   closesPosition: (positionMint: string) => boolean;
+  /** Close or burn authority, and only when that account also signed. */
+  closeAuthority: (positionMint: string) => string | null;
 };
 
-/** Null unless the transaction succeeded and carries a block time. `getTransaction` at confirmed includes finalized. */
+/** Null unless the transaction succeeded and carries a block time. Close checks read it at finalized. */
 export function observeTransaction(raw: unknown): ObservedTransaction | null {
   if (!raw || typeof raw !== "object") return null;
   const tx = raw as {
@@ -243,5 +280,9 @@ export function observeTransaction(raw: unknown): ObservedTransaction | null {
   return {
     blockTime: tx.blockTime, signers, accountKeys, instructions,
     closesPosition: (positionMint) => transactionClosesPosition(like, positionMint),
+    closeAuthority: (positionMint) => {
+      const authority = transactionCloseAuthority(like, positionMint);
+      return authority && signers.includes(authority) ? authority : null;
+    },
   };
 }

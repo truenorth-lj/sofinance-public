@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { PublicKey } from "@solana/web3.js";
 import { describe, expect, it } from "vitest";
 import { VENUE_PROGRAM_IDS, observeTransaction } from "@/lib/dex/venue-programs";
@@ -13,15 +14,16 @@ const MINT = mint.toBase58();
 const ACCOUNT = account.toBase58();
 const PROGRAM = program.toBase58();
 const BLOCK_TIME = 1_600_000_000;
+const disc = (name: string) => createHash("sha256").update(`global:${name}`).digest().subarray(0, 8);
 
-function confirmed(signer: PublicKey = wallet, programId: PublicKey = program) {
+function observed(data: Buffer, signer: PublicKey = wallet, programId: PublicKey = program) {
   return observeTransaction({
     blockTime: BLOCK_TIME,
     meta: { err: null, innerInstructions: [] },
     transaction: { message: {
       staticAccountKeys: [signer, mint, account, programId].map((key) => key.toBase58()),
       header: { numRequiredSignatures: 1 },
-      compiledInstructions: [{ programIdIndex: 3, accountKeyIndexes: [0, 2, 1], data: Buffer.alloc(8) }],
+      compiledInstructions: [{ programIdIndex: 3, accountKeyIndexes: [0, 2, 1], data }],
     } },
   });
 }
@@ -47,22 +49,42 @@ describe("assessPositionClose", () => {
   });
 
   it("rejects a transaction signed by someone else", () => {
-    expect(assessPositionClose({ ...base, transaction: confirmed(other) })).toEqual({ ok: false, reason: "wrong_signer" });
+    expect(assessPositionClose({ ...base, transaction: observed(disc("close_position"), other) })).toEqual({ ok: false, reason: "wrong_signer" });
   });
 
   it("rejects a transaction that does not call this venue program on the position", () => {
-    expect(assessPositionClose({ ...base, transaction: confirmed(wallet, other) })).toEqual({ ok: false, reason: "wrong_program" });
+    expect(assessPositionClose({ ...base, transaction: observed(disc("close_position"), wallet, other) })).toEqual({ ok: false, reason: "wrong_program" });
   });
 
-  it("rejects a position that still holds liquidity", () => {
-    expect(assessPositionClose({ ...base, transaction: confirmed(), account: openPosition(5n) })).toEqual({
-      ok: false, reason: "position_still_open",
+  it("rejects a touch-only instruction, a junk instruction, and a replayed open or add", () => {
+    expect(assessPositionClose({ ...base, transaction: observed(disc("increase_liquidity")) })).toEqual({ ok: false, reason: "wrong_program" });
+    expect(assessPositionClose({ ...base, transaction: observed(Buffer.alloc(8)) })).toEqual({ ok: false, reason: "wrong_program" });
+    expect(assessPositionClose({ ...base, transaction: observed(disc("open_position")) })).toEqual({ ok: false, reason: "wrong_program" });
+    expect(assessPositionClose({ ...base, transaction: observed(disc("open_position_v2")) })).toEqual({ ok: false, reason: "wrong_program" });
+  });
+
+  it("rejects a co-signer who is not the close authority", () => {
+    const transaction = observeTransaction({
+      blockTime: BLOCK_TIME,
+      meta: { err: null, innerInstructions: [] },
+      transaction: { message: {
+        staticAccountKeys: [wallet, other, mint, account, program].map((key) => key.toBase58()),
+        header: { numRequiredSignatures: 2 },
+        compiledInstructions: [{ programIdIndex: 4, accountKeyIndexes: [1, 3, 2], data: disc("close_position") }],
+      } },
     });
+    expect(assessPositionClose({ ...base, transaction })).toEqual({ ok: false, reason: "wrong_signer" });
   });
 
-  it("accepts a gone account or zero liquidity and uses the block time", () => {
-    const closedAt = new Date(BLOCK_TIME * 1000);
-    expect(assessPositionClose({ ...base, transaction: confirmed() })).toEqual({ ok: true, closedAt });
-    expect(assessPositionClose({ ...base, transaction: confirmed(), account: openPosition(0n) })).toEqual({ ok: true, closedAt });
+  it("rejects a position account that still exists, including zero liquidity", () => {
+    const transaction = observed(disc("close_position"));
+    expect(assessPositionClose({ ...base, transaction, account: openPosition(5n) })).toEqual({ ok: false, reason: "position_still_open" });
+    expect(assessPositionClose({ ...base, transaction, account: openPosition(0n) })).toEqual({ ok: false, reason: "position_still_open" });
+  });
+
+  it("accepts a burned account closed by its owner and uses the block time", () => {
+    expect(assessPositionClose({ ...base, transaction: observed(disc("close_position")) })).toEqual({
+      ok: true, closedAt: new Date(BLOCK_TIME * 1000),
+    });
   });
 });

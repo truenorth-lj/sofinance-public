@@ -1,6 +1,6 @@
 {
-  "id": "8a24e0b4-7cef-4ad5-90e9-6d6efe5d4a34",
-  "prevId": "a5137c37-6e06-49db-8686-390a12aad221",
+  "id": "d19a301c-2d80-484e-8821-7535a45981eb",
+  "prevId": "df6c6338-45e8-4a5c-8509-9d762dd54317",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -835,7 +835,7 @@
         },
         "rwa_apr_daily_chain_protocol_check": {
           "name": "rwa_apr_daily_chain_protocol_check",
-          "value": "(chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc')"
+          "value": "(chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm', 'byreal-clmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc')"
         },
         "rwa_apr_daily_algorithm_version_check": {
           "name": "rwa_apr_daily_algorithm_version_check",
@@ -1079,7 +1079,7 @@
         },
         "rwa_apr_latest_chain_protocol_check": {
           "name": "rwa_apr_latest_chain_protocol_check",
-          "value": "(chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc')"
+          "value": "(chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm', 'byreal-clmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc')"
         },
         "rwa_apr_latest_algorithm_version_check": {
           "name": "rwa_apr_latest_algorithm_version_check",
@@ -1494,7 +1494,7 @@
         },
         "rwa_pool_latest_chain_protocol_check": {
           "name": "rwa_pool_latest_chain_protocol_check",
-          "value": "(chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc')"
+          "value": "(chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm', 'byreal-clmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc')"
         },
         "rwa_pool_latest_pool_fee_apr_pct_check": {
           "name": "rwa_pool_latest_pool_fee_apr_pct_check",

@@ -16,8 +16,8 @@ const requestSchema = z.object({
 });
 
 const REJECTION: Record<CloseRejection, string> = {
-  bad_signature: "Transaction is not confirmed",
-  wrong_signer: "Transaction was not signed by this wallet",
+  bad_signature: "Transaction is not finalized",
+  wrong_signer: "Transaction was not signed by this position's owner",
   wrong_program: "Transaction does not close this position",
   position_still_open: "Position is still open",
 };
@@ -30,7 +30,8 @@ const tooMany = () => json({ error: "Too many requests. Please wait a minute." }
 });
 
 /**
- * Mark a history row closed only after the confirmed transaction checks out.
+ * Mark a history row closed only after the finalized transaction checks out.
+ * The signer must be the close or burn authority, and the position account must be gone.
  * A client-supplied mint and wallet is not enough: claims skip closed rows, so a forged
  * close would freeze another wallet's history and hide the position from stats.
  */
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
     if (row.wallet && row.wallet !== wallet) return json({ error: "Position belongs to a different wallet" }, 409);
     if (row.closedAt) return json({ ok: true });
     const connection = rpcConnection();
-    const raw = await connection.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    const raw = await connection.getTransaction(signature, { commitment: "finalized", maxSupportedTransactionVersion: 0 });
     const observed = observeTransaction(raw);
     if (!observed) return json({ error: REJECTION.bad_signature }, 400);
     if (!observed.signers.includes(wallet)) return json({ error: REJECTION.wrong_signer }, 400);
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
     try { accountKey = new PublicKey(row.positionAccount); } catch {
       return json({ error: REJECTION.wrong_program }, 400);
     }
-    const info = await connection.getAccountInfo(accountKey, "confirmed");
+    const info = await connection.getAccountInfo(accountKey, "finalized");
     const account = info ? { owner: info.owner.toBase58(), data: info.data } : null;
     const verdict = assessPositionClose({
       wallet, positionMint, positionAccount: row.positionAccount, programId: row.programId,
