@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClosedPositionsSection, type ClosedPositionRow } from "./closed-positions-section";
@@ -37,12 +37,12 @@ afterEach(async () => {
 });
 
 function render(rows: ClosedPositionRow[], includedKeys: Set<string>, onToggle: (key: string) => void) {
-  const wrapper = createElement(
-    NextIntlClientProvider,
-    { locale: "en", messages, children: createElement(ClosedPositionsSection, { rows, includedKeys, onToggle }) }
-  );
   act(() => {
-    root.render(wrapper);
+    root.render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ClosedPositionsSection rows={rows} includedKeys={includedKeys} onToggle={onToggle} />
+      </NextIntlClientProvider>
+    );
   });
 }
 

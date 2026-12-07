@@ -216,9 +216,14 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   const positionOptions = solanaPositions.map((position) => position.native);
   // One entry for every chain (unified positions). Tools and header come from the selected position's source.
   // "Other" positions are everything not read by the inline scan: registry DEXes on Solana and the other chain's binding.
-  const externalPositions = external?.positions ?? [];
-  const otherPositions: UnifiedPosition[] = [...(connected ? registry.positions : []), ...externalPositions];
-  const allPositions: UnifiedPosition[] = [...(connected ? solanaPositions : []), ...otherPositions];
+  const otherPositions: UnifiedPosition[] = useMemo(
+    () => [...(connected ? registry.positions : []), ...(external?.positions ?? [])],
+    [connected, registry.positions, external?.positions]
+  );
+  const allPositions: UnifiedPosition[] = useMemo(
+    () => [...(connected ? solanaPositions : []), ...otherPositions],
+    [connected, solanaPositions, otherPositions]
+  );
   // A registry DEX only names the sources ("Raydium CLMM · …") once it returned a position: with none, the Solana
   // options read exactly as on a Raydium-only page.
   const registryListed = registry.sourceIds.filter((id) => registry.positions.some((item) => item.source === id));
@@ -292,14 +297,14 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
         ? formatSmallLegMovesPriceMessage({ minority: poolLabel(quoteErrorOutputMint),
           majority: poolLabel(quoteErrorOutputMint === state.mintA ? state.mintB : state.mintA) })
         : error;
-  const figureKeys = !connected || !wallet ? [] : [
+  const figureKeys = useMemo(() => !connected || !wallet ? [] : [
     ...solanaPositions.filter((item) => !isClosed(item)).map((item) => item.key),
     ...registry.positions.filter((item) => !isClosed(item) && registry.capabilities(item)?.performance.supported).map((item) => item.key),
-  ];
+  ], [connected, wallet, solanaPositions, registry]);
   const figures = usePortfolioFigures(connected ? wallet || null : null, figureKeys, {
     refresh: reportsRefresh, paused: loadingDiscovery || (!discovery && !stateError && !discoveryError) || Boolean(registry.loading),
   });
-  const reportedKeys = new Set(figureKeys);
+  const reportedKeys = useMemo(() => new Set(figureKeys), [figureKeys]);
   const capabilitiesOf = (item: UnifiedPosition): SourceCapabilities => item.source === positionSource.id ? capabilitiesFor(positionSource, item)
     : registry.owns(item) ? registry.capabilities(item)! : capabilitiesFor(external!.source, item);
   const figuresOf = useCallback((item: UnifiedPosition): PositionFigures | null => {
