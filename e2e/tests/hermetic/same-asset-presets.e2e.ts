@@ -44,8 +44,10 @@ for (const width of [1280, 390]) {
     await page.getByRole("navigation", { name: "App" }).getByRole("link", { name: "Pools" }).click();
     await page.getByRole("button", { name: /^Open position in / }).first().waitFor();
 
+    // The sort menu's options also include "Protocol", so a substring label match hits both selects.
+    const protocol = page.locator("label", { has: page.locator("span.sr-only", { hasText: /^Protocol$/ }) }).locator("select");
     for (const venue of venues) {
-      await page.getByLabel("Protocol").selectOption({ label: venue.protocol });
+      await protocol.selectOption({ label: venue.protocol });
       const open = page.getByRole("button", { name: "Open position in SPCXx/SPCX", exact: true });
       await expect(open, `${venue.protocol} lists an SPCX pool`).toHaveCount(1);
       await open.click();
