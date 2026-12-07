@@ -122,7 +122,7 @@ export function OpenPositionModal({
         multiplierA: 1,
         multiplierB: 1,
       });
-    } catch (error) {
+    } catch {
       // Gracefully handle detection errors - same-asset features just won't show
       return null;
     }
