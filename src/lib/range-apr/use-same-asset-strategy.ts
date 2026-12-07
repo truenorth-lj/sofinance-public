@@ -33,7 +33,8 @@ export function useSameAssetStrategy(
   const applyStrategy = useCallback((strategy: SameAssetPresetStrategy) => {
     if (!sameAssetContext || selected === "custom") return;
     
-    const presets = generateSameAssetPresets(sameAssetContext, strategy);
+    // Cast to full type since we know it has all required fields at runtime
+    const presets = generateSameAssetPresets(sameAssetContext as SameAssetPairContext, strategy);
     const range = presets[selected as keyof typeof presets];
     if (!range) return;
     
