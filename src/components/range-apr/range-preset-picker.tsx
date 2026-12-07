@@ -1,7 +1,7 @@
 "use client";
 import "@/lib/engine-host";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { OpenRangePreset, OpenRangeUiPreset } from "@sofinance/engine/open-range-presets";
 import Link from "next/link";
@@ -21,7 +21,6 @@ import { InfoTip } from "../info-tip";
 import type { PoolRangeAprState } from "./use-pool-range-apr";
 import type { SameAssetPairContext, SameAssetPresetStrategy } from "@/lib/range-apr/same-asset-presets";
 import { formatPremiumBps, defaultSameAssetStrategy, generateSameAssetPresets } from "@/lib/range-apr/same-asset-presets";
-import { useState } from "react";
 
 const BAND = "text-[10px] tabular-nums text-smoke";
 const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream/70";
@@ -179,34 +178,39 @@ export function RangePresetPicker({
     ...presets.filter((item) => item.help).map((item) => ({ key: item.id, label: copy.about(item.shortLabel), text: copy.presetHelp(item.help!) })),
   ];
 
-  // Same-asset strategy selection
+  // Same-asset strategy selection: default strategy computed from premium
   const defaultStrategy = useMemo(() =>
     sameAssetContext ? defaultSameAssetStrategy(sameAssetContext.premiumBps) : null,
   [sameAssetContext]);
 
-  const [sameAssetStrategy, setSameAssetStrategy] = useState<SameAssetPresetStrategy | null>(defaultStrategy);
+  const [sameAssetStrategy, setSameAssetStrategy] = useState<SameAssetPresetStrategy | null>(null);
 
-  // Reset strategy when context changes
+  // Initialize strategy to default when context first appears (one-time setup)
+  const prevContextRef = useRef<SameAssetPairContext | null | undefined>(null);
   useEffect(() => {
-    if (sameAssetContext && defaultStrategy) {
+    if (sameAssetContext && sameAssetContext !== prevContextRef.current && defaultStrategy) {
       setSameAssetStrategy(defaultStrategy);
-    } else {
-      setSameAssetStrategy(null);
     }
+    prevContextRef.current = sameAssetContext;
   }, [sameAssetContext, defaultStrategy]);
 
-  // Generate ranges for same-asset pairs when strategy is selected
-  useEffect(() => {
-    if (!sameAssetContext || !sameAssetStrategy || selected === "custom") return;
+  // Handler to apply a strategy: generates ranges and updates min/max (never overwrites custom)
+  const applyStrategy = useCallback((strategy: SameAssetPresetStrategy) => {
+    if (!sameAssetContext || selected === "custom") return;
 
-    const presets = generateSameAssetPresets(sameAssetContext, sameAssetStrategy);
+    const presets = generateSameAssetPresets(sameAssetContext, strategy);
     const range = presets[selected as keyof typeof presets];
     if (!range) return;
 
-    // Update min/max prices
     onMinPrice(range.priceLower.toString());
     onMaxPrice(range.priceUpper.toString());
-  }, [sameAssetContext, sameAssetStrategy, selected, onMinPrice, onMaxPrice]);
+  }, [sameAssetContext, selected, onMinPrice, onMaxPrice]);
+
+  // Handle strategy button click
+  const handleStrategyChange = useCallback((strategy: SameAssetPresetStrategy) => {
+    setSameAssetStrategy(strategy);
+    applyStrategy(strategy);
+  }, [applyStrategy]);
 
   return (
     <>
@@ -227,13 +231,15 @@ export function RangePresetPicker({
               <button
                 key={strategy}
                 type="button"
-                onClick={() => setSameAssetStrategy(strategy)}
+                onClick={() => handleStrategyChange(strategy)}
+                disabled={selected === "custom"}
                 className={`flex-1 rounded-lg px-3 py-2 text-xs transition-colors ${
                   sameAssetStrategy === strategy
                     ? "bg-lemon text-ink font-semibold"
                     : "bg-white/5 text-cream/80 hover:bg-white/10"
-                }`}
+                } ${selected === "custom" ? "opacity-40 cursor-not-allowed" : ""}`}
                 title={copy.strategyExplain[strategy]}
+                data-testid={`same-asset-strategy-${strategy}`}
               >
                 <div className="font-medium">{copy.strategyLabels[strategy]}</div>
                 <div className="mt-0.5 text-[10px] opacity-80">{copy.strategyExplain[strategy]}</div>
