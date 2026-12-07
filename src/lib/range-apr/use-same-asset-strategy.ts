@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback } from "react";
 import type { OpenRangePreset } from "@sofinance/engine/open-range-presets";
 import { defaultSameAssetStrategy, generateSameAssetPresets, type SameAssetPairContext, type SameAssetPresetStrategy } from "./same-asset-presets";
 
@@ -20,15 +20,11 @@ export function useSameAssetStrategy(
     sameAssetContext ? defaultSameAssetStrategy(sameAssetContext.premiumBps) : null,
   [sameAssetContext]);
 
-  // Initialize strategy to default when context first appears (computed directly, not in effect)
-  const [sameAssetStrategy, setSameAssetStrategy] = useState<SameAssetPresetStrategy | null>(() => defaultStrategy);
-
-  // Update strategy when default changes (e.g., when modal first opens and context loads)
-  useEffect(() => {
-    if (defaultStrategy !== null && sameAssetStrategy === null) {
-      setSameAssetStrategy(defaultStrategy);
-    }
-  }, [defaultStrategy, sameAssetStrategy]);
+  // User-selected strategy (initially null, falls back to default for display)
+  const [userStrategy, setUserStrategy] = useState<SameAssetPresetStrategy | null>(null);
+  
+  // Effective strategy: user selection takes precedence, otherwise use computed default
+  const sameAssetStrategy = userStrategy ?? defaultStrategy;
 
   // Apply selected strategy to generate and set range prices
   const applyStrategy = useCallback((strategy: SameAssetPresetStrategy) => {
@@ -45,7 +41,7 @@ export function useSameAssetStrategy(
 
   // Handler for strategy button clicks
   const handleStrategyChange = useCallback((strategy: SameAssetPresetStrategy) => {
-    setSameAssetStrategy(strategy);
+    setUserStrategy(strategy);
     applyStrategy(strategy);
   }, [applyStrategy]);
 
