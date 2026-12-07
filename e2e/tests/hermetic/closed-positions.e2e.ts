@@ -43,7 +43,7 @@ test("checking a closed position adds its collected fees to the header", async (
   const fees = page.getByTestId("portfolio-cumulative-fees").locator("p").first();
   await expect(fees).toHaveText("$10.00");
   await expect(page.getByTestId("closed-positions-section")).toBeVisible();
-  await expect(page.getByText("SPCX / USDC")).toBeVisible();
+  await expect(page.locator("[data-testid=closed-position-row]:visible")).toContainText("SPCX / USDC");
   const checkbox = page.locator("[data-testid=closed-position-checkbox]:visible");
   await expect(checkbox).not.toBeChecked();
   if (existsSync(screenshots)) {
