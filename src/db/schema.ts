@@ -321,3 +321,24 @@ export const positionEntryPrices = pgTable("position_entry_prices", {
   check("position_entry_prices_status_check", sql`(status = 'ok' AND price_usd IS NOT NULL AND price_usd > 0 AND price_usd < 'Infinity'::numeric) OR (status = 'no_trade' AND price_usd IS NULL)`),
   check("position_entry_prices_trades_check", sql`jsonb_typeof(trades) = 'array' AND jsonb_array_length(trades) <= 3 AND (status = 'ok' OR trades = '[]'::jsonb)`),
 ]);
+
+export const walletPositions = pgTable("wallet_positions", {
+  wallet: text("wallet").notNull(),
+  positionMint: text("position_mint").notNull(),
+  venue: text("venue").notNull(),
+  poolId: text("pool_id").notNull(),
+  openedAt: timestamp("opened_at", { withTimezone: true, mode: "string" }),
+  closedAt: timestamp("closed_at", { withTimezone: true, mode: "string" }),
+  lifetimeFeesUsd: numeric("lifetime_fees_usd", { mode: "number" }),
+  lifetimeFeesRaw: jsonb("lifetime_fees_raw").$type<{ mintA: string; amountA: string; mintB: string; amountB: string } | null>(),
+  firstSeenAt: timestamp("first_seen_at", { withTimezone: true, mode: "string" }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.wallet, table.positionMint], name: "wallet_positions_pkey" }),
+  index("wallet_positions_wallet_idx").on(table.wallet),
+  index("wallet_positions_closed_idx").on(table.wallet, table.closedAt),
+  check("wallet_positions_keys_check", sql`wallet ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' AND position_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' AND pool_id ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'`),
+  check("wallet_positions_venue_check", sql`venue IN ('raydium-clmm', 'meteora-dlmm', 'orca-whirlpool', 'byreal')`),
+  check("wallet_positions_dates_check", sql`opened_at IS NULL OR closed_at IS NULL OR closed_at >= opened_at`),
+  check("wallet_positions_fees_check", sql`lifetime_fees_usd IS NULL OR lifetime_fees_usd >= 0`),
+]);

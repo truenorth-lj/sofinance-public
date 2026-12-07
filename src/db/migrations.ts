@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import type postgres from "postgres";
 
-const rwaTables = ["background_job_state", "rwa_apr_daily", "rwa_apr_latest", "rwa_feed_state", "rwa_pool_latest"];
+const rwaTables = ["background_job_state", "rwa_apr_daily", "rwa_apr_latest", "rwa_feed_state", "rwa_pool_latest", "wallet_positions"];
 const identifier = (value: string) => {
   if (!/^[a-z_][a-z0-9_]*$/.test(value)) throw new Error("Invalid migration schema");
   return value;
@@ -95,7 +95,7 @@ export async function runRwaMigrations(client: postgres.Sql, mode: "baseline" | 
     const count = await tableCount(connection, schema);
     if (mode === "baseline") {
       if (rows.length > 1) throw new Error("Baseline is only for the initial existing schema");
-      if (count !== rwaTables.length) throw new Error("Baseline requires all five existing RWA tables");
+      if (count !== rwaTables.length) throw new Error(`Baseline requires all ${rwaTables.length} existing RWA tables`);
       await client.begin(async (tx) => {
         const baseline = await verifyBaseline(tx, schema, folder);
         if (!rows.length) {
