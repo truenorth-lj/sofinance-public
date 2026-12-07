@@ -27,6 +27,7 @@ export function detectSameAssetPair(input: {
   const multiplierA = input.multiplierA ?? 1;
   const multiplierB = input.multiplierB ?? 1;
 
+  // buildSameAssetContext returns null if market price is invalid
   return buildSameAssetContext({
     tickCurrent: input.tickCurrent,
     sqrtPriceX64: input.sqrtPriceX64,

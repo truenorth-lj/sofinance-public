@@ -63,33 +63,37 @@ describe("buildSameAssetContext", () => {
 
   it("computes market price from sqrtPriceX64", () => {
     const context = buildSameAssetContext(SPCX_POOL);
-    expect(context.marketPriceBPerA).toBeGreaterThan(0);
+    expect(context).not.toBeNull();
+    expect(context!.marketPriceBPerA).toBeGreaterThan(0);
   });
 
   it("sets fair price to 1 for stock pairs", () => {
     const context = buildSameAssetContext(SPCX_POOL);
-    expect(context.fairPriceBPerA).toBe(1);
+    expect(context).not.toBeNull();
+    expect(context!.fairPriceBPerA).toBe(1);
   });
 
   it("computes premium correctly", () => {
     const context = buildSameAssetContext(SPCX_POOL);
+    expect(context).not.toBeNull();
     // Market is slightly above 1, so premium should be positive and small
-    expect(context.premiumBps).toBeGreaterThan(0);
-    expect(context.premiumBps).toBeLessThan(10);
+    expect(context!.premiumBps).toBeGreaterThan(0);
+    expect(context!.premiumBps).toBeLessThan(10);
   });
 
   it("includes all metadata", () => {
     const context = buildSameAssetContext(SPCX_POOL);
-    expect(context.wrappedSide).toBe("B");
-    expect(context.plainSymbol).toBe("SPCX");
-    expect(context.wrappedSymbol).toBe("SPCXx");
-    expect(context.tickSpacing).toBe(1);
+    expect(context).not.toBeNull();
+    expect(context!.wrappedSide).toBe("B");
+    expect(context!.plainSymbol).toBe("SPCX");
+    expect(context!.wrappedSymbol).toBe("SPCXx");
+    expect(context!.tickSpacing).toBe(1);
   });
 });
 
 describe("computeCenteredRange", () => {
   it("returns a range centered on the given price", () => {
-    const range = computeCenteredRange(1, 5, 6, 6, 1, 0);
+    const range = computeCenteredRange(1, 5, 6, 6, 1);
     expect(range.tickLower).toBeLessThan(0);
     expect(range.tickUpper).toBeGreaterThan(0);
     expect(range.priceLower).toBeCloseTo(0.9995, 4);
@@ -97,13 +101,13 @@ describe("computeCenteredRange", () => {
   });
 
   it("aligns ticks to tickSpacing", () => {
-    const range = computeCenteredRange(1, 30, 6, 6, 10, 0);
+    const range = computeCenteredRange(1, 30, 6, 6, 10);
     expect(Math.abs(range.tickLower % 10)).toBe(0);
     expect(Math.abs(range.tickUpper % 10)).toBe(0);
   });
 
   it("ensures tickUpper > tickLower", () => {
-    const range = computeCenteredRange(1, 1, 6, 6, 100, 0);
+    const range = computeCenteredRange(1, 1, 6, 6, 100);
     expect(range.tickUpper).toBeGreaterThan(range.tickLower);
   });
 });

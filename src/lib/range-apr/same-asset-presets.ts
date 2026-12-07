@@ -59,7 +59,8 @@ export function computeFairPriceBPerA(input: {
  */
 export function computePremiumBps(marketPrice: number, fairPrice: number): number {
   if (!Number.isFinite(marketPrice) || marketPrice <= 0 || !Number.isFinite(fairPrice) || fairPrice <= 0) {
-    throw new Error("Market and fair prices must be positive finite numbers");
+    // Return 0 premium when prices are invalid (graceful degradation)
+    return 0;
   }
   return ((marketPrice - fairPrice) / fairPrice) * 10_000;
 }
@@ -78,12 +79,17 @@ export function buildSameAssetContext(input: {
   wrappedSide: "A" | "B";
   plainSymbol: string;
   wrappedSymbol: string;
-}): SameAssetPairContext {
+}): SameAssetPairContext | null {
   const marketPriceBPerA = TickUtil.sqrtPriceX64ToPrice(
     new BN(input.sqrtPriceX64),
     input.decimalsA,
     input.decimalsB,
   ).toNumber();
+
+  // Return null if market price is invalid (graceful degradation)
+  if (!Number.isFinite(marketPriceBPerA) || marketPriceBPerA <= 0) {
+    return null;
+  }
 
   const fairPriceBPerA = computeFairPriceBPerA({
     multiplierA: input.multiplierA,
@@ -118,7 +124,6 @@ export function computeCenteredRange(
   decimalsA: number,
   decimalsB: number,
   tickSpacing: number,
-  tickCurrent: number,
 ): { tickLower: number; tickUpper: number; priceLower: number; priceUpper: number } {
   const fraction = halfWidthBps / 10_000;
   const priceLower = centerPrice * (1 - fraction);
@@ -174,7 +179,7 @@ export function computeCoverBothRange(
   const upperTick = exactTickFromUiPrice(priceUpper, decimalsA, decimalsB);
   const bounds = usableTickBounds(tickSpacing);
   
-  let tickLower = Math.max(bounds.min, Math.floor(lowerTick / tickSpacing) * tickSpacing);
+  const tickLower = Math.max(bounds.min, Math.floor(lowerTick / tickSpacing) * tickSpacing);
   let tickUpper = Math.min(bounds.max, Math.ceil(upperTick / tickSpacing) * tickSpacing);
   
   if (tickLower >= tickUpper) {
@@ -210,19 +215,19 @@ export function generateSameAssetPresets(
   standard: { tickLower: number; tickUpper: number; priceLower: number; priceUpper: number };
   wide: { tickLower: number; tickUpper: number; priceLower: number; priceUpper: number };
 } {
-  const { marketPriceBPerA, fairPriceBPerA, decimalsA, decimalsB, tickSpacing, tickCurrent } = context;
+  const { marketPriceBPerA, fairPriceBPerA, decimalsA, decimalsB, tickSpacing } = context;
 
   if (strategy === "market-centered") {
     return {
-      tight: computeCenteredRange(marketPriceBPerA, 5, decimalsA, decimalsB, tickSpacing, tickCurrent),
-      standard: computeCenteredRange(marketPriceBPerA, 30, decimalsA, decimalsB, tickSpacing, tickCurrent),
-      wide: computeCenteredRange(marketPriceBPerA, 100, decimalsA, decimalsB, tickSpacing, tickCurrent),
+      tight: computeCenteredRange(marketPriceBPerA, 5, decimalsA, decimalsB, tickSpacing),
+      standard: computeCenteredRange(marketPriceBPerA, 30, decimalsA, decimalsB, tickSpacing),
+      wide: computeCenteredRange(marketPriceBPerA, 100, decimalsA, decimalsB, tickSpacing),
     };
   } else if (strategy === "fair-centered") {
     return {
-      tight: computeCenteredRange(fairPriceBPerA, 5, decimalsA, decimalsB, tickSpacing, tickCurrent),
-      standard: computeCenteredRange(fairPriceBPerA, 30, decimalsA, decimalsB, tickSpacing, tickCurrent),
-      wide: computeCenteredRange(fairPriceBPerA, 100, decimalsA, decimalsB, tickSpacing, tickCurrent),
+      tight: computeCenteredRange(fairPriceBPerA, 5, decimalsA, decimalsB, tickSpacing),
+      standard: computeCenteredRange(fairPriceBPerA, 30, decimalsA, decimalsB, tickSpacing),
+      wide: computeCenteredRange(fairPriceBPerA, 100, decimalsA, decimalsB, tickSpacing),
     };
   } else {
     // cover-both
