@@ -75,8 +75,8 @@ describe("Same-asset strategy selection", () => {
     expect(onMinPrice).toHaveBeenCalled();
     expect(onMaxPrice).toHaveBeenCalled();
 
-    const minPrice = Number(onMinPrice.mock.calls[0]?.[0]);
-    const maxPrice = Number(onMaxPrice.mock.calls[0]?.[0]);
+    const minPrice = Number(onMinPrice.mock.calls.at(-1)?.[0]);
+    const maxPrice = Number(onMaxPrice.mock.calls.at(-1)?.[0]);
 
     // Market-centered tight (±5 bps around 1.00054)
     expect(minPrice).toBeCloseTo(1.00054 * 0.9995, 4);
@@ -107,8 +107,8 @@ describe("Same-asset strategy selection", () => {
     const button = container.querySelector('[data-testid="same-asset-strategy-fair-centered"]') as HTMLButtonElement;
     act(() => { button!.click(); });
 
-    const minPrice = Number(onMinPrice.mock.calls[0]?.[0]);
-    const maxPrice = Number(onMaxPrice.mock.calls[0]?.[0]);
+    const minPrice = Number(onMinPrice.mock.calls.at(-1)?.[0]);
+    const maxPrice = Number(onMaxPrice.mock.calls.at(-1)?.[0]);
 
     // Fair-centered tight (±5 bps around 1.0000)
     expect(minPrice).toBeCloseTo(1.0 * 0.9995, 4);
@@ -139,8 +139,8 @@ describe("Same-asset strategy selection", () => {
     const button = container.querySelector('[data-testid="same-asset-strategy-cover-both"]') as HTMLButtonElement;
     act(() => { button!.click(); });
 
-    const minPrice = Number(onMinPrice.mock.calls[0]?.[0]);
-    const maxPrice = Number(onMaxPrice.mock.calls[0]?.[0]);
+    const minPrice = Number(onMinPrice.mock.calls.at(-1)?.[0]);
+    const maxPrice = Number(onMaxPrice.mock.calls.at(-1)?.[0]);
 
     // Cover-both: spans 1.0000 to 1.00054 plus ±5 bps buffer
     expect(minPrice).toBeLessThan(1.0);
@@ -172,8 +172,8 @@ describe("Same-asset strategy selection", () => {
     const button = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
     act(() => { button?.click(); });
 
-    const minPrice = Number(onMinPrice.mock.calls[0]?.[0]);
-    const maxPrice = Number(onMaxPrice.mock.calls[0]?.[0]);
+    const minPrice = Number(onMinPrice.mock.calls.at(-1)?.[0]);
+    const maxPrice = Number(onMaxPrice.mock.calls.at(-1)?.[0]);
 
     // Should be aligned to tickSpacing=10 (Meteora bins)
     // Tick alignment may cause slightly wider ranges
@@ -234,8 +234,90 @@ describe("Same-asset strategy selection", () => {
     const button = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
     expect(button?.disabled).toBe(true);
 
-    // onMinPrice/onMaxPrice should not have been called (button is disabled)
+    // A custom width is the user's typed band: the strategy must not replace it, including on mount.
     expect(onMinPrice).not.toHaveBeenCalled();
     expect(onMaxPrice).not.toHaveBeenCalled();
+  });
+
+  it("applies the default strategy on mount (cover-both at 5.4 bps)", () => {
+    const onMinPrice = vi.fn();
+    const onMaxPrice = vi.fn();
+    act(() => {
+      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
+        presets: OPEN_RANGE_UI_PRESETS,
+        selected: "tight",
+        onSelect: vi.fn(),
+        minPrice: "",
+        maxPrice: "",
+        onMinPrice,
+        onMaxPrice,
+        apr: { status: "ready", data: payloadFixture() },
+        quotedRange: null,
+        capitalUsd: null,
+        showCustom: false,
+        sameAssetContext: SPCX_CONTEXT,
+      }) as ReactNode }));
+    });
+    const cover = container.querySelector('[data-testid="same-asset-strategy-cover-both"]') as HTMLButtonElement;
+    expect(cover.className).toContain("bg-lemon");
+    const minPrice = Number(onMinPrice.mock.calls[0]?.[0]);
+    const maxPrice = Number(onMaxPrice.mock.calls[0]?.[0]);
+    expect(minPrice).toBeLessThan(1);
+    expect(maxPrice).toBeGreaterThan(1.00054);
+  });
+
+  it("applies a range when the selected width is micro", () => {
+    const onMinPrice = vi.fn();
+    act(() => {
+      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
+        presets: OPEN_RANGE_UI_PRESETS,
+        selected: "micro",
+        onSelect: vi.fn(),
+        minPrice: "",
+        maxPrice: "",
+        onMinPrice,
+        onMaxPrice: vi.fn(),
+        apr: { status: "ready", data: payloadFixture() },
+        quotedRange: null,
+        capitalUsd: null,
+        showCustom: false,
+        sameAssetContext: SPCX_CONTEXT,
+      }) as ReactNode }));
+    });
+    expect(onMinPrice).toHaveBeenCalled();
+    expect(Number(onMinPrice.mock.calls.at(-1)?.[0])).toBeGreaterThan(0);
+    const button = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
+    act(() => { button.click(); });
+    expect(Number(onMinPrice.mock.calls.at(-1)?.[0])).toBeGreaterThan(0.99);
+  });
+
+  it("updates the highlighted default when the premium arrives after the first render", () => {
+    const renderAt = (premiumBps: number | null) => {
+      const context = premiumBps === null ? null : { ...SPCX_CONTEXT, premiumBps };
+      act(() => {
+        root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
+          presets: OPEN_RANGE_UI_PRESETS,
+          selected: "tight",
+          onSelect: vi.fn(),
+          minPrice: "",
+          maxPrice: "",
+          onMinPrice: vi.fn(),
+          onMaxPrice: vi.fn(),
+          apr: { status: "ready", data: payloadFixture() },
+          quotedRange: null,
+          capitalUsd: null,
+          showCustom: false,
+          sameAssetContext: context,
+        }) as ReactNode }));
+      });
+    };
+    renderAt(null);
+    expect(container.querySelector('[data-testid="same-asset-strategy-cover-both"]')).toBeNull();
+    renderAt(3);
+    const market = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
+    expect(market.className).toContain("bg-lemon");
+    renderAt(12);
+    const cover = container.querySelector('[data-testid="same-asset-strategy-cover-both"]') as HTMLButtonElement;
+    expect(cover.className).toContain("bg-lemon");
   });
 });

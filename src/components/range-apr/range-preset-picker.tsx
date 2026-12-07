@@ -19,7 +19,7 @@ import { GeckoTerminalAttribution } from "../gecko-terminal-attribution";
 import { isGeckoTerminalVolume } from "@/lib/gecko-attribution";
 import { InfoTip } from "../info-tip";
 import type { PoolRangeAprState } from "./use-pool-range-apr";
-import { useSameAssetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
+import { useSameAssetStrategy, type SameAssetPresetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
 
 const BAND = "text-[10px] tabular-nums text-smoke";
 const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream/70";
@@ -108,7 +108,7 @@ function Headline({ apr, sized, preview, selection, best, others }: {
 
 export function RangePresetPicker({
   presets, selected, onSelect, minPrice, maxPrice, onMinPrice, onMaxPrice, apr, quotedRange, capitalUsd,
-  showCustom = true, unavailable = {}, sameAssetContext,
+  showCustom = true, unavailable = {}, sameAssetContext, sameAssetStrategy: controlledStrategy, applyStrategy,
 }: {
   presets: readonly OpenRangeUiPreset[];
   selected: OpenRangePreset;
@@ -128,6 +128,9 @@ export function RangePresetPicker({
   unavailable?: Partial<Record<OpenRangeUiPreset["id"], string>>;
   /** Same-asset pair context (market price, fair 1:1, premium) when applicable. */
   sameAssetContext?: { marketPriceBPerA: number; premiumBps: number; tickSpacing: number } | null;
+  /** Highlight owned by the parent. When set with `applyStrategy`, the parent applies the band. */
+  sameAssetStrategy?: SameAssetPresetStrategy;
+  applyStrategy?: (strategy: SameAssetPresetStrategy) => void;
 }) {
   const locale = useLocale();
   const copy = OPEN_COPY[locale].picker;
@@ -177,13 +180,11 @@ export function RangePresetPicker({
     ...presets.filter((item) => item.help).map((item) => ({ key: item.id, label: copy.about(item.shortLabel), text: copy.presetHelp(item.help!) })),
   ];
 
-  // Same-asset strategy selection via custom hook
-  const { sameAssetStrategy, handleStrategyChange } = useSameAssetStrategy(
-    sameAssetContext,
-    selected,
-    onMinPrice,
-    onMaxPrice,
-  );
+  // The parent owns the strategy when it passes applyStrategy (one highlight, one request).
+  // Otherwise this picker applies the default on mount, including a premium that arrives later.
+  const owned = useSameAssetStrategy(applyStrategy ? null : sameAssetContext as Parameters<typeof useSameAssetStrategy>[0], selected, onMinPrice, onMaxPrice);
+  const sameAssetStrategy = controlledStrategy ?? owned.sameAssetStrategy;
+  const handleStrategyChange = applyStrategy ?? owned.applyStrategy;
 
   return (
     <>
@@ -199,14 +200,14 @@ export function RangePresetPicker({
               `${sameAssetContext.premiumBps >= 0 ? "+" : "−"}${Math.abs(sameAssetContext.premiumBps).toFixed(1)} bps`,
             )}
           </div>
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 grid grid-cols-3 gap-1.5">
             {(["market-centered", "fair-centered", "cover-both"] as const).map((strategy) => (
               <button
                 key={strategy}
                 type="button"
                 onClick={() => handleStrategyChange(strategy)}
                 disabled={selected === "custom"}
-                className={`flex-1 rounded-lg px-3 py-2 text-xs transition-colors ${
+                className={`min-w-0 rounded-lg px-1.5 py-2 text-center text-[11px] leading-tight transition-colors sm:text-xs ${
                   sameAssetStrategy === strategy
                     ? "bg-lemon text-ink font-semibold"
                     : "bg-white/5 text-cream/80 hover:bg-white/10"
@@ -214,7 +215,7 @@ export function RangePresetPicker({
                 title={copy.strategyExplain[strategy]}
                 data-testid={`same-asset-strategy-${strategy}`}
               >
-                <div className="font-medium">{copy.strategyLabels[strategy]}</div>
+                <div className="whitespace-nowrap font-medium">{copy.strategyLabels[strategy]}</div>
                 <div className="mt-0.5 text-[10px] opacity-80">{copy.strategyExplain[strategy]}</div>
               </button>
             ))}

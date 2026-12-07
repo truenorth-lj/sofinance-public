@@ -7,6 +7,7 @@ import {
   computeCoverBothRange,
   defaultSameAssetStrategy,
   formatPremiumBps,
+  sameAssetRangeFor,
   strategyExplanation,
   type SameAssetPairContext,
 } from "./same-asset-presets";
@@ -186,6 +187,33 @@ describe("formatPremiumBps", () => {
 
   it("formats zero", () => {
     expect(formatPremiumBps(0)).toBe("+0.0 bps");
+  });
+});
+
+describe("sameAssetRangeFor", () => {
+  const context: SameAssetPairContext = {
+    marketPriceBPerA: 1.00054,
+    fairPriceBPerA: 1,
+    premiumBps: 5.4,
+    tickSpacing: 1,
+    decimalsA: 6,
+    decimalsB: 6,
+    tickCurrent: 54,
+    sqrtPriceX64: "18446744073710000000",
+    wrappedSide: "B",
+    plainSymbol: "SPCX",
+    wrappedSymbol: "SPCXx",
+  };
+
+  it("includes micro, so a Best = Micro click has a band", () => {
+    const market = sameAssetRangeFor(context, "market-centered", "micro");
+    const cover = sameAssetRangeFor(context, "cover-both", "micro");
+    expect(market).not.toBeNull();
+    expect(market!.tickUpper - market!.tickLower).toBe(4);
+    expect(cover!.tickUpper).toBeGreaterThan(cover!.tickLower);
+    expect(cover!.priceLower).toBeLessThan(1);
+    expect(cover!.priceUpper).toBeGreaterThan(1.00054);
+    expect(sameAssetRangeFor(context, "market-centered", "custom")).toBeNull();
   });
 });
 

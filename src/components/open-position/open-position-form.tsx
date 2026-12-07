@@ -35,6 +35,8 @@ export type OpenFormRange = {
   showCustom: boolean;
   unavailable?: Partial<Record<OpenRangeUiPreset["id"], string>>;
   sameAssetContext?: { marketPriceBPerA: number; premiumBps: number; tickSpacing: number } | null;
+  sameAssetStrategy?: "market-centered" | "fair-centered" | "cover-both";
+  applyStrategy?: (strategy: "market-centered" | "fair-centered" | "cover-both") => void;
 };
 
 /**
@@ -168,11 +170,14 @@ export function OpenPositionFormFields({
           showCustom={range.showCustom}
           unavailable={range.unavailable}
           sameAssetContext={range.sameAssetContext}
+          sameAssetStrategy={range.sameAssetStrategy}
+          applyStrategy={range.applyStrategy}
         />
       ) : rangeSlot}
 
       {parityCenter ? <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-xs text-cream/80">
         <input type="checkbox" checked={parityCenter.checked} disabled={parityCenter.disabled}
+          data-testid="center-on-fair-price"
           onChange={(event) => parityCenter.onChange(event.target.checked)} className="size-4 accent-lemon" />
         {copy.center(parityCenter)}
       </label> : null}

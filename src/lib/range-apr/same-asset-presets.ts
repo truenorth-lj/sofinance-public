@@ -4,7 +4,7 @@ import BN from "bn.js";
 import { TickUtil } from "@sofinance/engine/protocols/raydium/liquidity-math";
 import { uiPriceBPerAFromTick } from "@sofinance/engine/position-performance-math";
 import { exactTickFromUiPrice, usableTickBounds } from "@sofinance/engine/range-apr/tick-math";
-import { nearestBoundary } from "@sofinance/engine/range-apr/micro-range";
+import { microRangeFromExactTick, nearestBoundary } from "@sofinance/engine/range-apr/micro-range";
 
 /**
  * Same-asset pair context for range preset computation. Includes the market price, the fair 1:1 price,
@@ -201,6 +201,41 @@ export function computeCoverBothRange(
  */
 export type SameAssetPresetStrategy = "market-centered" | "fair-centered" | "cover-both";
 
+/** Width buttons the open form offers. `micro` is ±2 steps; the others are basis-point half-widths. */
+export type SameAssetWidth = "micro" | "tight" | "standard" | "wide";
+
+export type SameAssetBand = { tickLower: number; tickUpper: number; priceLower: number; priceUpper: number };
+
+const WIDTH_HALF_BPS: Record<Exclude<SameAssetWidth, "micro">, number> = { tight: 5, standard: 30, wide: 100 };
+
+function pricesOf(tickLower: number, tickUpper: number, decimalsA: number, decimalsB: number): SameAssetBand {
+  return {
+    tickLower,
+    tickUpper,
+    priceLower: uiPriceBPerAFromTick(tickLower, decimalsA, decimalsB),
+    priceUpper: uiPriceBPerAFromTick(tickUpper, decimalsA, decimalsB),
+  };
+}
+
+/** Micro on a CLMM grid: ±2 tick-spacing steps around the centre price. */
+function centeredMicro(centerPrice: number, decimalsA: number, decimalsB: number, tickSpacing: number): SameAssetBand {
+  const micro = microRangeFromExactTick(exactTickFromUiPrice(centerPrice, decimalsA, decimalsB), tickSpacing);
+  return pricesOf(micro.tickLower, micro.tickUpper, decimalsA, decimalsB);
+}
+
+/** Cover-both micro: the span of fair and market, plus 2 tick spacings on each side. */
+function coverMicro(context: SameAssetPairContext): SameAssetBand {
+  const span = computeCoverBothRange(context, 0);
+  const pad = 2 * context.tickSpacing;
+  const bounds = usableTickBounds(context.tickSpacing);
+  let tickLower = Math.max(bounds.min, span.tickLower - pad);
+  let tickUpper = Math.min(bounds.max, span.tickUpper + pad);
+  tickLower = Math.floor(tickLower / context.tickSpacing) * context.tickSpacing;
+  tickUpper = Math.ceil(tickUpper / context.tickSpacing) * context.tickSpacing;
+  if (tickLower >= tickUpper) tickUpper = tickLower + context.tickSpacing;
+  return pricesOf(tickLower, tickUpper, context.decimalsA, context.decimalsB);
+}
+
 /**
  * Generate range presets for a same-asset pair.
  * - market-centered: centered on the current market price
@@ -212,33 +247,33 @@ export type SameAssetPresetStrategy = "market-centered" | "fair-centered" | "cov
 export function generateSameAssetPresets(
   context: SameAssetPairContext,
   strategy: SameAssetPresetStrategy,
-): {
-  tight: { tickLower: number; tickUpper: number; priceLower: number; priceUpper: number };
-  standard: { tickLower: number; tickUpper: number; priceLower: number; priceUpper: number };
-  wide: { tickLower: number; tickUpper: number; priceLower: number; priceUpper: number };
-} {
+): Record<SameAssetWidth, SameAssetBand> {
   const { marketPriceBPerA, fairPriceBPerA, decimalsA, decimalsB, tickSpacing } = context;
+  const center = strategy === "fair-centered" ? fairPriceBPerA : marketPriceBPerA;
+  const band = (halfWidthBps: number) => strategy === "cover-both"
+    ? computeCoverBothRange(context, halfWidthBps)
+    : computeCenteredRange(center, halfWidthBps, decimalsA, decimalsB, tickSpacing);
+  return {
+    tight: band(WIDTH_HALF_BPS.tight),
+    standard: band(WIDTH_HALF_BPS.standard),
+    wide: band(WIDTH_HALF_BPS.wide),
+    micro: strategy === "cover-both"
+      ? coverMicro(context)
+      : centeredMicro(center, decimalsA, decimalsB, tickSpacing),
+  };
+}
 
-  if (strategy === "market-centered") {
-    return {
-      tight: computeCenteredRange(marketPriceBPerA, 5, decimalsA, decimalsB, tickSpacing),
-      standard: computeCenteredRange(marketPriceBPerA, 30, decimalsA, decimalsB, tickSpacing),
-      wide: computeCenteredRange(marketPriceBPerA, 100, decimalsA, decimalsB, tickSpacing),
-    };
-  } else if (strategy === "fair-centered") {
-    return {
-      tight: computeCenteredRange(fairPriceBPerA, 5, decimalsA, decimalsB, tickSpacing),
-      standard: computeCenteredRange(fairPriceBPerA, 30, decimalsA, decimalsB, tickSpacing),
-      wide: computeCenteredRange(fairPriceBPerA, 100, decimalsA, decimalsB, tickSpacing),
-    };
-  } else {
-    // cover-both
-    return {
-      tight: computeCoverBothRange(context, 5),
-      standard: computeCoverBothRange(context, 30),
-      wide: computeCoverBothRange(context, 100),
-    };
-  }
+/**
+ * One band for the width button and the strategy the user (or the default) picked.
+ * `custom` has no strategy band. `micro` is included, so a Best = Micro click still has a range.
+ */
+export function sameAssetRangeFor(
+  context: SameAssetPairContext,
+  strategy: SameAssetPresetStrategy,
+  width: string,
+): SameAssetBand | null {
+  if (width !== "micro" && width !== "tight" && width !== "standard" && width !== "wide") return null;
+  return generateSameAssetPresets(context, strategy)[width];
 }
 
 /**
@@ -271,7 +306,7 @@ export function strategyExplanation(strategy: SameAssetPresetStrategy): string {
     case "market-centered":
       return "Narrow range around market price: higher fee share, but goes out of range if the premium drifts.";
     case "fair-centered":
-      return "Centered on 1:1: only earns fees if the price reverts to fair value.";
+      return "Centered on 1:1: only collects fees if the price reverts to fair value.";
     case "cover-both":
       return "Spans fair and market: captures trades in both directions, wider than market-centered alone.";
   }
