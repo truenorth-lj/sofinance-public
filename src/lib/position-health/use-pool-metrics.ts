@@ -28,12 +28,19 @@ export function usePoolMetrics(): PoolMetricsCache | null {
         }
 
         const data: RwaPairsResponse = await response.json();
-        if (mounted && data.pairs) {
+        if (mounted && data.pairs && Array.isArray(data.pairs)) {
           setCache(buildPoolMetricsCache(data.pairs));
+        } else {
+          // Invalid response structure
+          if (mounted) setCache(new Map());
         }
-      } catch {
+      } catch (error) {
         // On error, return empty cache (no health checks shown)
         if (mounted) setCache(new Map());
+        // Silently fail - health checks are optional
+        if (typeof console !== "undefined" && console.error) {
+          console.error("[usePoolMetrics] Failed to fetch pool metrics:", error);
+        }
       }
     }
 

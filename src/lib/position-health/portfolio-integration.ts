@@ -37,9 +37,14 @@ export type PoolMetricsEntry = {
 export function buildPoolMetricsCache(pairs: RwaPairRow[]): PoolMetricsCache {
   const cache = new Map<string, PoolMetricsEntry>();
 
+  if (!Array.isArray(pairs)) return cache;
+
   // Group pairs by token pair (symbolA + symbolB) to find alternatives
   const pairGroups = new Map<string, RwaPairRow[]>();
   for (const pair of pairs) {
+    // Skip invalid entries
+    if (!pair || typeof pair.poolAddress !== "string" || !pair.symbolA || !pair.symbolB) continue;
+    
     const pairKey = [pair.symbolA, pair.symbolB].sort().join("/");
     const group = pairGroups.get(pairKey) ?? [];
     group.push(pair);
@@ -48,25 +53,28 @@ export function buildPoolMetricsCache(pairs: RwaPairRow[]): PoolMetricsCache {
 
   // Build cache entries
   for (const pair of pairs) {
+    // Skip invalid entries
+    if (!pair || typeof pair.poolAddress !== "string" || !pair.symbolA || !pair.symbolB) continue;
+    
     const pairKey = [pair.symbolA, pair.symbolB].sort().join("/");
     const alternativesGroup = pairGroups.get(pairKey) ?? [];
 
     cache.set(pair.poolAddress, {
-      tvlUsd: pair.tvlUsd,
-      fees24hUsd: pair.fees24hUsd,
-      feeTierBps: pair.feeTierBps,
+      tvlUsd: pair.tvlUsd ?? 0,
+      fees24hUsd: pair.fees24hUsd ?? 0,
+      feeTierBps: pair.feeTierBps ?? 0,
       symbolA: pair.symbolA,
       symbolB: pair.symbolB,
       multiplierA: pair.multiplierA,
       multiplierB: pair.multiplierB,
       alternatives: alternativesGroup
-        .filter((alt) => alt.poolAddress !== pair.poolAddress)
+        .filter((alt) => alt && alt.poolAddress !== pair.poolAddress)
         .map((alt) => ({
           poolId: alt.poolAddress,
           protocol: alt.protocol,
-          tvlUsd: alt.tvlUsd,
-          fees24hUsd: alt.fees24hUsd,
-          feeTierBps: alt.feeTierBps,
+          tvlUsd: alt.tvlUsd ?? 0,
+          fees24hUsd: alt.fees24hUsd ?? 0,
+          feeTierBps: alt.feeTierBps ?? 0,
         })),
     });
   }
