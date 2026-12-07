@@ -126,6 +126,9 @@ describe("blog content", () => {
     }
     expect(article?.body).toContain("Fees not guaranteed");
     expect(article?.body).not.toMatch(/\b(earn|yield|apy|backtest|risk-free|auto-rebalance|re-center)\b/i);
+    const poolCta = "[See this pool's fee estimate →](/pools/tsla-tslax?utm_source=blog&utm_medium=cta&utm_content=how-to-provide-liquidity-raydium-orca-meteora)";
+    expect(article?.body).toContain(poolCta);
+    expect(article?.body.split(poolCta).length - 1).toBe(2);
     const graph = blogArticleJsonLd(article!)["@graph"] as Array<Record<string, unknown>>;
     const faqPage = graph.find((node) => node["@type"] === "FAQPage");
     expect(faqPage?.["@id"]).toBe(
@@ -210,7 +213,9 @@ describe("blog content", () => {
     expect(article?.body).toContain(`/blog/${slug}/share-nav-curves.png`);
     expect(article?.body).toContain(`/blog/${slug}/alpha-mdd-dashboard.png`);
     expect(article?.body).not.toContain("[Insert Chart");
-    expect(article?.body).not.toContain("utm_source");
+    const poolCta = `[See this pool's fee estimate →](/pools/spcx-spcxx-raydium-1bps?utm_source=blog&utm_medium=cta&utm_content=${slug})`;
+    expect(article?.body).toContain(poolCta);
+    expect(article?.body.split(poolCta).length - 1).toBe(2);
     expect(article?.body).not.toMatch(/\bLJ\b/);
     const copy = [article!.title, article!.description, article!.hero.alt, article!.body].join("\n");
     const stripped = copy.replaceAll("Fees not guaranteed", "");
