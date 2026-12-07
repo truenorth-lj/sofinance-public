@@ -1,3 +1,17 @@
 {
-  "language": "Language"
+  "language": "Language",
+  "positionHealth": {
+    "outOfRangeAbove": "Out of range: market {marketPrice}, range {lower}–{upper}",
+    "outOfRangeBelow": "Out of range: market {marketPrice}, range {lower}–{upper}",
+    "nearEdgeAbove": "Near upper bound ({distanceBps} bps)",
+    "nearEdgeBelow": "Near lower bound ({distanceBps} bps)",
+    "narrowCoverage": "Only {coverage}% of recent prices covered",
+    "deadPool": "Low activity: TVL ${tvl}, fees ${fees}/24h",
+    "betterPool": "{protocol} has {ratio}x higher fee activity",
+    "suggestedRange": "Suggested range: {lower}–{upper}",
+    "rebalance": "Rebalance",
+    "viewAlternative": "View alternative",
+    "coverage": "Covered {coverage}% of last {period}",
+    "historicalCoverage": "Would cover {coverage}% of recent prices"
+  }
 }

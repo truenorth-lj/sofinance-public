@@ -1,3 +1,17 @@
 {
-  "language": "语言"
+  "language": "语言",
+  "positionHealth": {
+    "outOfRangeAbove": "超出范围：市价 {marketPrice}，范围 {lower}–{upper}",
+    "outOfRangeBelow": "超出范围：市价 {marketPrice}，范围 {lower}–{upper}",
+    "nearEdgeAbove": "接近上限（{distanceBps} 基点）",
+    "nearEdgeBelow": "接近下限（{distanceBps} 基点）",
+    "narrowCoverage": "仅覆盖 {coverage}% 的近期价格",
+    "deadPool": "活跃度低：TVL ${tvl}，24小时手续费 ${fees}",
+    "betterPool": "{protocol} 的手续费活跃度高 {ratio} 倍",
+    "suggestedRange": "建议范围：{lower}–{upper}",
+    "rebalance": "调整范围",
+    "viewAlternative": "查看替代方案",
+    "coverage": "覆盖近 {period} 的 {coverage}%",
+    "historicalCoverage": "预计覆盖 {coverage}% 的近期价格"
+  }
 }
