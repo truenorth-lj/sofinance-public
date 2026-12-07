@@ -107,6 +107,7 @@ export async function POST(request: Request) {
     return json({ closedPositions });
   } catch (error) {
     if (error instanceof z.ZodError) return json({ error: "Invalid request" }, 400);
-    return json({ error: "Failed to fetch closed positions" }, 500);
+    // Best-effort: a missing database must not fail the portfolio page.
+    return json({ closedPositions: [] });
   }
 }

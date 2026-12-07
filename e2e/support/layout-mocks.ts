@@ -73,6 +73,7 @@ export async function installLayoutMocks(context: BrowserContext, owner: string,
     // One captured Raydium range answer stands in for every Solana pool (the layout, not the numbers, is under test).
     if (path === "/api/pool-range-apr") return route.fulfill(json({ ...RANGE_APR, poolId: url.searchParams.get("poolId") }));
     if (path === "/api/pool-daily-apr") return route.fulfill(json(dailyAprSeries(url.searchParams.get("poolId"))));
+    if (path === "/api/closed-positions") return route.fulfill(json({ closedPositions: [] }));
     // Anything else (performance, quotes, Robinhood Chain reads) answers like an unavailable upstream: the
     // panels then show their plain error copy, which has to fit a phone too. Never the real server or RPC.
     unmocked.add(`${route.request().method()} ${path}`);
