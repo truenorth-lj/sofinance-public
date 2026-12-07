@@ -197,7 +197,7 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: true,
         sameAssetContext: SPCX_CONTEXT,
-      })}));
+      })));
     });
 
     const marketBtn = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
