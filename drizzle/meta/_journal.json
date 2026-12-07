@@ -45,10 +45,10 @@
       "breakpoints": true
     },
     {
-      "idx": 6,
+      "idx": 7,
       "version": "7",
       "when": 1796634362138,
-      "tag": "0006_fuzzy_micromacro",
+      "tag": "0007_wallet_positions",
       "breakpoints": true
     }
   ]
