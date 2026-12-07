@@ -33,6 +33,7 @@ import { useTxWallet } from "../use-tx-wallet";
 import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
 import { unitCenterWithCurrentFallback } from "@/lib/open-range-center";
+import { detectSameAssetPair } from "@/lib/range-apr/same-asset-detection";
 
 /** Slippage for the swap legs of an open (code constant; PR10 rule: no new env flags). */
 const OPEN_SLIPPAGE_BPS = 50;
@@ -188,6 +189,22 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
     : apr instanceof Error ? { status: "error", message: apr.message }
     : { status: "ready", data: apr };
   const pickerSelected = preset?.id ?? "standard";
+  
+  // Detect same-asset pairs and build context for preset display
+  const sameAssetContext = useMemo(() => {
+    if (!apr || apr instanceof Error || !payload) return null;
+    return detectSameAssetPair({
+      symbolA: pool.symbolA,
+      symbolB: pool.symbolB,
+      tickCurrent: apr.pool.tickCurrent,
+      sqrtPriceX64: String(apr.model.currentSqrt),
+      decimalsA: apr.pool.decimalsA,
+      decimalsB: apr.pool.decimalsB,
+      tickSpacing: apr.pool.tickSpacing,
+      multiplierA: 1,
+      multiplierB: 1,
+    });
+  }, [pool.symbolA, pool.symbolB, apr, payload]);
 
   let raw: bigint | null = null;
   let problem = "";
@@ -326,6 +343,7 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
         capitalUsd: null,
         showCustom: false,
         unavailable,
+        sameAssetContext,
       }}
       parityCenter={canCenterOnParity ? { checked: centerOnParity, onChange: setCenterOnParity, disabled: tx.locked, mintA: pool.mintA, mintB: pool.mintB } : undefined}
       rangeHint={!rangesError && payload && presets.length > 0 && !presets.some((item) => item.available)

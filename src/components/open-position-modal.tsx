@@ -31,6 +31,7 @@ import { solscanTxUrl } from "@/lib/format/explorer";
 import { formatUtcTime } from "@/lib/format/datetime";
 import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
+import { detectSameAssetPair } from "@/lib/range-apr/same-asset-detection";
 
 type FieldName = "Token A" | "Token B" | "Aligned range" | "Status" | "Quote validity" | "Total cost" | "Refundable rent (NFT)"
   | "Wallet token account rent" | "Non-refundable rent" | "Network fee (est.)" | "Wallet SOL" | "Protocol fee";
@@ -104,6 +105,23 @@ export function OpenPositionModal({
   const c = useOpenPositionController(pair);
   const solUsdcRate = useSolUsdcPrice();
   const rangeApr = usePoolRangeApr(pair.poolAddress);
+  
+  // Detect same-asset pairs and build context for preset display
+  const sameAssetContext = useMemo(() => {
+    if (rangeApr.status !== "ready") return null;
+    return detectSameAssetPair({
+      symbolA: pair.symbolA,
+      symbolB: pair.symbolB,
+      tickCurrent: rangeApr.data.pool.tickCurrent,
+      sqrtPriceX64: String(rangeApr.data.model.currentSqrt),
+      decimalsA: rangeApr.data.pool.decimalsA,
+      decimalsB: rangeApr.data.pool.decimalsB,
+      tickSpacing: rangeApr.data.pool.tickSpacing,
+      // Stock pairs default to multiplier 1; LST multipliers would come from metadata
+      multiplierA: 1,
+      multiplierB: 1,
+    });
+  }, [pair.symbolA, pair.symbolB, rangeApr]);
   // Rank ranges for the amount being typed. Re-pricing is local (the payload carries the model), and the
   // value is debounced so the Best button does not flicker on every keystroke.
   const typedAmount = Number(c.amount);
@@ -306,6 +324,7 @@ export function OpenPositionModal({
         quotedRange,
         capitalUsd,
         showCustom: true,
+        sameAssetContext,
       }}
       parityCenter={{ checked: c.centerOnParity, onChange: c.changeCenterOnParity, disabled: c.busy || c.rangePreset === "custom", mintA: pair.mintA, mintB: pair.mintB }}
       rangeHint={rangeHint ? (

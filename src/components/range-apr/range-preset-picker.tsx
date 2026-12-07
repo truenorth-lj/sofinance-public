@@ -19,6 +19,8 @@ import { GeckoTerminalAttribution } from "../gecko-terminal-attribution";
 import { isGeckoTerminalVolume } from "@/lib/gecko-attribution";
 import { InfoTip } from "../info-tip";
 import type { PoolRangeAprState } from "./use-pool-range-apr";
+import type { SameAssetPairContext } from "@/lib/range-apr/same-asset-presets";
+import { formatPremiumBps } from "@/lib/range-apr/same-asset-presets";
 
 const BAND = "text-[10px] tabular-nums text-smoke";
 const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream/70";
@@ -107,7 +109,7 @@ function Headline({ apr, sized, preview, selection, best, others }: {
 
 export function RangePresetPicker({
   presets, selected, onSelect, minPrice, maxPrice, onMinPrice, onMaxPrice, apr, quotedRange, capitalUsd,
-  showCustom = true, unavailable = {},
+  showCustom = true, unavailable = {}, sameAssetContext,
 }: {
   presets: readonly OpenRangeUiPreset[];
   selected: OpenRangePreset;
@@ -125,6 +127,8 @@ export function RangePresetPicker({
   showCustom?: boolean;
   /** Venue caps (e.g. Meteora 70 bins) that hide a preset from Best and disable its button. */
   unavailable?: Partial<Record<OpenRangeUiPreset["id"], string>>;
+  /** Same-asset pair context (market price, fair 1:1, premium) when applicable. */
+  sameAssetContext?: SameAssetPairContext | null;
 }) {
   const locale = useLocale();
   const copy = OPEN_COPY[locale].picker;
@@ -180,6 +184,14 @@ export function RangePresetPicker({
         <span>{copy.priceRange}</span>
         {tips.map((tip) => <InfoTip key={tip.key} label={tip.label}>{tip.text}</InfoTip>)}
       </div>
+      {sameAssetContext && (
+        <div className="mt-1.5 text-[11px] leading-5 text-cream/70">
+          {copy.sameAssetPrice(
+            sameAssetContext.marketPriceBPerA.toFixed(5),
+            formatPremiumBps(sameAssetContext.premiumBps)
+          )}
+        </div>
+      )}
       <div className="mt-2 space-y-2" role="group" aria-label={copy.presetsAria}>
         {best ? (
           <div className="relative">
