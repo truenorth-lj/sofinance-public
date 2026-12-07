@@ -55,14 +55,20 @@ export async function orcaPoolDailyApr(poolId: string, deps: OrcaDailyAprDeps = 
       return { tvl: new Map(), problem: "the stored daily TVL could not be read" };
     }
   };
-  const [pool, volume, createdAtSeconds, stored] = await Promise.all([
+  // One GeckoTerminal call per request while the pool is old: the creation day can only fall inside the window when
+  // GeckoTerminal has fewer candles than the window holds, and only then is the pool asked when it was created.
+  const volumeAndCreation = async () => {
+    const volume = await geckoJson(fetcher, geckoOhlcvUrl("solana", poolId, "day", { limit: DAILY_APR_DAYS, currency: "usd" }));
+    const volumes = volume.ok ? parseGeckoDailyVolumes(volume.body) : [];
+    const createdAtSeconds = volumes.length > 0 && volumes.length < DAILY_APR_DAYS ? await geckoCreatedAtSeconds(fetcher, poolId) : null;
+    return { volume, volumes, createdAtSeconds };
+  };
+  const [pool, { volume, volumes, createdAtSeconds }, stored] = await Promise.all([
     orcaPool().then((summary) => ({ ok: true as const, summary }), (error: unknown) => ({ ok: false as const, reason: error instanceof Error ? error.message : "pool read failed" })),
-    geckoJson(fetcher, geckoOhlcvUrl("solana", poolId, "day", { limit: DAILY_APR_DAYS, currency: "usd" })),
-    geckoCreatedAtSeconds(fetcher, poolId),
+    volumeAndCreation(),
     storedTvl(),
   ]);
   const summary = pool.ok ? pool.summary : null;
-  const volumes = volume.ok ? parseGeckoDailyVolumes(volume.body) : [];
   if (!summary && volumes.length === 0) {
     throw new DexError("UPSTREAM", `Orca pool data did not answer (pool: ${pool.ok ? "no fee or TVL" : pool.reason}; volume: ${volume.ok ? "no daily volume" : volume.reason})`);
   }

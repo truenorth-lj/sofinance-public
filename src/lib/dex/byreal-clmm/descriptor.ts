@@ -10,8 +10,9 @@ const NOT_YET = NOT_AVAILABLE_MESSAGE;
 
 /**
  * Byreal CLMM, client-safe. One pool (SPCX/SPCXx). Open is two steps: an empty position,
- * then the deposit. Add, partial reduce and full close are on when money ops are on.
- * Claim and compound are not: a decrease already sends the position's accrued fees.
+ * then the deposit. Add, partial reduce, full close, claim and compound are on when money ops are on.
+ * Claim is a zero-liquidity decrease (a decrease sends the position's accrued fees); compound is that claim, one
+ * Jupiter leg for the lopsided side, and an increase, in one transaction.
  *
  * `moneyOps` follows `isByrealMoneyOpsEnabled()` in the app (on in production and development,
  * off in preview). Tests build either variant explicitly.
@@ -57,11 +58,13 @@ export function byrealClmmDescriptorFor(moneyOps: boolean): DexDescriptor {
         ? Object.freeze({ supported: true as const, partial: true, partialLeavesFees: false })
         : Object.freeze({ supported: false as const, reason: NOT_YET }),
       withdrawOutputs: moneyOps ? Object.freeze(["pool-tokens"] as const) : Object.freeze([] as const),
-      claim: unsupported(NOT_YET),
-      compound: unsupported(NOT_YET),
+      claim: on(SUPPORTED),
+      /** Claim, swap the lopsided part of the fees (fee rule `compound`), increase liquidity: one transaction. */
+      compound: on(SUPPORTED),
       /** /app/plan and the Calculate dialog: the daily fee APR series from GeckoTerminal volume and the pool's on-chain fee (module `poolDailyApr`). */
       plan: on(SUPPORTED),
-      performance: unsupported(NOT_YET),
+      /** Position performance (Portfolio figures, Performance tab, MCP): receipts parsed with the Raydium event reader. Read-only, so on even when money ops are off, like Orca's. */
+      performance: SUPPORTED,
       exitPreview: unsupported(NOT_YET),
       rangeDisplay: "price" as const,
       manualAdd: false,

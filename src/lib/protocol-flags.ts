@@ -43,6 +43,20 @@ export function isOrcaPositionsEnabled(target: DeployTarget = deployTarget()): b
 }
 
 /**
+ * Byreal read-only positions in MCP `positions_list` / `position_get_performance` / `position_get_range_status`, the same
+ * three reads and the same targets as Orca's: OFF in production until LJ turns the MCP position reads on for the new venues.
+ */
+export const BYREAL_POSITIONS_ENABLED: Readonly<Record<DeployTarget, boolean>> = Object.freeze({
+  production: false,
+  preview: true,
+  development: true,
+});
+
+export function isByrealPositionsEnabled(target: DeployTarget = deployTarget()): boolean {
+  return BYREAL_POSITIONS_ENABLED[target];
+}
+
+/**
  * Orca Whirlpools money ops (open / add / withdraw / claim / compound / recovery through `/api/dex/orca-whirlpool/*`,
  * and the Open / Manage buttons that lead there). ON in production after the clean live wallet test on the cbBTC/WBTC
  * pool (2026-12-02). Preview stays OFF (PM 2026-11-30: preview must 404 like production before launch).

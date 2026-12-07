@@ -11,6 +11,13 @@ vi.mock("../lib/orca-positions", () => ({
   readOrcaPositionRangeFacts: vi.fn(),
   positionMintLooksLikeOrca: vi.fn(async (mint: string) => mint === "om"),
 }));
+// Byreal's MCP reads are covered in byreal-clmm/position-reads.server.test.ts; here it finds nothing.
+vi.mock("../lib/dex/byreal-clmm/position-reads.server", () => ({
+  listByrealWalletPositions: vi.fn(async () => []),
+  positionMintLooksLikeByreal: vi.fn(async () => false),
+  readByrealRangeFacts: vi.fn(async () => null),
+  getByrealPositionPerformance: vi.fn(async () => null),
+}));
 // Meteora routing is covered in tools.meteora.test.ts; here it finds nothing.
 vi.mock("../lib/meteora-positions", () => ({
   METEORA_PROTOCOL: "meteora-dlmm",

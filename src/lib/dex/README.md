@@ -1,7 +1,11 @@
 # `src/lib/dex`: one interface for every DEX
 
 Design: `DESIGN.md` §1 (shared DEX adapter). Every DEX (Raydium CLMM, Meteora DLMM, Uniswap v4 on Robinhood Chain,
-Orca Whirlpool, …) implements the same contract. Implementations differ; the interface the rest of the app sees does not.
+Orca Whirlpool, Byreal CLMM, …) implements the same contract. Implementations differ; the interface the rest of the app sees does not.
+
+A new venue gets everything the others have (card, pool page and saved daily APR, Plan, portfolio, open, add, withdraw, close,
+claim, compound, Compound all, the same deposit inputs with the 10 bps fee only on a swapped leg, MCP list / range / performance).
+`venue-parity.test.ts` pins the shared money surface; a gap is listed there with its reason, never left implicit.
 
 | File | Side | What |
 |---|---|---|

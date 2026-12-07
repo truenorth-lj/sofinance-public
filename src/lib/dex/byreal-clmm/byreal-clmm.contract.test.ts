@@ -23,6 +23,14 @@ vi.mock("@sofinance/engine/rpc", async (importOriginal) => ({
   rpcConnection: () => chain.current!.connection,
 }));
 
+// Performance reads the position's own history (none on the fake chain); offline: no Jupiter prices, no token metadata.
+vi.mock("./position-reads.server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./position-reads.server")>();
+  return { ...actual, getByrealPositionPerformance: (mint: string, options: Parameters<typeof actual.getByrealPositionPerformance>[1] = {}) =>
+    actual.getByrealPositionPerformance(mint, { ...options, connection: chain.current!.connection as never, skipPricing: true,
+      fetcher: (async () => Response.json([])) as typeof fetch }) };
+});
+
 /**
  * Byreal CLMM against the shared DEX contract, offline. The open is a one-sided deposit of SPCX
  * into a range above the pool price, so the swap fee applies to a zero base.
@@ -36,6 +44,7 @@ describeDexContract(byrealClmmModule, {
     chain.current = createByrealFakeChain({ autoLand: true });
     vi.stubEnv("SOFINANCE_FEE_WALLET", FEE_WALLET);
     vi.stubEnv("SOFINANCE_FEE_BPS", "10");
+    vi.stubEnv("JUPITER_API_KEY", "fixture-key");
     return () => vi.unstubAllEnvs();
   },
   expectedPositionKeys: [`byreal-clmm:${HELD_MINT}`],
@@ -49,6 +58,7 @@ describeDexContract(byrealClmmModule, {
     { ...base, range: { kind: "preset", presetId: "not-a-range" } },
   ],
   feeWallet: FEE_WALLET,
+  fetch: byrealJupiterReplay,
   mintPrograms: { [SPCX]: "token-2022", [SPCXX]: "token-2022", [USDC_MINT]: "spl-token" },
 });
 

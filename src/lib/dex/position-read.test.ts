@@ -90,7 +90,7 @@ it.each(["performance", "range"] as const)("keeps null-%s fallback distinct from
 });
 
 it("keeps explicit source ordering, default-off admission and generic rollout separate", async () => {
-  expect(dexRegistry.nativePositionReaders().map(reader => reader.source)).toEqual(["orca", "meteora", "raydium"]);
+  expect(dexRegistry.nativePositionReaders().map(reader => reader.source)).toEqual(["orca", "meteora", "raydium", "byreal"]);
   vi.stubEnv("VERCEL_ENV", "production");
   for (const id of ["orca-whirlpool", "meteora-dlmm", "unknown"]) {
     await expect(dexRegistry.readPositionPerformance(id, "position", {})).rejects.toMatchObject({ code: "UNSUPPORTED" });
