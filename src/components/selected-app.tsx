@@ -302,11 +302,11 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   const reportedKeys = new Set(figureKeys);
   const capabilitiesOf = (item: UnifiedPosition): SourceCapabilities => item.source === positionSource.id ? capabilitiesFor(positionSource, item)
     : registry.owns(item) ? registry.capabilities(item)! : capabilitiesFor(external!.source, item);
-  const figuresOf = (item: UnifiedPosition): PositionFigures | null => {
+  const figuresOf = useCallback((item: UnifiedPosition): PositionFigures | null => {
     if (!reportedKeys.has(item.key)) return external && item.chain === external.chain ? external.figures?.(item) ?? null : null;
     const loaded = figures[item.key];
     return loaded && loaded.status !== "failed" ? loaded.figures : null;
-  };
+  }, [reportedKeys, external, figures]);
   const figuresState = (item: UnifiedPosition): FiguresState => {
     const loaded = figures[item.key];
     return !loaded ? { status: "loading" } : loaded.status === "failed" ? { status: "failed" } : { status: "ready", figures: loaded.figures, historyStatus: loaded.historyStatus, retained: loaded.retained };

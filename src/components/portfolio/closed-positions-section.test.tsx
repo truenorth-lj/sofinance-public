@@ -37,14 +37,12 @@ afterEach(async () => {
 });
 
 function render(rows: ClosedPositionRow[], includedKeys: Set<string>, onToggle: (key: string) => void) {
+  const wrapper = createElement(
+    NextIntlClientProvider,
+    { locale: "en", messages, children: createElement(ClosedPositionsSection, { rows, includedKeys, onToggle }) }
+  );
   act(() => {
-    root.render(
-      createElement(
-        NextIntlClientProvider,
-        { locale: "en", messages, children: null },
-        createElement(ClosedPositionsSection, { rows, includedKeys, onToggle })
-      )
-    );
+    root.render(wrapper);
   });
 }
 
