@@ -65,6 +65,8 @@ describe("Byreal module op gate", () => {
     const spy = vi.spyOn(series, "byrealPoolDailyApr").mockResolvedValue({ poolId: "p" } as never);
     flag.money = true;
     expect(await byrealClmmModule.poolDailyApr!("7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN")).toEqual({ poolId: "p" });
+    // The stored daily TVL reader is wired in, so each day uses the TVL the cron saved for it.
+    expect(spy).toHaveBeenCalledWith("7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN", { storedTvl: (await import("./tvl.server")).storedByrealTvl });
     flag.money = false;
     spy.mockClear();
     expect(await byrealClmmModule.poolDailyApr!("7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN")).toBeNull();
@@ -78,5 +80,14 @@ describe("Byreal module op gate", () => {
     expect(on.capabilities.plan.supported).toBe(true);
     expect(on.meta.planLpFeeShare).toBe(0.8);
     expect(byrealClmmDescriptorFor(false).capabilities.plan.supported).toBe(false);
+  });
+});
+
+describe("Byreal range APR client policy", () => {
+  it("reads the saved snapshot for listed rows and the live route for the rest, like Orca and Meteora", async () => {
+    const { rangeAprRequestTarget } = await import("../range-apr-client-policy");
+    const pool = "7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN";
+    expect(rangeAprRequestTarget(pool, "byreal-clmm", { rwaList: true }).url).toBe(`/api/pool-range-apr?poolId=${pool}`);
+    expect(rangeAprRequestTarget(pool, "byreal-clmm").url).toBe(`/api/protocol-pools/range-apr?protocol=byreal-clmm&poolId=${pool}`);
   });
 });

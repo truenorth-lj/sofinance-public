@@ -7,8 +7,8 @@ import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
 import { poolFeeAprPct } from "@sofinance/engine/fee-apr";
 import { BYREAL_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/byreal/constants";
 import { byrealLpFeeFraction, byrealTradeFeeFraction } from "@sofinance/engine/protocols/byreal/layout";
-import { FEE_APR_ESTIMATE_LABEL } from "@/lib/rwa-pairing";
-import { applyOnchainFreezeRisk, sortPairs, type RwaPairRow } from "@/lib/rwa-pairs";
+import { FEE_APR_ESTIMATE_LABEL, PAIRING_RULE_SUMMARY } from "@/lib/rwa-pairing";
+import { applyOnchainFreezeRisk, sortPairs, type DiscoverRwaPairsOptions, type DiscoverRwaPairsResult, type RwaPairRow } from "@/lib/rwa-pairs";
 import type { ByrealPairsResult } from "./pairs-types";
 import { readByrealPool, type ByrealOpenDeps, type ByrealPoolSnapshot } from "./open.server";
 import { NO_FEE_POLICY } from "../fees";
@@ -163,5 +163,40 @@ export async function discoverByrealPairs(options: { fetcher?: typeof fetch; con
     fetchedAt: new Date().toISOString(),
     source: SOURCE,
     freezeRiskSource: freeze.source,
+  };
+}
+
+/**
+ * The listed Byreal pools as the RWA cron's feed generation (`byreal-clmm-rwa-v1`): the same rows as the live list, in the
+ * shared discovery result. All-or-nothing: a pool that could not be read or priced throws, so nothing is published and the
+ * feed keeps its last generation (a row with no TVL would otherwise replace a good one).
+ */
+export async function discoverByrealRwaPairs(
+  options: Pick<DiscoverRwaPairsOptions, "sortBy" | "fetcher" | "signal"> & { connection?: ByrealOpenDeps["connection"] | null } = {},
+): Promise<DiscoverRwaPairsResult & { scanStats: Record<string, number> }> {
+  const live = await discoverByrealPairs({ fetcher: options.fetcher, connection: options.connection, signal: options.signal });
+  const allowlisted = BYREAL_ALLOWLISTED_POOLS.length;
+  const unpriced = live.pairs.filter((pair) => pair.tvlUsd === null || pair.tvlUsd <= 0);
+  if (live.pairs.length !== allowlisted || unpriced.length) {
+    throw new Error(`Byreal pools could not all be read and priced (${live.pairs.length - unpriced.length} of ${allowlisted}), so nothing is published`);
+  }
+  const pairs = sortPairs(live.pairs, options.sortBy ?? "estimatedFeeApr");
+  return {
+    pairs,
+    scannedPools: allowlisted,
+    pagesFetched: 1,
+    fetchedAt: live.fetchedAt,
+    pairingRuleSummary: PAIRING_RULE_SUMMARY,
+    estimatedFeeAprLabel: FEE_APR_ESTIMATE_LABEL,
+    source: live.source,
+    ...(live.freezeRiskSource ? { freezeRiskSource: live.freezeRiskSource } : {}),
+    scanStats: { allowlisted, listed: pairs.length, gated: 0, blocked: pairs.filter((pair) => pair.blocked).length },
+    discovery: {
+      sourcePages: Object.fromEntries(pairs.map((pair) => [pair.poolAddress, 1])),
+      poolObservedAt: Object.fromEntries(pairs.map((pair) => [pair.poolAddress, live.fetchedAt])),
+      pageCounts: [allowlisted],
+      // Allowlist only: no Jupiter tag or xStocks list qualification is read.
+      qualificationObservedAt: {},
+    },
   };
 }

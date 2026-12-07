@@ -83,7 +83,7 @@ describe("saved RWA foreground reads", () => {
     // The default listing asks for every listed feed (Raydium, the Meteora scan, the curated Orca pools).
     await getRwaPairs({ minTvl: 0, maxPages: 10, sortBy: "tvl" });
     const [, both] = fetcher.mock.calls[2] as unknown as [string, RequestInit];
-    expect(JSON.parse(String(both.body))).toMatchObject({ op: "pairs", feedKeys: ["raydium-clmm-rwa-v1", "meteora-dlmm-rwa-v1", "orca-whirlpool-rwa-v1"] });
+    expect(JSON.parse(String(both.body))).toMatchObject({ op: "pairs", feedKeys: ["raydium-clmm-rwa-v1", "meteora-dlmm-rwa-v1", "orca-whirlpool-rwa-v1", "byreal-clmm-rwa-v1"] });
     expect(String(fetcher.mock.calls[0]?.[0])).toBe(
       "https://rwa.example.com/v1/rwa",
     );
@@ -102,7 +102,7 @@ describe("saved RWA foreground reads", () => {
     const pairs = await getRwaPairs({ minTvl: 0, maxPages: 10, sortBy: "tvl" });
     expect(pairs.pairs).toEqual([{ poolAddress: "ok" }]);
     expect(bodies.map((body) => body.feedKeys)).toEqual([
-      ["raydium-clmm-rwa-v1", "meteora-dlmm-rwa-v1", "orca-whirlpool-rwa-v1"],
+      ["raydium-clmm-rwa-v1", "meteora-dlmm-rwa-v1", "orca-whirlpool-rwa-v1", "byreal-clmm-rwa-v1"],
       ["raydium-clmm-rwa-v1", "meteora-dlmm-rwa-v1"],
     ]);
     // Any other failure (or a request without the new feed) is not retried.

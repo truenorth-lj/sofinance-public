@@ -71,6 +71,8 @@ export function byrealClmmDescriptorFor(moneyOps: boolean): DexDescriptor {
       signer: "solana-wallet" as const,
     }),
     ui: Object.freeze({
+      /** Listed rows (`rwaList`) read the cron's saved snapshot (`/api/pool-range-apr`), like Meteora's and Orca's feeds. */
+      rangeApr: Object.freeze({ route: "protocol" as const, cacheScope: "protocol" as const, rwaListRoute: "pool" as const }),
       openUi: moneyOps ? "registry" as const : "none" as const,
       useDescriptorPlanTerms: moneyOps,
       listPositions: true,

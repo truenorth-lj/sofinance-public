@@ -1,6 +1,7 @@
 import { isByrealMoneyOpsEnabled, isByrealPositionsEnabled } from "@/lib/protocol-flags";
 import type { PublicPoolReads } from "../public-pool-read";
 import type { DexModule } from "../registry";
+import type { SolanaFeedKey } from "@/lib/rwa-store-types";
 import { byrealClmmDescriptor } from "./descriptor";
 
 /** Read ops stay on when money ops are switched off, so a wallet can still see a position. */
@@ -13,6 +14,12 @@ export const BYREAL_MONEY_OPS: ReadonlySet<string> = new Set([
 
 export const byrealClmmModule: DexModule = Object.freeze({
   descriptor: byrealClmmDescriptor,
+  poolCron: Object.freeze({
+    // `FEED_KEY_BYREAL` (a literal here so the registration stays free of the store schema; type-checked).
+    feedKey: "byreal-clmm-rwa-v1" satisfies SolanaFeedKey,
+    publish: async input => (await import("./cron.server")).publishByrealFeed(input.store, input.lease, input.fetcher, input.signal),
+  } satisfies NonNullable<DexModule["poolCron"]>),
+  poolSource: Object.freeze({ order: 3, load: async () => (await import("@/lib/pool-sources/byreal")).byrealPoolSource }),
   publicPoolReads: Object.freeze({
     snapshotBacked: false,
     rangeAprUnavailableMessage: "Byreal range APR is not available for this pool.",
@@ -28,8 +35,8 @@ export const byrealClmmModule: DexModule = Object.freeze({
       },
     }),
   } satisfies PublicPoolReads),
-  /** /api/pool-daily-apr: GeckoTerminal daily volume x the on-chain fee and LP share over today's TVL (module `daily-apr.server`). */
-  poolDailyApr: async (poolId: string) => (isByrealMoneyOpsEnabled() ? (await import("./daily-apr.server")).byrealPoolDailyApr(poolId) : null),
+  /** /api/pool-daily-apr: GeckoTerminal daily volume x the on-chain fee and LP share over each day's stored TVL, else today's (modules `daily-apr.server`, `tvl.server`). */
+  poolDailyApr: async (poolId: string) => (isByrealMoneyOpsEnabled() ? (await import("./daily-apr.server")).byrealPoolDailyApr(poolId, { storedTvl: (await import("./tvl.server")).storedByrealTvl }) : null),
   /** MCP list / range status / performance (and the generic wallet listing), read-only like Orca and Meteora; ordered after them. */
   positionReads: Object.freeze({
     source: "byreal" as const, order: 2, protocol: byrealClmmDescriptor.id,
