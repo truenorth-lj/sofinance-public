@@ -26,11 +26,11 @@ export async function recordWalletPositions(
           venue,
           poolId: position.poolId,
         });
-      } catch (error) {
-        console.error(`Failed to record position ${position.key}:`, error);
+      } catch {
+        // Swallow errors - this is best-effort background recording
       }
     }
-  } catch (error) {
-    console.error("Failed to record wallet positions:", error);
+  } catch {
+    // Swallow errors - never block the caller
   }
 }

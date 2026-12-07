@@ -48,7 +48,6 @@ export async function POST(request: Request) {
     if (error instanceof z.ZodError) {
       return json({ error: "Invalid request" }, 400);
     }
-    console.error("Failed to fetch closed positions:", error);
     return json({ error: "Failed to fetch closed positions" }, 500);
   }
 }

@@ -12,20 +12,20 @@ export type ClosedPositionsApiState = {
  * Returns positions where closedAt is not null (truly closed, NFT burned).
  */
 export function useClosedPositionsApi(wallet: string | null): ClosedPositionsApiState {
-  const [state, setState] = useState<ClosedPositionsApiState>({
+  const [state, setState] = useState<ClosedPositionsApiState>(() => ({
     data: null,
     loading: false,
     error: null,
-  });
+  }));
 
   useEffect(() => {
     if (!wallet) {
-      setState({ data: null, loading: false, error: null });
       return;
     }
 
     let cancelled = false;
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional loading state update
     setState((prev) => ({ ...prev, loading: true, error: null }));
 
     fetch("/api/closed-positions", {
@@ -50,11 +50,10 @@ export function useClosedPositionsApi(wallet: string | null): ClosedPositionsApi
       })
       .catch((error) => {
         if (!cancelled) {
-          console.error("Failed to fetch closed positions:", error);
           setState({
             data: [],
             loading: false,
-            error: error.message,
+            error: error.message || "Failed to fetch",
           });
         }
       });
@@ -64,5 +63,5 @@ export function useClosedPositionsApi(wallet: string | null): ClosedPositionsApi
     };
   }, [wallet]);
 
-  return state;
+  return wallet ? state : { data: null, loading: false, error: null };
 }
