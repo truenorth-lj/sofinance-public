@@ -3,9 +3,11 @@ import { existsSync, mkdirSync } from "node:fs";
 import { expect, test } from "../fixtures";
 import { ConnectModal } from "../../pages/connect-modal";
 
-const openMint = "1".repeat(32);
-const closedMint = "2".repeat(32);
-const poolId = "3".repeat(32);
+const openMint = "DemoPosition1111111111111111111111111111111";
+const closedMint = "So11111111111111111111111111111111111111112";
+const poolId = "DemoPooo111111111111111111111111111111111111";
+const mintA = "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb";
+const mintB = "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8";
 const screenshots = "/opt/cursor/artifacts";
 
 test("checking a closed position adds its collected fees to the header", async ({ page, wallet }) => {
@@ -13,7 +15,7 @@ test("checking a closed position adds its collected fees to the header", async (
     const path = new URL(route.request().url()).pathname;
     const json = (body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     if (path === "/api/wallet") return json({ wallet: wallet.address, slot: 1, fetchedAt: Date.now(), assets: [], positions: [{
-      positionMint: openMint, positionAccount: openMint, poolId, mintA: openMint, mintB: closedMint,
+      positionMint: openMint, positionAccount: openMint, poolId, mintA, mintB,
       symbolA: "SPCXx", symbolB: "SPCX", decimalsA: 8, decimalsB: 8, feeTierBps: 1,
       tickLower: -10, tickUpper: 10, tickCurrent: 0, rangeSide: "inside", liquidity: "1",
     }] });
@@ -25,7 +27,7 @@ test("checking a closed position adds its collected fees to the header", async (
       })) });
     }
     if (path === "/api/closed-positions") return json({ closedPositions: [{
-      positionMint: closedMint, venue: "raydium-clmm", poolId, mintA: openMint, mintB: closedMint,
+      positionMint: closedMint, venue: "raydium-clmm", poolId, mintA, mintB,
       symbolA: "SPCX", symbolB: "USDC", openedAt: "2026-01-02T00:00:00.000Z", closedAt: "2026-06-01T00:00:00.000Z",
       lifetimeFeesUsd: 25,
     }] });
@@ -33,6 +35,7 @@ test("checking a closed position adds its collected fees to the header", async (
     return json({});
   });
 
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/app/portfolio", { waitUntil: "domcontentloaded" });
   const modal = new ConnectModal(page, wallet);
   await modal.connect();

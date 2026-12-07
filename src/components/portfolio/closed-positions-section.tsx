@@ -4,7 +4,8 @@ import { useMemo } from "react";
 import { formatUsd } from "@/lib/format/usd";
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
 import { shortAddress } from "@/lib/format/address";
-import { useT } from "@/i18n/client";
+import { chromeMessages } from "@/i18n/chrome";
+import { useLocale } from "@/i18n/locale-context";
 
 export type ClosedPositionRow = {
   key: string;
@@ -88,7 +89,7 @@ export function ClosedPositionsSection({
   includedKeys: ReadonlySet<string>;
   onToggle: (key: string) => void; // Accept any string key
 }) {
-  const t = useT("chrome.portfolio");
+  const t = chromeMessages(useLocale()).portfolio;
 
   const sortedRows = useMemo(() => {
     // Sort by closed date (newest first), then by fees collected (highest first)
@@ -108,13 +109,13 @@ export function ClosedPositionsSection({
 
   return (
     <section
-      aria-label={t("closedPositions")}
+      aria-label={t.closedPositions}
       data-testid="closed-positions-section"
       className="mt-6"
     >
       <div className="mb-3 flex items-baseline justify-between">
-        <h2 className="text-sm font-semibold text-cream">{t("closedPositions")}</h2>
-        <p className="text-xs text-smoke">{t("closedPositionsNote")}</p>
+        <h2 className="text-sm font-semibold text-cream">{t.closedPositions}</h2>
+        <p className="text-xs text-smoke">{t.closedPositionsNote}</p>
       </div>
 
       {/* Desktop table */}
@@ -124,28 +125,28 @@ export function ClosedPositionsSection({
             <thead>
               <tr className="border-b border-white/10 bg-white/[0.02]">
                 <th className="px-4 py-3 text-left text-xs font-semibold text-smoke">
-                  {t("includeInStats")}
+                  {t.includeInStats}
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-smoke">
-                  {t("pair")}
+                  {t.pair}
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-smoke">
-                  {t("venue")}
+                  {t.venue}
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-smoke">
-                  {t("positionId")}
+                  {t.positionId}
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-smoke">
-                  {t("opened")}
+                  {t.opened}
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-smoke">
-                  {t("closed")}
+                  {t.closed}
                 </th>
                 <th className="px-4 py-3 text-right text-xs font-semibold text-smoke">
-                  {t("finalValue")}
+                  {t.finalValue}
                 </th>
                 <th className="px-4 py-3 text-right text-xs font-semibold text-smoke">
-                  {t("feesCollected")}
+                  {t.feesCollected}
                 </th>
               </tr>
             </thead>
@@ -164,7 +165,7 @@ export function ClosedPositionsSection({
                       onChange={() => onToggle(row.key)}
                       data-testid="closed-position-checkbox"
                       className="h-4 w-4 cursor-pointer rounded border-white/25 bg-transparent text-lemon focus:ring-2 focus:ring-lemon focus:ring-offset-0"
-                      aria-label={`${t("includeInStats")}: ${row.pair}`}
+                      aria-label={`${t.includeInStats}: ${row.pair}`}
                     />
                   </td>
                   <td className="px-4 py-3 text-sm text-cream">{row.pair}</td>
@@ -214,34 +215,34 @@ export function ClosedPositionsSection({
                   onChange={() => onToggle(row.key)}
                   data-testid="closed-position-checkbox"
                   className="h-4 w-4 cursor-pointer rounded border-white/25 bg-transparent text-lemon focus:ring-2 focus:ring-lemon focus:ring-offset-0"
-                  aria-label={`${t("includeInStats")}: ${row.pair}`}
+                  aria-label={`${t.includeInStats}: ${row.pair}`}
                 />
-                <span>{t("includeInStats")}</span>
+                <span>{t.includeInStats}</span>
               </label>
             </div>
 
             <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
               {row.opened && (
                 <>
-                  <span className="text-smoke">{t("opened")}</span>
+                  <span className="text-smoke">{t.opened}</span>
                   <span className="text-right text-cream/90">{row.opened}</span>
                 </>
               )}
               {row.closed && (
                 <>
-                  <span className="text-smoke">{t("closed")}</span>
+                  <span className="text-smoke">{t.closed}</span>
                   <span className="text-right text-cream/90">{row.closed}</span>
                 </>
               )}
               {row.finalValue !== null && (
                 <>
-                  <span className="text-smoke">{t("finalValue")}</span>
+                  <span className="text-smoke">{t.finalValue}</span>
                   <span className="text-right tabular-nums text-cream/90">
                     {formatUsd(row.finalValue)}
                   </span>
                 </>
               )}
-              <span className="text-smoke">{t("feesCollected")}</span>
+              <span className="text-smoke">{t.feesCollected}</span>
               <span className="text-right tabular-nums text-cream">
                 {formatUsd(row.feesCollected)}
               </span>
