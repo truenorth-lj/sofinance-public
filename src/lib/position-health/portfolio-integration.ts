@@ -42,8 +42,8 @@ export function buildPoolMetricsCache(pairs: RwaPairRow[]): PoolMetricsCache {
   // Group pairs by token pair (symbolA + symbolB) to find alternatives
   const pairGroups = new Map<string, RwaPairRow[]>();
   for (const pair of pairs) {
-    // Skip invalid entries
-    if (!pair || typeof pair.poolAddress !== "string" || !pair.symbolA || !pair.symbolB) continue;
+    // Skip invalid entries. poolAddress alone identifies the pool; protocol may be absent.
+    if (!pair || typeof pair.poolAddress !== "string" || pair.poolAddress.length === 0 || !pair.symbolA || !pair.symbolB) continue;
     
     const pairKey = [pair.symbolA, pair.symbolB].sort().join("/");
     const group = pairGroups.get(pairKey) ?? [];
@@ -53,12 +53,13 @@ export function buildPoolMetricsCache(pairs: RwaPairRow[]): PoolMetricsCache {
 
   // Build cache entries
   for (const pair of pairs) {
-    // Skip invalid entries - poolAddress is required, protocol is optional (degrades gracefully)
-    if (!pair || typeof pair.poolAddress !== "string" || !pair.symbolA || !pair.symbolB) continue;
+    // Skip invalid entries. poolAddress is required; a missing protocol degrades to an address-only key.
+    if (!pair || typeof pair.poolAddress !== "string" || pair.poolAddress.length === 0 || !pair.symbolA || !pair.symbolB) continue;
     
     const pairKey = [pair.symbolA, pair.symbolB].sort().join("/");
     const alternativesGroup = pairGroups.get(pairKey) ?? [];
 
+    // Pool address alone is unique, so a pair with no protocol still lands in the cache.
     cache.set(pair.poolAddress, {
       tvlUsd: pair.tvlUsd ?? 0,
       fees24hUsd: pair.fees24hUsd ?? 0,
@@ -83,13 +84,35 @@ export function buildPoolMetricsCache(pairs: RwaPairRow[]): PoolMetricsCache {
 }
 
 /**
+ * Resolve metrics for a position. The cache is keyed by pool address. A position id of
+ * `protocol:poolAddress` falls back to that address when the protocol prefix is absent from the key.
+ */
+export function lookupPoolMetrics(cache: PoolMetricsCache, poolId: string): PoolMetricsEntry | undefined {
+  if (!poolId) return undefined;
+  const direct = cache.get(poolId);
+  if (direct) return direct;
+
+  const colon = poolId.lastIndexOf(":");
+  if (colon >= 0) {
+    const address = poolId.slice(colon + 1);
+    const byAddress = address ? cache.get(address) : undefined;
+    if (byAddress) return byAddress;
+  }
+
+  for (const [key, entry] of cache) {
+    if (key.endsWith(`:${poolId}`)) return entry;
+  }
+  return undefined;
+}
+
+/**
  * Assess health for a position using cached pool metrics.
  */
 export function assessPositionWithCache(
   position: UnifiedPosition,
   metricsCache: PoolMetricsCache,
 ): HealthFinding[] {
-  const metrics = metricsCache.get(position.poolId);
+  const metrics = lookupPoolMetrics(metricsCache, position.poolId);
   if (!metrics) return [];
 
   // Get current price from position range
