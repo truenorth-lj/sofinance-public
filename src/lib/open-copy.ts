@@ -33,6 +33,10 @@ export type OpenCopy = {
     presetHelp: (english: string) => string;
     /** A preset band: "±2 steps" for Micro, else "±0.05%". */
     band: (english: string) => string;
+    /** Same-asset pair pricing display: "Market 1.00054 · 1:1 · premium +5.4 bps". */
+    sameAssetPrice: (market: string, premium: string) => string;
+    /** Range preset strategy explanations for same-asset pairs. */
+    strategyExplain: (strategy: "market" | "fair" | "both") => string;
   };
   modal: {
     explainer: string; solRefused: string; noRangeFits: string; loadingRanges: string; gettingQuote: string;
@@ -138,6 +142,11 @@ const EN: OpenCopy = {
     otherRanges: "Other ranges", aprLabel: APR_ESTIMATE_LABEL, about: (label) => `About ${label}`, caveat: APR_ESTIMATE_CAVEAT,
     best: BEST_LABEL, bestHelp: BEST_HELP, feeAprLink: "Fee APR", findingBest: "Finding the best range…", custom: "Custom", minMax: "Min–max",
     minPrice: "Minimum price", maxPrice: "Maximum price", min: "Min", max: "Max", presetHelp: (english) => english, band: (english) => english,
+    sameAssetPrice: (market, premium) => `Market ${market} · 1:1 · ${premium}`,
+    strategyExplain: (strategy) =>
+      strategy === "market" ? "Narrow range around market price: higher fee share, but goes out of range if the premium drifts."
+      : strategy === "fair" ? "Centered on 1:1: only earns fees if the price reverts to fair value."
+      : "Spans fair and market: captures trades in both directions, wider than market-centered alone.",
   },
   modal: {
     explainer: "Choose a wallet asset and price range. We swap into the pool tokens as needed, then create a new LP position.",
@@ -367,6 +376,11 @@ const ZH_HANS: OpenCopy = {
       ? "最窄的候选区间：以当前价格为中心的固定区间，向下 2 个 tick 间距步长、向上 2 个（共 4 步宽）。步长是该池的 tick 间距，因此在细间距的池子里极窄，在粗间距的池子里较宽。"
       : english),
     band: (english) => english.replace(/^±(\d+) steps$/, "±$1 步"),
+    sameAssetPrice: (market, premium) => `市场价 ${market} · 1:1 · ${premium}`,
+    strategyExplain: (strategy) =>
+      strategy === "market" ? "市场价附近的窄区间：手续费占比更高，但溢价变动时会超出区间。"
+      : strategy === "fair" ? "以 1:1 为中心：只有价格回归公允价值时才能赚取手续费。"
+      : "横跨公允价和市场价：捕捉双向交易，比单纯以市场价为中心更宽。",
   },
   modal: {
     explainer: "选择钱包资产和价格区间。我们会按需兑换成池内代币，然后创建新的 LP 仓位。",
