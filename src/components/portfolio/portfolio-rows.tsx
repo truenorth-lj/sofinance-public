@@ -10,6 +10,8 @@ import type { PositionGroup } from "@/lib/unified-positions/rows";
 import { CLOSED_LABEL, isClosed } from "@/lib/unified-positions/rows";
 import type { SourceCapabilities, ToolId, UnifiedPosition } from "@/lib/unified-positions/model";
 import { RangeBadge } from "../unified-positions/range-badge";
+import { PositionHealthHint } from "../position-health-hint";
+import type { HealthFinding } from "@/lib/position-health/assess";
 
 /** A row's buttons: Compound, Add, Withdraw (or Close) and Activity, each opening its popup (LJ 11/14). */
 export type RowTool = Exclude<ToolId, "performance"> | "activity";
@@ -51,6 +53,8 @@ export type PortfolioRow = {
   cumulativeFeesUpdating?: boolean;
   /** The fee-history store is down: value and unclaimed fees are shown, cumulative fees say so instead of a bare dash. */
   cumulativeFeesUnavailable?: boolean;
+  /** Position health finding (out of range, dead pool, etc.). */
+  healthHint?: HealthFinding | null;
 };
 
 export type RowCompoundSlot = {
@@ -91,9 +95,26 @@ export function RowCompoundLabel({ busy, label }: { busy: boolean; label: string
 const COLS = "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.7fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(27.5rem,1.6fr)]";
 const usd = (value: number | null | undefined) => formatUsd(value ?? null);
 
-function Badge({ item }: { item: UnifiedPosition }) {
-  return isClosed(item) ? <span data-testid="range-badge" className="rounded-full border border-white/15 px-2 py-0.5 text-[11px] text-smoke">{CLOSED_LABEL}</span>
-    : <RangeBadge status={item.rangeStatus} compact />;
+function Badge({ item, healthHint }: { item: UnifiedPosition; healthHint?: HealthFinding | null }) {
+  const rangeBadge = isClosed(item) ? (
+    <span data-testid="range-badge" className="rounded-full border border-white/15 px-2 py-0.5 text-[11px] text-smoke">
+      {CLOSED_LABEL}
+    </span>
+  ) : (
+    <RangeBadge status={item.rangeStatus} compact />
+  );
+
+  // Show health hint for critical/warning issues (not info)
+  if (healthHint && (healthHint.severity === "critical" || healthHint.severity === "warning")) {
+    return (
+      <>
+        {rangeBadge}
+        <PositionHealthHint finding={healthHint} compact />
+      </>
+    );
+  }
+
+  return rangeBadge;
 }
 
 /** Clicks that belong to a control inside the row (its buttons, links, popups), not to the row itself. */
@@ -152,7 +173,7 @@ function PositionRow({ row, disabled, popup, onOpenDetail, onAction, onClosePopu
       aria-label={`${row.title}${row.subtitle ? ` (${row.subtitle})` : ""}: open performance details`}
       className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-2xl px-4 py-3 text-left text-sm hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-lemon lg:col-span-5 lg:grid-cols-subgrid lg:rounded-xl">
       <span className="min-w-0">
-        <span className="flex flex-wrap items-center gap-2 font-semibold text-cream"><span data-testid="position-row-title">{row.title}</span><Badge item={item} /></span>
+        <span className="flex flex-wrap items-center gap-2 font-semibold text-cream"><span data-testid="position-row-title">{row.title}</span><Badge item={item} healthHint={row.healthHint} /></span>
         <span className="mt-0.5 block break-words text-xs text-smoke lg:truncate" data-testid="position-row-subtitle">{row.subtitle}</span>
       </span>
       {/* Phone card: value on the right, shares and unclaimed fees under it. */}

@@ -1,65 +1,62 @@
 "use client";
 
 import { AlertTriangle, Info, XCircle } from "lucide-react";
-import { cn } from "@/lib/cn";
-import type { HealthFinding, HealthSeverity } from "@/lib/position-health/assess";
+import type { HealthFinding } from "@/lib/position-health/assess";
 
 export type PositionHealthHintProps = {
   finding: HealthFinding;
   /** Optional action handler (e.g. open rebalance modal with suggested range). */
   onAction?: () => void;
-  /** Compact mode: single line with icon only. */
+  /** Compact mode: badge style like existing "In range"/"Out of range". */
   compact?: boolean;
 };
 
 /**
- * Display a position health finding as a compact hint.
- * Shows the most critical issue with optional action button.
+ * Display a position health finding as a compact badge or expanded hint.
+ * Styled to match the existing portfolio design (cream/ink palette, mono labels).
  */
 export function PositionHealthHint({ finding, onAction, compact = false }: PositionHealthHintProps) {
   const { type, severity, reason, action, suggestedRange } = finding;
 
-  const icon = getHealthIcon(severity);
-  const bgColor = getHealthBgColor(severity);
-  const textColor = getHealthTextColor(severity);
-  const borderColor = getHealthBorderColor(severity);
-
   if (compact) {
+    // Match the existing RangeBadge styling: rounded-full border border-white/15 text-smoke
     return (
-      <div
-        className={cn(
-          "flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px]",
-          bgColor,
-          borderColor,
-          textColor,
-        )}
+      <span
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/15 px-2 py-0.5 text-[11px] text-smoke"
         data-testid="position-health-hint-compact"
         data-severity={severity}
         data-type={type}
       >
-        {icon}
+        {severity === "critical" && <XCircle className="size-3" aria-hidden="true" />}
+        {severity === "warning" && <AlertTriangle className="size-3" aria-hidden="true" />}
+        {severity === "info" && <Info className="size-3" aria-hidden="true" />}
         <span className="truncate">{formatReasonCompact(finding)}</span>
-      </div>
+      </span>
     );
   }
 
+  // Expanded hint with cream text on char background
   return (
     <div
-      className={cn("rounded-lg border p-3 text-xs", bgColor, borderColor)}
+      className="rounded-lg border border-white/15 bg-char/50 p-3 text-xs"
       data-testid="position-health-hint"
       data-severity={severity}
       data-type={type}
     >
       <div className="flex items-start gap-2">
-        <div className="shrink-0 pt-0.5">{icon}</div>
+        <div className="shrink-0 pt-0.5">
+          {severity === "critical" && <XCircle className="size-4 text-cream/60" aria-hidden="true" />}
+          {severity === "warning" && <AlertTriangle className="size-4 text-cream/60" aria-hidden="true" />}
+          {severity === "info" && <Info className="size-4 text-cream/60" aria-hidden="true" />}
+        </div>
         <div className="min-w-0 flex-1 space-y-1">
-          <p className={cn("font-medium", textColor)}>{reason}</p>
+          <p className="font-medium text-cream/90">{reason}</p>
           {suggestedRange && (
             <p className="text-smoke">
               Suggested range: {formatPrice(suggestedRange.priceLower)}–
               {formatPrice(suggestedRange.priceUpper)}
               {suggestedRange.historicalCoverage !== undefined &&
-                ` (would cover ${(suggestedRange.historicalCoverage * 100).toFixed(0)}% of recent prices)`}
+                ` (estimated ${(suggestedRange.historicalCoverage * 100).toFixed(0)}% coverage)`}
             </p>
           )}
           {action && !onAction && <p className="text-smoke">{action}</p>}
@@ -68,7 +65,7 @@ export function PositionHealthHint({ finding, onAction, compact = false }: Posit
           <button
             type="button"
             onClick={onAction}
-            className="shrink-0 rounded-md border border-white/25 px-2.5 py-1 text-xs font-semibold text-cream transition-colors hover:border-white/50"
+            className="shrink-0 rounded-full border border-white/25 px-3 py-1.5 text-xs font-semibold text-cream transition-colors hover:border-white/50"
             data-testid="position-health-action"
           >
             {getActionLabel(type)}
@@ -77,50 +74,6 @@ export function PositionHealthHint({ finding, onAction, compact = false }: Posit
       </div>
     </div>
   );
-}
-
-function getHealthIcon(severity: HealthSeverity) {
-  switch (severity) {
-    case "critical":
-      return <XCircle className="size-4 text-red-400" aria-hidden="true" />;
-    case "warning":
-      return <AlertTriangle className="size-4 text-amber-400" aria-hidden="true" />;
-    case "info":
-      return <Info className="size-4 text-blue-400" aria-hidden="true" />;
-  }
-}
-
-function getHealthBgColor(severity: HealthSeverity): string {
-  switch (severity) {
-    case "critical":
-      return "bg-red-500/10";
-    case "warning":
-      return "bg-amber-500/10";
-    case "info":
-      return "bg-blue-500/10";
-  }
-}
-
-function getHealthTextColor(severity: HealthSeverity): string {
-  switch (severity) {
-    case "critical":
-      return "text-red-200";
-    case "warning":
-      return "text-amber-200";
-    case "info":
-      return "text-blue-200";
-  }
-}
-
-function getHealthBorderColor(severity: HealthSeverity): string {
-  switch (severity) {
-    case "critical":
-      return "border-red-500/30";
-    case "warning":
-      return "border-amber-500/30";
-    case "info":
-      return "border-blue-500/30";
-  }
 }
 
 function getActionLabel(type: string): string {

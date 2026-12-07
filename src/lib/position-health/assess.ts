@@ -113,14 +113,16 @@ export type AlternativePool = {
  * Configuration for health assessment thresholds.
  */
 export type HealthConfig = {
-  /** Distance from edge in bps to trigger near-edge warning. */
-  nearEdgeBps: number;
+  /** Fraction of range width for near-edge warning (0-1). Default 0.2 = within 20% of range width from edge. */
+  nearEdgeFraction: number;
   /** Minimum historical coverage (0-1) to avoid narrow-coverage warning. */
   minCoveragePct: number;
   /** Minimum TVL (USD) below which a pool is considered dead. */
   minTvlUsd: number;
   /** Minimum fees24h (USD) below which a pool is considered dead. */
   minFees24hUsd: number;
+  /** Minimum position share of pool (0-1) to apply dead pool check. */
+  minPoolShareForDeadPoolCheck: number;
   /** Minimum unclaimed fees (USD) to show a claim reminder. */
   minUnclaimedFeesUsd: number;
   /** Better pool threshold: how much higher fees24h/TVL must be (ratio). */
@@ -131,10 +133,11 @@ export type HealthConfig = {
  * Default health check configuration.
  */
 export const DEFAULT_HEALTH_CONFIG: HealthConfig = {
-  nearEdgeBps: 30, // Within 0.3% of edge
+  nearEdgeFraction: 0.2, // Within 20% of range width from edge
   minCoveragePct: 0.5, // Cover at least 50% of recent prices
   minTvlUsd: 1000,
   minFees24hUsd: 0.5,
+  minPoolShareForDeadPoolCheck: 0.1, // Only warn if position is >10% of pool
   minUnclaimedFeesUsd: 0.5,
   betterPoolThreshold: 2.0, // 2x better yield
 };
@@ -150,7 +153,7 @@ export const DEFAULT_HEALTH_CONFIG: HealthConfig = {
  * @returns Array of health findings, ordered by severity (critical first)
  */
 export function assessPosition(
-  position: Pick<UnifiedPosition, "range" | "rangeStatus" | "tokenA" | "tokenB" | "liquidity">,
+  position: Pick<UnifiedPosition, "range" | "rangeStatus" | "tokenA" | "tokenB" | "liquidity" | "valueUsd">,
   pool: PoolMetrics,
   history?: PriceHistory,
   alternatives?: AlternativePool[],
@@ -164,7 +167,7 @@ export function assessPosition(
 
   // 1. Out of range check (critical)
   if (position.rangeStatus === "above" || position.rangeStatus === "below") {
-    const finding = assessOutOfRange(position, pool, cfg);
+    const finding = assessOutOfRange(position, pool);
     if (finding) findings.push(finding);
   }
 
@@ -180,8 +183,8 @@ export function assessPosition(
     if (coverage) findings.push(coverage);
   }
 
-  // 4. Dead pool (info)
-  const deadPool = assessDeadPool(pool, cfg);
+  // 4. Dead pool (info) - only if position has significant pool share
+  const deadPool = assessDeadPool(pool, position, cfg);
   if (deadPool) findings.push(deadPool);
 
   // 5. Better pool available (info)
@@ -283,7 +286,7 @@ function assessOutOfRange(
 }
 
 /**
- * Check if position is near an edge (within N bps of going out of range).
+ * Check if position is near an edge (within a fraction of range width from going out of range).
  */
 function assessNearEdge(
   position: Pick<UnifiedPosition, "range">,
@@ -294,33 +297,36 @@ function assessNearEdge(
   const { lower, upper, current } = position.range;
   if (current === null) return null;
 
-  const distanceTolower = current - lower;
-  const distanceToUpper = upper - current;
-  const lowerBps = (distanceTolower / lower) * 10_000;
-  const upperBps = (distanceToUpper / upper) * 10_000;
+  const rangeWidth = upper - lower;
+  const threshold = rangeWidth * config.nearEdgeFraction;
 
-  if (lowerBps < config.nearEdgeBps) {
+  const distanceToLower = current - lower;
+  const distanceToUpper = upper - current;
+
+  if (distanceToLower < threshold) {
+    const pct = (distanceToLower / rangeWidth) * 100;
     return {
       type: "near-edge-below",
       severity: "warning",
-      reason: `Price is within ${lowerBps.toFixed(1)} bps of your lower bound (${lower.toFixed(5)}).`,
+      reason: `Price is ${pct.toFixed(1)}% from your lower bound.`,
       action: "Monitor closely or widen your range to avoid going out of range.",
       context: {
-        distanceBps: lowerBps,
+        distancePct: pct,
         edge: lower,
         currentPrice: current,
       },
     };
   }
 
-  if (upperBps < config.nearEdgeBps) {
+  if (distanceToUpper < threshold) {
+    const pct = (distanceToUpper / rangeWidth) * 100;
     return {
       type: "near-edge-above",
       severity: "warning",
-      reason: `Price is within ${upperBps.toFixed(1)} bps of your upper bound (${upper.toFixed(5)}).`,
+      reason: `Price is ${pct.toFixed(1)}% from your upper bound.`,
       action: "Monitor closely or widen your range to avoid going out of range.",
       context: {
-        distanceBps: upperBps,
+        distancePct: pct,
         edge: upper,
         currentPrice: current,
       },
@@ -366,25 +372,41 @@ function assessCoverage(
 
 /**
  * Check if the pool has very low TVL or fees (dead pool).
+ * Only warns if the position represents a significant share of the pool.
  */
-function assessDeadPool(pool: PoolMetrics, config: HealthConfig): HealthFinding | null {
+function assessDeadPool(
+  pool: PoolMetrics,
+  position: { valueUsd?: number | null },
+  config: HealthConfig,
+): HealthFinding | null {
   const tvl = pool.tvlUsd ?? 0;
   const fees = pool.fees24hUsd ?? 0;
 
-  if (tvl < config.minTvlUsd || fees < config.minFees24hUsd) {
-    return {
-      type: "dead-pool",
-      severity: "info",
-      reason: `Low activity: TVL $${tvl.toFixed(0)}, fees $${fees.toFixed(2)} in 24h.`,
-      action: "Consider moving to a more active pool for the same pair.",
-      context: {
-        tvlUsd: tvl,
-        fees24hUsd: fees,
-      },
-    };
+  // If pool metrics look healthy, no warning needed
+  if (tvl >= config.minTvlUsd && fees >= config.minFees24hUsd) {
+    return null;
   }
 
-  return null;
+  // Check if position is significant enough to care about pool health
+  const positionValue = position.valueUsd ?? 0;
+  const poolShare = tvl > 0 ? positionValue / tvl : 0;
+
+  // Only warn if position is >10% of pool (they have significant exposure)
+  if (poolShare < config.minPoolShareForDeadPoolCheck) {
+    return null;
+  }
+
+  return {
+    type: "dead-pool",
+    severity: "info",
+    reason: `Low activity: TVL $${tvl.toFixed(0)}, fees $${fees.toFixed(2)} in 24h.`,
+    action: "Consider moving to a more active pool for the same pair.",
+    context: {
+      tvlUsd: tvl,
+      fees24hUsd: fees,
+      poolShare,
+    },
+  };
 }
 
 /**

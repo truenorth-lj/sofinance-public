@@ -10,7 +10,7 @@ import type { UnifiedPosition } from "@/lib/unified-positions/model";
 // Helper to create a minimal position for testing
 function mockPosition(
   overrides: Partial<UnifiedPosition> = {},
-): Pick<UnifiedPosition, "range" | "rangeStatus" | "tokenA" | "tokenB" | "liquidity"> {
+): Pick<UnifiedPosition, "range" | "rangeStatus" | "tokenA" | "tokenB" | "liquidity" | "valueUsd"> {
   return {
     range: {
       mode: "price",
@@ -22,8 +22,9 @@ function mockPosition(
     tokenA: { id: "A", symbol: "SPCX", decimals: 6 },
     tokenB: { id: "B", symbol: "SPCXx", decimals: 6 },
     liquidity: "1000000",
+    valueUsd: 1000, // Default position value
     ...overrides,
-  } as Pick<UnifiedPosition, "range" | "rangeStatus" | "tokenA" | "tokenB" | "liquidity">;
+  } as Pick<UnifiedPosition, "range" | "rangeStatus" | "tokenA" | "tokenB" | "liquidity" | "valueUsd">;
 }
 
 function mockPool(overrides: Partial<PoolMetrics> = {}): PoolMetrics {
@@ -144,13 +145,13 @@ describe("assessPosition - near edge", () => {
     const pool = mockPool({ currentPrice: 0.9992 });
 
     const findings = assessPosition(position, pool, undefined, undefined, {
-      nearEdgeBps: 30,
+      nearEdgeFraction: 0.2,
     });
 
     const nearEdge = findings.find((f) => f.type === "near-edge-below");
     expect(nearEdge).toBeDefined();
     expect(nearEdge?.severity).toBe("warning");
-    expect(nearEdge?.reason).toContain("lower bound");
+    expect(nearEdge?.reason).toContain("from your lower bound");
   });
 
   it("detects price near upper edge", () => {
@@ -166,13 +167,13 @@ describe("assessPosition - near edge", () => {
     const pool = mockPool({ currentPrice: 1.0008 });
 
     const findings = assessPosition(position, pool, undefined, undefined, {
-      nearEdgeBps: 30,
+      nearEdgeFraction: 0.2,
     });
 
     const nearEdge = findings.find((f) => f.type === "near-edge-above");
     expect(nearEdge).toBeDefined();
     expect(nearEdge?.severity).toBe("warning");
-    expect(nearEdge?.reason).toContain("upper bound");
+    expect(nearEdge?.reason).toContain("from your upper bound");
   });
 
   it("does not trigger when price is comfortably in range", () => {
@@ -278,8 +279,10 @@ describe("assessPosition - narrow coverage", () => {
 });
 
 describe("assessPosition - dead pool", () => {
-  it("detects pools with very low TVL", () => {
-    const position = mockPosition();
+  it("detects pools with very low TVL when position has significant share", () => {
+    const position = mockPosition({
+      valueUsd: 100, // Position is 100/500 = 20% of pool
+    });
     const pool = mockPool({
       tvlUsd: 500, // Below threshold
       fees24hUsd: 10,
@@ -293,8 +296,10 @@ describe("assessPosition - dead pool", () => {
     expect(dead?.reason).toContain("Low activity");
   });
 
-  it("detects pools with very low fees", () => {
-    const position = mockPosition();
+  it("detects pools with very low fees when position has significant share", () => {
+    const position = mockPosition({
+      valueUsd: 1000, // Position is 1000/5000 = 20% of pool
+    });
     const pool = mockPool({
       tvlUsd: 5000,
       fees24hUsd: 0.1, // Below threshold
@@ -307,7 +312,9 @@ describe("assessPosition - dead pool", () => {
   });
 
   it("does not trigger for healthy pools", () => {
-    const position = mockPosition();
+    const position = mockPosition({
+      valueUsd: 2000, // Even with significant share
+    });
     const pool = mockPool({
       tvlUsd: 10000,
       fees24hUsd: 50,
@@ -317,6 +324,21 @@ describe("assessPosition - dead pool", () => {
 
     const dead = findings.find((f) => f.type === "dead-pool");
     expect(dead).toBeUndefined();
+  });
+
+  it("does not trigger when position has insignificant pool share", () => {
+    const position = mockPosition({
+      valueUsd: 10, // Position is 10/500 = 2% of pool (below 10% threshold)
+    });
+    const pool = mockPool({
+      tvlUsd: 500, // Low TVL
+      fees24hUsd: 0.1, // Low fees
+    });
+
+    const findings = assessPosition(position, pool);
+
+    const dead = findings.find((f) => f.type === "dead-pool");
+    expect(dead).toBeUndefined(); // Should not warn for small positions in dead pools
   });
 });
 
@@ -406,6 +428,7 @@ describe("assessPosition - multiple findings", () => {
         current: 1.005, // Out of range
       },
       rangeStatus: "above",
+      valueUsd: 100, // 100/500 = 20% of pool
     });
     const pool = mockPool({
       tvlUsd: 500, // Dead pool
@@ -431,6 +454,7 @@ describe("assessPosition - multiple findings", () => {
         current: 1.0008, // Near upper edge
       },
       rangeStatus: "in",
+      valueUsd: 100, // 100/500 = 20% of pool
     });
     const pool = mockPool({
       tvlUsd: 500, // Dead pool
@@ -454,7 +478,7 @@ describe("assessPosition - multiple findings", () => {
     ];
 
     const findings = assessPosition(position, pool, history, alternatives, {
-      nearEdgeBps: 30,
+      nearEdgeFraction: 0.2,
       minCoveragePct: 0.5,
     });
 

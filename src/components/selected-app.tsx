@@ -54,6 +54,8 @@ import { addPositionRefLabel, depositInputTokens, dexDescriptors } from "@/lib/d
 import { PortfolioPositionList, rowActions, type PortfolioRow, type RowTool } from "./portfolio/portfolio-rows";
 import { usePortfolioFigures } from "./portfolio/use-portfolio-figures";
 import { cumulativeFeesUpdating as cumulativeFeesUpdatingOf, portfolioTotals, type FiguresState, type PositionFigures } from "@/lib/portfolio/figures";
+import { usePoolMetrics } from "@/lib/position-health/use-pool-metrics";
+import { getPositionHealthHint } from "@/lib/position-health/portfolio-integration";
 
 const short = shortAddress;
 const money = (value: string, decimals: number, digits = 6) => formatAmount(value, decimals, digits);
@@ -103,6 +105,8 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   const registry = useRegistryPositions({ owner: connected ? wallet || null : null, signer: "solana-wallet", exclude: [positionSource.id], refresh: registryRefresh });
   const addDescriptor = dexDescriptors.descriptorFor(positionSource.id);
   const addUi = addDescriptor?.meta.addUi ?? null;
+  // Pool metrics for health checks (from /api/rwa-pairs)
+  const poolMetrics = usePoolMetrics();
   const totalCostPercent = quote && typeof quote.roundtripCostInput === "string" && BigInt(quote.requested) > 0n
     ? (Number(quote.roundtripCostInput) / Number(quote.requested) * 100).toFixed(2)
     : null;
@@ -350,11 +354,13 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
     const historyError = Boolean(figures[item.key]?.historyError);
     const cumulativeFeesUnavailable = reportedKeys.has(item.key) && historyError && rowFigures?.cumulativeFeesUsd === null;
     const cumulativeFeesUpdating = !historyError && reportedKeys.has(item.key) && cumulativeFeesUpdatingOf(figuresState(item));
+    // Position health check (out of range, dead pool, etc.)
+    const healthHint = poolMetrics && !isClosed(item) ? getPositionHealthHint(item, poolMetrics) : null;
     return [item.key, { item, figures: rowFigures, title,
       subtitle: [title !== pair ? pair : null, group.showSourceName ? sourceName(item) : null, title.endsWith(id) ? null : id].filter(Boolean).join(" · "),
       actions: rowActions(capabilitiesOf(item), isClosed(item), { activity: item.source === positionSource.id || registry.owns(item) }), compound: rowCompound(item),
       busy: selectedKey === item.key ? addBusy ? { tool: "deposit", label: "Adding…" } : withdrawBusy ? { tool: "withdraw", label: "Withdrawing…" } : undefined : undefined,
-      cumulativeFeesUpdating, cumulativeFeesUnavailable }];
+      cumulativeFeesUpdating, cumulativeFeesUnavailable, healthHint }];
   })));
   // Compound all lists the positions that still have fees, as of when it opens (PM review of #535).
   const compoundAllInputs = compoundAllRows(allPositions.map((item) => ({ position: item, compoundSupported: capabilitiesOf(item).compound.supported,

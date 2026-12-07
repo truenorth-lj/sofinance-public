@@ -80,8 +80,10 @@ describe("assessUnifiedPosition", () => {
     }
   });
 
-  it("detects dead pools", () => {
-    const position = mockUnifiedPosition();
+  it("detects dead pools when position has significant share", () => {
+    const position = mockUnifiedPosition({
+      valueUsd: 100, // 100/500 = 20% of pool
+    });
     const poolData = {
       currentPrice: 1.0,
       tvlUsd: 500, // Low TVL
@@ -134,7 +136,9 @@ describe("assessUnifiedPosition", () => {
   });
 
   it("respects custom config", () => {
-    const position = mockUnifiedPosition();
+    const position = mockUnifiedPosition({
+      valueUsd: 300, // 300/1500 = 20% of pool
+    });
     const poolData = {
       currentPrice: 1.0,
       tvlUsd: 1500, // Above default threshold (1000) but below custom (2000)

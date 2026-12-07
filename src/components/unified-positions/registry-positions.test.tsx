@@ -615,10 +615,11 @@ describe("/app My positions with registry DEXes", () => {
     expect(panel.querySelector("[data-testid=registry-add-too-small]")?.textContent).toBe(DEPOSIT_MINIMUM_UNAVAILABLE);
   });
 
-  it("the selected position's details read no token icons (the removed per-token rows were their only use)", async () => {
+  it("the selected position's details fetch pool metrics for health checks", async () => {
     const fetchSpy = vi.mocked(fetch);
     await render(LISTED);
-    expect(fetchSpy.mock.calls.map(([input]) => new URL(String(input), "http://x").pathname)).not.toContain("/api/rwa-pairs");
+    // Health checks now require /api/rwa-pairs for pool metrics
+    expect(fetchSpy.mock.calls.map(([input]) => new URL(String(input), "http://x").pathname)).toContain("/api/rwa-pairs");
   });
 
   it("panels follow capabilities: no Claim section when claim is unsupported, nothing for a tool the DEX lacks", async () => {
