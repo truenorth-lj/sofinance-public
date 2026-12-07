@@ -53,7 +53,11 @@ import { compoundAllRows, unclaimedFeesRawFor } from "@/lib/compound-all/eligibl
 import { addPositionRefLabel, depositInputTokens, dexDescriptors } from "@/lib/dex/client";
 import { PortfolioPositionList, rowActions, type PortfolioRow, type RowTool } from "./portfolio/portfolio-rows";
 import { usePortfolioFigures } from "./portfolio/use-portfolio-figures";
-import { cumulativeFeesUpdating as cumulativeFeesUpdatingOf, portfolioTotals, type FiguresState, type PositionFigures } from "@/lib/portfolio/figures";
+import { cumulativeFeesUpdating as cumulativeFeesUpdatingOf, type FiguresState, type PositionFigures } from "@/lib/portfolio/figures";
+import { ClosedPositionsSection, extractClosedPositionData, type ClosedPositionRow } from "./portfolio/closed-positions-section";
+import { loadIncludedClosedPositions, toggleClosedPositionInclusion } from "@/lib/portfolio/closed-positions-storage";
+import { portfolioTotalsWithClosedPositions, cumulativeFeesSubtext } from "@/lib/portfolio/closed-positions-aggregation";
+import type { ClosedPositionFigures } from "@/lib/portfolio/closed-positions-aggregation";
 
 const short = shortAddress;
 const money = (value: string, decimals: number, digits = 6) => formatAmount(value, decimals, digits);
@@ -307,7 +311,49 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
     const loaded = figures[item.key];
     return !loaded ? { status: "loading" } : loaded.status === "failed" ? { status: "failed" } : { status: "ready", figures: loaded.figures, historyStatus: loaded.historyStatus, retained: loaded.retained };
   };
-  const portfolio = portfolioTotals(allPositions.filter((item) => !isClosed(item) && reportedKeys.has(item.key)).map(figuresState), allPositions.filter((item) => !isClosed(item) && !reportedKeys.has(item.key)).map((item) => figuresOf(item)?.valueUsd ?? null));
+  // Closed positions tracking: get closed positions with their figures
+  const closedPositions = useMemo((): ClosedPositionFigures[] => {
+    return allPositions
+      .filter((item) => isClosed(item))
+      .map((item) => ({
+        key: item.key,
+        figures: figuresOf(item),
+        historyStatus: figures[item.key]?.historyStatus,
+      }));
+  }, [allPositions, figures, figuresOf]);
+  // Load included closed positions from localStorage - memoize based on wallet
+  const includedClosedKeys = useMemo<Set<string>>(() => {
+    if (typeof window === "undefined" || !wallet) return new Set();
+    return loadIncludedClosedPositions(safeLocalStorage(), wallet);
+  }, [wallet]);
+  // Handle toggling closed position inclusion - trigger a reports refresh to reload the keys
+  const handleToggleClosedPosition = (key: string) => {
+    if (!wallet) return;
+    toggleClosedPositionInclusion(safeLocalStorage(), wallet, key);
+    refreshReports(); // This will cause includedClosedKeys to update via the useMemo above
+  };
+  // Calculate portfolio totals with included closed positions
+  const openPositionsStates = allPositions.filter((item) => !isClosed(item) && reportedKeys.has(item.key)).map(figuresState);
+  const openPositionsExtraValue = allPositions.filter((item) => !isClosed(item) && !reportedKeys.has(item.key)).map((item) => figuresOf(item)?.valueUsd ?? null);
+  const portfolioWithClosed = portfolioTotalsWithClosedPositions(openPositionsStates, closedPositions, includedClosedKeys, openPositionsExtraValue);
+  const portfolio = {
+    positions: portfolioWithClosed.positions,
+    valueUsd: portfolioWithClosed.valueUsd,
+    unclaimedFeesUsd: portfolioWithClosed.unclaimedFeesUsd,
+    cumulativeFeesUsd: portfolioWithClosed.cumulativeFeesUsd,
+    pending: portfolioWithClosed.pending,
+    missing: portfolioWithClosed.missing,
+    cumulativePending: portfolioWithClosed.cumulativePending,
+  };
+  // Build closed position rows for the UI
+  const closedPositionRows: ClosedPositionRow[] = useMemo(() => {
+    const positionMap = new Map(allPositions.map((p) => [p.key as string, p]));
+    return closedPositions.map((cp) => {
+      const position = positionMap.get(cp.key as string);
+      if (!position) return null;
+      return extractClosedPositionData(position, cp.figures?.cumulativeFeesUsd ?? null);
+    }).filter((row): row is ClosedPositionRow => row !== null);
+  }, [closedPositions, allPositions]);
   // One "Refresh" (was "Rescan wallet" + "Reload fees"): the Solana scan, the selected position's on-chain state and fees, the
   // registry DEXes and, on /app, the Robinhood Chain scan via the parent's refresh counter.
   const refreshAll = () => {
@@ -436,7 +482,8 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
 
       {allPositions.length > 0 && <PortfolioSummary totals={portfolio} cumulativeFeesUpdating={figureKeys.some((key) => !figures[key]?.historyError && figures[key]?.retained === true)}
         cumulativeFeesUnavailable={figureKeys.some((key) => figures[key]?.historyError && figures[key]?.figures.cumulativeFeesUsd === null)}
-        compoundAll={{ count: compoundAllInputs.length, busy: !compoundAll.running && popupBusy, onOpen: () => compoundAll.openWith(compoundAllInputs) }} />}
+        compoundAll={{ count: compoundAllInputs.length, busy: !compoundAll.running && popupBusy, onOpen: () => compoundAll.openWith(compoundAllInputs) }}
+        cumulativeFeesSubtext={portfolioWithClosed.includedClosedCount > 0 ? cumulativeFeesSubtext(portfolio.positions, portfolioWithClosed.includedClosedCount) : undefined} />}
       <CompoundAllDialog open={compoundAll.open} state={compoundAll.state} labelOf={compoundAllLabel}
         dexName={(dex) => dexDescriptors.descriptorFor(dex)?.displayName ?? dex} actions={compoundAll.actions} onClose={compoundAll.close}
         skipPref={compoundAll.skipPref} onSkipPrefChange={compoundAll.setSkipPref} />
@@ -455,6 +502,11 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
         {registry.errors.map((message) => <p key={message} role="alert" className="mt-2 text-xs text-cream/80" data-testid="registry-positions-error">{message}</p>)}
         {external?.status}
       </section>
+      {connected && wallet && closedPositionRows.length > 0 && <ClosedPositionsSection
+        rows={closedPositionRows}
+        includedKeys={includedClosedKeys}
+        onToggle={handleToggleClosedPosition}
+      />}
       </div>
       </main>
       <SiteFooter variant="app" />

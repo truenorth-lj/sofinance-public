@@ -3,6 +3,7 @@
  * in the cumulative fees stat. Persisted in localStorage per wallet.
  */
 
+// Accept any string key (not enforcing PositionKey type to avoid circular deps)
 export type ClosedPositionKey = string;
 
 const STORAGE_KEY_PREFIX = "sofinance:closed-positions-included:";

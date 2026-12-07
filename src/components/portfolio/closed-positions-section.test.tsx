@@ -39,7 +39,11 @@ afterEach(async () => {
 function render(rows: ClosedPositionRow[], includedKeys: Set<string>, onToggle: (key: string) => void) {
   act(() => {
     root.render(
-      createElement(NextIntlClientProvider, { locale: "en", messages, children: createElement(ClosedPositionsSection, { rows, includedKeys, onToggle }) })
+      createElement(
+        NextIntlClientProvider,
+        { locale: "en", messages, children: null },
+        createElement(ClosedPositionsSection, { rows, includedKeys, onToggle })
+      )
     );
   });
 }

@@ -53,7 +53,7 @@ export function ClosedPositionsSection({
 }: {
   rows: readonly ClosedPositionRow[];
   includedKeys: ReadonlySet<string>;
-  onToggle: (key: string) => void;
+  onToggle: (key: string) => void; // Accept any string key
 }) {
   const t = useTranslations("chrome.portfolio");
 

@@ -36,7 +36,7 @@ export function portfolioTotalsWithClosedPositions(
 
   // Calculate additional fees from included closed positions
   const includedClosed = closedPositions.filter(
-    (pos) => includedClosedKeys.has(pos.key) && pos.figures?.cumulativeFeesUsd != null
+    (pos) => includedClosedKeys.has(pos.key) && pos.figures?.cumulativeFeesUsd !== null && pos.figures?.cumulativeFeesUsd !== undefined
   );
 
   const closedFeesUsd = includedClosed.reduce(
