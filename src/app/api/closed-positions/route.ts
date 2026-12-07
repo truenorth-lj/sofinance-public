@@ -1,5 +1,7 @@
 import { getRwaDatabase } from "@/lib/rwa-database";
-import { WalletPositionsStore } from "@/lib/portfolio/wallet-positions-store";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { eq, and, isNotNull } from "drizzle-orm";
+import * as schema from "@/db/schema";
 import { NO_STORE_HEADERS } from "@/lib/http/no-store";
 import { z } from "zod";
 import "server-only";
@@ -17,11 +19,11 @@ export type ClosedPositionData = {
   poolId: string;
   openedAt: string | null;
   closedAt: string | null;
-  lifetimeFeesUsd: number | null;
 };
 
 /**
- * Returns closed positions for a wallet from the wallet_positions table.
+ * Returns closed positions for a wallet from position_history_state.
+ * A position is considered closed if closedAt is not null.
  */
 export async function POST(request: Request) {
   const json = (body: unknown, status = 200) => Response.json(body, { status, headers: NO_STORE_HEADERS });
@@ -31,17 +33,31 @@ export async function POST(request: Request) {
     const { wallet } = requestSchema.parse(body);
 
     const db = getRwaDatabase();
-    const store = new WalletPositionsStore(db);
-    const closedPositions = await store.getClosedPositions(wallet);
+    const orm = drizzle(db, { schema });
+    
+    const rows = await orm
+      .select({
+        positionMint: schema.positionHistoryState.positionMint,
+        venue: schema.positionHistoryState.venue,
+        poolId: schema.positionHistoryState.context,
+        openedAt: schema.positionHistoryState.openedAt,
+        closedAt: schema.positionHistoryState.closedAt,
+      })
+      .from(schema.positionHistoryState)
+      .where(
+        and(
+          eq(schema.positionHistoryState.wallet, wallet),
+          isNotNull(schema.positionHistoryState.closedAt)
+        )
+      );
 
     return json({
-      closedPositions: closedPositions.map((pos) => ({
-        positionMint: pos.positionMint,
-        venue: pos.venue,
-        poolId: pos.poolId,
-        openedAt: pos.openedAt,
-        closedAt: pos.closedAt,
-        lifetimeFeesUsd: pos.lifetimeFeesUsd,
+      closedPositions: rows.map((row) => ({
+        positionMint: row.positionMint,
+        venue: row.venue || "raydium-clmm",
+        poolId: (row.poolId as { poolId?: string })?.poolId || "",
+        openedAt: row.openedAt,
+        closedAt: row.closedAt,
       })),
     });
   } catch (error) {
