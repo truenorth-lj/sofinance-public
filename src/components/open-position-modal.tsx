@@ -109,18 +109,23 @@ export function OpenPositionModal({
   // Detect same-asset pairs and build context for preset display
   const sameAssetContext = useMemo(() => {
     if (rangeApr.status !== "ready" || !rangeApr.data.model) return null;
-    return detectSameAssetPair({
-      symbolA: pair.symbolA,
-      symbolB: pair.symbolB,
-      tickCurrent: rangeApr.data.pool.tickCurrent,
-      sqrtPriceX64: String(rangeApr.data.model.currentSqrt),
-      decimalsA: rangeApr.data.pool.decimalsA,
-      decimalsB: rangeApr.data.pool.decimalsB,
-      tickSpacing: rangeApr.data.pool.tickSpacing,
-      // Stock pairs default to multiplier 1; LST multipliers would come from metadata
-      multiplierA: 1,
-      multiplierB: 1,
-    });
+    try {
+      return detectSameAssetPair({
+        symbolA: pair.symbolA,
+        symbolB: pair.symbolB,
+        tickCurrent: rangeApr.data.pool.tickCurrent,
+        sqrtPriceX64: String(rangeApr.data.model.currentSqrt),
+        decimalsA: rangeApr.data.pool.decimalsA,
+        decimalsB: rangeApr.data.pool.decimalsB,
+        tickSpacing: rangeApr.data.pool.tickSpacing,
+        // Stock pairs default to multiplier 1; LST multipliers would come from metadata
+        multiplierA: 1,
+        multiplierB: 1,
+      });
+    } catch (error) {
+      // Gracefully handle detection errors - same-asset features just won't show
+      return null;
+    }
   }, [pair.symbolA, pair.symbolB, rangeApr]);
   // Rank ranges for the amount being typed. Re-pricing is local (the payload carries the model), and the
   // value is debounced so the Best button does not flicker on every keystroke.
