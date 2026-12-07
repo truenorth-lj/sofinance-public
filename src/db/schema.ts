@@ -213,8 +213,8 @@ export const rwaAprDaily = pgTable("rwa_apr_daily", {
 	check("rwa_apr_daily_volume_24h_usd_check", sql`(volume_24h_usd >= (0)::numeric) AND (volume_24h_usd < 'Infinity'::numeric)`),
 ]);
 
-// This app observes only mainnet Raydium CLMM; fixed fields prevent accidental reuse
-// of a position mint's checkpoint with a different chain or program.
+// Mainnet position history. `program_id` must match `venue` for a registry venue
+// (Raydium, Meteora, Orca, Byreal). Wallet and close time stay null until observed.
 export const positionHistoryState = pgTable("position_history_state", {
   positionMint: text("position_mint").primaryKey().notNull(),
   network: text("network").default("mainnet-beta").notNull(),
@@ -237,13 +237,13 @@ export const positionHistoryState = pgTable("position_history_state", {
   closedAt: timestamp("closed_at", { withTimezone: true, mode: "string" }),
 }, () => [
   check("position_history_state_identity_check", sql`network = 'mainnet-beta' AND position_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'`),
-  check("position_history_state_program_check", sql`program_id ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' AND (venue IS NULL OR (venue = 'raydium-clmm' AND program_id = 'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK') OR (venue = 'meteora-dlmm' AND program_id = 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo') OR (venue = 'orca-whirlpool' AND program_id = 'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc') OR (venue = 'byreal' AND program_id = '5mNE1WdYG7XiKD8vXyaEYMYYyQjfWVQXQJ7f9JQiY6tq'))`),
+  check("position_history_state_program_check", sql`program_id ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' AND (venue IS NULL OR (venue = 'raydium-clmm' AND program_id = 'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK') OR (venue = 'meteora-dlmm' AND program_id = 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo') OR (venue = 'orca-whirlpool' AND program_id = 'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc') OR (venue = 'byreal-clmm' AND program_id = 'REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2'))`),
   check("position_history_state_context_check", sql`jsonb_typeof(context) = 'object' AND context->>'positionMint' = position_mint`),
   check("position_history_state_cursor_check", sql`(head_signature IS NULL OR head_signature ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$') AND (backfill_before IS NULL OR backfill_before ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$') AND (delta_before IS NULL OR delta_before ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$') AND (delta_head IS NULL OR delta_head ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$')`),
   check("position_history_state_versions_check", sql`parser_version > 0 AND revision BETWEEN 0 AND 9007199254740991 AND lease_epoch BETWEEN 0 AND 9007199254740991`),
   check("position_history_state_lease_check", sql`(lease_owner IS NULL) = (lease_expires_at IS NULL)`),
   check("position_history_state_wallet_check", sql`wallet IS NULL OR wallet ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'`),
-  check("position_history_state_venue_check", sql`venue IS NULL OR venue IN ('raydium-clmm', 'meteora-dlmm', 'orca-whirlpool', 'byreal')`),
+  check("position_history_state_venue_check", sql`venue IS NULL OR venue IN ('raydium-clmm', 'meteora-dlmm', 'orca-whirlpool', 'byreal-clmm')`),
   check("position_history_state_dates_check", sql`opened_at IS NULL OR closed_at IS NULL OR closed_at >= opened_at`),
   index("position_history_state_wallet_closed_idx").on(sql`wallet`, sql`closed_at`),
 ]);

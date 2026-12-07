@@ -34,6 +34,8 @@ export type PreparedTx = {
   /** Release secrets held for cosigning; always called once the run ends. */
   dispose?: () => void;
   positionMint?: string;
+  /** Full withdraw or close: the confirmed signature freezes the history row. */
+  closesPosition?: boolean;
 };
 
 export type TxAdapter<Input, Prepared extends PreparedTx = PreparedTx> = {
@@ -256,6 +258,7 @@ export async function runTx<Input, Prepared extends PreparedTx>(
     if (error instanceof TxWalletCancelledError && prepared) {
       holdCancelCheck(guardKey, watchCancelledSend(error, { flow: adapter.flow, successTitle: adapter.successTitle, wallet: wallet.address,
         lastValidBlockHeight: prepared.lastValidBlockHeight, storage: options.storage, positionMint: prepared.positionMint,
+        closesPosition: prepared.closesPosition,
         retry: options.retry, context: { ...context } }));
     }
     throw new TxRunError(reported.kind, reported.message, reported.retryable, error);
@@ -283,7 +286,7 @@ function record<Input, Prepared extends PreparedTx>(adapter: TxAdapter<Input, Pr
   const attempt = {
     version: 1 as const, flow: adapter.flow, wallet: options.wallet.address, signature,
     lastValidBlockHeight: prepared.lastValidBlockHeight, createdAt: Date.now(), successTitle: adapter.successTitle,
-    positionMint: prepared.positionMint,
+    positionMint: prepared.positionMint, closesPosition: prepared.closesPosition,
   };
   if (options.storage) saveTxAttempt(options.storage, attempt);
   try { adapter.onSent?.(signature, prepared, input); } catch { /* bookkeeping must not hide a sent signature */ }

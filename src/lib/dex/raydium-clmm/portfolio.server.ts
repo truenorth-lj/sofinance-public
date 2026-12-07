@@ -11,6 +11,7 @@ import { getPositionHistoryStore } from "@/lib/position-history-store";
 import { readPortfolioHistory, unavailablePortfolioHistory, type PortfolioHistoryResult } from "@/lib/portfolio/history-snapshot";
 import { PositionHistoryStoreError } from "@/lib/position-history-store-types";
 import { syncPositionHistory } from "@/lib/position-history-sync";
+import { markPositionClosed, rememberPositionOpened, updatePositionTracking } from "@/lib/portfolio/update-position-tracking";
 import { createHistoryRpcConnections } from "@/lib/position-history-rpc";
 import type { Connection } from "@solana/web3.js";
 import { batchAccountReads, withSharedAccountReads } from "@/lib/portfolio/account-batch";
@@ -85,11 +86,14 @@ export async function prepareRaydiumPortfolio(input: PortfolioInput, signal: Abo
     readSignal.throwIfAborted();
     if (history?.needsSync) input.scheduleHistoryRefresh!(JSON.stringify(context), async (signal) => {
       const connections = createHistoryRpcConnections(signal);
-      await syncPositionHistory({ context, store: store!,
+      const synced = await syncPositionHistory({ context, store: store!,
         connection: connections.connection, fallbackConnection: connections.fallbackConnection,
         maxSignatures: 100, maxDetailRequests: 8, signal,
         rpcMetrics: () => connections.observer.snapshot(), receiptProvider: (signature) => connections.observer.receiptProvider(signature),
       });
+      updatePositionTracking(context.positionMint, input.wallet, "raydium-clmm");
+      if (synced.openedAtMs) rememberPositionOpened(context.positionMint, new Date(synced.openedAtMs));
+      if (synced.closedAtMs) markPositionClosed(context.positionMint, new Date(synced.closedAtMs), input.wallet);
     });
     // A row deadline cancels its fee transport before the scheduler reuses the slot.
     const connection = accountReader(readSignal, accounts);

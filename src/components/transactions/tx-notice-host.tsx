@@ -27,7 +27,7 @@ export function useResumeTxAttempts(wallet: string | undefined) {
       showTxNotice({ id, flow: attempt.flow, state: "loading", title: "Checking a previous transaction…",
         detail: "Sent earlier. Waiting for Solana to confirm it.", signature: attempt.signature,
         watch: { lastValidBlockHeight: attempt.lastValidBlockHeight, successTitle: attempt.successTitle, wallet,
-          positionMint: attempt.positionMint } });
+          positionMint: attempt.positionMint, closesPosition: attempt.closesPosition } });
     }
   }, [wallet]);
 }

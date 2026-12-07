@@ -96,6 +96,7 @@ export function dexTxAdapter<Op extends DexStepOp>(op: Op): TxAdapter<DexStepInp
         return {
           transaction, result, lastValidBlockHeight: prepared.lastValidBlockHeight, sendPermit: prepared.sendPermit, landedPermit: prepared.landedPermit,
           ...(prepared.positionMint ? { positionMint: prepared.positionMint } : {}),
+          ...((op === "recovery" || (op === "withdraw" && "fraction" in input && input.fraction === 1)) ? { closesPosition: true } : {}),
           ...(cosigner && extra.length === 1
             ? {
               presign: (unsigned: VersionedTransaction) => {

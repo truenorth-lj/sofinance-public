@@ -54,11 +54,14 @@ import { addPositionRefLabel, depositInputTokens, dexDescriptors } from "@/lib/d
 import { PortfolioPositionList, rowActions, type PortfolioRow, type RowTool } from "./portfolio/portfolio-rows";
 import { usePortfolioFigures } from "./portfolio/use-portfolio-figures";
 import { cumulativeFeesUpdating as cumulativeFeesUpdatingOf, type FiguresState, type PositionFigures } from "@/lib/portfolio/figures";
-import { ClosedPositionsSection, extractClosedPositionData, type ClosedPositionRow } from "./portfolio/closed-positions-section";
+import { ClosedPositionsSection, closedRowFromStored, extractClosedPositionData, formatClosedDate, type ClosedPositionRow } from "./portfolio/closed-positions-section";
 import { loadIncludedClosedPositions, toggleClosedPositionInclusion } from "@/lib/portfolio/closed-positions-storage";
 import { portfolioTotalsWithClosedPositions, cumulativeFeesSubtext } from "@/lib/portfolio/closed-positions-aggregation";
 import type { ClosedPositionFigures } from "@/lib/portfolio/closed-positions-aggregation";
+import { useClosedPositionsApi } from "./portfolio/use-closed-positions-api";
 
+const feeFigures = (usd: number | null): PositionFigures | null => usd === null ? null
+  : { stock: null, shares: null, valueUsd: null, unclaimedFeesUsd: null, cumulativeFeesUsd: usd };
 const short = shortAddress;
 const money = (value: string, decimals: number, digits = 6) => formatAmount(value, decimals, digits);
 const tokenLabel = (mint: string, kind?: "native" | "token") =>
@@ -103,8 +106,11 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   const [registryRefresh, setRegistryRefresh] = useState(0);
   // A confirmed operation or Refresh re-reads one aggregate of all Portfolio numbers.
   const [reportsRefresh, setReportsRefresh] = useState(0);
+  const [includedRevision, setIncludedRevision] = useState(0);
   const refreshReports = () => setReportsRefresh((value) => value + 1);
   const registry = useRegistryPositions({ owner: connected ? wallet || null : null, signer: "solana-wallet", exclude: [positionSource.id], refresh: registryRefresh });
+  // Closed positions from position_history_state (truly closed, not just emptied)
+  const closedPositionsApi = useClosedPositionsApi(connected && wallet ? wallet : null);
   const addDescriptor = dexDescriptors.descriptorFor(positionSource.id);
   const addUi = addDescriptor?.meta.addUi ?? null;
   const totalCostPercent = quote && typeof quote.roundtripCostInput === "string" && BigInt(quote.requested) > 0n
@@ -316,26 +322,32 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
     const loaded = figures[item.key];
     return !loaded ? { status: "loading" } : loaded.status === "failed" ? { status: "failed" } : { status: "ready", figures: loaded.figures, historyStatus: loaded.historyStatus, retained: loaded.retained };
   };
-  // Closed positions tracking: get closed positions with their figures
+  const storedClosed = useMemo(() => closedPositionsApi.data ?? [], [closedPositionsApi.data]);
+  // Emptied accounts (liquidity 0) plus burned positions stored with closed_at. One key is counted once.
   const closedPositions = useMemo((): ClosedPositionFigures[] => {
-    return allPositions
-      .filter((item) => isClosed(item))
-      .map((item) => ({
-        key: item.key,
-        figures: figuresOf(item),
-        historyStatus: figures[item.key]?.historyStatus,
-      }));
-  }, [allPositions, figures, figuresOf]);
-  // Load included closed positions from localStorage - memoize based on wallet
+    const openKeys = new Set<string>(allPositions.filter((item) => !isClosed(item)).map((item) => item.key));
+    const discoveredClosed = allPositions.filter((item) => isClosed(item)).map((item) => ({
+      key: item.key,
+      figures: figuresOf(item),
+      historyStatus: figures[item.key]?.historyStatus,
+    }));
+    const discoveredKeys = new Set<string>(discoveredClosed.map((item) => item.key));
+    const apiClosed = storedClosed.flatMap((item) => {
+      const key = `${item.venue}:${item.positionMint}`;
+      if (openKeys.has(key) || discoveredKeys.has(key)) return [];
+      return [{ key, figures: feeFigures(item.lifetimeFeesUsd) }];
+    });
+    return [...discoveredClosed, ...apiClosed];
+  }, [allPositions, figures, figuresOf, storedClosed]);
   const includedClosedKeys = useMemo<Set<string>>(() => {
-    if (typeof window === "undefined" || !wallet) return new Set();
+    // includedRevision changes after each toggle so this re-reads storage.
+    if (typeof window === "undefined" || !wallet || includedRevision < 0) return new Set();
     return loadIncludedClosedPositions(safeLocalStorage(), wallet);
-  }, [wallet]);
-  // Handle toggling closed position inclusion - trigger a reports refresh to reload the keys
+  }, [wallet, includedRevision]);
   const handleToggleClosedPosition = (key: string) => {
     if (!wallet) return;
     toggleClosedPositionInclusion(safeLocalStorage(), wallet, key);
-    refreshReports(); // This will cause includedClosedKeys to update via the useMemo above
+    setIncludedRevision((value) => value + 1);
   };
   // Calculate portfolio totals with included closed positions
   const openPositionsStates = allPositions.filter((item) => !isClosed(item) && reportedKeys.has(item.key)).map(figuresState);
@@ -352,13 +364,24 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   };
   // Build closed position rows for the UI
   const closedPositionRows: ClosedPositionRow[] = useMemo(() => {
-    const positionMap = new Map(allPositions.map((p) => [p.key as string, p]));
-    return closedPositions.map((cp) => {
-      const position = positionMap.get(cp.key as string);
-      if (!position) return null;
-      return extractClosedPositionData(position, cp.figures?.cumulativeFeesUsd ?? null);
-    }).filter((row): row is ClosedPositionRow => row !== null);
-  }, [closedPositions, allPositions]);
+    const positionMap = new Map(allPositions.map((item) => [item.key as string, item]));
+    const storedByKey = new Map(storedClosed.map((item) => [`${item.venue}:${item.positionMint}`, item]));
+    return closedPositions.flatMap((item) => {
+      const stored = storedByKey.get(item.key);
+      const position = positionMap.get(item.key);
+      if (position) {
+        const row = extractClosedPositionData(position, item.figures?.cumulativeFeesUsd ?? stored?.lifetimeFeesUsd ?? null);
+        return [{ ...row, opened: row.opened ?? (stored ? formatClosedDate(stored.openedAt) : null), closed: row.closed ?? (stored ? formatClosedDate(stored.closedAt) : null) }];
+      }
+      if (!stored) return [];
+      return [closedRowFromStored({
+        key: item.key, venueLabel: dexDescriptors.descriptorFor(stored.venue)?.displayName ?? stored.venue,
+        positionMint: stored.positionMint, symbolA: stored.symbolA, symbolB: stored.symbolB,
+        mintA: stored.mintA, mintB: stored.mintB, openedAt: stored.openedAt, closedAt: stored.closedAt,
+        lifetimeFeesUsd: stored.lifetimeFeesUsd,
+      })];
+    });
+  }, [closedPositions, allPositions, storedClosed]);
   // One "Refresh" (was "Rescan wallet" + "Reload fees"): the Solana scan, the selected position's on-chain state and fees, the
   // registry DEXes and, on /app, the Robinhood Chain scan via the parent's refresh counter.
   const refreshAll = () => {

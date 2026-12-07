@@ -10,6 +10,7 @@ import { mapPositionHistoryWorkers } from "./position-history-workers";
 import { MAX_POSITION_HISTORY_TRANSACTIONS, POSITION_HISTORY_PARSER_VERSION, type PositionHistorySnapshot, type PositionHistoryStore,
   type StoredPositionTransaction } from "./position-history-store-types";
 import type { RpcProvider } from "@sofinance/engine/rpc/types";
+import { transactionClosesPosition } from "@/lib/dex/venue-programs";
 
 export type SyncPositionHistoryOptions = {
   context: PositionEventContext; store: PositionHistoryStore; connection: HistoryConnection;
@@ -23,6 +24,8 @@ export type SyncPositionHistoryOptions = {
 export type SyncedPositionHistory = {
   history: { signature: string; slot: number; blockTime: number | null; events: PositionCashflowEvent[] }[];
   signatureCount: number; truncated: boolean; metric: HistoryFetchMetric;
+  /** Set when this sync saw an opening event or a close/burn. Callers persist them; sync itself does not. */
+  openedAtMs?: number | null; closedAtMs?: number | null;
 };
 
 /** JSON receipts deliberately preserve raw token amounts as strings. */
@@ -111,6 +114,8 @@ export async function syncPositionHistory(options: SyncPositionHistoryOptions): 
   const needsParse = (row: StoredPositionTransaction) => row.status !== "ignored" && (row.status === "pending" ||
     row.parserVersion !== POSITION_HISTORY_PARSER_VERSION);
   let moreWork = false;
+  let observedCloseMs: number | null = null;
+  let observedOpenMs: number | null = null;
 
   const result = (state: PositionHistorySnapshot["state"], transactions: StoredPositionTransaction[],
     requireLease = true) => {
@@ -129,7 +134,8 @@ export async function syncPositionHistory(options: SyncPositionHistoryOptions): 
       fallbackReasons: [...fallbackReasons], cachedTxCount: snapshot.transactions.filter(row => !needsParse(row)).length,
       fetchedTxCount, listingCount, detailBudget: budget, historyComplete: !incomplete, canContinue: incomplete && moreWork,
       unattributedTxCount: unattributedCount, stages: { ...stages }, rpc: options.rpcMetrics?.() };
-    outcome = { history, signatureCount: transactions.length, truncated: incomplete, metric };
+    outcome = { history, signatureCount: transactions.length, truncated: incomplete, metric,
+      openedAtMs: observedOpenMs, closedAtMs: observedCloseMs };
     return outcome;
   };
   if (!snapshot.lease) return result(oldState, snapshot.transactions, false);
@@ -183,9 +189,12 @@ export async function syncPositionHistory(options: SyncPositionHistoryOptions): 
         parserVersion: POSITION_HISTORY_PARSER_VERSION, status: "pending" };
       if (info.err || tx?.meta?.err) row.status = "failed";
       else if (tx?.meta && Array.isArray(tx.meta.logMessages)) {
+        const at = (tx.blockTime ?? info.blockTime ?? 0) * 1000;
+        if (at > 0 && transactionClosesPosition(tx, options.context.positionMint) && (observedCloseMs === null || at < observedCloseMs)) observedCloseMs = at;
         try {
           row.events = parseWork(() => bindOpeningEvents(parsePositionCashflowEvents(tx!.meta!.logMessages, tx!, options.context), tx!, options.context));
           row.status = "parsed";
+          if (at > 0 && row.events.some((event) => event.kind === "open") && (observedOpenMs === null || at < observedOpenMs)) observedOpenMs = at;
         } catch { /* Keep receipts pending for a future parser version. */ }
       }
       // An RPC receipt missing meta/logs is not replayable: retry upstream next request.

@@ -21,6 +21,39 @@ export type ClosedPositionRow = {
  * Extract closed position data from a unified position with its cumulative fees.
  * This is a placeholder - the actual implementation will need to access position history.
  */
+export function formatClosedDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const time = Date.parse(iso);
+  return Number.isFinite(time) ? new Date(time).toISOString().slice(0, 10) : null;
+}
+
+/** A closed row that is no longer in wallet discovery. Pair symbols come from the history read. */
+export function closedRowFromStored(input: {
+  key: string;
+  venueLabel: string;
+  positionMint: string;
+  symbolA: string | null;
+  symbolB: string | null;
+  mintA: string;
+  mintB: string;
+  openedAt: string | null;
+  closedAt: string | null;
+  lifetimeFeesUsd: number | null;
+}): ClosedPositionRow {
+  const left = input.symbolA ?? shortAddress(input.mintA);
+  const right = input.symbolB ?? shortAddress(input.mintB);
+  return {
+    key: input.key,
+    pair: `${left} / ${right}`,
+    venue: input.venueLabel,
+    positionId: shortAddress(input.positionMint),
+    opened: formatClosedDate(input.openedAt),
+    closed: formatClosedDate(input.closedAt),
+    finalValue: null,
+    feesCollected: input.lifetimeFeesUsd,
+  };
+}
+
 export function extractClosedPositionData(
   position: UnifiedPosition,
   cumulativeFeesUsd: number | null,
