@@ -54,6 +54,8 @@ Focusing first on the three equity markets with **30 to 66 days** of live histor
 
 ![Annualized share-terms alpha, information ratio, and underwater maximum drawdown, as of 2026-12-02 UTC. The left panel shows horizontal bars of annualized share-terms alpha and information ratio for HOOD, INTC, GOOGL, SPCX, hSOL/SOL, NVDA, and the capital-weighted composite. The right panel shows daily underwater curves and each market's maximum drawdown.](/blog/live-passive-market-making-share-denominated-alpha/alpha-mdd-dashboard.png)
 
+[See this pool's fee estimate →](/pools/spcx-spcxx-raydium-1bps?utm_source=blog&utm_medium=cta&utm_content=live-passive-market-making-share-denominated-alpha)
+
 #### Shorter-Sample Markets (Included for Transparency)
 
 Three newer markets were added later in the test. Short windows amplify both annualized alpha and tracking noise, so we separate them from the 30+ day core:
@@ -84,6 +86,6 @@ High Information Ratios in short live windows deserve skepticism, not hype. Four
 
 We built SoFinance so self-custodial holders can inspect live same-stock spreads, historical fee estimates, and preset quoting bands—and sign every transaction from their own wallet—in about 30 seconds.
 
-Link in the first reply below.
+[See this pool's fee estimate →](/pools/spcx-spcxx-raydium-1bps?utm_source=blog&utm_medium=cta&utm_content=live-passive-market-making-share-denominated-alpha)
 
 *Disclosure: Live internal market-making test through 2026-12-02 UTC. Fees not guaranteed. Past live performance is not a prediction of future results. Not investment advice.*

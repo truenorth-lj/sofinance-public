@@ -69,6 +69,8 @@ For an in-range position you normally need both tokens, for example TSLA and TSL
 
 Search by ticker, then **confirm both mint addresses** match the issuer's official token. Many same-stock pairs have several pools with different fee tiers, and some hold almost nothing. On 20 November 2026 (UTC) Orca listed six SPCX/SPCXx pools, and four of them held less than $1 of liquidity. Pick a pool with real liquidity and recent volume.
 
+[See this pool's fee estimate →](/pools/tsla-tslax?utm_source=blog&utm_medium=cta&utm_content=how-to-provide-liquidity-raydium-orca-meteora)
+
 ### 5. Choose a fee tier
 
 Same-stock pools mostly sit in the 0.01%–0.05% tiers. A lower fee usually attracts more volume, because routers prefer cheap pools; a higher fee collects more per swap but may see fewer swaps. Two venues add dynamic fees on top of the base rate:
@@ -198,6 +200,8 @@ Yes. The two tokens can drift apart in price, the issuers can freeze or restrict
 SoFinance is a self-custodial tool for same-stock positions on Raydium CLMM, Meteora DLMM and selected Orca Whirlpools on Solana, and Uniswap v4 on Robinhood Chain. You can open a position from a single token, see a suggested range based on recent fee data, and sign in your own wallet. The position stays a standard Raydium, Meteora or Orca position, so you can also manage it directly on that venue. We charge 0.10% only when we swap tokens for you; see [Pricing](/fees). The full pool list is on the [pools page](/pools).
 
 Related reading: [what to do when a position goes out of range](/blog/lp-position-out-of-range), [how to compound LP trading fees on Raydium and Meteora](/blog/compound-lp-trading-fees-raydium-meteora), [same-stock pool vs stock/USDC pool](/blog/same-stock-pool-vs-stock-usdc-pool), [the xStocks multiplier, explained](/blog/xstocks-multiplier-explained) and [Robinhood Chain stock LP on Uniswap v4](/blog/robinhood-chain-stock-lp-uniswap-v4).
+
+[See this pool's fee estimate →](/pools/tsla-tslax?utm_source=blog&utm_medium=cta&utm_content=how-to-provide-liquidity-raydium-orca-meteora)
 
 ---
 

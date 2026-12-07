@@ -70,6 +70,8 @@ faq:
 
 按股票代码搜索，然后**确认两个 mint 地址**都与发行方的官方代币一致。许多同股票配对有多个不同手续费档位的池子，其中一些几乎没有流动性。2026年11月20日（UTC），Orca 列出了六个 SPCX/SPCXx 池子，其中四个持有的流动性不到 $1。请选择一个有真实流动性和近期交易量的池子。
 
+[查看这个池子的手续费估算 →](/zh-hans/pools/tsla-tslax?utm_source=blog&utm_medium=cta&utm_content=how-to-provide-liquidity-raydium-orca-meteora)
+
 ### 5. 选择手续费档位
 
 同股票池大多处于 0.01%–0.05% 档位。较低的手续费通常吸引更多交易量，因为路由偏好便宜的池子；较高的手续费每笔兑换收取更多，但兑换可能更少。有两个交易场所在基础费率之上增加了动态手续费：
@@ -199,6 +201,8 @@ Raydium CLMM 和 Orca Whirlpools 使用 tick，并给你一个仓位 NFT。Meteo
 SoFinance 是一个自托管工具，用于 Solana 上 Raydium CLMM、Meteora DLMM 和部分 Orca Whirlpools 以及 Robinhood Chain 上 Uniswap v4 的同股票仓位。你可以用单一代币开仓，查看基于近期手续费数据的建议区间，并在自己的钱包中签名。仓位始终是标准的 Raydium、Meteora 或 Orca 仓位，所以你也可以直接在该交易场所上管理它。我们只在替你兑换代币时收取 0.10%；参见[定价（英文）](/fees)。完整的池子列表在[流动性池页面](/zh-hans/pools)。
 
 相关阅读：[仓位超出区间时怎么办](/zh-hans/blog/lp-position-out-of-range)、[如何在 Raydium 和 Meteora 上复投 LP 交易手续费](/zh-hans/blog/compound-lp-trading-fees-raydium-meteora)、[同股票池与股票/USDC 池](/zh-hans/blog/same-stock-pool-vs-stock-usdc-pool)、[xStocks 乘数详解](/zh-hans/blog/xstocks-multiplier-explained)和 [Uniswap v4 上的 Robinhood Chain 股票 LP](/zh-hans/blog/robinhood-chain-stock-lp-uniswap-v4)。
+
+[查看这个池子的手续费估算 →](/zh-hans/pools/tsla-tslax?utm_source=blog&utm_medium=cta&utm_content=how-to-provide-liquidity-raydium-orca-meteora)
 
 ---
 
