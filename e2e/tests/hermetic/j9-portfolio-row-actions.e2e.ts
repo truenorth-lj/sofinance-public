@@ -215,7 +215,27 @@ test("health hint shows for out-of-range position", async ({ browser, baseURL })
   await context.route((url) => url.origin !== origin, (route) => route.abort());
   const wallet = new FakeWallet({ mode: "reject" });
   await installFakeWallet(context, wallet);
-  await installLayoutMocks(context, wallet.address);
+  
+  // Mock /api/rwa-pairs first
+  await context.route("**/api/rwa-pairs**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        pairs: [{
+          poolAddress: "DUzBLHZ5RZdftPuWVijsvjupndogRM1adGJpsR7YTJro",
+          protocol: "raydium-clmm",
+          symbolA: "SPCX",
+          symbolB: "SPCXx",
+          mintA: "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb",
+          mintB: "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
+          tvlUsd: 100000,
+          fees24hUsd: 500,
+          feeTierBps: 1,
+        }],
+      }),
+    });
+  });
   
   // Override with an out-of-range position
   const outOfRangeMint = randomAddress();
