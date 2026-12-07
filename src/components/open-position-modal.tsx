@@ -108,7 +108,7 @@ export function OpenPositionModal({
   
   // Detect same-asset pairs and build context for preset display
   const sameAssetContext = useMemo(() => {
-    if (rangeApr.status !== "ready") return null;
+    if (rangeApr.status !== "ready" || !rangeApr.data.model) return null;
     return detectSameAssetPair({
       symbolA: pair.symbolA,
       symbolB: pair.symbolB,

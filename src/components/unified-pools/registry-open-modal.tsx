@@ -192,7 +192,7 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
   
   // Detect same-asset pairs and build context for preset display
   const sameAssetContext = useMemo(() => {
-    if (!apr || apr instanceof Error || !payload) return null;
+    if (!apr || apr instanceof Error || !payload || !apr.model) return null;
     return detectSameAssetPair({
       symbolA: pool.symbolA,
       symbolB: pool.symbolB,
