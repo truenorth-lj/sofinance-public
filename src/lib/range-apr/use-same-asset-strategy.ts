@@ -20,14 +20,8 @@ export function useSameAssetStrategy(
     sameAssetContext ? defaultSameAssetStrategy(sameAssetContext.premiumBps) : null,
   [sameAssetContext]);
 
-  const [sameAssetStrategy, setSameAssetStrategy] = useState<SameAssetPresetStrategy | null>(null);
-
-  // Initialize strategy to default when context first appears
-  useEffect(() => {
-    if (sameAssetContext && defaultStrategy && !sameAssetStrategy) {
-      setSameAssetStrategy(defaultStrategy);
-    }
-  }, [sameAssetContext, defaultStrategy, sameAssetStrategy]);
+  // Initialize strategy to default when context first appears (computed directly, not in effect)
+  const [sameAssetStrategy, setSameAssetStrategy] = useState<SameAssetPresetStrategy | null>(() => defaultStrategy);
 
   // Apply selected strategy to generate and set range prices
   const applyStrategy = useCallback((strategy: SameAssetPresetStrategy) => {
