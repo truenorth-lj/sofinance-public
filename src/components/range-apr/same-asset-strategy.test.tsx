@@ -63,7 +63,7 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: false,
         sameAssetContext: SPCX_CONTEXT,
-      }) }) });
+      })}));
     });
 
     const button = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
@@ -100,7 +100,7 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: false,
         sameAssetContext: SPCX_CONTEXT,
-      }) }) });
+      })}));
     });
 
     const button = container.querySelector('[data-testid="same-asset-strategy-fair-centered"]') as HTMLButtonElement;
@@ -132,7 +132,7 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: false,
         sameAssetContext: SPCX_CONTEXT,
-      }) }) });
+      })}));
     });
 
     const button = container.querySelector('[data-testid="same-asset-strategy-cover-both"]') as HTMLButtonElement;
@@ -197,7 +197,7 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: true,
         sameAssetContext: SPCX_CONTEXT,
-      }) }) });
+      })}));
     });
 
     const marketBtn = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
@@ -227,7 +227,7 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: true,
         sameAssetContext: SPCX_CONTEXT,
-      }) }) });
+      })}));
     });
 
     const button = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
