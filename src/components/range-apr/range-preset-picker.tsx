@@ -191,7 +191,7 @@ export function RangePresetPicker({
         <span>{copy.priceRange}</span>
         {tips.map((tip) => <InfoTip key={tip.key} label={tip.label}>{tip.text}</InfoTip>)}
       </div>
-      {sameAssetContext && (
+      {sameAssetContext && sameAssetContext.marketPriceBPerA && sameAssetContext.premiumBps !== undefined && (
         <>
           <div className="mt-1.5 text-[11px] leading-5 text-cream/70">
             {copy.sameAssetPrice(
