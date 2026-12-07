@@ -1,4 +1,5 @@
 import { uiFor } from "@/lib/dex/ui";
+import { CURATED_TOKEN_NAMES } from "@/lib/curated-token-names";
 import type { RhcPoolSummary, RhcPoolView } from "@/lib/evm-client-types";
 export type { RhcPoolSummary } from "@/lib/evm-client-types";
 import type { UnifiedPool, UnifiedProtocol } from "./model";
@@ -47,8 +48,8 @@ export function solanaPool(row: SolanaPoolRow): UnifiedPool {
     pairLabel: `${row.wrappedSymbol}/${row.plainSymbol}`,
     symbolA: row.symbolA,
     symbolB: row.symbolB,
-    nameA: row.nameA,
-    nameB: row.nameB,
+    nameA: CURATED_TOKEN_NAMES[row.mintA] ?? row.nameA,
+    nameB: CURATED_TOKEN_NAMES[row.mintB] ?? row.nameB,
     mintA: row.mintA,
     mintB: row.mintB,
     feeTierBps: row.feeTierBps,

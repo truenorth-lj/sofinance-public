@@ -16,6 +16,7 @@ import { useTokenMetadata } from "./use-token-metadata";
 import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import type { TokenMetadata } from "@sofinance/engine/token-metadata";
 import type { WalletAsset } from "@sofinance/engine/wallet-types";
+import { withCuratedTokenNames } from "@/lib/curated-token-names";
 import { SOL_INPUT_DISABLED_MESSAGE } from "@/lib/feature-flags";
 import { isSolInputBlocked } from "@/lib/sol-input-policy";
 import { isNativeSolDisabledForPool, SOL_POOL_NATIVE_INPUT_MESSAGE } from "@/lib/sol-pool-native-input";
@@ -81,7 +82,8 @@ function openPickerMetadata(
       tokenProgram: asset.tokenProgram,
     };
   }
-  return next;
+  // Same-symbol tokens (Wormhole WBTC vs BitGo WBTC) are told apart by mint: the curated name wins over any indexed name.
+  return withCuratedTokenNames(next);
 }
 
 function isDetailWarning(warning: string) {

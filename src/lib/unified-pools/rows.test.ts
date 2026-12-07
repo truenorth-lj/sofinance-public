@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CBBTC_MINT, WBTC_NATIVE_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
 import { UNIV4_RHC_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/uniswap-v4/constants";
 import { rhcPairLabel, rhcPool, rhcPoolView, solanaPool, type RhcPoolSummary, type SolanaPoolRow } from "./rows";
 
@@ -23,6 +24,18 @@ describe("solanaPool", () => {
   it("keeps the Orca / Meteora protocol from /api/protocol-pools", () => {
     expect(solanaPool({ ...row, protocol: "meteora-dlmm" }).protocol).toBe("meteora-dlmm");
     expect(solanaPool({ ...row, protocol: "something-else" }).protocol).toBe("raydium-clmm");
+  });
+  it("names the two WBTC mints apart by mint address although both rows say WBTC", () => {
+    const btc = { ...row, protocol: "orca-whirlpool", mintA: CBBTC_MINT, symbolA: "cbBTC", nameA: "Coinbase Wrapped BTC", symbolB: "WBTC", nameB: "Wrapped BTC", wrappedSymbol: "cbBTC", plainSymbol: "WBTC" };
+    const wormhole = solanaPool({ ...btc, poolAddress: "w", mintB: WBTC_PORTAL_MINT });
+    const native = solanaPool({ ...btc, poolAddress: "n", mintB: WBTC_NATIVE_MINT });
+    expect(wormhole.pairLabel).toBe(native.pairLabel);
+    expect(wormhole.nameB).toBe("Wrapped BTC (Wormhole)");
+    expect(native.nameB).toBe("Wrapped BTC (BitGo native)");
+    expect(wormhole.mintB).not.toBe(native.mintB);
+    expect(wormhole.key).not.toBe(native.key);
+    // A mint outside the curated names keeps the name the pool row came with.
+    expect(solanaPool(row).nameA).toBe("SpaceX xStock");
   });
 });
 

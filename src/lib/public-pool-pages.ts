@@ -4,7 +4,7 @@ import { DEX_IDS, normalizeDexId } from "@/lib/dex/types";
 import { publicDexLabel } from "@/lib/dex/ui";
 import { formatPoolUsd } from "@/lib/format/usd";
 import { aprLookupFrom, type HomepagePool, type HomepagePoolsSnapshot } from "@/lib/homepage-pools";
-import { isCuratedCryptoPool, isPublicSeoPool } from "@/lib/pool-metrics/same-stock-pair";
+import { isBtcPool, isCuratedCryptoPool, isPublicSeoPool } from "@/lib/pool-metrics/same-stock-pair";
 import type { JsonLd } from "@/lib/json-ld";
 import { poolFeeTierLabel, poolPairLabel } from "@/lib/pool-names";
 import {
@@ -13,6 +13,7 @@ import {
   buildOpenPositionPath,
   publicPoolPath,
 } from "@/lib/public-urls";
+import { CURATED_TOKEN_NAMES } from "@/lib/curated-token-names";
 import { pageMetadata } from "@/lib/seo";
 import { scaledUiFairNote, scaledUiFairNoteParts } from "@/lib/fair-price";
 import { CHAIN_LABELS, type UnifiedPool } from "@/lib/unified-pools/model";
@@ -31,6 +32,16 @@ const PUBLIC_PAIR_BASE_OVERRIDES: Readonly<Record<string, string>> = {
   "jupsol-sol": "sol-jupsol", "jupsol-wsol": "sol-jupsol",
 };
 
+/**
+ * Slugs that were already public when a second pool of the same pair on the same DEX arrived. Those pools keep their URL
+ * (the new pool takes the fee suffix) so an indexed page is never renamed. Applied only while the DEX has several pools
+ * for the pair; a lone pool keeps the plain `{pair}-{dex}` slug.
+ */
+const PINNED_SAME_DEX_SLUGS: Readonly<Record<string, string>> = {
+  // Orca cbBTC/WBTC 1 bps (Wormhole WBTC); the 5 bps pool with BitGo's WBTC is cbbtc-wbtc-orca-5bps.
+  "4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72": "cbbtc-wbtc-orca",
+};
+
 /** The only time the phrase "7d APR" may appear on a per-pool page (the facts label). */
 export const PUBLIC_POOL_APR_LABEL = "7d APR";
 
@@ -39,6 +50,8 @@ export type PublicPoolPageModel = {
   path: string;
   pool: HomepagePool;
   pairLabel: string;
+  /** Both tokens by symbol and issuer name, for BTC pools where two mints share the symbol WBTC; null otherwise. */
+  tokens: string | null;
   title: string;
   metaTitle: string;
   metaDescription: string;
@@ -140,8 +153,10 @@ export function assignPublicPoolSlugs(pools: readonly UnifiedPool[]): Map<string
         take(pool, id === unsuffixedProtocol ? base : `${base}-${dex}`);
         continue;
       }
-      for (const pool of [...members].sort((a, b) => a.key.localeCompare(b.key))) {
-        take(pool, `${base}-${dex}-${feeSlugPart(pool)}`);
+      // Pinned slugs are taken first so a suffixed candidate can never claim one.
+      const ordered = [...members].sort((a, b) => Number(b.poolAddress in PINNED_SAME_DEX_SLUGS) - Number(a.poolAddress in PINNED_SAME_DEX_SLUGS) || a.key.localeCompare(b.key));
+      for (const pool of ordered) {
+        take(pool, PINNED_SAME_DEX_SLUGS[pool.poolAddress] ?? `${base}-${dex}-${feeSlugPart(pool)}`);
       }
     }
   }
@@ -151,6 +166,13 @@ export function assignPublicPoolSlugs(pools: readonly UnifiedPool[]): Map<string
 /** Pools that may appear on /pools/{slug}, the SSR table, the sitemap and public JSON-LD. */
 export function seoPublicPools(snapshot: HomepagePoolsSnapshot | null): HomepagePool[] {
   return snapshot ? snapshot.pools.filter(isPublicSeoPool) : [];
+}
+
+/** "cbBTC: Coinbase Wrapped BTC · WBTC: Wrapped BTC (BitGo native)": names come from the mint address, never the symbol. */
+function tokenIdentityLabel(pool: HomepagePool): string | null {
+  if (!pool.mintA || !pool.mintB || !isBtcPool(pool)) return null;
+  const part = (symbol: string, mint: string) => `${symbol}: ${CURATED_TOKEN_NAMES[mint] ?? symbol}`;
+  return `${part(pool.symbolA, pool.mintA)} · ${part(pool.symbolB, pool.mintB)}`;
 }
 
 export function publicPoolPageModel(pool: HomepagePool, apr7dPct: number | null, slug: string): PublicPoolPageModel {
@@ -167,6 +189,7 @@ export function publicPoolPageModel(pool: HomepagePool, apr7dPct: number | null,
     path,
     pool,
     pairLabel,
+    tokens: tokenIdentityLabel(pool),
     title,
     metaTitle: feeTier ? `${title}, ${feeTier} (${chain})` : `${title} (${chain})`,
     metaDescription: isCuratedCryptoPool(pool)

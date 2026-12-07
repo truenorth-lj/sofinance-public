@@ -10,7 +10,7 @@ import {
   type RwaQualificationSource,
   type WrapKind,
 } from "../rwa-pairing";
-import { CBBTC_MINT, HSOL_MINT, JUPSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_PORTAL_MINT } from "../rwa-allowlist";
+import { CBBTC_MINT, HSOL_MINT, JUPSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_NATIVE_MINT, WBTC_PORTAL_MINT } from "../rwa-allowlist";
 import { pairRegistryTokens, type RegistryToken } from "./token-registry";
 
 /**
@@ -72,6 +72,8 @@ const SOLANA_STATIC_TOKENS: readonly SolanaRegistryToken[] = Object.freeze([
   { chain: "solana", address: CBBTC_MINT, symbol: "cbBTC", issuer: "coinbase", underlying: "BTC", verification: { method: "allowlist" },
     wrapKind: null, qualification: "allowlist", jupiterTags: [] },
   { chain: "solana", address: WBTC_PORTAL_MINT, symbol: "WBTC", issuer: "wormhole-portal", underlying: "BTC", verification: { method: "allowlist" },
+    wrapKind: null, qualification: "allowlist", jupiterTags: [] },
+  { chain: "solana", address: WBTC_NATIVE_MINT, symbol: "WBTC", issuer: "bitgo", underlying: "BTC", verification: { method: "allowlist" },
     wrapKind: null, qualification: "allowlist", jupiterTags: [] },
 ]);
 

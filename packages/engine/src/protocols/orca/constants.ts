@@ -5,6 +5,8 @@ export const ORCA_API_V2 = "https://api.orca.so/v2/solana";
 
 export const CBBTC_MINT = "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij";
 export const WBTC_WORMHOLE_MINT = "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh";
+/** BitGo's native WBTC on Solana (plain SPL mint), distinct from the Wormhole (Portal) wrapped WBTC above. */
+export const WBTC_NATIVE_MINT = "5XZw2LKTyrfvfiskJ78AMpackRjPcyCif1WhUsPDuVqQ";
 export const WSOL_MINT = "So11111111111111111111111111111111111111112";
 /** Jupiter Staked SOL (SPL stake pool LST). */
 export const JUPSOL_MINT = "jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v";
@@ -37,6 +39,7 @@ export type OrcaAllowlistedPool = {
  * - cbBTC/WBTC 1 bp, tick spacing 1: the deepest same-asset Orca pool (~$1.26M TVL as of 2026-10-29).
  * - SOL/JupSOL, USDC/USDT 1 bp and NVDA/NVDAx 4 bp (adaptive fee): LJ 2026-11-30 (weekly LP scan, "add all four").
  * - SPCX/SPCXx 4 bp, tick spacing 4: LJ 2026-12-06 (add to the curated list so it appears on /pools, full parity with the other Orca pools).
+ * - cbBTC/WBTC 5 bp (tick spacing 8, adaptive fee; BitGo's native WBTC mint, NOT the Wormhole WBTC of the 1 bp pool): LJ 2026-12-07 ("那其他兩個支援").
  */
 export const ORCA_ALLOWLISTED_POOLS: readonly OrcaAllowlistedPool[] = Object.freeze([
   Object.freeze({
@@ -83,5 +86,14 @@ export const ORCA_ALLOWLISTED_POOLS: readonly OrcaAllowlistedPool[] = Object.fre
     wrappedSymbol: "SPCXx",
     plainSymbol: "SPCX",
     wrapKind: "suffix-x" as const,
+  }),
+  Object.freeze({
+    poolAddress: "32fJx2PJNBVHqTPwufmeTUystaEPmUQ2WhQXFoouiWHb",
+    mintA: CBBTC_MINT,
+    mintB: WBTC_NATIVE_MINT,
+    baseSymbol: "BTC",
+    wrappedSymbol: "cbBTC",
+    plainSymbol: "WBTC",
+    wrapKind: "same-asset" as const,
   }),
 ]);

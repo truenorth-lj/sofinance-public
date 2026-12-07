@@ -123,3 +123,8 @@ Jupiter Price v3 row (keyless endpoint, 1 call) and, for Robinhood Chain, the
 GeckoTerminal per-raw-unit token prices (1 call). No keys or wallet data. The
 position-pricing gate test re-encodes the mint accounts and runs them through
 the production hint path.
+
+`orca-pool-cbbtc-wbtc-5bps.json` is the public Orca API v2
+`GET /v2/solana/pools/{address}` response (2026-12-07) for the cbBTC/WBTC 5 bps
+Whirlpool `32fJx2PJ…iWHb` (BitGo's native WBTC mint `5XZw2L…`, adaptive fee; not
+the Wormhole WBTC of the 1 bps pool). Public data only.

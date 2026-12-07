@@ -103,6 +103,7 @@ export function PublicPoolPage({ model, locale = DEFAULT_LOCALE }: { model: Publ
           <h2 id="pool-facts-heading" className="text-lg font-semibold tracking-[-0.02em] text-cream">{d.facts}</h2>
           <dl className="mt-4">
             <Fact term={d.pair} value={model.pairLabel} />
+            {model.tokens && <Fact term={d.tokens} value={model.tokens} testId="pool-tokens" />}
             <Fact term={d.chain} value={model.chain} />
             <Fact term={d.dex} value={model.dex} />
             <Fact term={d.feeTier} value={model.feeTier} />

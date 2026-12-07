@@ -5,7 +5,7 @@ import {
   hasPreferredJupiterTags, matchWrapPairShape, qualifyRwaMint,
   type MintHints, type PairingResult, type Relatedness,
 } from "../rwa-pairing";
-import { CBBTC_MINT, HSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_PORTAL_MINT } from "../rwa-allowlist";
+import { CBBTC_MINT, HSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_NATIVE_MINT, WBTC_PORTAL_MINT } from "../rwa-allowlist";
 import {
   matchSameAssetPair, SOLANA_PLAIN_TICKER_ISSUER, SOLANA_WRAPPED_TICKER_ISSUER, solanaRegistryEntries, solanaStaticToken,
 } from "./solana-registry";
@@ -115,7 +115,10 @@ describe("Solana registry pairing = the earlier FOOx/FOO rule", () => {
     expect(solanaStaticToken(WBTC_PORTAL_MINT)?.symbol).toBe("WBTC");
     expect(pair?.underlying).toBe("BTC");
     expect(pair?.a.issuer).not.toBe(pair?.b.issuer);
-    // BitGo's native WBTC mint is not a curated token.
-    expect(solanaStaticToken("5XZw2LKTyrfvfiskJ78AMpackRjPcyCif1WhUsPDuVqQ")).toBeUndefined();
+  });
+  it("BitGo's native WBTC is curated and pairs with cbBTC from a different issuer", () => {
+    const native = solanaStaticToken(WBTC_NATIVE_MINT)!;
+    expect(native).toMatchObject({ symbol: "WBTC", issuer: "bitgo", underlying: "BTC" });
+    expect(pairRegistryTokens([solanaStaticToken(CBBTC_MINT)!], [native])?.underlying).toBe("BTC");
   });
 });

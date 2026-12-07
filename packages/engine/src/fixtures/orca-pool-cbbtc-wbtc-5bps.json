@@ -1,0 +1,136 @@
+{
+  "data": {
+    "address": "32fJx2PJNBVHqTPwufmeTUystaEPmUQ2WhQXFoouiWHb",
+    "whirlpoolsConfig": "2LecshUwdy9xi7meFgHtFJQNSKk4KdTrcpvaB56dP2NQ",
+    "whirlpoolBump": [
+      255
+    ],
+    "tickSpacing": 8,
+    "tickSpacingSeed": [
+      5,
+      4
+    ],
+    "feeRate": 500,
+    "protocolFeeRate": 1300,
+    "liquidity": "16353116805",
+    "sqrtPrice": "18424656969284918406",
+    "tickCurrentIndex": -24,
+    "protocolFeeOwedA": "2988",
+    "protocolFeeOwedB": "4561",
+    "tokenMintA": "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",
+    "tokenVaultA": "4WCYfw6iBPY1CaodhNiV3pr78fgLq3rpkqmGa8EuyqFX",
+    "feeGrowthGlobalA": "354206769052090442",
+    "tokenMintB": "5XZw2LKTyrfvfiskJ78AMpackRjPcyCif1WhUsPDuVqQ",
+    "tokenVaultB": "H8SU1eK9ChDrw1biGn1684vrgABw8EnYozwQKX3xC8Eq",
+    "feeGrowthGlobalB": "417448416365308938",
+    "rewardLastUpdatedTimestamp": "2026-12-07T01:06:43Z",
+    "updatedAt": "2026-12-07T01:06:44.241572Z",
+    "updatedSlot": 478394846,
+    "writeVersion": 899562429,
+    "hasWarning": false,
+    "poolType": "whirlpool",
+    "tokenA": {
+      "address": "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",
+      "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "imageUrl": "https://ipfs.filebase.io/ipfs/QmZ7L8yd5j36oXXydUiYFiFsRHbi3EdgC4RuFwvM7dcqge",
+      "name": "Coinbase Wrapped BTC",
+      "symbol": "cbBTC",
+      "decimals": 8,
+      "tags": []
+    },
+    "tokenB": {
+      "address": "5XZw2LKTyrfvfiskJ78AMpackRjPcyCif1WhUsPDuVqQ",
+      "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "imageUrl": "https://cdn.wbtc.network/icon/WBTC-logo.png",
+      "name": "Wrapped BTC",
+      "symbol": "WBTC",
+      "decimals": 8,
+      "tags": []
+    },
+    "price": "0.99760674497333456266",
+    "tvlUsdc": "37367.3224656736139190",
+    "yieldOverTvl": "0.00036209010915499000",
+    "tokenBalanceA": "49283751",
+    "tokenBalanceB": "31899472",
+    "stats": {
+      "24h": {
+        "volume": "27060.675740850900",
+        "fees": "13.81724802759572665200",
+        "rewards": null,
+        "yieldOverTvl": "0.00035982412084690100",
+        "volumeDelta": "-0.7887406296122300",
+        "feesDelta": "-0.83933590694157727110",
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": "-0.86020310687699087979",
+        "tvlDelta": "0.11836098118406640541",
+        "priceDelta": "0.000325325458738079671350816690834087"
+      },
+      "7d": {
+        "volume": "563625.561009111000",
+        "fees": "560.49121223380155861900",
+        "rewards": null,
+        "yieldOverTvl": "0.00754458484372884000",
+        "volumeDelta": "3.5890393927130200",
+        "feesDelta": "6.79448442635557228000",
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": "2.92054021047333278919",
+        "tvlDelta": null,
+        "priceDelta": null
+      },
+      "30d": {
+        "volume": "1108424.29251292",
+        "fees": "921.22656198556163904600",
+        "rewards": null,
+        "yieldOverTvl": "0.0148371882792528",
+        "volumeDelta": null,
+        "feesDelta": null,
+        "rewardsDelta": null,
+        "yieldOverTvlDelta": null,
+        "tvlDelta": null,
+        "priceDelta": null
+      }
+    },
+    "rewards": [],
+    "lockedLiquidityPercent": [],
+    "addressLookupTable": "FyqEDoesBuLtDe4momqiLF5wwF8cgqzzuY41YWpes5fU",
+    "feeTierIndex": 1029,
+    "adaptiveFeeEnabled": true,
+    "adaptiveFee": {
+      "currentRate": 10,
+      "maxRate": 74343,
+      "constants": {
+        "filterPeriod": 30,
+        "decayPeriod": 600,
+        "reductionFactor": 5000,
+        "adaptiveFeeControlFactor": 60000,
+        "maxVolatilityAccumulator": 440000,
+        "tickGroupSize": 8,
+        "majorSwapThresholdTicks": 8
+      },
+      "variables": {
+        "lastReferenceUpdateTimestamp": "2026-12-07T01:06:43Z",
+        "lastMajorSwapTimestamp": "2026-12-06T02:57:06Z",
+        "volatilityReference": 0,
+        "tickGroupIndexReference": -4,
+        "volatilityAccumulator": 10000
+      }
+    },
+    "tradeEnableTimestamp": "1970-01-01T00:00:00Z",
+    "priceHistory7d": [
+      "1.0006383909189785",
+      "1.0032828088735291",
+      "1.0037629664042391",
+      "1.0046708846627203",
+      "1.0048169017139566",
+      "1.0046923485691906",
+      "0.99450424442265629137",
+      "0.99289095150374507227",
+      "0.99974870791747908306",
+      "0.99698082191581331960",
+      "0.99706210000135626812",
+      "0.99730677879901497442",
+      "0.99726541681298404803",
+      "0.99755976379276723903"
+    ]
+  }
+}

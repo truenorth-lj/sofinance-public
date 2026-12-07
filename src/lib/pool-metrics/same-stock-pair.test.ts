@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CBBTC_MINT, HSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
+import { CBBTC_MINT, HSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_NATIVE_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
 import { isSameAssetPair } from "./token-registry";
 import { solanaStaticToken } from "./solana-registry";
 import { RHC_REGISTRY } from "./rhc-registry";
@@ -120,14 +120,23 @@ describe("cbBTC/WBTC is a BTC pair, not a same-stock pair, and is a public SEO p
     expect(isPublicSeoPool({ ...cbbtcWbtc, mintA: WBTC_PORTAL_MINT, mintB: CBBTC_MINT })).toBe(true);
   });
 
+  it("treats cbBTC with BitGo's native WBTC as a BTC pair too (curated Orca 5 bps pool), in either order", () => {
+    const pool = { chain: "solana" as const, mintA: CBBTC_MINT, mintB: WBTC_NATIVE_MINT, symbolA: "cbBTC", symbolB: "WBTC" };
+    expect(isSameStockPool(pool)).toBe(false);
+    expect(isBtcPool(pool)).toBe(true);
+    expect(isBtcPool({ mintA: WBTC_NATIVE_MINT, mintB: CBBTC_MINT })).toBe(true);
+    expect(isPublicSeoPool(pool)).toBe(true);
+  });
+
   it("does not mark other BTC mints, other crypto pairs or USDC/USDT as a public BTC pool", () => {
-    // BitGo's native WBTC mint is a different token from the Wormhole (Portal) one.
-    const nativeWbtc = "5XZw2LKTyrfvfiskJ78AMpackRjPcyCif1WhUsPDuVqQ";
-    expect(isBtcPool({ mintA: CBBTC_MINT, mintB: nativeWbtc })).toBe(false);
+    // Only the two curated WBTC mints (Wormhole Portal, BitGo native) pair with cbBTC; a look-alike mint never does.
+    const lookAlike = "WBTCLookAlike1111111111111111111111111111111";
+    expect(isBtcPool({ mintA: CBBTC_MINT, mintB: lookAlike })).toBe(false);
+    expect(isBtcPool({ mintA: WBTC_PORTAL_MINT, mintB: WBTC_NATIVE_MINT })).toBe(false);
     expect(isBtcPool({ mintA: CBBTC_MINT, mintB: CBBTC_MINT })).toBe(false);
     expect(isBtcPool({ mintA: CBBTC_MINT, mintB: USDC_MINT })).toBe(false);
     expect(isBtcPool({ mintA: NATIVE_SOL_MINT, mintB: HSOL_MINT })).toBe(false);
-    expect(isPublicSeoPool({ chain: "solana", mintA: CBBTC_MINT, mintB: nativeWbtc, symbolA: "cbBTC", symbolB: "WBTC" })).toBe(false);
+    expect(isPublicSeoPool({ chain: "solana", mintA: CBBTC_MINT, mintB: lookAlike, symbolA: "cbBTC", symbolB: "WBTC" })).toBe(false);
     expect(isPublicSeoPool({ chain: "solana", mintA: USDC_MINT, mintB: USDT_MINT, symbolA: "USDC", symbolB: "USDT" })).toBe(false);
   });
 });

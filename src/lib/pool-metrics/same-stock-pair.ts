@@ -7,7 +7,7 @@
  * interactive pool list is unchanged.
  */
 import { isSolHsolMintPair } from "@sofinance/engine/hsol-rate";
-import { CBBTC_MINT, NATIVE_SOL_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
+import { CBBTC_MINT, NATIVE_SOL_MINT, WBTC_NATIVE_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
 import { matchWrapPairShape, STABLECOIN_BASES } from "@/lib/rwa-pairing";
 import { isSameAssetPair, type RegistryToken } from "./token-registry";
 import { solanaStaticToken } from "./solana-registry";
@@ -86,10 +86,13 @@ export function isLstPool(pool: Pick<SameStockPoolInput, "mintA" | "mintB">): bo
   return lst?.underlying === "SOL";
 }
 
-/** Curated cbBTC/WBTC BTC pair (either mint order): Coinbase Wrapped BTC and the Wormhole (Portal) WBTC. */
+/** The WBTC mints a curated cbBTC/WBTC pool may pair with cbBTC: the Wormhole (Portal) wrap and BitGo's native mint. */
+const CURATED_WBTC_MINTS: ReadonlySet<string> = new Set([WBTC_PORTAL_MINT, WBTC_NATIVE_MINT]);
+
+/** Curated cbBTC/WBTC BTC pair (either mint order): Coinbase Wrapped BTC and one of the curated WBTC mints. */
 export function isBtcPool(pool: Pick<SameStockPoolInput, "mintA" | "mintB">): boolean {
   const { mintA, mintB } = pool;
-  return (mintA === CBBTC_MINT && mintB === WBTC_PORTAL_MINT) || (mintA === WBTC_PORTAL_MINT && mintB === CBBTC_MINT);
+  return (mintA === CBBTC_MINT && CURATED_WBTC_MINTS.has(mintB)) || (mintB === CBBTC_MINT && CURATED_WBTC_MINTS.has(mintA));
 }
 
 /** Curated non-stock pools with public pages and neutral copy: the SOL LST pairs (SOL/hSOL, SOL/JupSOL) and the cbBTC/WBTC BTC pair. */
