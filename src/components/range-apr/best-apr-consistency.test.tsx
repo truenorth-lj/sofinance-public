@@ -51,6 +51,7 @@ it("updates the rendered Best and headline for typed amounts and restores the ex
 it("renders the card's capped APR for Best rather than the uncapped server estimate", () => {
   const data = cardPayloadWithAprs({ micro: 100, tight: 80, standard: 60, wide: 40 });
   data.model.avgDailyVolumeUsd = 1000;
+  data.pool.tvlUsd = null; // Unknown TVL: only the all-fees bound applies.
   const card = summarizeApr7d(data, "raydium-clmm", Date.parse(data.fetchedAt));
   expect(card.status).toBe("ready");
   if (card.status !== "ready") throw new Error("Expected ready card");

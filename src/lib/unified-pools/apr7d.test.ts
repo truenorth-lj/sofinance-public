@@ -5,6 +5,7 @@ import { highestRangeSummary } from "@/lib/range-apr/preset-list";
 import { payloadForCapital } from "@/lib/range-apr/size-aware";
 import { OPEN_RANGE_UI_PRESETS } from "@sofinance/engine/open-range-presets";
 import { capAprAtPoolFees, CARD_APR_DEPOSIT_USD } from "@/lib/lp-plan-pool-terms";
+import { MAX_POOL_AVERAGE_APR_MULTIPLE } from "@/lib/range-apr/estimate-policy";
 import { cardDataDays, cardWindowDays, poolLpFeesPerDayUsd, rankGroupLookup, summarizeApr7d } from "./apr7d";
 import type { UnifiedPool, UnifiedProtocol } from "./model";
 import { resolveRhcPresetRanges } from "@/lib/rhc-range-apr-presets";
@@ -66,9 +67,10 @@ describe("summarizeApr7d: the best range's APR at a $1,000 deposit, held only to
     expect(state).toMatchObject({ status: "ready", rangeLabel: expect.any(String) });
     expect(capAprAtPoolFees(1e6, { poolLpFeesPerDayUsd: fees, poolTvlUsd: 0 })).toBeCloseTo(allFeesPct(fees), 9);
   });
-  it("a range that earns above the pool's average fee rate keeps its own number (no pool-average cap)", () => {
+  it("a range that earns above the pool's average fee rate keeps its own number (up to the average-multiple ceiling)", () => {
     const base = payloadFixture();
-    const payload = fresh({ ...base, pool: { ...base.pool, tvlUsd: 1e9 } });
+    // TVL chosen so the range's number is ~20x the pool average: above it, below the 25x ceiling.
+    const payload = fresh({ ...base, pool: { ...base.pool, tvlUsd: 4e6 } });
     const poolAvgPct = capAprAtPoolFees(1e6, { poolLpFeesPerDayUsd: poolLpFeesPerDayUsd(payload), poolTvlUsd: payload.pool.tvlUsd });
     const best = uncappedAt1000(payload);
     expect(best).toBeGreaterThan(poolAvgPct);
@@ -77,9 +79,18 @@ describe("summarizeApr7d: the best range's APR at a $1,000 deposit, held only to
     expect(state.status === "ready" && state.aprPct).toBeCloseTo(best, 9);
     expect(state).toMatchObject({ status: "ready", rangeLabel: expect.any(String) });
   });
+  it("holds a range to the average-multiple ceiling on a pool whose average APR is tiny", () => {
+    const base = payloadFixture();
+    const payload = fresh({ ...base, pool: { ...base.pool, tvlUsd: 1e9 } });
+    const average = poolLpFeesPerDayUsd(payload)! * 365 / payload.pool.tvlUsd! * 100;
+    expect(uncappedAt1000(payload)).toBeGreaterThan(average * MAX_POOL_AVERAGE_APR_MULTIPLE);
+    const state = summarizeApr7d(payload, "raydium-clmm", NOW);
+    expect(state.status === "ready" && state.aprPct).toBeCloseTo(average * MAX_POOL_AVERAGE_APR_MULTIPLE, 9);
+  });
   it("caps a fitting reference-capital range at the pool's entire LP fee income", () => {
     const payload = cardPayloadWithAprs({ micro: 100, tight: 80, standard: 60, wide: 40 });
     payload.model.avgDailyVolumeUsd = 1000;
+    payload.pool.tvlUsd = null; // Unknown TVL: only the all-fees bound applies (the average-multiple ceiling needs one).
     const state = summarizeApr7d(fresh(payload), "raydium-clmm", NOW);
     expect(state.status === "ready" && state.aprPct).toBeCloseTo(allFeesPct(0.42), 9);
   });
@@ -110,6 +121,7 @@ describe("summarizeApr7d: every protocol shows the best 7-day range", () => {
   it.each(protocols)("%s retains the shared preview, fee cap and missing-data gates", (protocol) => {
     const payload = fresh(payloadFixture()); // Served at $100, previewed at $1,000.
     payload.model.avgDailyVolumeUsd = 0.001;
+    payload.pool.tvlUsd = null; // Only the all-fees bound is under test here.
     const state = summarizeApr7d(payload, protocol, NOW);
     const cap = poolLpFeesPerDayUsd(payload)! * 365 / CARD_APR_DEPOSIT_USD * 100;
     expect(state.status === "ready" && state.aprPct).toBeCloseTo(cap, 12);
@@ -131,6 +143,7 @@ describe("summarizeApr7d: every protocol shows the best 7-day range", () => {
 
   it("keeps the real RHC Min candidate (and the same number on Raydium)", () => {
     const payload = fresh(payloadFixture());
+    payload.pool.tvlUsd = null; // The fixture's TVL is not tied to its volume; keep the average-multiple ceiling out of it.
     payload.model.currentSqrt = 1.0001 ** 0.125;
     payload.pool.currentPrice = payload.model.currentSqrt ** 2;
     payload.model.bins = payload.model.bins.map((bin) => ({ ...bin, liquidity: 1e7 }));

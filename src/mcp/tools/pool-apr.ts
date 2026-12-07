@@ -71,6 +71,7 @@ const UNAVAILABLE_WORDS: Record<RangeAprUnavailableReason, string> = {
   "no-price": "No current price for this pool.",
   "no-capital": "No estimate for this range.",
   "degraded-data": "Not enough recent trading data.",
+  "thin-liquidity": "Too little liquidity in this range to estimate fees.",
 };
 
 /**

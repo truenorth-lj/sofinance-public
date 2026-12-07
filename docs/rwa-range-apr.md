@@ -125,6 +125,27 @@ Why C:
   2026-06-22) realised **14.2%** over 111 days, mostly out of range and at a different volume level; it is not comparable to a
   forward estimate for a freshly centred band, but is the same order as C for Standard/Wide on that pool (23% / 7%).
 
+## Thin liquidity: no estimate, and a ceiling
+
+The model hands our liquidity `L_me / (L_b + L_me)` of every bin's fees, so a bin with almost no other liquidity hands
+over nearly all of its volume. When the hourly price path crossed such a bin, a $100 deposit appeared to collect the
+pool's turnover (Orca SOL/JitoSOL `Hp53...XQKp`, ticks -2753..-2742: ~2.5e12 liquidity against ~3.8e16 in the core;
+Standard read ~1,978%, Wide ~670%, against a ~3.3% pool average LP APR). Two guards, both in `src/lib/range-apr`:
+
+1. **`thin-liquidity` (unavailable).** A bin is thin when its liquidity is below 1% of the current bin's
+   (`THIN_BIN_LIQUIDITY_RATIO`). When more than 50% of a range's attributed fees come from thin bins
+   (`THIN_FEE_SHARE_LIMIT`) *and* the number is more than 2x the pool's own average LP APR
+   (`THIN_TOLERATED_AVERAGE_MULTIPLE`), `estimateRangeApr` returns `{ status: "unavailable", reason: "thin-liquidity" }`
+   (UI: "Too little liquidity in this range to estimate fees"; the dash shows in the preset buttons). The 2x clause
+   keeps a tail-driven number that is still plausible: cbBTC/WBTC 1 bp Wide takes 70% of its fees from thin bins and
+   reads 1.6x the pool average, so it is kept.
+2. **Ceiling at 25x the pool average** (`MAX_POOL_AVERAGE_APR_MULTIPLE`, `capRangeEstimate`). The displayed presets sit
+   at 0.7-3.6x (4 Orca and 21 live Raydium pools, 2026-12-07); 25x leaves ~7x headroom and never bound on them. It uses the real pool TVL. The existing "all fees the pool paid" bound still
+   passes `poolTvlUsd: 0` on purpose: with the real TVL it equals the pool average and flattens every concentrated range.
+
+Regression fixtures: `fixtures/orca-live-range-apr.json` (live captures of Hp53, SOL/JupSOL and the 1 bp and 5 bp
+cbBTC/WBTC pools) and `live-range-apr.test.ts`.
+
 ## Degraded data: no price history means no estimate
 
 Volume is placed on price bins from GeckoTerminal's hourly candles. If those are missing (rate limit, timeout, pool not indexed) the only

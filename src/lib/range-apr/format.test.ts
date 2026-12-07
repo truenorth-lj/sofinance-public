@@ -35,8 +35,14 @@ describe("formatEstimate / unavailableReasonText", () => {
   });
 
   it("has a human sentence for every unavailable reason", () => {
-    for (const reason of ["invalid-range", "range-outside-window", "no-price", "no-capital"] as const) {
+    for (const reason of ["invalid-range", "range-outside-window", "no-price", "no-capital", "thin-liquidity"] as const) {
       expect(unavailableReasonText(reason).length).toBeGreaterThan(10);
     }
+  });
+
+  it("words the thin-liquidity reason plainly, without a promise or a banned word", () => {
+    const text = unavailableReasonText("thin-liquidity");
+    expect(text).toBe("Too little liquidity in this range to estimate fees");
+    expect(text).not.toMatch(/backtest|\bearn|yield|\bAPY\b|guarantee|open source/i);
   });
 });

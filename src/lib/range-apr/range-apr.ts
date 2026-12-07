@@ -14,6 +14,8 @@ import "@/lib/engine-host";
  */
 import { liquidityForCapital } from "./clmm-liquidity";
 import { sqrtPriceAtTick } from "@sofinance/engine/range-apr/tick-math";
+import { poolAverageLpAprPct } from "./pool-average-apr";
+import { isThinLiquidityEstimate, thinLiquidityBelow } from "./thin-liquidity";
 
 export const RANGE_APR_REFERENCE_CAPITAL_USD = 100;
 
@@ -40,10 +42,14 @@ export type RangeAprInputs = {
   /** Average daily USD volume over the sample window, INCLUDING volume outside the bins. */
   avgDailyVolumeUsd: number;
   capitalUsd: number;
+  /** Pool TVL in USD; with it, a number driven by thin bins is judged against the pool's own average APR. */
+  poolTvlUsd?: number | null;
 };
 
 export type RangeAprUnavailableReason =
-  | "invalid-range" | "range-outside-window" | "no-price" | "no-capital" | "degraded-data";
+  | "invalid-range" | "range-outside-window" | "no-price" | "no-capital" | "degraded-data"
+  /** Most of the attributed fees come from bins with almost no liquidity (see `thin-liquidity.ts`). */
+  | "thin-liquidity";
 
 export type RangeAprEstimate =
   | {
@@ -84,16 +90,24 @@ export function estimateRangeApr(
   const start = (tickLower - first.tick) / tickSpacing;
   const end = (tickUpper - first.tick) / tickSpacing;
   const lpFeeRate = inputs.feeRate * inputs.lpFeeFraction;
+  const thinBelow = thinLiquidityBelow(bins, tickSpacing, inputs.currentSqrt);
   let inRangeVolume = 0;
   let fees = 0;
+  let thinFees = 0;
   for (let index = start; index < end; index++) {
     const bin = bins[index]!;
     inRangeVolume += bin.volumeUsd;
-    fees += bin.volumeUsd * lpFeeRate * (liquidity / (bin.liquidity + liquidity));
+    const binFees = bin.volumeUsd * lpFeeRate * (liquidity / (bin.liquidity + liquidity));
+    fees += binFees;
+    if (bin.liquidity < thinBelow) thinFees += binFees;
+  }
+  const aprPct = (fees * DAYS_PER_YEAR / inputs.capitalUsd) * 100;
+  if (isThinLiquidityEstimate({ thinFees, fees, aprPct }, poolAverageLpAprPct(inputs))) {
+    return { status: "unavailable", reason: "thin-liquidity" };
   }
   return {
     status: "ok",
-    aprPct: (fees * DAYS_PER_YEAR / inputs.capitalUsd) * 100,
+    aprPct,
     inRangeVolumePct: inputs.avgDailyVolumeUsd > 0 ? Math.min(100, (inRangeVolume / inputs.avgDailyVolumeUsd) * 100) : 0,
     feesPerDayUsd: fees,
   };

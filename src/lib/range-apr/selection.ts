@@ -28,6 +28,7 @@ export function toRangeAprInputs(payload: PoolRangeAprPayload): RangeAprInputs {
     lpFeeFraction: payload.pool.lpFeeFraction,
     avgDailyVolumeUsd: payload.model.avgDailyVolumeUsd,
     capitalUsd: payload.referenceCapitalUsd,
+    poolTvlUsd: payload.pool.tvlUsd,
   };
 }
 

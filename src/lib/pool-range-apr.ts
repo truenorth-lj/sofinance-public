@@ -336,6 +336,7 @@ export function assemblePoolRangeApr(
   const inputs: RangeAprInputs = {
     tickSpacing: chain.tickSpacing, bins, currentSqrt, usdPerRawB, feeRate: economics.feeRate,
     lpFeeFraction: fraction, avgDailyVolumeUsd: volume.avgDailyVolumeUsd, capitalUsd: RANGE_APR_REFERENCE_CAPITAL_USD,
+    poolTvlUsd: economics.tvlUsd,
   };
   // Without price history there is nothing to place volume on, so the number would be a guess that depends on
   // which upstream happened to answer. Ship the ranges but no estimate ("degraded-data"): the client never
