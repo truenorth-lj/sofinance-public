@@ -39,6 +39,7 @@ afterEach(async () => {
 function render(rows: ClosedPositionRow[], includedKeys: Set<string>, onToggle: (key: string) => void) {
   act(() => {
     root.render(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test fixture with partial messages
       <I18nProvider locale="en" messages={messages as any}>
         <ClosedPositionsSection rows={rows} includedKeys={includedKeys} onToggle={onToggle} />
       </I18nProvider>
