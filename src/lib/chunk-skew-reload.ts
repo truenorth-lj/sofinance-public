@@ -101,7 +101,7 @@ function readGlobalNextDataBuildId(): string | undefined {
  * `__NEXT_DATA__.buildId` (pages router). Empty values are treated as missing.
  */
 function readNamedPublicBuildId(env: ChunkSkewBuildIdInput["env"]): string | undefined {
-  return trimId(env?.NEXT_PUBLIC_SOFI_BUILD_ID) ?? trimId(env?.NEXT_PUBLIC_BUILD_ID);
+  return trimId(env?.NEXT_PUBLIC_SOFI_BUILD_ID);
 }
 
 export function resolveChunkSkewBuildId(input: ChunkSkewBuildIdInput = {}): string | undefined {
@@ -112,8 +112,7 @@ export function resolveChunkSkewBuildId(input: ChunkSkewBuildIdInput = {}): stri
     if (fromInput) return fromInput;
   } else if (typeof process !== "undefined") {
     // Read only the public build-id keys; never pass the whole process.env object.
-    const fromProcess = trimId(process.env.NEXT_PUBLIC_SOFI_BUILD_ID)
-      ?? trimId(process.env.NEXT_PUBLIC_BUILD_ID);
+    const fromProcess = trimId(process.env.NEXT_PUBLIC_SOFI_BUILD_ID);
     if (fromProcess) return fromProcess;
   }
   if (input.nextData) return trimId(input.nextData.buildId);

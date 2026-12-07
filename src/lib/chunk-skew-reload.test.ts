@@ -110,13 +110,9 @@ describe("resolveChunkSkewBuildId", () => {
       nextData: { buildId: "from-next-data" },
     })).toBe("explicit");
     expect(resolveChunkSkewBuildId({
-      env: { NEXT_PUBLIC_SOFI_BUILD_ID: "from-env", NEXT_PUBLIC_BUILD_ID: "other" },
+      env: { NEXT_PUBLIC_SOFI_BUILD_ID: "from-env" },
       nextData: { buildId: "from-next-data" },
     })).toBe("from-env");
-    expect(resolveChunkSkewBuildId({
-      env: { NEXT_PUBLIC_BUILD_ID: "generic" },
-      nextData: { buildId: "from-next-data" },
-    })).toBe("generic");
     expect(resolveChunkSkewBuildId({
       env: { NEXT_PUBLIC_SOFI_BUILD_ID: "  " },
       nextData: { buildId: "from-next-data" },
