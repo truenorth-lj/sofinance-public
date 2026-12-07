@@ -224,15 +224,16 @@ function assessOutOfRange(
   if (
     pool.symbolA &&
     pool.symbolB &&
-    pool.sqrtPriceX64 &&
+    Number.isFinite(pool.currentPrice) &&
+    pool.currentPrice > 0 &&
     pool.tickCurrent !== undefined &&
     pool.tickSpacing !== undefined
   ) {
     context = detectSameAssetPair({
       symbolA: pool.symbolA,
       symbolB: pool.symbolB,
+      marketPriceBPerA: pool.currentPrice,
       tickCurrent: pool.tickCurrent,
-      sqrtPriceX64: pool.sqrtPriceX64,
       decimalsA: position.tokenA.decimals,
       decimalsB: position.tokenB.decimals,
       tickSpacing: pool.tickSpacing,
