@@ -41,9 +41,11 @@ describe("computePremiumBps", () => {
     expect(discount).toBeCloseTo(-5, 1);
   });
 
-  it("throws when prices are invalid", () => {
-    expect(() => computePremiumBps(0, 1)).toThrow();
-    expect(() => computePremiumBps(1, NaN)).toThrow();
+  it("returns 0 for invalid prices (graceful degradation)", () => {
+    expect(computePremiumBps(0, 1)).toBe(0);
+    expect(computePremiumBps(1, NaN)).toBe(0);
+    expect(computePremiumBps(NaN, 1)).toBe(0);
+    expect(computePremiumBps(-1, 1)).toBe(0);
   });
 });
 
