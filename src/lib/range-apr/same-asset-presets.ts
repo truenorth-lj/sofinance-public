@@ -80,6 +80,8 @@ export function buildSameAssetContext(input: {
   plainSymbol: string;
   wrappedSymbol: string;
 }): SameAssetPairContext | null {
+  // Q64.64 is an integer string. A float (range-APR `model.currentSqrt`) is not this field; BN throws on the decimal point.
+  if (!/^[0-9]+$/.test(input.sqrtPriceX64)) return null;
   const marketPriceBPerA = TickUtil.sqrtPriceX64ToPrice(
     new BN(input.sqrtPriceX64),
     input.decimalsA,

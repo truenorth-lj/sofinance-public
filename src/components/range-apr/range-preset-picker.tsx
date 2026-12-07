@@ -196,7 +196,7 @@ export function RangePresetPicker({
           <div className="mt-1.5 text-[11px] leading-5 text-cream/70">
             {copy.sameAssetPrice(
               sameAssetContext.marketPriceBPerA.toFixed(5),
-              (sameAssetContext.premiumBps >= 0 ? "+" : "") + (sameAssetContext.premiumBps / 100).toFixed(1) + " bps"
+              `${sameAssetContext.premiumBps >= 0 ? "+" : "−"}${Math.abs(sameAssetContext.premiumBps).toFixed(1)} bps`,
             )}
           </div>
           <div className="mt-2 flex gap-2">
