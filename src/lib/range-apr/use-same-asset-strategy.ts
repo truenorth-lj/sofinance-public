@@ -5,8 +5,6 @@ import {
   type SameAssetBand, type SameAssetPairContext, type SameAssetPresetStrategy,
 } from "./same-asset-presets";
 
-export type { SameAssetPresetStrategy };
-
 /**
  * Owns the same-asset strategy for an open form.
  * The highlight is the user's pick, or the premium default until they pick. A premium that arrives

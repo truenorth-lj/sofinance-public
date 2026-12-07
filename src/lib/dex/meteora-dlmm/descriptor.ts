@@ -3,6 +3,7 @@ import { JUPITER_SWAP_SLIPPAGE_ROW } from "../add-ui";
 import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
 import { NO_FEE_POLICY } from "../fees";
 import type { DexDescriptor, FeePolicy } from "../types";
+import { meteoraSameAssetBins } from "./bin-price";
 
 /**
  * Meteora DLMM, client-safe (DESIGN.md §1.3, §7). Pure data: no SDK, no engine, no server code.
@@ -30,6 +31,8 @@ export const meteoraDlmmDescriptor: DexDescriptor = Object.freeze({
   displayName: "Meteora",
   meta: Object.freeze({
     rangeUnit: "bin",
+    /** Bin ids for a same-asset strategy. The open form must not send CLMM ticks here. */
+    priceBandToUnits: meteoraSameAssetBins,
     /** One position account (8,120 bytes) holds at most 70 bins; wider ranges are refused, never split. */
     maxRangeUnitsPerPosition: 70,
     /** lb_clmm `MIN_BIN_ID` / `MAX_BIN_ID` (±443,636). A pool's bin step can narrow this further; the adapter checks that on chain. */

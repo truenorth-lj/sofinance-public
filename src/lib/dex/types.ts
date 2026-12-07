@@ -116,6 +116,19 @@ export type DexMeta = {
    */
   depositInputs: { poolTokens: boolean; extra: readonly TokenRef[] };
   /**
+   * Same-asset strategy band in this venue's range units. Present for bin venues, so the open form does not
+   * send CLMM ticks as bin ids. Tick venues leave this unset and use the tick band.
+   */
+  priceBandToUnits?: (input: {
+    strategy: "market-centered" | "fair-centered" | "cover-both";
+    width: "micro" | "tight" | "standard" | "wide";
+    marketPrice: number;
+    fairPrice: number;
+    step: number;
+    decimalsA: number;
+    decimalsB: number;
+  }) => { lower: number; upper: number };
+  /**
    * How the shared Add panel presents price movement. Data only: the panel never branches on a DEX id.
    * `priceTolerance` is present only when quote and prepare accept the user's value. `fixedSwapSlippage` is the
    * adapter's fixed swap limit (shown in the preview, and as a read-only Advanced setting when tolerance is absent).

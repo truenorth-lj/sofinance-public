@@ -148,7 +148,7 @@ describe("Same-asset strategy selection", () => {
     expect(maxPrice - minPrice).toBeGreaterThan(0.001); // Wider than tight
   });
 
-  it("market-centered strategy respects Meteora bin spacing", () => {
+  it("aligns a wider tick spacing on the CLMM grid (bin venues do not use these ticks)", () => {
     const onMinPrice = vi.fn();
     const onMaxPrice = vi.fn();
 

@@ -19,7 +19,9 @@ import { GeckoTerminalAttribution } from "../gecko-terminal-attribution";
 import { isGeckoTerminalVolume } from "@/lib/gecko-attribution";
 import { InfoTip } from "../info-tip";
 import type { PoolRangeAprState } from "./use-pool-range-apr";
-import { useSameAssetStrategy, type SameAssetPresetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
+import { useSameAssetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
+
+type SameAssetPresetStrategy = "market-centered" | "fair-centered" | "cover-both";
 
 const BAND = "text-[10px] tabular-nums text-smoke";
 const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream/70";

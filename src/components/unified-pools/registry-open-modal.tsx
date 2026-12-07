@@ -34,6 +34,8 @@ import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
 import { unitCenterWithCurrentFallback } from "@/lib/open-range-center";
 import { readSameAssetContext } from "@/lib/range-apr/same-asset-detection";
+import { openUnitsForStrategy } from "@/lib/range-apr/same-asset-open-units";
+import { useSameAssetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
 
 /** Slippage for the swap legs of an open (code constant; PR10 rule: no new env flags). */
 const OPEN_SLIPPAGE_BPS = 50;
@@ -198,6 +200,25 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
       apr,
     );
   }, [pool.symbolA, pool.symbolB, pool.multiplierA, pool.multiplierB, apr]);
+  const quotedWidth = preset?.id ?? pickerSelected;
+  const strategy = useSameAssetStrategy(sameAssetContext, quotedWidth, () => {}, () => {});
+  const strategyUnits = sameAssetContext && preset
+    ? openUnitsForStrategy({
+      rangeUnit: descriptor.meta.rangeUnit,
+      ticks: strategy.range,
+      bins: descriptor.meta.priceBandToUnits && (preset.id === "micro" || preset.id === "tight" || preset.id === "standard" || preset.id === "wide")
+        ? descriptor.meta.priceBandToUnits({
+          strategy: strategy.sameAssetStrategy,
+          width: preset.id,
+          marketPrice: sameAssetContext.marketPriceBPerA,
+          fairPrice: sameAssetContext.fairPriceBPerA,
+          step: sameAssetContext.tickSpacing,
+          decimalsA: sameAssetContext.decimalsA,
+          decimalsB: sameAssetContext.decimalsB,
+        })
+        : null,
+    })
+    : null;
 
   let raw: bigint | null = null;
   let problem = "";
@@ -216,10 +237,15 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
     )
     : null;
   const parityLower = usedCenter !== null && preset ? usedCenter - Math.floor(preset.units / 2) : null;
-  const request = token && preset && raw !== null
-    ? { poolId: pool.poolAddress, range: parityLower !== null
+  // A same-asset strategy is the request range. It is not also recentered on the fair-price checkbox.
+  const strategyRange = sameAssetContext ? strategyUnits : null;
+  const fallbackRange = preset
+    ? (parityLower !== null
       ? { kind: "units" as const, lower: parityLower, upper: parityLower + preset.units - 1 }
-      : { kind: "preset" as const, presetId: preset.id }, input: { token: token.id, amountRaw: raw.toString() }, slippageBps: OPEN_SLIPPAGE_BPS }
+      : { kind: "preset" as const, presetId: preset.id })
+    : null;
+  const request = token && preset && raw !== null && (strategyRange ?? (!sameAssetContext ? fallbackRange : null))
+    ? { poolId: pool.poolAddress, range: (strategyRange ?? fallbackRange)!, input: { token: token.id, amountRaw: raw.toString() }, slippageBps: OPEN_SLIPPAGE_BPS }
     : null;
   const requestKey = request ? JSON.stringify(request) : "";
   const [quote, setQuote] = useState<{ key: string; value?: OpenQuote; error?: string } | null>(null);
@@ -337,8 +363,18 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
         showCustom: false,
         unavailable,
         sameAssetContext,
+        sameAssetStrategy: strategy.sameAssetStrategy,
+        applyStrategy: strategy.applyStrategy,
       }}
-      parityCenter={canCenterOnParity ? { checked: centerOnParity, onChange: setCenterOnParity, disabled: tx.locked, mintA: pool.mintA, mintB: pool.mintB } : undefined}
+      parityCenter={sameAssetContext || canCenterOnParity ? {
+        checked: sameAssetContext ? strategy.centerOnFair : centerOnParity,
+        onChange: sameAssetContext
+          ? (checked) => strategy.applyStrategy(checked ? "fair-centered" : "market-centered")
+          : setCenterOnParity,
+        disabled: tx.locked,
+        mintA: pool.mintA,
+        mintB: pool.mintB,
+      } : undefined}
       rangeHint={!rangesError && payload && presets.length > 0 && !presets.some((item) => item.available)
         ? <p role="alert" className="mt-2 text-sm text-cream/80">{copy.modal.noRangeFits}</p>
         : null}
