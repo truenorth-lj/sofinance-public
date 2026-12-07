@@ -7,6 +7,7 @@ import { OPEN_RANGE_UI_PRESETS, type OpenRangePreset } from "@sofinance/engine/o
 import { homepageWallet, useHomepageWallet } from "@/components/homepage-wallet";
 import { RangePresetPicker } from "@/components/range-apr/range-preset-picker";
 import { usePoolRangeApr } from "@/components/range-apr/use-pool-range-apr";
+import type { RangeAprProtocol } from "@/components/range-apr/pool-range-apr-client";
 import { useDebouncedValue } from "@/components/use-debounced-value";
 import { cn } from "@/lib/cn";
 import { useLocale } from "@/i18n/locale-context";
@@ -52,7 +53,7 @@ function PoolPagePlanDialog({
   connected: boolean;
   onClose: () => void;
 }) {
-  const rangeApr = usePoolRangeApr(model.pool.poolAddress);
+  const rangeApr = usePoolRangeApr(model.pool.poolAddress, undefined, model.pool.protocol as RangeAprProtocol);
   const [amountText, setAmountText] = useState("1000");
   const [rangePreset, setRangePreset] = useState<OpenRangePreset>("standard");
   const [minPrice, setMinPrice] = useState("");

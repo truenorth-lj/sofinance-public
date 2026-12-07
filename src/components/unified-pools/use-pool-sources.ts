@@ -67,6 +67,12 @@ export type PoolSourceSpec = {
   url: string;
   enabled: (flags: UnifiedPoolFlags) => boolean;
   map: (body: unknown) => Partial<Loaded>;
+  /**
+   * Protocols this source replaces on a successful refresh, including an empty list.
+   * A failed source keeps the previous rows of these protocols. The saved RWA list has none:
+   * it is the base Solana list, and a failed extra source's protocols are what stay.
+   */
+  protocols?: readonly string[];
   /** When set, used instead of `getJson(url)` so the RWA list keeps its existing fetch helper. */
   fetch?: (signal?: AbortSignal) => Promise<unknown>;
 };
@@ -93,18 +99,21 @@ export const POOL_SOURCES: readonly PoolSourceSpec[] = [
     source: "orca",
     url: "/api/protocol-pools?protocol=orca-whirlpool",
     enabled: (flags) => flags.orca,
+    protocols: ["orca-whirlpool"],
     map: (raw) => ({ rows: (raw as ProtocolPoolsBody).pairs }),
   },
   {
     source: "meteora",
     url: "/api/protocol-pools?protocol=meteora-dlmm",
     enabled: (flags) => flags.meteora,
+    protocols: ["meteora-dlmm"],
     map: (raw) => ({ rows: (raw as ProtocolPoolsBody).pairs }),
   },
   {
     source: "byreal",
     url: "/api/protocol-pools?protocol=byreal-clmm",
     enabled: () => isByrealMoneyOpsEnabled(),
+    protocols: ["byreal-clmm"],
     map: (raw) => ({ rows: (raw as ProtocolPoolsBody).pairs }),
   },
   {
@@ -142,6 +151,15 @@ export const chainMeta = (chain: string): ChainMeta | undefined =>
   CHAIN_META[chain as PoolChain];
 
 const emptyLoaded = (): Loaded => ({ rows: [], rhc: [], updated: [] });
+
+export async function loadEnabledPoolSources(flags: UnifiedPoolFlags, signal?: AbortSignal): Promise<{
+  sources: readonly PoolSourceSpec[];
+  results: PromiseSettledResult<Partial<Loaded>>[];
+}> {
+  const sources = POOL_SOURCES.filter((spec) => spec.enabled(flags));
+  const results = await Promise.allSettled(sources.map((spec) => runSource(spec, signal)));
+  return { sources, results };
+}
 
 async function runSource(spec: PoolSourceSpec, signal?: AbortSignal): Promise<Partial<Loaded>> {
   const body = spec.fetch ? await spec.fetch(signal) : await getJson(spec.url, signal);

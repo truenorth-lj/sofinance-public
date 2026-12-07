@@ -1,12 +1,14 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { withTimeout as withTimeoutMs } from "@sofinance/engine/async";
+import { getRwaConfig } from "@/lib/config/rwa-env";
+import { dexRegistry, protocolPoolReadPolicyFor, readProtocolPools, readProtocolRangeApr } from "@/lib/dex";
 import { getPoolAprSnapshot, getRwaPairs } from "@/lib/rwa-store";
-import { getRhcAprSnapshot, getRhcPoolsSnapshot } from "@/lib/rhc-snapshot";
+import { getRhcAprSnapshot } from "@/lib/rhc-snapshot";
 import { poolAprUnavailableReason } from "@/lib/unified-pools/apr-read-policy";
-import { isRhcUniv4DiscoveryEnabled } from "@/lib/protocol-flags";
 import { summarizeApr7d } from "@/lib/unified-pools/apr7d";
 import { RWA_PAIRS_LIST_QUERY } from "@/lib/rwa-pairs-list";
+import type { ProtocolPoolListing } from "@/lib/protocol-pool-types";
 import type { TokenIconMap } from "@/lib/token-icons/map";
 import type { RhcPoolSummary } from "@/lib/unified-pools/rows";
 import { buildHomepagePools, collectedApr7d, toHomepagePoolsSnapshot, type HomepagePool, type HomepagePoolsSnapshot, type HomepageSolanaRow } from "@/lib/homepage-pools";
@@ -30,22 +32,62 @@ async function readSolana(): Promise<SolanaSource> {
   };
 }
 
-async function readRhc(): Promise<RhcSource> {
-  const result = await getRhcPoolsSnapshot();
-  return { pools: result.pools, fetchedAt: result.fetchedAt, stale: result.snapshot?.stale ?? false };
+/**
+ * Venues whose public discovery is on. A saved store with no gateway (hermetic e2e, a store that cannot be
+ * reached) keeps snapshot-backed venues and skips live RPC / indexer discovery.
+ */
+function discoveryIds(): readonly string[] {
+  const config = getRwaConfig();
+  const savedStoreOnly = config.enabled && !config.gatewayUrl;
+  return dexRegistry.enabledPublicPoolDiscoveries().filter((id) => {
+    if (!savedStoreOnly) return true;
+    return protocolPoolReadPolicyFor(id)?.snapshotBacked === true;
+  });
+}
+
+async function readDiscovery(id: string): Promise<ProtocolPoolListing> {
+  const listing = await readProtocolPools(id);
+  if (!listing) throw new Error("discovery unavailable");
+  return listing;
+}
+
+function listingPairs(listing: ProtocolPoolListing): HomepageSolanaRow[] | null {
+  if (!("pairs" in listing) || !Array.isArray(listing.pairs)) return null;
+  return listing.pairs as HomepageSolanaRow[];
+}
+
+function listingRhc(listing: ProtocolPoolListing): RhcSource | null {
+  if (!("pools" in listing) || !Array.isArray(listing.pools)) return null;
+  const fetchedAt = "fetchedAt" in listing && typeof listing.fetchedAt === "string" ? listing.fetchedAt : new Date(0).toISOString();
+  const snapshot = "snapshot" in listing ? listing.snapshot : undefined;
+  const stale = !!snapshot && typeof snapshot === "object" && "stale" in snapshot && Boolean((snapshot as { stale?: boolean }).stale);
+  return { pools: listing.pools as RhcPoolSummary[], fetchedAt, stale };
+}
+
+function dedupePairs(rows: readonly HomepageSolanaRow[]): HomepageSolanaRow[] {
+  const seen = new Set<string>();
+  const out: HomepageSolanaRow[] = [];
+  for (const row of rows) {
+    if (seen.has(row.poolAddress)) continue;
+    seen.add(row.poolAddress);
+    out.push(row);
+  }
+  return out;
 }
 
 type AprRef = { key: string; chain: HomepagePool["chain"]; protocol: HomepagePool["protocol"]; poolAddress: string };
 
 /**
- * Estimated highest range APR (7-day) per pool key, read from the same saved APR snapshots as `/api/pool-range-apr`
- * and `/api/protocol-pools/range-apr` and resolved with the same `summarizeApr7d` as `/pools`. A pool whose
- * read fails, or whose estimate is missing, expired or has no complete day of data (`status: "new"`), has no entry (it then ranks like a missing APR on that page).
+ * Estimated highest range APR (7-day) per pool key. The registry's range-APR read is tried first (Byreal and
+ * other protocol venues). A venue with no registry payload keeps the saved snapshot used by `/api/pool-range-apr`
+ * and the Robinhood Chain snapshot. A failed read, or an estimate that is missing, expired or has no complete
+ * day (`status: "new"`), is omitted. Nothing here invents a series.
  */
 async function readApr7d(refs: AprRef[]): Promise<Record<string, number>> {
   const now = Date.now();
   const results = await Promise.allSettled(refs.map(async (ref) => {
-    const payload = ref.chain === "robinhood" ? await getRhcAprSnapshot(ref.poolAddress) : await getPoolAprSnapshot(ref.poolAddress);
+    const registryApr = await readProtocolRangeApr(ref.protocol, ref.poolAddress);
+    const payload = registryApr ?? (ref.chain === "robinhood" ? await getRhcAprSnapshot(ref.poolAddress) : await getPoolAprSnapshot(ref.poolAddress));
     const state = summarizeApr7d(payload, ref.protocol, now);
     return state.status === "ready" ? ([ref.key, state.aprPct] as const) : null;
   }));
@@ -54,43 +96,71 @@ async function readApr7d(refs: AprRef[]): Promise<Record<string, number>> {
 }
 
 /*
- * Data-cache boundaries, one per chain: the store's gateway call is `cache: "no-store"`, which would otherwise turn
+ * Data-cache boundaries, one per source: the store's gateway call is `cache: "no-store"`, which would otherwise turn
  * the homepage into a per-request render. Inside `unstable_cache` the page stays a static ISR prerender. A failed
- * read throws and is never cached, so one chain being down never pins the other's rows out of the HTML.
+ * read throws and is never cached, so one venue being down never pins the others' rows out of the HTML.
+ * The discovery cache key includes the DEX id (unstable_cache keys on the function arguments).
  */
 const cachedSolana = unstable_cache(readSolana, ["homepage-pools-solana-v3"], {
   revalidate: HOMEPAGE_POOLS_REVALIDATE_SECONDS,
   tags: ["homepage-pools"],
 });
-const cachedRhc = unstable_cache(readRhc, ["homepage-pools-rhc-v1"], {
+const cachedDiscovery = unstable_cache(readDiscovery, ["homepage-pools-discovery-v1"], {
   revalidate: HOMEPAGE_POOLS_REVALIDATE_SECONDS,
   tags: ["homepage-pools"],
 });
 
-const cachedApr7d = unstable_cache(readApr7d, ["homepage-pools-apr7d-v5"], {
+const cachedApr7d = unstable_cache(readApr7d, ["homepage-pools-apr7d-v6"], {
   revalidate: HOMEPAGE_POOLS_REVALIDATE_SECONDS,
   tags: ["homepage-pools"],
 });
 
 const withTimeout = <T>(promise: Promise<T>) => withTimeoutMs(promise, SNAPSHOT_TIMEOUT_MS, { message: "snapshot timeout" });
 
+async function loadListed(): Promise<{ solana: SolanaSource | null; rhc: RhcSource | null }> {
+  const [stored, discoveries] = await Promise.all([
+    withTimeout(cachedSolana()).then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const }),
+    ),
+    Promise.allSettled(discoveryIds().map((id) => withTimeout(cachedDiscovery(id)))),
+  ]);
+  const pairs: HomepageSolanaRow[] = stored.ok ? [...stored.value.pairs] : [];
+  let rhc: RhcSource | null = null;
+  let discoveryAt: string | null = null;
+  for (const result of discoveries) {
+    if (result.status !== "fulfilled") continue;
+    const extra = listingPairs(result.value);
+    if (extra) {
+      pairs.push(...extra);
+      if ("fetchedAt" in result.value && typeof result.value.fetchedAt === "string") discoveryAt = result.value.fetchedAt;
+      continue;
+    }
+    const chain = listingRhc(result.value);
+    if (!chain) continue;
+    rhc = rhc
+      ? { pools: [...rhc.pools, ...chain.pools], fetchedAt: chain.fetchedAt, stale: rhc.stale || chain.stale }
+      : chain;
+  }
+  const solana = !stored.ok && pairs.length === 0 ? null : {
+    pairs: dedupePairs(pairs),
+    tokenIcons: stored.ok ? stored.value.tokenIcons : undefined,
+    fetchedAt: stored.ok ? stored.value.fetchedAt : discoveryAt ?? new Date(0).toISOString(),
+    stale: stored.ok ? stored.value.stale : false,
+  };
+  return { solana, rhc };
+}
+
 /**
- * Pools for the homepage's server-rendered HTML (Solana pairs and Robinhood Chain StablePair pools), so crawlers and
- * AI fetchers see pool names, chains and basic stats instead of "Loading pool data…". Reads the same saved snapshots
- * as `/api/rwa-pairs` and `/api/protocol-pools?protocol=uniswap-v4-rhc` (production: store reads per regeneration,
- * never Raydium, indexers or RPC per visitor). If one chain fails the other is still rendered; if both fail it
- * returns null and the table loads on the client exactly as before.
+ * Pools for the homepage, `/pools` and `/pools/[slug]`. The saved `/api/rwa-pairs` list (Raydium, and the Meteora
+ * and Orca rows the store publishes) is merged with every registry venue whose public discovery is enabled.
+ * Byreal stays on `/api/protocol-pools` (live, not the RWA snapshot): MCP `readListedPairs` and `/api/rwa-pairs`
+ * stay the saved store, with no RPC on that path. Byreal is included here once per regeneration, not per visitor.
+ * If every source fails, this returns null and the page loads from the client.
  */
 export async function loadHomepagePoolsSnapshot(): Promise<HomepagePoolsSnapshot | null> {
-  const [solana, rhc] = await Promise.allSettled([
-    withTimeout(cachedSolana()),
-    isRhcUniv4DiscoveryEnabled() ? withTimeout(cachedRhc()) : Promise.reject(new Error("disabled")),
-  ]);
-  if (solana.status === "rejected" && rhc.status === "rejected") return null;
-  const input = {
-    solana: solana.status === "fulfilled" ? solana.value : null,
-    rhc: rhc.status === "fulfilled" ? rhc.value : null,
-  };
+  const input = await loadListed();
+  if (!input.solana && !input.rhc) return null;
   // The homepage ranks every candidate by its 7-day APR (top 5 above the TVL floor; "See all N" uses /pools'
   // default view), so every pool has its APR read: Solana pools always, Robinhood Chain pools with
   // RHC_APR7D_ENABLED, as on `/pools`.

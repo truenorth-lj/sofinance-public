@@ -137,6 +137,8 @@ export type DexRegistry = DexDescriptorRegistry & {
   readLpObservations(id: string, ...args: Parameters<LpPlanReads["observations"]>): ReturnType<LpPlanReads["observations"]>;
   readLpExitPreview(id: string, ...args: Parameters<LpPlanReads["exitPreview"]>): ReturnType<LpPlanReads["exitPreview"]>;
   protocolPoolReadPolicyFor(id: string): PublicPoolReadPolicy | null;
+  /** DEX ids whose public pool discovery is switched on, in registry order. */
+  enabledPublicPoolDiscoveries(): readonly DexId[];
   readProtocolPools(id: string): Promise<Awaited<ReturnType<PublicPoolReads["discovery"]["read"]>> | null>;
   readProtocolRangeApr(id: string, poolId: string): ReturnType<PublicPoolReads["rangeApr"]["read"]>;
   evmPositionReadPolicyFor(id: string): EvmPositionReadPolicy;
@@ -322,6 +324,10 @@ export function createDexRegistry(modules: readonly DexModule[]): DexRegistry {
       const canonical = normalizeDexId(id);
       const binding = canonical ? byId.get(canonical)?.publicPoolReads : undefined;
       return binding ? { snapshotBacked: binding.snapshotBacked, rangeAprUnavailableMessage: binding.rangeAprUnavailableMessage } : null;
+    },
+    enabledPublicPoolDiscoveries() {
+      return Object.freeze(modules.flatMap((entry) =>
+        entry.publicPoolReads?.discovery.enabled() ? [entry.descriptor.id] : []));
     },
     async readProtocolPools(id: string) {
       const canonical = normalizeDexId(id);

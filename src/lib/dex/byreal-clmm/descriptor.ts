@@ -74,6 +74,8 @@ export function byrealClmmDescriptorFor(moneyOps: boolean): DexDescriptor {
       openUi: moneyOps ? "registry" as const : "none" as const,
       useDescriptorPlanTerms: moneyOps,
       listPositions: true,
+      /** Same protocol range-APR route as the other non-Raydium venues. Not the saved RWA list. */
+      rangeApr: Object.freeze({ route: "protocol" as const, cacheScope: "protocol" as const }),
     }),
   });
 }

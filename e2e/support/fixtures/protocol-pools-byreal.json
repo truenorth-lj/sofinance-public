@@ -1,0 +1,41 @@
+{
+  "protocol": "byreal-clmm",
+  "readOnly": true,
+  "fetchedAt": "2026-12-06T12:00:00.000Z",
+  "source": "Byreal CLMM allowlist; vault balances from Solana RPC; 24h volume from GeckoTerminal. Hermetic stand-in for the production protocol-pools response.",
+  "pairs": [
+    {
+      "poolAddress": "7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN",
+      "protocol": "byreal-clmm",
+      "mintA": "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb",
+      "mintB": "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
+      "symbolA": "SPCX",
+      "symbolB": "SPCXx",
+      "nameA": "SpaceX - Backpack Securities",
+      "nameB": "SpaceX xStock",
+      "baseSymbol": "SPCX",
+      "wrappedSymbol": "SPCXx",
+      "plainSymbol": "SPCX",
+      "wrapKind": "suffix-x",
+      "relatedness": "allowlisted",
+      "qualificationA": "allowlist",
+      "qualificationB": "allowlist",
+      "preferredTags": false,
+      "jupiterTagsA": [],
+      "jupiterTagsB": [],
+      "feeRate": 0.00005,
+      "feeTierBps": 0.5,
+      "tvlUsd": 54000,
+      "volume24hUsd": 1800,
+      "fees24hUsd": 0.072,
+      "raydiumFeeApr24h": null,
+      "estimatedFeeAprPct": 6.2,
+      "estimatedFeeAprLabel": "Estimated fee APR = (24h pool fees USD / TVL USD) × 365 × 100. Not LP return; ignores IL, range, and rewards.",
+      "token2022A": true,
+      "token2022B": true,
+      "freezeRiskA": false,
+      "freezeRiskB": false,
+      "freezeRisk": false
+    }
+  ]
+}
