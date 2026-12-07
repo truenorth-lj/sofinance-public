@@ -4,12 +4,16 @@
  * gone) or a minified export TypeError such as `n.YjP is not a function`
  * (SOFINANCE-PUBLIC-1Z / 1P: stale chunk mixed with a new module graph).
  *
- * Reloads the page once per cooldown so the browser picks up the current
- * document and chunks. Real application bugs must not match these shapes.
+ * Reloads the page at most once per Next/Railway build (or once per tab
+ * session if no build id is available) so the browser picks up the current
+ * document and chunks. A persistent error after that reload — stale ISR HTML,
+ * a half-rolled-out CDN, or a real bug — must not loop. Real application bugs
+ * must not match these shapes.
  */
 
-export const CHUNK_SKEW_RELOAD_STORAGE_KEY = "sofi:chunk-skew-reload-at";
-export const CHUNK_SKEW_RELOAD_COOLDOWN_MS = 10_000;
+export const CHUNK_SKEW_RELOAD_STORAGE_KEY = "sofi:chunk-skew-reload";
+/** When no build id can be resolved, allow this many reloads in the tab session. */
+export const CHUNK_SKEW_SESSION_RELOAD_CAP = 1;
 
 export type ChunkSkewErrorLike = {
   name?: string;
@@ -17,8 +21,19 @@ export type ChunkSkewErrorLike = {
   stack?: string;
 };
 
+export type ChunkSkewReloadRecord = {
+  ids: string[];
+  count: number;
+};
+
 function readString(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+function trimId(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed || undefined;
 }
 
 export function normalizeChunkSkewError(error: unknown): ChunkSkewErrorLike {
@@ -45,7 +60,8 @@ export function isChunkLoadFailure(error: unknown): boolean {
  * Webpack/terser namespace call after a stale/new chunk mix, e.g.
  * `n.YjP is not a function` and Safari's `l.YjP is not a function. (In 'l.YjP()', 'l.YjP' is undefined)`.
  * The callee is a 2–4 character mixed-case export on a single-letter binding.
- * All-lowercase methods (`n.map`) and source-file stacks are left alone.
+ * All-lowercase methods (`n.map`), source-file stacks, and errors with no stack
+ * are left alone — an empty stack is not treated as a Next chunk stack.
  */
 const MINIFIED_EXPORT_NOT_A_FUNCTION =
   /\b[a-z]\.(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]{2,4} is not a function/;
@@ -57,7 +73,7 @@ function stackLooksLikeNextChunk(stack: string): boolean {
 export function isMinifiedExportMismatch(error: unknown): boolean {
   const { message, stack } = normalizeChunkSkewError(error);
   if (!MINIFIED_EXPORT_NOT_A_FUNCTION.test(message ?? "")) return false;
-  if (!stack) return true;
+  if (!stack) return false;
   return stackLooksLikeNextChunk(stack);
 }
 
@@ -65,25 +81,76 @@ export function isChunkSkewError(error: unknown): boolean {
   return isChunkLoadFailure(error) || isMinifiedExportMismatch(error);
 }
 
+export type ChunkSkewBuildIdInput = {
+  buildId?: string;
+  env?: Record<string, string | undefined>;
+  nextData?: { buildId?: unknown };
+};
+
+function readGlobalNextDataBuildId(): string | undefined {
+  try {
+    const data = (globalThis as { __NEXT_DATA__?: { buildId?: unknown } }).__NEXT_DATA__;
+    return trimId(data?.buildId);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Prefer an explicit id, then the build-inlined commit SHA, then Next's
+ * `__NEXT_DATA__.buildId` (pages router). Empty values are treated as missing.
+ */
+export function resolveChunkSkewBuildId(input: ChunkSkewBuildIdInput = {}): string | undefined {
+  const explicit = trimId(input.buildId);
+  if (explicit) return explicit;
+  const env = input.env ?? (typeof process !== "undefined" ? process.env : undefined);
+  const fromEnv = trimId(env?.NEXT_PUBLIC_SOFI_BUILD_ID) ?? trimId(env?.NEXT_PUBLIC_BUILD_ID);
+  if (fromEnv) return fromEnv;
+  if (input.nextData) return trimId(input.nextData.buildId);
+  return readGlobalNextDataBuildId();
+}
+
 export type ChunkSkewReloadStorage = {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 };
 
+export function parseChunkSkewReloadRecord(raw: string | null): ChunkSkewReloadRecord {
+  if (!raw) return { ids: [], count: 0 };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return { ids: [], count: 0 };
+    const record = parsed as { ids?: unknown; count?: unknown };
+    const ids = Array.isArray(record.ids)
+      ? record.ids.filter((id): id is string => typeof id === "string" && id.length > 0)
+      : [];
+    const count = typeof record.count === "number" && Number.isFinite(record.count) && record.count > 0
+      ? Math.floor(record.count)
+      : 0;
+    return { ids, count };
+  } catch {
+    return { ids: [], count: 0 };
+  }
+}
+
 export function shouldReloadForChunkSkew(
   error: unknown,
   storage: ChunkSkewReloadStorage,
-  now: number,
-  cooldownMs: number = CHUNK_SKEW_RELOAD_COOLDOWN_MS,
+  buildId?: string,
+  sessionCap: number = CHUNK_SKEW_SESSION_RELOAD_CAP,
 ): boolean {
   if (!isChunkSkewError(error)) return false;
   try {
-    const previous = storage.getItem(CHUNK_SKEW_RELOAD_STORAGE_KEY);
-    if (previous) {
-      const at = Number(previous);
-      if (Number.isFinite(at) && now - at < cooldownMs) return false;
+    const record = parseChunkSkewReloadRecord(storage.getItem(CHUNK_SKEW_RELOAD_STORAGE_KEY));
+    const id = trimId(buildId);
+    if (id) {
+      if (record.ids.includes(id)) return false;
+      record.ids = [...record.ids, id];
+    } else if (record.count >= sessionCap) {
+      return false;
     }
-    storage.setItem(CHUNK_SKEW_RELOAD_STORAGE_KEY, String(now));
+    record.count += 1;
+    storage.setItem(CHUNK_SKEW_RELOAD_STORAGE_KEY, JSON.stringify(record));
     return true;
   } catch {
     // sessionStorage may be blocked; skip rather than reload in a loop.
@@ -93,11 +160,12 @@ export function shouldReloadForChunkSkew(
 
 export type InstallChunkSkewReloadOptions = {
   target?: Pick<EventTarget, "addEventListener" | "removeEventListener">;
-  storage?: ChunkSkewReloadStorage;
+  /** Pass `null` when storage is unavailable; omit to use sessionStorage. */
+  storage?: ChunkSkewReloadStorage | null;
   reload?: () => void;
-  now?: () => number;
   delayMs?: number;
-  cooldownMs?: number;
+  buildId?: string;
+  sessionCap?: number;
 };
 
 function defaultStorage(): ChunkSkewReloadStorage | undefined {
@@ -121,16 +189,16 @@ export function installChunkSkewReload(
   const reload = options.reload ?? (() => {
     window.location.reload();
   });
-  const now = options.now ?? Date.now;
   const delayMs = options.delayMs ?? 300;
-  const cooldownMs = options.cooldownMs ?? CHUNK_SKEW_RELOAD_COOLDOWN_MS;
+  const buildId = resolveChunkSkewBuildId({ buildId: options.buildId });
+  const sessionCap = options.sessionCap ?? CHUNK_SKEW_SESSION_RELOAD_CAP;
 
   if (!target || !storage) return () => undefined;
 
   let scheduled = false;
   const maybeReload = (error: unknown) => {
     if (scheduled) return;
-    if (!shouldReloadForChunkSkew(error, storage, now(), cooldownMs)) return;
+    if (!shouldReloadForChunkSkew(error, storage, buildId, sessionCap)) return;
     scheduled = true;
     setTimeout(() => {
       reload();

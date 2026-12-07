@@ -11,7 +11,7 @@ const doc = read("docs/deploy/railway.md");
 
 const buildArgs = new Set([...webDockerfile.matchAll(/^ARG ([A-Z0-9_]+)$/gm)].map((m) => m[1]!));
 /** Inlined from VERCEL_ENV in next.config.ts / local screenshot builds only — never set by hand. */
-const DERIVED_OR_LOCAL_PUBLIC = new Set(["NEXT_PUBLIC_SOFI_DEPLOY_ENV", "NEXT_PUBLIC_CELEBRATION_PREVIEW"]);
+const DERIVED_OR_LOCAL_PUBLIC = new Set(["NEXT_PUBLIC_SOFI_DEPLOY_ENV", "NEXT_PUBLIC_SOFI_BUILD_ID", "NEXT_PUBLIC_CELEBRATION_PREVIEW"]);
 
 function appSources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
