@@ -110,7 +110,7 @@ function formatReasonCompact(finding: HealthFinding): string {
     case "dead-pool":
       return "Low activity";
     case "better-pool":
-      return `${finding.alternativePool?.protocol} has better yield`;
+      return "Higher fees available";
     default:
       return finding.reason;
   }
