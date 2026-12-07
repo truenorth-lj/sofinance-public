@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback } from "react";
 import type { OpenRangePreset } from "@sofinance/engine/open-range-presets";
 import { defaultSameAssetStrategy, generateSameAssetPresets, type SameAssetPairContext, type SameAssetPresetStrategy } from "./same-asset-presets";
 
