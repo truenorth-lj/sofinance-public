@@ -89,4 +89,13 @@ describe("AdapterConnectAnalytics", () => {
     await render();
     expect(capture.mock.calls.filter((call) => call[0] === GROWTH_EVENTS.walletConnectAbandoned)).toHaveLength(1);
   });
+
+  it("fires started only once when visible and connecting update on separate renders", async () => {
+    wallet.visible = true;
+    await render();
+    expect(capture.mock.calls.filter((call) => call[0] === GROWTH_EVENTS.walletConnectStarted)).toHaveLength(1);
+    wallet.connecting = true;
+    await render();
+    expect(capture.mock.calls.filter((call) => call[0] === GROWTH_EVENTS.walletConnectStarted)).toHaveLength(1);
+  });
 });
