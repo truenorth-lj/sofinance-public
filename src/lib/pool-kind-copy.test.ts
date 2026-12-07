@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CBBTC_MINT, HSOL_MINT, JUPSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
+import { CBBTC_MINT, HSOL_MINT, JUPSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_NATIVE_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
 import {
   CENTER_ON_CURRENT_PRICE_LABEL,
   CENTER_ON_FAIR_LABEL,
@@ -20,7 +20,8 @@ describe("pool-kind display copy", () => {
   const lstFlipped = { mintA: HSOL_MINT, mintB: NATIVE_SOL_MINT };
   const stock = { mintA: "tsla-mint", mintB: "tslax-mint" };
   const stable = { mintA: USDC_MINT, mintB: USDT_MINT };
-  const nativeWbtc = { mintA: CBBTC_MINT, mintB: "5XZw2LKTyrfvfiskJ78AMpackRjPcyCif1WhUsPDuVqQ" };
+  const nativeWbtc = { mintA: CBBTC_MINT, mintB: WBTC_NATIVE_MINT };
+  const lookAlikeWbtc = { mintA: CBBTC_MINT, mintB: "WBTCLookAlike1111111111111111111111111111111" };
 
   it("uses official-stake-rate wording for SOL/hSOL in either mint order", () => {
     for (const pool of [lst, lstFlipped]) {
@@ -42,7 +43,7 @@ describe("pool-kind display copy", () => {
   });
 
   it("uses current-pool-price wording for cbBTC/WBTC in either mint order", () => {
-    for (const pool of [btc, btcFlipped]) {
+    for (const pool of [btc, btcFlipped, nativeWbtc, { mintA: WBTC_NATIVE_MINT, mintB: CBBTC_MINT }]) {
       expect(isNeutralAssetCopyPool(pool)).toBe(true);
       expect(centerRangeLabel(pool)).toBe(CENTER_ON_CURRENT_PRICE_LABEL);
       expect(shareCalcPriceMoveNote(pool)).toBe(SAME_ASSET_PRICE_MOVE_NOTE);
@@ -52,7 +53,7 @@ describe("pool-kind display copy", () => {
   });
 
   it("keeps the existing stock wording for same-stock pools, stables, unknown mints, and a look-alike BTC mint", () => {
-    for (const pool of [stock, stable, nativeWbtc, { mintA: CBBTC_MINT }, {}, { mintA: "", mintB: "" }]) {
+    for (const pool of [stock, stable, lookAlikeWbtc, { mintA: CBBTC_MINT }, {}, { mintA: "", mintB: "" }]) {
       expect(isNeutralAssetCopyPool(pool)).toBe(false);
       expect(centerRangeLabel(pool)).toBe(CENTER_ON_FAIR_LABEL);
       expect(shareCalcPriceMoveNote(pool)).toBe(STOCK_PRICE_MOVE_NOTE);

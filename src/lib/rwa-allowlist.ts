@@ -24,7 +24,7 @@
 import { NATIVE_SOL_MINT } from "@sofinance/engine/ids";
 import { HSOL_MINT } from "@sofinance/engine/hsol-rate";
 import { CBBTC_MINT, WBTC_WORMHOLE_MINT } from "@sofinance/engine/protocols/meteora/constants";
-import { JUPSOL_MINT } from "@sofinance/engine/protocols/orca/constants";
+import { JUPSOL_MINT, WBTC_NATIVE_MINT } from "@sofinance/engine/protocols/orca/constants";
 
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
@@ -34,6 +34,10 @@ export { JUPSOL_MINT };
 /** Coinbase Wrapped BTC and the Wormhole (Portal) WBTC on Solana. */
 export { CBBTC_MINT };
 export const WBTC_PORTAL_MINT = WBTC_WORMHOLE_MINT;
+/** BitGo's native WBTC on Solana (curated Orca cbBTC/WBTC 5 bps pool). */
+export { WBTC_NATIVE_MINT };
+
+export { CURATED_TOKEN_NAMES, withCuratedTokenNames } from "@/lib/curated-token-names";
 
 /** Deepest Raydium CLMM USDC/USDT pool on Solana mainnet (1 bps). */
 export const USDC_USDT_CLMM_POOL_ID = "BZtgQEyS6eXUXicYPHecYQ7PybqodXQMvkjUbP4R8mUU";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HIGHEST_RANGE_APR_7D_HELP } from "@/lib/apr-labels/copy";
 import type { HomepagePool, HomepagePoolsSnapshot } from "@/lib/homepage-pools";
-import { CBBTC_MINT, HSOL_MINT, JUPSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
+import { CBBTC_MINT, HSOL_MINT, JUPSOL_MINT, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT, WBTC_NATIVE_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
 import { PUBLIC_POOLS_H1, publicPoolRows } from "@/lib/public-pools-table";
 import {
   PUBLIC_POOL_APR_LABEL,
@@ -460,17 +460,17 @@ describe("cbBTC / WBTC public SEO pages", () => {
     expect(publicPoolRows(snap).map((row) => row.href).sort()).toEqual(["/pools/cbbtc-wbtc", "/pools/cbbtc-wbtc-meteora"]);
   });
 
-  it("does not list a pool with the same symbols on other mints (BitGo's native WBTC, look-alikes)", () => {
-    const nativeWbtc = pool({
-      key: "solana:cbbtc-wbtc-native",
+  it("does not list a pool with the same symbols on a look-alike mint", () => {
+    const lookAlike = pool({
+      key: "solana:cbbtc-wbtc-lookalike",
       protocol: "raydium-clmm",
-      poolAddress: "cbbtc-nativewbtc-pool",
+      poolAddress: "cbbtc-lookalike-pool",
       symbolA: "cbBTC",
       symbolB: "WBTC",
       mintA: CBBTC_MINT,
-      mintB: "5XZw2LKTyrfvfiskJ78AMpackRjPcyCif1WhUsPDuVqQ",
+      mintB: "WBTCLookAlike1111111111111111111111111111111",
     });
-    expect(listPublicPoolPageModels({ pools: [nativeWbtc], apr7d: {}, updated: [] })).toEqual([]);
+    expect(listPublicPoolPageModels({ pools: [lookAlike], apr7d: {}, updated: [] })).toEqual([]);
   });
 
   it("uses neutral copy that avoids banned words, fee claims and the same-stock phrasing", () => {
@@ -491,5 +491,52 @@ describe("cbBTC / WBTC public SEO pages", () => {
       expect(JSON.stringify(json)).not.toMatch(/backtest|\bearn\b|\byield\b|\bAPY\b|guaranteed|open source/i);
       expect(publicPoolMetadata(page).title).toBeTruthy();
     }
+  });
+});
+
+describe("second Orca cbBTC/WBTC pool (BitGo WBTC, 5 bps) (LJ 2026-12-07)", () => {
+  const orcaBtc1 = pool({ key: "solana:orca-btc-1bps", protocol: "orca-whirlpool", poolAddress: "4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72", symbolA: "cbBTC", symbolB: "WBTC", mintA: CBBTC_MINT, mintB: WBTC_PORTAL_MINT, feeTierBps: 1 });
+  const orcaBtc5 = pool({ key: "solana:orca-btc-5bps", protocol: "orca-whirlpool", poolAddress: "32fJx2PJNBVHqTPwufmeTUystaEPmUQ2WhQXFoouiWHb", symbolA: "cbBTC", symbolB: "WBTC", mintA: CBBTC_MINT, mintB: WBTC_NATIVE_MINT, feeTierBps: 5, adaptiveFee: true });
+  const orcaJup = pool({ key: "solana:orca-jupsol", protocol: "orca-whirlpool", poolAddress: "DtYKbQELgMZ3ihFUrCcCs9gy4djcUuhwgR7UpxVpP2Tg", symbolA: "SOL", symbolB: "JupSOL", mintA: NATIVE_SOL_MINT, mintB: JUPSOL_MINT, feeTierBps: 1 });
+  const met = pool({ key: "solana:met-btc", protocol: "meteora-dlmm", poolAddress: "BtcMet", symbolA: "cbBTC", symbolB: "WBTC", mintA: CBBTC_MINT, mintB: WBTC_PORTAL_MINT, feeTierBps: 1 });
+  const ray = pool({ key: "solana:ray-btc", protocol: "raydium-clmm", poolAddress: "8GuXrPq6", symbolA: "cbBTC", symbolB: "WBTC", mintA: CBBTC_MINT, mintB: WBTC_PORTAL_MINT, feeTierBps: 1 });
+  const rows = [ray, met, orcaBtc1, orcaBtc5, orcaJup];
+
+  it("keeps the published cbbtc-wbtc-orca URL on the 1 bps pool; the 5 bps pool takes the fee suffix", () => {
+    const before = assignPublicPoolSlugs([ray, met, orcaBtc1]);
+    expect(before.get(orcaBtc1.key)).toBe("cbbtc-wbtc-orca");
+    const after = assignPublicPoolSlugs(rows);
+    for (const row of [ray, met, orcaBtc1, orcaJup]) expect(after.get(row.key), row.key).toBe(before.get(row.key) ?? "sol-jupsol");
+    expect(after.get(orcaBtc1.key)).toBe("cbbtc-wbtc-orca");
+    expect(after.get(orcaBtc5.key)).toBe("cbbtc-wbtc-orca-5bps");
+    // Row order never changes who keeps the URL.
+    expect(assignPublicPoolSlugs([orcaBtc5, orcaBtc1, met, ray]).get(orcaBtc1.key)).toBe("cbbtc-wbtc-orca");
+  });
+
+  it("publishes public pages (sitemap included) for the 5 bps pool, with neutral copy and the adaptive tier as a base fee", () => {
+    const snap: HomepagePoolsSnapshot = { pools: rows, apr7d: {}, updated: [] };
+    const paths = poolSitemapEntries(snap, "2026-12-07T00:00:00.000Z").map((entry) => entry.path);
+    expect(paths).toEqual(expect.arrayContaining(["/pools/cbbtc-wbtc-orca", "/pools/cbbtc-wbtc-orca-5bps", "/pools/sol-jupsol"]));
+    const btc5 = findPublicPoolPageModel(snap, "cbbtc-wbtc-orca-5bps")!;
+    expect(btc5).toMatchObject({ pairLabel: "cbBTC / WBTC", dex: "Orca", feeTier: "5 bps base (adaptive)" });
+    expect(btc5.metaTitle).toBe("cbBTC / WBTC pool on Orca, 5 bps (Solana)");
+    for (const page of [btc5]) {
+      expect(page.metaDescription).toContain("liquidity pool");
+      expect(page.metaDescription).not.toMatch(/same-stock|stock/i);
+      expect(`${page.metaTitle} ${page.metaDescription}`).not.toMatch(/backtest|\bearn\b|\byield\b|\bAPY\b|guaranteed|open source/i);
+    }
+  });
+
+  it("labels the two WBTC mints differently on their pages (by mint, not symbol) and keeps the slugs apart", () => {
+    const snap: HomepagePoolsSnapshot = { pools: rows, apr7d: {}, updated: [] };
+    const wormhole = findPublicPoolPageModel(snap, "cbbtc-wbtc-orca")!;
+    const native = findPublicPoolPageModel(snap, "cbbtc-wbtc-orca-5bps")!;
+    expect(wormhole.pairLabel).toBe(native.pairLabel);
+    expect(wormhole.tokens).toBe("cbBTC: Coinbase Wrapped BTC · WBTC: Wrapped BTC (Wormhole)");
+    expect(native.tokens).toBe("cbBTC: Coinbase Wrapped BTC · WBTC: Wrapped BTC (BitGo native)");
+    expect(wormhole.pool.mintB).toBe(WBTC_PORTAL_MINT);
+    expect(native.pool.mintB).toBe(WBTC_NATIVE_MINT);
+    expect(wormhole.openInAppHref).not.toBe(native.openInAppHref);
+    expect(findPublicPoolPageModel(snap, "sol-jupsol")!.tokens).toBeNull();
   });
 });

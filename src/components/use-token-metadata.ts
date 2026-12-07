@@ -3,6 +3,7 @@ import "@/lib/engine-host";
 
 import { useEffect, useState } from "react";
 import type { TokenMetadata } from "@sofinance/engine/token-metadata";
+import { withCuratedTokenNames } from "@/lib/curated-token-names";
 
 /** Jupiter token metadata for the given mints; empty until the request finishes. */
 export function useTokenMetadata(mints: readonly string[]): Record<string, TokenMetadata> {
@@ -32,7 +33,7 @@ export function useTokenMetadata(mints: readonly string[]): Record<string, Token
           );
         }
       }
-      if (!aborter.signal.aborted) setState({ query, tokens });
+      if (!aborter.signal.aborted) setState({ query, tokens: withCuratedTokenNames(tokens) });
     };
     void load().catch(() => undefined);
     return () => aborter.abort();
