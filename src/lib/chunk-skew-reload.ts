@@ -100,12 +100,22 @@ function readGlobalNextDataBuildId(): string | undefined {
  * Prefer an explicit id, then the build-inlined commit SHA, then Next's
  * `__NEXT_DATA__.buildId` (pages router). Empty values are treated as missing.
  */
+function readNamedPublicBuildId(env: ChunkSkewBuildIdInput["env"]): string | undefined {
+  return trimId(env?.NEXT_PUBLIC_SOFI_BUILD_ID) ?? trimId(env?.NEXT_PUBLIC_BUILD_ID);
+}
+
 export function resolveChunkSkewBuildId(input: ChunkSkewBuildIdInput = {}): string | undefined {
   const explicit = trimId(input.buildId);
   if (explicit) return explicit;
-  const env = input.env ?? (typeof process !== "undefined" ? process.env : undefined);
-  const fromEnv = trimId(env?.NEXT_PUBLIC_SOFI_BUILD_ID) ?? trimId(env?.NEXT_PUBLIC_BUILD_ID);
-  if (fromEnv) return fromEnv;
+  if (input.env) {
+    const fromInput = readNamedPublicBuildId(input.env);
+    if (fromInput) return fromInput;
+  } else if (typeof process !== "undefined") {
+    // Read only the public build-id keys; never pass the whole process.env object.
+    const fromProcess = trimId(process.env.NEXT_PUBLIC_SOFI_BUILD_ID)
+      ?? trimId(process.env.NEXT_PUBLIC_BUILD_ID);
+    if (fromProcess) return fromProcess;
+  }
   if (input.nextData) return trimId(input.nextData.buildId);
   return readGlobalNextDataBuildId();
 }
