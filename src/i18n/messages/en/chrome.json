@@ -43,5 +43,18 @@
     "pagination": "Docs pagination",
     "previous": "Previous",
     "next": "Next"
+  },
+  "portfolio": {
+    "closedPositions": "Closed positions",
+    "includeInStats": "Include in stats",
+    "pair": "Pair",
+    "venue": "Venue",
+    "positionId": "Position ID",
+    "opened": "Opened",
+    "closed": "Closed",
+    "finalValue": "Final value",
+    "feesCollected": "Fees collected",
+    "noClosedPositions": "No closed positions",
+    "closedPositionsNote": "Closed positions are no longer active. Check \"Include in stats\" to add their collected fees to the Cumulative fees total above."
   }
 }
