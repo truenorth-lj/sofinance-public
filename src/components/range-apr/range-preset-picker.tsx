@@ -19,8 +19,9 @@ import { GeckoTerminalAttribution } from "../gecko-terminal-attribution";
 import { isGeckoTerminalVolume } from "@/lib/gecko-attribution";
 import { InfoTip } from "../info-tip";
 import type { PoolRangeAprState } from "./use-pool-range-apr";
-import type { SameAssetPairContext } from "@/lib/range-apr/same-asset-presets";
-import { formatPremiumBps } from "@/lib/range-apr/same-asset-presets";
+import type { SameAssetPairContext, SameAssetPresetStrategy } from "@/lib/range-apr/same-asset-presets";
+import { formatPremiumBps, defaultSameAssetStrategy, generateSameAssetPresets } from "@/lib/range-apr/same-asset-presets";
+import { useState } from "react";
 
 const BAND = "text-[10px] tabular-nums text-smoke";
 const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream/70";
@@ -178,6 +179,35 @@ export function RangePresetPicker({
     ...presets.filter((item) => item.help).map((item) => ({ key: item.id, label: copy.about(item.shortLabel), text: copy.presetHelp(item.help!) })),
   ];
 
+  // Same-asset strategy selection
+  const defaultStrategy = useMemo(() =>
+    sameAssetContext ? defaultSameAssetStrategy(sameAssetContext.premiumBps) : null,
+  [sameAssetContext]);
+
+  const [sameAssetStrategy, setSameAssetStrategy] = useState<SameAssetPresetStrategy | null>(defaultStrategy);
+
+  // Reset strategy when context changes
+  useEffect(() => {
+    if (sameAssetContext && defaultStrategy) {
+      setSameAssetStrategy(defaultStrategy);
+    } else {
+      setSameAssetStrategy(null);
+    }
+  }, [sameAssetContext, defaultStrategy]);
+
+  // Generate ranges for same-asset pairs when strategy is selected
+  useEffect(() => {
+    if (!sameAssetContext || !sameAssetStrategy || selected === "custom") return;
+
+    const presets = generateSameAssetPresets(sameAssetContext, sameAssetStrategy);
+    const range = presets[selected as keyof typeof presets];
+    if (!range) return;
+
+    // Update min/max prices
+    onMinPrice(range.priceLower.toString());
+    onMaxPrice(range.priceUpper.toString());
+  }, [sameAssetContext, sameAssetStrategy, selected, onMinPrice, onMaxPrice]);
+
   return (
     <>
       <div className="mt-4 flex items-center gap-1.5 text-xs text-smoke">
@@ -185,12 +215,32 @@ export function RangePresetPicker({
         {tips.map((tip) => <InfoTip key={tip.key} label={tip.label}>{tip.text}</InfoTip>)}
       </div>
       {sameAssetContext && (
-        <div className="mt-1.5 text-[11px] leading-5 text-cream/70">
-          {copy.sameAssetPrice(
-            sameAssetContext.marketPriceBPerA.toFixed(5),
-            formatPremiumBps(sameAssetContext.premiumBps)
-          )}
-        </div>
+        <>
+          <div className="mt-1.5 text-[11px] leading-5 text-cream/70">
+            {copy.sameAssetPrice(
+              sameAssetContext.marketPriceBPerA.toFixed(5),
+              formatPremiumBps(sameAssetContext.premiumBps)
+            )}
+          </div>
+          <div className="mt-2 flex gap-2">
+            {(["market-centered", "fair-centered", "cover-both"] as const).map((strategy) => (
+              <button
+                key={strategy}
+                type="button"
+                onClick={() => setSameAssetStrategy(strategy)}
+                className={`flex-1 rounded-lg px-3 py-2 text-xs transition-colors ${
+                  sameAssetStrategy === strategy
+                    ? "bg-lemon text-ink font-semibold"
+                    : "bg-white/5 text-cream/80 hover:bg-white/10"
+                }`}
+                title={copy.strategyExplain[strategy]}
+              >
+                <div className="font-medium">{copy.strategyLabels[strategy]}</div>
+                <div className="mt-0.5 text-[10px] opacity-80">{copy.strategyExplain[strategy]}</div>
+              </button>
+            ))}
+          </div>
+        </>
       )}
       <div className="mt-2 space-y-2" role="group" aria-label={copy.presetsAria}>
         {best ? (
