@@ -72,4 +72,27 @@ describe("wallet connect attempt session", () => {
       wallet_name: "Phantom", chain: "solana", device: "mobile", wallet_extension_detected: false,
     });
   });
+
+  it("fires started only once for the same attempt", () => {
+    openWalletConnectSession(session);
+    captureWalletConnectStarted({ wallet_name: "Phantom", ...session });
+    captureWalletConnectStarted({ wallet_name: "Phantom", ...session });
+    captureWalletConnectStarted({ wallet_name: "Solflare", ...session });
+    expect(capture.mock.calls.map((call) => call[0])).toEqual([GROWTH_EVENTS.walletConnectStarted]);
+    expect(capture.mock.calls[0]![1]).toMatchObject({ wallet_name: "Phantom", chain: "solana" });
+  });
+
+  it("records a second started after a rejection without opening a new session", () => {
+    openWalletConnectSession(session);
+    captureWalletConnectStarted({ wallet_name: "Phantom", ...session });
+    captureWalletConnectFailed(Object.assign(new Error("User rejected the request."), { code: 4001 }), { wallet_name: "Phantom" });
+    captureWalletConnectStarted({ wallet_name: "Phantom", ...session });
+    expect(capture.mock.calls.map((call) => call[0])).toEqual([
+      GROWTH_EVENTS.walletConnectStarted,
+      GROWTH_EVENTS.walletConnectFailed,
+      GROWTH_EVENTS.walletConnectStarted,
+    ]);
+    expect(capture.mock.calls[2]![1]).toMatchObject({ wallet_name: "Phantom", chain: "solana" });
+    expect(walletConnectAttemptForTests()?.outcome).toBe("started");
+  });
 });
