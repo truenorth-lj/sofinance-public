@@ -86,8 +86,12 @@ function getActionLabel(type: string): string {
   return "Learn more";
 }
 
+function formatPct(value: unknown): string {
+  return typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(1)}%` : "";
+}
+
 function formatPrice(price: number): string {
-  // Format price with appropriate precision
+  if (!Number.isFinite(price)) return "";
   if (price >= 10) return price.toFixed(2);
   if (price >= 1) return price.toFixed(4);
   if (price >= 0.001) return price.toFixed(5);
@@ -102,9 +106,9 @@ function formatReasonCompact(finding: HealthFinding): string {
     case "out-of-range-below":
       return `Out of range: ${formatPrice(context?.marketPrice as number)}`;
     case "near-edge-above":
-      return `Near upper edge (${(context?.distanceBps as number).toFixed(1)} bps)`;
+      return `Near upper edge (${formatPct(context?.distancePct)})`;
     case "near-edge-below":
-      return `Near lower edge (${(context?.distanceBps as number).toFixed(1)} bps)`;
+      return `Near lower edge (${formatPct(context?.distancePct)})`;
     case "narrow-coverage":
       return `${((context?.coverage as number) * 100).toFixed(0)}% coverage`;
     case "dead-pool":

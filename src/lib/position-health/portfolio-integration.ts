@@ -105,6 +105,30 @@ export function lookupPoolMetrics(cache: PoolMetricsCache, poolId: string): Pool
   return undefined;
 }
 
+/** Token B per token A from a CLMM tick, the same scale Raydium stores on a tick-mode row. */
+function priceAtTick(tick: number, decimalsA: number, decimalsB: number): number {
+  return 1.0001 ** tick * 10 ** (decimalsA - decimalsB);
+}
+
+/**
+ * Health checks compare prices. Raydium rows store the range as ticks; turn those into prices
+ * when the current tick is known so an out-of-range or near-edge position still gets a finding.
+ */
+function withPriceRange(position: UnifiedPosition): UnifiedPosition {
+  if (position.range.mode === "price") return position;
+  const { tickLower, tickUpper, currentTick } = position.range;
+  if (currentTick === null) return position;
+  return {
+    ...position,
+    range: {
+      mode: "price",
+      lower: priceAtTick(tickLower, position.tokenA.decimals, position.tokenB.decimals),
+      upper: priceAtTick(tickUpper, position.tokenA.decimals, position.tokenB.decimals),
+      current: priceAtTick(currentTick, position.tokenA.decimals, position.tokenB.decimals),
+    },
+  };
+}
+
 /**
  * Assess health for a position using cached pool metrics.
  */
@@ -115,14 +139,12 @@ export function assessPositionWithCache(
   const metrics = lookupPoolMetrics(metricsCache, position.poolId);
   if (!metrics) return [];
 
-  // Get current price from position range
-  const currentPrice =
-    position.range.mode === "price" ? position.range.current : null;
-
+  const priced = withPriceRange(position);
+  const currentPrice = priced.range.mode === "price" ? priced.range.current : null;
   if (currentPrice === null) return [];
 
   return assessUnifiedPosition(
-    position,
+    priced,
     {
       currentPrice,
       tvlUsd: metrics.tvlUsd,

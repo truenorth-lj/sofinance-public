@@ -3,7 +3,7 @@
 // opens a popup: a centered modal on desktop, a bottom sheet on a phone (LJ 11/14).
 // Hermetic: API answers come from e2e/support/layout-mocks.ts (plus a synthetic compound prepare); every other host is
 // blocked. The wallet prompt is held open and the context closes before anything could be signed; nothing is sent.
-import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
 import { installFakeWallet } from "../../fake-wallet/install";
@@ -12,7 +12,7 @@ import { ConnectModal } from "../../pages/connect-modal";
 import { installLayoutMocks } from "../../support/layout-mocks";
 import { buildSingleSignerTx, randomAddress } from "../../support/tx";
 
-async function setup(browser: Browser, baseURL: string | undefined, width: number, signing: "held" | "normal" = "held") {
+async function setup(browser: Browser, baseURL: string | undefined, width: number, signing: "held" | "normal" = "held", beforePage?: (context: BrowserContext) => Promise<void>) {
   const phone = width < 640;
   const context = await browser.newContext({ baseURL, viewport: { width, height: 800 }, isMobile: phone, hasTouch: phone, reducedMotion: "reduce" });
   const origin = new URL(baseURL ?? "http://localhost").origin;
@@ -21,6 +21,7 @@ async function setup(browser: Browser, baseURL: string | undefined, width: numbe
   const wallet = new FakeWallet(signing === "held" ? { mode: "slow", slowMs: 600_000 } : { mode: "normal" });
   await installFakeWallet(context, wallet);
   await installLayoutMocks(context, wallet.address);
+  if (beforePage) await beforePage(context);
   let position: Record<string, unknown> | null = null;
   context.on("response", async (response) => {
     if (new URL(response.url()).pathname === "/api/wallet") position = ((await response.json()) as { positions: Record<string, unknown>[] }).positions[0]!;
@@ -209,19 +210,33 @@ test("the compound notice flips to confirmed when the finality endpoint confirms
   await context.close();
 });
 
-test("health hint component exists in DOM (hermetic fixture test)", async ({ browser, baseURL }) => {
-  // This test verifies the health hint code integrates without runtime errors.
-  // Health hints require pool metrics from /api/rwa-pairs which installLayoutMocks provides.
-  // The existing hermetic positions from layout-mocks are in-range, so hints won't show,
-  // but this ensures the component doesn't break the page.
-  const { context, page } = await setup(browser, baseURL, 1280);
-  
-  // Verify positions loaded
-  const row = raydiumRow(page);
-  await expect(row).toBeVisible({ timeout: 30_000 });
-  
-  // The health hint code runs; check that the page didn't crash
-  await expect(page.locator('[data-testid="position-row"]')).toHaveCount(2); // Raydium + Meteora from fixture
-  
+const SPCX = "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb";
+const SPCXX = "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8";
+// SPCX/SPCXx Meteora pool from e2e/support/fixtures/rwa-pairs.json, so the health check can read its metrics.
+const METEORA_SPCX_POOL = "5pw5tNUaZJpUCnYjZ1V3gd7XkLbrb4zA9pir4LFph2mj";
+
+test("an out-of-range position shows the health hint", async ({ browser, baseURL }) => {
+  const nativeId = randomAddress();
+  const { context, page } = await setup(browser, baseURL, 1280, "held", async (context) => {
+    // Later route wins over installLayoutMocks' catch-all. The browser never reaches the server, so nothing calls Solana.
+    await context.route("**/api/dex/meteora-dlmm/positions", (route) => route.fulfill({
+      json: {
+        positions: [{
+          key: `meteora-dlmm:${nativeId}`, source: "meteora-dlmm", chain: "solana", nativeId, poolId: METEORA_SPCX_POOL,
+          tokenA: { id: SPCX, symbol: "SPCX", decimals: 6 }, tokenB: { id: SPCXX, symbol: "SPCXx", decimals: 8 },
+          range: { mode: "price", lower: 0.98123, upper: 1.02456, current: 1.08 }, rangeStatus: "above",
+          liquidity: "38884786", valueUsd: 5000,
+          holdings: { liquidityRaw: { a: "38884786", b: "3888478600" }, unclaimedFeesRaw: { a: "901", b: "90100" } },
+          native: { position: nativeId },
+        }],
+      },
+    }));
+  });
+  const row = page.getByTestId("position-row").filter({ has: page.locator(`[data-position-key="meteora-dlmm:${nativeId}"]`) });
+  const hint = row.getByTestId("position-health-hint-compact");
+  await expect(hint).toBeVisible({ timeout: 15_000 });
+  await expect(hint).toHaveAttribute("data-severity", "critical");
+  await expect(hint).toHaveAttribute("data-type", "out-of-range-above");
+  await expect(hint).toContainText("Out of range");
   await context.close();
 });
