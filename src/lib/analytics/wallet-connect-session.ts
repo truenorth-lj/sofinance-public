@@ -32,7 +32,8 @@ export function openWalletConnectSession(partial: Parameters<typeof walletConnec
 export function captureWalletConnectStarted(partial: { wallet_name: string; chain: WalletConnectChain } & Partial<WalletConnectContext>): WalletConnectContext {
   const context = walletConnectContext({ ...attempt?.context, ...partial, wallet_name: partial.wallet_name, chain: partial.chain });
   // One started per attempt (AppKit SELECT_WALLET and the adapter visible/connecting effects can both fire).
-  if (attempt && (attempt.outcome === "started" || attempt.outcome === "succeeded" || attempt.outcome === "failed")) {
+  // After failed or abandoned, picking a wallet again starts a new attempt without a re-open.
+  if (attempt && (attempt.outcome === "started" || attempt.outcome === "succeeded")) {
     return attempt.context;
   }
   attempt = { context, outcome: "started" };
