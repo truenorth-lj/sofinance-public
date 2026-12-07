@@ -15,16 +15,13 @@ export function useSameAssetStrategy(
   onMinPrice: (value: string) => void,
   onMaxPrice: (value: string) => void,
 ) {
-  // Compute default strategy from premium
+  // Compute default strategy from premium - stable reference
   const defaultStrategy = useMemo(() =>
-    sameAssetContext ? defaultSameAssetStrategy(sameAssetContext.premiumBps) : null,
+    sameAssetContext ? defaultSameAssetStrategy(sameAssetContext.premiumBps) : "cover-both",
   [sameAssetContext]);
 
-  // User-selected strategy (initially null, falls back to default for display)
-  const [userStrategy, setUserStrategy] = useState<SameAssetPresetStrategy | null>(null);
-  
-  // Effective strategy: user selection takes precedence, otherwise use computed default
-  const sameAssetStrategy = userStrategy ?? defaultStrategy;
+  // User-selected strategy state (initially uses computed default)
+  const [sameAssetStrategy, setSameAssetStrategy] = useState<SameAssetPresetStrategy>(defaultStrategy);
 
   // Apply selected strategy to generate and set range prices
   const applyStrategy = useCallback((strategy: SameAssetPresetStrategy) => {
@@ -41,7 +38,7 @@ export function useSameAssetStrategy(
 
   // Handler for strategy button clicks
   const handleStrategyChange = useCallback((strategy: SameAssetPresetStrategy) => {
-    setUserStrategy(strategy);
+    setSameAssetStrategy(strategy);
     applyStrategy(strategy);
   }, [applyStrategy]);
 
