@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { formatUsd } from "@/lib/format/usd";
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
 import { shortAddress } from "@/lib/format/address";
-import { useTranslations } from "next-intl";
+import { useT } from "@/i18n/client";
 
 export type ClosedPositionRow = {
   key: string;
@@ -55,7 +55,7 @@ export function ClosedPositionsSection({
   includedKeys: ReadonlySet<string>;
   onToggle: (key: string) => void; // Accept any string key
 }) {
-  const t = useTranslations("chrome.portfolio");
+  const t = useT("chrome.portfolio");
 
   const sortedRows = useMemo(() => {
     // Sort by closed date (newest first), then by fees collected (highest first)

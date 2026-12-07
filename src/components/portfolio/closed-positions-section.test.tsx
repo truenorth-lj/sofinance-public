@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClosedPositionsSection, type ClosedPositionRow } from "./closed-positions-section";
-import { NextIntlClientProvider } from "next-intl";
+import { I18nProvider } from "@/i18n/client";
 
 const messages = {
   chrome: {
@@ -39,9 +39,9 @@ afterEach(async () => {
 function render(rows: ClosedPositionRow[], includedKeys: Set<string>, onToggle: (key: string) => void) {
   act(() => {
     root.render(
-      <NextIntlClientProvider locale="en" messages={messages}>
+      <I18nProvider locale="en" messages={messages}>
         <ClosedPositionsSection rows={rows} includedKeys={includedKeys} onToggle={onToggle} />
-      </NextIntlClientProvider>
+      </I18nProvider>
     );
   });
 }
