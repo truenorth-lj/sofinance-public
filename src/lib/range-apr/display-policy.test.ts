@@ -44,6 +44,7 @@ describe("shared Best policy", () => {
   it("caps preset, custom and quoted headlines at the same observed whole-pool LP fees", () => {
     const data = cardPayloadWithAprs({ micro: 100, tight: 80, standard: 60, wide: 40 });
     data.model.avgDailyVolumeUsd = 0.001; // The observed total is lower than the model's bin allocation.
+    data.pool.tvlUsd = null; // No TVL, so only the all-fees bound applies (the average-multiple bound needs one).
     const priced = rangeAprPayload(data);
     const cap = 0.001 * data.pool.feeRate * data.pool.lpFeeFraction * 365 / 1000 * 100;
     const summary = highestRangeSummary(ui, priced)!;

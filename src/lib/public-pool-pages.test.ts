@@ -350,7 +350,7 @@ describe("curated Orca Whirlpool pools (LJ 2026-11-30)", () => {
   ];
   const orca = [
     pool({ key: "solana:orca-nvda", protocol: "orca-whirlpool", poolAddress: "45wDxVxF", symbolA: "NVDA", symbolB: "NVDAx", mintA: NVDA_BACKPACK, mintB: NVDAX, feeTierBps: 4, adaptiveFee: true }),
-    pool({ key: "solana:orca-btc", protocol: "orca-whirlpool", poolAddress: "4v8ufj8H", symbolA: "cbBTC", symbolB: "WBTC", mintA: CBBTC_MINT, mintB: WBTC_PORTAL_MINT, feeTierBps: 1 }),
+    pool({ key: "solana:orca-btc", protocol: "orca-whirlpool", poolAddress: "4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72", symbolA: "cbBTC", symbolB: "WBTC", mintA: CBBTC_MINT, mintB: WBTC_PORTAL_MINT, feeTierBps: 1 }),
     pool({ key: "solana:orca-jupsol", protocol: "orca-whirlpool", poolAddress: "DtYKbQEL", symbolA: "SOL", symbolB: "JupSOL", mintA: NATIVE_SOL_MINT, mintB: JUPSOL_MINT, feeTierBps: 1 }),
     pool({ key: "solana:orca-stable", protocol: "orca-whirlpool", poolAddress: "4fuUiYxT", symbolA: "USDC", symbolB: "USDT", mintA: USDC_MINT, mintB: USDT_MINT, feeTierBps: 1 }),
   ];
@@ -511,6 +511,37 @@ describe("second Orca cbBTC/WBTC pool (BitGo WBTC, 5 bps) (LJ 2026-12-07)", () =
     expect(after.get(orcaBtc5.key)).toBe("cbbtc-wbtc-orca-5bps");
     // Row order never changes who keeps the URL.
     expect(assignPublicPoolSlugs([orcaBtc5, orcaBtc1, met, ray]).get(orcaBtc1.key)).toBe("cbbtc-wbtc-orca");
+  });
+
+  it("pins the 5 bps pool to cbbtc-wbtc-orca-5bps wherever it appears, even alone in its group, DEX or snapshot", () => {
+    expect(assignPublicPoolSlugs([orcaBtc5]).get(orcaBtc5.key)).toBe("cbbtc-wbtc-orca-5bps");
+    expect(assignPublicPoolSlugs([ray, orcaBtc5]).get(orcaBtc5.key)).toBe("cbbtc-wbtc-orca-5bps");
+    expect(assignPublicPoolSlugs([ray, met, orcaBtc5]).get(orcaBtc5.key)).toBe("cbbtc-wbtc-orca-5bps");
+    expect(assignPublicPoolSlugs([orcaBtc5, orcaJup]).get(orcaJup.key)).toBe("sol-jupsol");
+  });
+
+  it("does not let the 5 bps pool take /pools/cbbtc-wbtc-orca when the 1 bps pool is missing from the snapshot", () => {
+    for (const snapshotRows of [[ray, met, orcaBtc5], [orcaBtc5, ray, met], [ray, orcaBtc5]]) {
+      const slugs = assignPublicPoolSlugs(snapshotRows);
+      expect(slugs.get(orcaBtc5.key)).not.toBe("cbbtc-wbtc-orca");
+      expect(slugs.get(ray.key)).toBe("cbbtc-wbtc");
+    }
+    expect(assignPublicPoolSlugs([ray, met, orcaBtc5]).get(met.key)).toBe("cbbtc-wbtc-meteora");
+    const snap: HomepagePoolsSnapshot = { pools: [ray, met, orcaBtc5], apr7d: {}, updated: [] };
+    expect(findPublicPoolPageModel(snap, "cbbtc-wbtc-orca")).toBeNull();
+    expect(findPublicPoolPageModel(snap, "cbbtc-wbtc-orca-5bps")?.pool.poolAddress).toBe(orcaBtc5.poolAddress);
+  });
+
+  it("keeps a pinned slug away from an unpinned pool of the same pair, DEX and fee, which gets an address suffix", () => {
+    const other = pool({ key: "solana:orca-btc-other", protocol: "orca-whirlpool", poolAddress: "Zz9OtherOrcaCbbtcWbtcPoolAddress000000000000x", symbolA: "cbBTC", symbolB: "WBTC", mintA: CBBTC_MINT, mintB: WBTC_NATIVE_MINT, feeTierBps: 1 });
+    for (const snapshotRows of [[other, orcaBtc5, ray], [orcaBtc5, ray, other], [ray, orcaBtc1, other, orcaBtc5]]) {
+      const slugs = assignPublicPoolSlugs(snapshotRows);
+      expect(slugs.get(orcaBtc5.key)).toBe("cbbtc-wbtc-orca-5bps");
+      expect(slugs.get(other.key)).toMatch(/^cbbtc-wbtc-orca-[a-z0-9]+$/);
+      expect(slugs.get(other.key)).not.toBe("cbbtc-wbtc-orca-5bps");
+      expect(new Set(slugs.values()).size).toBe(slugs.size);
+    }
+    expect(assignPublicPoolSlugs([ray, orcaBtc1, other, orcaBtc5]).get(orcaBtc1.key)).toBe("cbbtc-wbtc-orca");
   });
 
   it("publishes public pages (sitemap included) for the 5 bps pool, with neutral copy and the adaptive tier as a base fee", () => {

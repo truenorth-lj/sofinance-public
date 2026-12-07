@@ -33,13 +33,15 @@ const PUBLIC_PAIR_BASE_OVERRIDES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Slugs that were already public when a second pool of the same pair on the same DEX arrived. Those pools keep their URL
- * (the new pool takes the fee suffix) so an indexed page is never renamed. Applied only while the DEX has several pools
- * for the pair; a lone pool keeps the plain `{pair}-{dex}` slug.
+ * Slugs that are already public (or reserved) for a specific pool address. A pinned pool always takes its slug, in every
+ * snapshot and however many pools of its pair, DEX or group are present, and its slug is reserved: when a pinned pool is
+ * missing from a snapshot (a failed refresh), no sibling pool takes over its indexed URL.
  */
-const PINNED_SAME_DEX_SLUGS: Readonly<Record<string, string>> = {
-  // Orca cbBTC/WBTC 1 bps (Wormhole WBTC); the 5 bps pool with BitGo's WBTC is cbbtc-wbtc-orca-5bps.
+const PINNED_PUBLIC_SLUGS: Readonly<Record<string, string>> = {
+  // Orca cbBTC/WBTC 1 bps (Wormhole WBTC) keeps the URL it had before the 5 bps pool arrived.
   "4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72": "cbbtc-wbtc-orca",
+  // Orca cbBTC/WBTC 5 bps (BitGo native WBTC).
+  "32fJx2PJNBVHqTPwufmeTUystaEPmUQ2WhQXFoouiWHb": "cbbtc-wbtc-orca-5bps",
 };
 
 /** The only time the phrase "7d APR" may appear on a per-pool page (the facts label). */
@@ -117,7 +119,8 @@ export function assignPublicPoolSlugs(pools: readonly UnifiedPool[]): Map<string
   }
 
   const slugs = new Map<string, string>();
-  const used = new Set<string>();
+  // Every pinned slug is reserved for its pool, present in this snapshot or not.
+  const used = new Set<string>(Object.values(PINNED_PUBLIC_SLUGS));
   const take = (pool: UnifiedPool, candidate: string) => {
     let slug = candidate;
     if (used.has(slug)) slug = `${candidate}-${addressSlugPart(pool.poolAddress)}`;
@@ -130,7 +133,16 @@ export function assignPublicPoolSlugs(pools: readonly UnifiedPool[]): Map<string
     slugs.set(pool.key, slug);
   };
 
-  for (const [base, group] of [...byBase.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  // Pinned pools take their slug first; the reservation above keeps every other pool's candidate (plain, DEX or fee
+  // suffixed) off it.
+  for (const pool of pools) {
+    const pinned = PINNED_PUBLIC_SLUGS[pool.poolAddress];
+    if (pinned) slugs.set(pool.key, pinned);
+  }
+
+  for (const [base, allGroup] of [...byBase.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const group = allGroup.filter((pool) => !slugs.has(pool.key));
+    if (group.length === 0) continue;
     if (group.length === 1) {
       take(group[0]!, base);
       continue;
@@ -153,10 +165,8 @@ export function assignPublicPoolSlugs(pools: readonly UnifiedPool[]): Map<string
         take(pool, id === unsuffixedProtocol ? base : `${base}-${dex}`);
         continue;
       }
-      // Pinned slugs are taken first so a suffixed candidate can never claim one.
-      const ordered = [...members].sort((a, b) => Number(b.poolAddress in PINNED_SAME_DEX_SLUGS) - Number(a.poolAddress in PINNED_SAME_DEX_SLUGS) || a.key.localeCompare(b.key));
-      for (const pool of ordered) {
-        take(pool, PINNED_SAME_DEX_SLUGS[pool.poolAddress] ?? `${base}-${dex}-${feeSlugPart(pool)}`);
+      for (const pool of [...members].sort((a, b) => a.key.localeCompare(b.key))) {
+        take(pool, `${base}-${dex}-${feeSlugPart(pool)}`);
       }
     }
   }

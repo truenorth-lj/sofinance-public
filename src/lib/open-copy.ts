@@ -335,6 +335,7 @@ const ZH_UNAVAILABLE: Record<RangeAprUnavailableReason, string> = {
   "range-outside-window": "区间超出了分析的价格范围",
   "no-price": "池内价格不可用",
   "no-capital": "池子价值不可用",
+  "thin-liquidity": "该区间内流动性过少，无法估算手续费",
   "degraded-data": "近期价格历史暂时不可用，因此不显示估算。请稍后再试",
 };
 const ZH_SWAP_NOUN: Record<string, string> = { "into the pool tokens": "兑换成池内代币的部分", "": "兑换的部分" };
