@@ -1,11 +1,17 @@
 import { getRwaDatabase } from "@/lib/rwa-database";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { PublicKey } from "@solana/web3.js";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { rpcConnection } from "@sofinance/engine/rpc";
 import { fetchTokenPricesUsd } from "@sofinance/engine/token-prices";
 import { getTokenMetadata } from "@sofinance/engine/token-metadata";
 import * as schema from "@/db/schema";
 import { NO_STORE_HEADERS } from "@/lib/http/no-store";
+import {
+  backfillCandidates, CLOSED_BACKFILL_CANDIDATE_LIMIT, findBurnedPositionCloses, noteBackfillAttempts,
+} from "@/lib/portfolio/backfill-closed-positions";
 import { collectedFeesUsd, summarizeClosedPosition, type ClosedFeePrice } from "@/lib/portfolio/closed-position-summary";
+import { recordVerifiedClose } from "@/lib/portfolio/update-position-tracking";
 import type { PositionCashflowEvent } from "@/lib/position-performance-events";
 import type { PositionContext } from "@/lib/position-history-store-types";
 import { z } from "zod";
@@ -31,18 +37,51 @@ export type ClosedPositionData = {
   lifetimeFeesUsd: number | null;
 };
 
+const pubkey = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
 /**
  * Closed positions for one wallet: `position_history_state` rows with `closed_at` set.
  * Dates and collected fees come from `position_history_transactions` events.
  *
- * Positions closed before this column existed, and that never had a history row, are not
- * listed. Discovery still shows an emptied account (liquidity 0) until it is burned.
+ * Before answering, a short scan marks this wallet's still-open history rows whose position
+ * account is gone, using the history parser's close/burn check. `closed_at` is that
+ * transaction's block time. At most two rows are scanned, and a mint is not retried for ten
+ * minutes. That covers every position that already has a history row.
+ *
+ * Still uncovered: a position that never has a history row (closed before any scan wrote
+ * one). Discovery still shows an emptied account (liquidity 0) until the account is burned.
  */
 export async function POST(request: Request) {
   const json = (body: unknown, status = 200) => Response.json(body, { status, headers: NO_STORE_HEADERS });
   try {
     const { wallet } = requestSchema.parse(await request.json());
     const orm = drizzle(getRwaDatabase(), { schema });
+    try {
+      const openRows = await orm.select({
+        positionMint: schema.positionHistoryState.positionMint,
+        context: schema.positionHistoryState.context,
+      }).from(schema.positionHistoryState).where(and(
+        eq(schema.positionHistoryState.wallet, wallet),
+        isNull(schema.positionHistoryState.closedAt),
+      )).orderBy(asc(schema.positionHistoryState.updatedAt)).limit(CLOSED_BACKFILL_CANDIDATE_LIMIT);
+      const due = backfillCandidates(openRows.flatMap((row) => {
+        const positionAccount = row.context.positionAccount;
+        return pubkey.test(positionAccount) ? [{ positionMint: row.positionMint, positionAccount }] : [];
+      }));
+      if (due.length) {
+        const connection = rpcConnection();
+        const found = await findBurnedPositionCloses(due, {
+          getMultipleAccountsInfo: (accounts) => connection.getMultipleAccountsInfo(accounts.map((account) => new PublicKey(account)), "confirmed"),
+          getSignaturesForAddress: (account) => connection.getSignaturesForAddress(new PublicKey(account), { limit: 12 }, "confirmed"),
+          getTransaction: (signature) => connection.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }),
+        });
+        const recorded = new Set<string>();
+        for (const hit of found) {
+          if (await recordVerifiedClose(hit.positionMint, hit.closedAt, wallet) === "recorded") recorded.add(hit.positionMint);
+        }
+        noteBackfillAttempts(due.flatMap((row) => recorded.has(row.positionMint) ? [] : [row.positionMint]));
+      }
+    } catch { /* A chain or write miss still returns rows that are already closed. */ }
     const rows = await orm.select({
       positionMint: schema.positionHistoryState.positionMint,
       venue: schema.positionHistoryState.venue,
