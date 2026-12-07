@@ -1,8 +1,8 @@
 {
   "language": "语言",
   "positionHealth": {
-    "outOfRangeAbove": "超出范围：市价 {marketPrice}，范围 {lower}–{upper}",
-    "outOfRangeBelow": "超出范围：市价 {marketPrice}，范围 {lower}–{upper}",
+    "outOfRangeAbove": "价格 {price} 高于你的范围（{lower}–{upper}）",
+    "outOfRangeBelow": "价格 {price} 低于你的范围（{lower}–{upper}）",
     "nearEdgeAbove": "接近上限（{distanceBps} 基点）",
     "nearEdgeBelow": "接近下限（{distanceBps} 基点）",
     "narrowCoverage": "仅覆盖 {coverage}% 的近期价格",

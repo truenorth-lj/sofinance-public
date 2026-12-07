@@ -8,6 +8,7 @@ import {
   type SameAssetPairContext,
 } from "@/lib/range-apr/same-asset-presets";
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
+import { outOfRangeHint } from "./hint-copy";
 
 /**
  * Position health finding severity levels.
@@ -272,7 +273,7 @@ function assessOutOfRange(
   return {
     type,
     severity: "critical",
-    reason: `Position is out of range (${position.rangeStatus}). Market price ${current.toFixed(5)}, your range ${lower.toFixed(5)}–${upper.toFixed(5)}.`,
+    reason: outOfRangeHint("en", position.rangeStatus, current, lower, upper),
     action: suggestedRange ? "Consider rebalancing to a range centered on the current price." : undefined,
     suggestedRange,
     context: {

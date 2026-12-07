@@ -1,7 +1,9 @@
 "use client";
 
 import { AlertTriangle, Info, XCircle } from "lucide-react";
+import { useLocale } from "@/i18n/locale-context";
 import type { HealthFinding } from "@/lib/position-health/assess";
+import { outOfRangeHint, type HintLocale } from "@/lib/position-health/hint-copy";
 
 export type PositionHealthHintProps = {
   finding: HealthFinding;
@@ -16,21 +18,23 @@ export type PositionHealthHintProps = {
  * Styled to match the existing portfolio design (cream/ink palette, mono labels).
  */
 export function PositionHealthHint({ finding, onAction, compact = false }: PositionHealthHintProps) {
+  const locale = useLocale();
   const { type, severity, reason, action, suggestedRange } = finding;
 
   if (compact) {
-    // Match the existing RangeBadge styling: rounded-full border border-white/15 text-smoke
+    // Match the existing RangeBadge styling: rounded-full border border-white/15 text-smoke.
+    // The out-of-range sentence is a full clause, so the pill wraps instead of repeating a truncated number.
     return (
       <span
-        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/15 px-2 py-0.5 text-[11px] text-smoke"
+        className="inline-flex max-w-full items-start gap-1 rounded-full border border-white/15 px-2 py-0.5 text-[11px] leading-snug text-smoke"
         data-testid="position-health-hint-compact"
         data-severity={severity}
         data-type={type}
       >
-        {severity === "critical" && <XCircle className="size-3" aria-hidden="true" />}
-        {severity === "warning" && <AlertTriangle className="size-3" aria-hidden="true" />}
-        {severity === "info" && <Info className="size-3" aria-hidden="true" />}
-        <span className="truncate">{formatReasonCompact(finding)}</span>
+        {severity === "critical" && <XCircle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />}
+        {severity === "warning" && <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />}
+        {severity === "info" && <Info className="mt-0.5 size-3 shrink-0" aria-hidden="true" />}
+        <span>{formatReasonCompact(finding, locale)}</span>
       </span>
     );
   }
@@ -98,13 +102,20 @@ function formatPrice(price: number): string {
   return price.toFixed(8);
 }
 
-function formatReasonCompact(finding: HealthFinding): string {
+function formatReasonCompact(finding: HealthFinding, locale: HintLocale): string {
   const { type, context } = finding;
 
   switch (type) {
     case "out-of-range-above":
-    case "out-of-range-below":
-      return `Out of range: ${formatPrice(context?.marketPrice as number)}`;
+    case "out-of-range-below": {
+      const price = context?.marketPrice;
+      const lower = context?.lower;
+      const upper = context?.upper;
+      if (typeof price === "number" && typeof lower === "number" && typeof upper === "number") {
+        return outOfRangeHint(locale, type === "out-of-range-above" ? "above" : "below", price, lower, upper);
+      }
+      return finding.reason;
+    }
     case "near-edge-above":
       return `Near upper edge (${formatPct(context?.distancePct)})`;
     case "near-edge-below":

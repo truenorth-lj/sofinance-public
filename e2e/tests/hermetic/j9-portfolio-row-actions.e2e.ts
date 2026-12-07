@@ -237,6 +237,6 @@ test("an out-of-range position shows the health hint", async ({ browser, baseURL
   await expect(hint).toBeVisible({ timeout: 15_000 });
   await expect(hint).toHaveAttribute("data-severity", "critical");
   await expect(hint).toHaveAttribute("data-type", "out-of-range-above");
-  await expect(hint).toContainText("Out of range");
+  await expect(hint).toContainText("Price 1.080 is above your range (0.9812–1.025)");
   await context.close();
 });

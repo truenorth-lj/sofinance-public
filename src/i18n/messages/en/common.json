@@ -1,8 +1,8 @@
 {
   "language": "Language",
   "positionHealth": {
-    "outOfRangeAbove": "Out of range: market {marketPrice}, range {lower}–{upper}",
-    "outOfRangeBelow": "Out of range: market {marketPrice}, range {lower}–{upper}",
+    "outOfRangeAbove": "Price {price} is above your range ({lower}–{upper})",
+    "outOfRangeBelow": "Price {price} is below your range ({lower}–{upper})",
     "nearEdgeAbove": "Near upper bound ({distanceBps} bps)",
     "nearEdgeBelow": "Near lower bound ({distanceBps} bps)",
     "narrowCoverage": "Only {coverage}% of recent prices covered",

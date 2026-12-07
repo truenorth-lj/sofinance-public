@@ -65,7 +65,7 @@ describe("assessPosition - out of range", () => {
     const outOfRange = findings.find((f) => f.type === "out-of-range-above");
     expect(outOfRange).toBeDefined();
     expect(outOfRange?.severity).toBe("critical");
-    expect(outOfRange?.reason).toContain("out of range");
+    expect(outOfRange?.reason).toBe("Price 1.005 is above your range (0.9990–1.001)");
   });
 
   it("detects position below range", () => {
