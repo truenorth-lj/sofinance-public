@@ -34,13 +34,10 @@ export function usePoolMetrics(): PoolMetricsCache | null {
           // Invalid response structure
           if (mounted) setCache(new Map());
         }
-      } catch (error) {
+      } catch {
         // On error, return empty cache (no health checks shown)
-        if (mounted) setCache(new Map());
         // Silently fail - health checks are optional
-        if (typeof console !== "undefined" && console.error) {
-          console.error("[usePoolMetrics] Failed to fetch pool metrics:", error);
-        }
+        if (mounted) setCache(new Map());
       }
     }
 
