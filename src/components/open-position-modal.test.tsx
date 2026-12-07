@@ -17,6 +17,8 @@ import { HSOL_MINT, SOL_HSOL_CLMM_POOL_ID } from "@/lib/rwa-allowlist";
 import { SOL_POOL_NATIVE_INPUT_MESSAGE } from "@/lib/sol-pool-native-input";
 import type { OpenPositionQuote } from "@sofinance/engine/open-types";
 import { payloadFixture, cardPayloadWithAprs } from "../lib/range-apr/payload.fixture";
+import { readSameAssetContext } from "../lib/range-apr/same-asset-detection";
+import { sameAssetRangeFor } from "../lib/range-apr/same-asset-presets";
 import { clearPoolRangeAprClientCache } from "./range-apr/pool-range-apr-client";
 import { OpenPositionModal } from "./open-position-modal";
 import type { OpenPositionPair, useOpenPositionController } from "./use-open-position-controller";
@@ -161,15 +163,32 @@ afterEach(async () => {
 });
 
 describe("range presets and estimated APR", () => {
-  it("defaults to parity centering and refreshes the quote when unchecked", async () => {
+  it("sends the default same-asset strategy on the quote and follows the fair-price checkbox", async () => {
     await mount();
     const checkbox = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    expect(checkbox.checked).toBe(true);
-    expect(quoteBodies.at(-1)).toMatchObject({ centerOnParity: true });
+    const context = readSameAssetContext(
+      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: 1, multiplierB: 1 },
+      payloadFixture(),
+    )!;
+    // The fixture price is 1:1, so the premium is under 5 bps and the default is market-centred.
+    const market = sameAssetRangeFor(context, "market-centered", "standard")!;
+    const fair = sameAssetRangeFor(context, "fair-centered", "standard")!;
+    expect(checkbox.checked).toBe(false);
+    expect(quoteBodies.at(-1)).toMatchObject({
+      centerOnParity: false,
+      rangePreset: "standard",
+      minPrice: market.priceLower.toString(),
+      maxPrice: market.priceUpper.toString(),
+    });
     await act(async () => { checkbox.click(); });
+    expect(checkbox.checked).toBe(true);
     expect(mocks.controller!.quote).toBeNull();
     await advance(450);
-    expect(quoteBodies.at(-1)).toMatchObject({ centerOnParity: false });
+    expect(quoteBodies.at(-1)).toMatchObject({
+      centerOnParity: true,
+      minPrice: fair.priceLower.toString(),
+      maxPrice: fair.priceUpper.toString(),
+    });
     await act(async () => { mocks.controller!.choosePreset("custom"); });
     expect(checkbox.disabled).toBe(true);
   });
