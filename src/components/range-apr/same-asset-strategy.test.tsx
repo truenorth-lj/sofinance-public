@@ -74,8 +74,8 @@ describe("Same-asset strategy selection", () => {
     expect(onMinPrice).toHaveBeenCalled();
     expect(onMaxPrice).toHaveBeenCalled();
 
-    const minPrice = Number(onMinPrice.mock.calls[0][0]);
-    const maxPrice = Number(onMaxPrice.mock.calls[0][0]);
+    const minPrice = Number(onMinPrice.mock.calls[0]?.[0]);
+    const maxPrice = Number(onMaxPrice.mock.calls[0]?.[0]);
 
     // Market-centered tight (±5 bps around 1.00054)
     expect(minPrice).toBeCloseTo(1.00054 * 0.9995, 4);
@@ -106,8 +106,8 @@ describe("Same-asset strategy selection", () => {
     const button = container.querySelector('[data-testid="same-asset-strategy-fair-centered"]') as HTMLButtonElement;
     act(() => { button!.click(); });
 
-    const minPrice = Number(onMinPrice.mock.calls[0][0]);
-    const maxPrice = Number(onMaxPrice.mock.calls[0][0]);
+    const minPrice = Number(onMinPrice.mock.calls[0]?.[0]);
+    const maxPrice = Number(onMaxPrice.mock.calls[0]?.[0]);
 
     // Fair-centered tight (±5 bps around 1.0000)
     expect(minPrice).toBeCloseTo(1.0 * 0.9995, 4);
@@ -138,8 +138,8 @@ describe("Same-asset strategy selection", () => {
     const button = container.querySelector('[data-testid="same-asset-strategy-cover-both"]') as HTMLButtonElement;
     act(() => { button!.click(); });
 
-    const minPrice = Number(onMinPrice.mock.calls[0][0]);
-    const maxPrice = Number(onMaxPrice.mock.calls[0][0]);
+    const minPrice = Number(onMinPrice.mock.calls[0]?.[0]);
+    const maxPrice = Number(onMaxPrice.mock.calls[0]?.[0]);
 
     // Cover-both: spans 1.0000 to 1.00054 plus ±5 bps buffer
     expect(minPrice).toBeLessThan(1.0);
