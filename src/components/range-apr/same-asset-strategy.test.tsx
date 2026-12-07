@@ -169,10 +169,10 @@ describe("Same-asset strategy selection", () => {
     });
 
     const button = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
-    act(() => { button!.click(); });
+    act(() => { button?.click(); });
 
-    const minPrice = Number(onMinPrice.mock.calls[0][0]);
-    const maxPrice = Number(onMaxPrice.mock.calls[0][0]);
+    const minPrice = Number(onMinPrice.mock.calls[0]?.[0]);
+    const maxPrice = Number(onMaxPrice.mock.calls[0]?.[0]);
 
     // Should be aligned to tickSpacing=10 (Meteora bins)
     // Tick alignment may cause slightly wider ranges
