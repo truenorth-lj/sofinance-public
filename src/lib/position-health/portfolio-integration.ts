@@ -53,7 +53,7 @@ export function buildPoolMetricsCache(pairs: RwaPairRow[]): PoolMetricsCache {
 
   // Build cache entries
   for (const pair of pairs) {
-    // Skip invalid entries
+    // Skip invalid entries - poolAddress is required, protocol is optional (degrades gracefully)
     if (!pair || typeof pair.poolAddress !== "string" || !pair.symbolA || !pair.symbolB) continue;
     
     const pairKey = [pair.symbolA, pair.symbolB].sort().join("/");
@@ -71,7 +71,7 @@ export function buildPoolMetricsCache(pairs: RwaPairRow[]): PoolMetricsCache {
         .filter((alt) => alt && alt.poolAddress !== pair.poolAddress)
         .map((alt) => ({
           poolId: alt.poolAddress,
-          protocol: alt.protocol,
+          protocol: alt.protocol ?? "unknown",
           tvlUsd: alt.tvlUsd ?? 0,
           fees24hUsd: alt.fees24hUsd ?? 0,
           feeTierBps: alt.feeTierBps ?? 0,
