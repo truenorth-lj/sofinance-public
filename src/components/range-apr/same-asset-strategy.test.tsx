@@ -165,7 +165,7 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: false,
         sameAssetContext: METEORA_CONTEXT,
-      })));
+      }) }) });
     });
 
     const button = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
