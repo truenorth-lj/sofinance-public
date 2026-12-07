@@ -8,7 +8,15 @@ export const nextConfig: NextConfig = {
   // @sofinance/engine is a workspace package shipping TypeScript source.
   transpilePackages: ["@sofinance/engine"],
   // Client-visible deployment environment ("preview" enables SOL input on previews only; see feature-flags.ts).
-  env: { NEXT_PUBLIC_SOFI_DEPLOY_ENV: process.env.VERCEL_ENV ?? "" },
+  // NEXT_PUBLIC_SOFI_BUILD_ID is derived from Railway/Vercel commit SHAs already present at build
+  // (RAILWAY_GIT_COMMIT_SHA is a web Dockerfile ARG). Used to cap deploy-skew reloads once per build.
+  env: {
+    NEXT_PUBLIC_SOFI_DEPLOY_ENV: process.env.VERCEL_ENV ?? "",
+    NEXT_PUBLIC_SOFI_BUILD_ID:
+      process.env.RAILWAY_GIT_COMMIT_SHA
+      || process.env.VERCEL_GIT_COMMIT_SHA
+      || "",
+  },
   // PostHog's ingest paths end in "/" (e.g. /i/v0/e/). Without this, Next would 308 them before the
   // relay rewrite. Page trailing-slash redirects are kept in src/proxy.ts instead.
   skipTrailingSlashRedirect: true,
