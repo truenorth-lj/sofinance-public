@@ -231,12 +231,21 @@ export const positionHistoryState = pgTable("position_history_state", {
   leaseEpoch: bigint("lease_epoch", { mode: "number" }).default(0).notNull(),
   leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true, mode: "string" }),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  wallet: text("wallet"),
+  venue: text("venue"),
+  openedAt: timestamp("opened_at", { withTimezone: true, mode: "string" }),
+  closedAt: timestamp("closed_at", { withTimezone: true, mode: "string" }),
 }, () => [
-  check("position_history_state_identity_check", sql`network = 'mainnet-beta' AND program_id = 'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK' AND position_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'`),
+  check("position_history_state_identity_check", sql`network = 'mainnet-beta' AND position_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'`),
+  check("position_history_state_program_check", sql`program_id ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' AND (venue IS NULL OR (venue = 'raydium-clmm' AND program_id = 'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK') OR (venue = 'meteora-dlmm' AND program_id = 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo') OR (venue = 'orca-whirlpool' AND program_id = 'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc') OR (venue = 'byreal' AND program_id = '5mNE1WdYG7XiKD8vXyaEYMYYyQjfWVQXQJ7f9JQiY6tq'))`),
   check("position_history_state_context_check", sql`jsonb_typeof(context) = 'object' AND context->>'positionMint' = position_mint`),
   check("position_history_state_cursor_check", sql`(head_signature IS NULL OR head_signature ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$') AND (backfill_before IS NULL OR backfill_before ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$') AND (delta_before IS NULL OR delta_before ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$') AND (delta_head IS NULL OR delta_head ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$')`),
   check("position_history_state_versions_check", sql`parser_version > 0 AND revision BETWEEN 0 AND 9007199254740991 AND lease_epoch BETWEEN 0 AND 9007199254740991`),
   check("position_history_state_lease_check", sql`(lease_owner IS NULL) = (lease_expires_at IS NULL)`),
+  check("position_history_state_wallet_check", sql`wallet IS NULL OR wallet ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'`),
+  check("position_history_state_venue_check", sql`venue IS NULL OR venue IN ('raydium-clmm', 'meteora-dlmm', 'orca-whirlpool', 'byreal')`),
+  check("position_history_state_dates_check", sql`opened_at IS NULL OR closed_at IS NULL OR closed_at >= opened_at`),
+  index("position_history_state_wallet_closed_idx").on(sql`wallet`, sql`closed_at`),
 ]);
 
 export const positionHistoryTransactions = pgTable("position_history_transactions", {
@@ -320,25 +329,4 @@ export const positionEntryPrices = pgTable("position_entry_prices", {
   check("position_entry_prices_deposit_check", sql`deposit_slot BETWEEN 0 AND 9007199254740991 AND deposit_block_time >= 0 AND method_version > 0`),
   check("position_entry_prices_status_check", sql`(status = 'ok' AND price_usd IS NOT NULL AND price_usd > 0 AND price_usd < 'Infinity'::numeric) OR (status = 'no_trade' AND price_usd IS NULL)`),
   check("position_entry_prices_trades_check", sql`jsonb_typeof(trades) = 'array' AND jsonb_array_length(trades) <= 3 AND (status = 'ok' OR trades = '[]'::jsonb)`),
-]);
-
-export const walletPositions = pgTable("wallet_positions", {
-  wallet: text("wallet").notNull(),
-  positionMint: text("position_mint").notNull(),
-  venue: text("venue").notNull(),
-  poolId: text("pool_id").notNull(),
-  openedAt: timestamp("opened_at", { withTimezone: true, mode: "string" }),
-  closedAt: timestamp("closed_at", { withTimezone: true, mode: "string" }),
-  lifetimeFeesUsd: numeric("lifetime_fees_usd", { mode: "number" }),
-  lifetimeFeesRaw: jsonb("lifetime_fees_raw").$type<{ mintA: string; amountA: string; mintB: string; amountB: string } | null>(),
-  firstSeenAt: timestamp("first_seen_at", { withTimezone: true, mode: "string" }).default(sql`CURRENT_TIMESTAMP`).notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).default(sql`CURRENT_TIMESTAMP`).notNull(),
-}, (table) => [
-  primaryKey({ columns: [table.wallet, table.positionMint], name: "wallet_positions_pkey" }),
-  index("wallet_positions_wallet_idx").on(table.wallet),
-  index("wallet_positions_closed_idx").on(table.wallet, table.closedAt),
-  check("wallet_positions_keys_check", sql`wallet ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' AND position_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' AND pool_id ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'`),
-  check("wallet_positions_venue_check", sql`venue IN ('raydium-clmm', 'meteora-dlmm', 'orca-whirlpool', 'byreal')`),
-  check("wallet_positions_dates_check", sql`opened_at IS NULL OR closed_at IS NULL OR closed_at >= opened_at`),
-  check("wallet_positions_fees_check", sql`lifetime_fees_usd IS NULL OR lifetime_fees_usd >= 0`),
 ]);

@@ -1,5 +1,5 @@
 {
-  "id": "fa0e573c-6eb6-45dc-bcaf-752e65af134f",
+  "id": "8a24e0b4-7cef-4ad5-90e9-6d6efe5d4a34",
   "prevId": "a5137c37-6e06-49db-8686-390a12aad221",
   "version": "7",
   "dialect": "postgresql",
@@ -348,9 +348,55 @@
           "primaryKey": false,
           "notNull": true,
           "default": "CURRENT_TIMESTAMP"
+        },
+        "wallet": {
+          "name": "wallet",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "venue": {
+          "name": "venue",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "position_history_state_wallet_closed_idx": {
+          "name": "position_history_state_wallet_closed_idx",
+          "columns": [
+            {
+              "expression": "wallet",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "closed_at",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -358,7 +404,11 @@
       "checkConstraints": {
         "position_history_state_identity_check": {
           "name": "position_history_state_identity_check",
-          "value": "network = 'mainnet-beta' AND program_id = 'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK' AND position_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'"
+          "value": "network = 'mainnet-beta' AND position_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'"
+        },
+        "position_history_state_program_check": {
+          "name": "position_history_state_program_check",
+          "value": "program_id ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' AND (venue IS NULL OR (venue = 'raydium-clmm' AND program_id = 'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK') OR (venue = 'meteora-dlmm' AND program_id = 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo') OR (venue = 'orca-whirlpool' AND program_id = 'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc') OR (venue = 'byreal' AND program_id = '5mNE1WdYG7XiKD8vXyaEYMYYyQjfWVQXQJ7f9JQiY6tq'))"
         },
         "position_history_state_context_check": {
           "name": "position_history_state_context_check",
@@ -375,6 +425,18 @@
         "position_history_state_lease_check": {
           "name": "position_history_state_lease_check",
           "value": "(lease_owner IS NULL) = (lease_expires_at IS NULL)"
+        },
+        "position_history_state_wallet_check": {
+          "name": "position_history_state_wallet_check",
+          "value": "wallet IS NULL OR wallet ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'"
+        },
+        "position_history_state_venue_check": {
+          "name": "position_history_state_venue_check",
+          "value": "venue IS NULL OR venue IN ('raydium-clmm', 'meteora-dlmm', 'orca-whirlpool', 'byreal')"
+        },
+        "position_history_state_dates_check": {
+          "name": "position_history_state_dates_check",
+          "value": "opened_at IS NULL OR closed_at IS NULL OR closed_at >= opened_at"
         }
       },
       "isRLSEnabled": false
@@ -1526,143 +1588,6 @@
         "rwa_token_icon_source_check": {
           "name": "rwa_token_icon_source_check",
           "value": "source IN ('jupiter', 'raydium', 'dexscreener', 'geckoterminal', 'manual')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.wallet_positions": {
-      "name": "wallet_positions",
-      "schema": "",
-      "columns": {
-        "wallet": {
-          "name": "wallet",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position_mint": {
-          "name": "position_mint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "venue": {
-          "name": "venue",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pool_id": {
-          "name": "pool_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "opened_at": {
-          "name": "opened_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lifetime_fees_usd": {
-          "name": "lifetime_fees_usd",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lifetime_fees_raw": {
-          "name": "lifetime_fees_raw",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "first_seen_at": {
-          "name": "first_seen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "CURRENT_TIMESTAMP"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "CURRENT_TIMESTAMP"
-        }
-      },
-      "indexes": {
-        "wallet_positions_wallet_idx": {
-          "name": "wallet_positions_wallet_idx",
-          "columns": [
-            {
-              "expression": "wallet",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "wallet_positions_closed_idx": {
-          "name": "wallet_positions_closed_idx",
-          "columns": [
-            {
-              "expression": "wallet",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "closed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "wallet_positions_pkey": {
-          "name": "wallet_positions_pkey",
-          "columns": [
-            "wallet",
-            "position_mint"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "wallet_positions_keys_check": {
-          "name": "wallet_positions_keys_check",
-          "value": "wallet ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' AND position_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' AND pool_id ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'"
-        },
-        "wallet_positions_venue_check": {
-          "name": "wallet_positions_venue_check",
-          "value": "venue IN ('raydium-clmm', 'meteora-dlmm', 'orca-whirlpool', 'byreal')"
-        },
-        "wallet_positions_dates_check": {
-          "name": "wallet_positions_dates_check",
-          "value": "opened_at IS NULL OR closed_at IS NULL OR closed_at >= opened_at"
-        },
-        "wallet_positions_fees_check": {
-          "name": "wallet_positions_fees_check",
-          "value": "lifetime_fees_usd IS NULL OR lifetime_fees_usd >= 0"
         }
       },
       "isRLSEnabled": false
