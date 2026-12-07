@@ -21,7 +21,12 @@ export function parseOpenRange(fields: Record<string, unknown>): OpenRangeInput 
     }
     return { preset: "custom", minPrice: fields.minPrice, maxPrice: fields.maxPrice };
   }
-  return { preset, ...(typeof fields.centerOnParity === "boolean" ? { centerOnParity: fields.centerOnParity } : {}) };
+  const center = typeof fields.centerOnParity === "boolean" ? { centerOnParity: fields.centerOnParity } : {};
+  // Named presets keep a strategy band when the form sends both prices. Empty strings stay the market ± percent.
+  const prices = typeof fields.minPrice === "string" && fields.minPrice && typeof fields.maxPrice === "string" && fields.maxPrice
+    ? { minPrice: fields.minPrice, maxPrice: fields.maxPrice }
+    : {};
+  return { preset, ...center, ...prices };
 }
 
 function parseOpenFields(fields: Record<string, unknown>) {

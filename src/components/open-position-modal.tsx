@@ -2,6 +2,7 @@
 import "@/lib/engine-host";
 
 import { useId, useMemo, useState } from "react";
+import { useSameAssetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
 import { formatSolCost } from "@/lib/sol-cost";
 import { useSolUsdcPrice } from "./use-sol-usdc-price";
 import { formatAmount } from "@sofinance/engine/amount";
@@ -110,10 +111,11 @@ export function OpenPositionModal({
   const sameAssetContext = useMemo(() => {
     if (rangeApr.status !== "ready" || !rangeApr.data.pool) return null;
     return readSameAssetContext(
-      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: 1, multiplierB: 1 },
+      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: pair.multiplierA ?? 1, multiplierB: pair.multiplierB ?? 1 },
       rangeApr.data,
     );
-  }, [pair.symbolA, pair.symbolB, rangeApr]);
+  }, [pair.symbolA, pair.symbolB, pair.multiplierA, pair.multiplierB, rangeApr]);
+  const strategy = useSameAssetStrategy(sameAssetContext, c.rangePreset, c.setMinPrice, c.setMaxPrice, c.changeCenterOnParity);
   // Rank ranges for the amount being typed. Re-pricing is local (the payload carries the model), and the
   // value is debounced so the Best button does not flicker on every keystroke.
   const typedAmount = Number(c.amount);
@@ -317,8 +319,18 @@ export function OpenPositionModal({
         capitalUsd,
         showCustom: true,
         sameAssetContext,
+        sameAssetStrategy: strategy.sameAssetStrategy,
+        applyStrategy: strategy.applyStrategy,
       }}
-      parityCenter={{ checked: c.centerOnParity, onChange: c.changeCenterOnParity, disabled: c.busy || c.rangePreset === "custom", mintA: pair.mintA, mintB: pair.mintB }}
+      parityCenter={{
+        checked: sameAssetContext ? strategy.centerOnFair : c.centerOnParity,
+        onChange: sameAssetContext
+          ? (checked) => strategy.applyStrategy(checked ? "fair-centered" : "market-centered")
+          : c.changeCenterOnParity,
+        disabled: c.busy || c.rangePreset === "custom",
+        mintA: pair.mintA,
+        mintB: pair.mintB,
+      }}
       rangeHint={rangeHint ? (
         <p data-testid="small-amount-narrow-range-hint" className="mt-2 text-xs leading-5 text-smoke">{all.reason(rangeHint)}</p>
       ) : null}

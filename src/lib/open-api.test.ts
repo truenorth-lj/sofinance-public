@@ -27,6 +27,15 @@ describe("parseOpenRange (web quote API)", () => {
     expect(() => parseOpenRange({ centerOnParity: "false" })).toThrow("centerOnParity must be a boolean");
   });
 
+  it("keeps a strategy band on a named preset, including micro, and ignores blank prices", () => {
+    expect(parseOpenRange({ rangePreset: "standard", centerOnParity: false, minPrice: "0.99", maxPrice: "1.01" }))
+      .toEqual({ preset: "standard", centerOnParity: false, minPrice: "0.99", maxPrice: "1.01" });
+    expect(parseOpenRange({ rangePreset: "micro", centerOnParity: true, minPrice: "0.999", maxPrice: "1.001" }))
+      .toEqual({ preset: "micro", centerOnParity: true, minPrice: "0.999", maxPrice: "1.001" });
+    expect(parseOpenRange({ rangePreset: "wide", centerOnParity: true, minPrice: "", maxPrice: "" }))
+      .toEqual({ preset: "wide", centerOnParity: true });
+  });
+
   it("accepts the micro preset", () => {
     expect(parseOpenRange({ rangePreset: "micro" })).toEqual({ preset: "micro" });
   });

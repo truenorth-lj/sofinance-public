@@ -101,6 +101,13 @@ export function ticksFromUiPriceBand(
   return { tickLower, tickUpper };
 }
 
+/** Both prices set on a preset, including micro. Absent prices keep the market band or the tick micro rule. */
+function explicitPriceBand(range: OpenRangeInput): { min: string; max: string } | null {
+  if (range.preset === "custom") return { min: range.minPrice, max: range.maxPrice };
+  if (range.minPrice && range.maxPrice) return { min: range.minPrice, max: range.maxPrice };
+  return null;
+}
+
 export function resolveOpenRange(input: {
   range: OpenRangeInput;
   currentPrice: number;
@@ -115,22 +122,31 @@ export function resolveOpenRange(input: {
     throw new Error("Pool mid price is not a positive B-per-A value");
   }
   const preset = input.range.preset ?? DEFAULT_OPEN_RANGE_PRESET;
+  const explicit = explicitPriceBand(input.range);
+  // Strategy prices already place the band (market, 1:1, or cover-both). Do not slide them onto fair again.
+  const strategyPrices = explicit !== null && input.range.preset !== "custom";
   let requestedMinPrice: number;
   let requestedMaxPrice: number;
   let narrow = false;
   let warning: string | null = null;
   let tickLower: number;
   let tickUpper: number;
-  if (input.range.preset === "micro") {
+  if (input.range.preset === "micro" && !explicit) {
     // Tick-based rule (centred +-2 tick-spacing units), so it bypasses the price-band conversion.
     ({ tickLower, tickUpper } = microRange(sqrtPriceX64, tickSpacing));
     requestedMinPrice = uiPriceBPerAFromTick(tickLower, decimalsA, decimalsB);
     requestedMaxPrice = uiPriceBPerAFromTick(tickUpper, decimalsA, decimalsB);
     narrow = tickUpper - tickLower <= NARROW_RANGE_MAX_TICKS;
   } else {
-    if (input.range.preset === "custom") {
-      requestedMinPrice = parsePositivePrice(input.range.minPrice, "Minimum price");
-      requestedMaxPrice = parsePositivePrice(input.range.maxPrice, "Maximum price");
+    if (explicit) {
+      requestedMinPrice = parsePositivePrice(explicit.min, "Minimum price");
+      requestedMaxPrice = parsePositivePrice(explicit.max, "Maximum price");
+      if (input.range.preset !== "custom") {
+        const spec = openRangePresetById(preset);
+        if (!spec) throw new Error("Unknown range preset");
+        narrow = spec.narrow;
+        warning = spec.warning;
+      }
     } else {
       const spec = openRangePresetById(preset);
       if (!spec) throw new Error("Unknown range preset");
@@ -145,7 +161,7 @@ export function resolveOpenRange(input: {
     ));
   }
   const currentCentered = { tickLower, tickUpper };
-  if (input.range.preset !== "custom" && input.range.centerOnParity) {
+  if (!strategyPrices && input.range.preset !== "custom" && input.range.centerOnParity) {
     const width = tickUpper - tickLower;
     const centerPrice = typeof input.range.centerPrice === "number" && Number.isFinite(input.range.centerPrice) && input.range.centerPrice > 0
       ? input.range.centerPrice

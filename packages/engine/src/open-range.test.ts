@@ -93,6 +93,22 @@ describe("open-position range / tick math", () => {
     expect(resolved.warning).toMatch(/out of range/i);
   });
 
+  it("uses a named preset's prices as the band and does not slide them onto fair", () => {
+    const explicit = resolveOpenRange({
+      range: { preset: "standard", centerOnParity: true, minPrice: "0.99", maxPrice: "1.01" },
+      currentPrice: 1.05,
+      tickCurrent: 0,
+      sqrtPriceX64: TickUtil.getSqrtPriceAtTick(0).toString(),
+      decimalsA: 6,
+      decimalsB: 6,
+      tickSpacing: 1,
+    });
+    const fromPrices = ticksFromUiPriceBand(0.99, 1.01, 6, 6, 1);
+    expect(explicit.tickLower).toBe(fromPrices.tickLower);
+    expect(explicit.tickUpper).toBe(fromPrices.tickUpper);
+    expect(rangeInputFromFields("micro", "0.999", "1.001")).toEqual({ preset: "micro", minPrice: "0.999", maxPrice: "1.001" });
+  });
+
   it("requires custom min/max prices", () => {
     expect(() => rangeInputFromFields("custom")).toThrow(/minPrice and maxPrice/);
     expect(rangeInputFromFields("wide")).toEqual({ preset: "wide" });

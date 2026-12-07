@@ -38,6 +38,9 @@ export type OpenPositionPair = {
   token2022A: boolean;
   token2022B: boolean;
   freezeRisk: boolean;
+  /** Scaled-ui multipliers. Absent means 1, the same default the other venues use when a mint has none. */
+  multiplierA?: number;
+  multiplierB?: number;
 };
 
 type ApiError = { error: string };
