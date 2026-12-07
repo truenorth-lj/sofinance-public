@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+/* eslint-disable react/no-children-prop */
 
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
