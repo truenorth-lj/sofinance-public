@@ -99,8 +99,8 @@ describe("opening the Compound fees tab reads each position source once", () => 
     await open(fixture.state.positionMint);
     // Each registry DEX (Meteora, Orca, Byreal) is read exactly once per wallet; the Raydium reads are unchanged.
     // The two Raydium rows share one compact Portfolio request.
-    expect([...paths].sort()).toEqual(["/api/compound-state", "/api/dex/byreal-clmm/positions", "/api/dex/meteora-dlmm/positions", "/api/dex/orca-whirlpool/positions", "/api/portfolio", "/api/selected-state", "/api/wallet"]);
-    expect(paths.filter((path) => !path.startsWith("/api/dex/") && path !== "/api/portfolio")).toEqual(["/api/wallet", "/api/selected-state", "/api/compound-state"]);
+    expect([...paths].sort()).toEqual(["/api/closed-positions", "/api/compound-state", "/api/dex/byreal-clmm/positions", "/api/dex/meteora-dlmm/positions", "/api/dex/orca-whirlpool/positions", "/api/portfolio", "/api/selected-state", "/api/wallet"]);
+    expect(paths.filter((path) => !path.startsWith("/api/dex/") && path !== "/api/portfolio" && path !== "/api/closed-positions")).toEqual(["/api/wallet", "/api/selected-state", "/api/compound-state"]);
     expect(new Set(reportMints)).toEqual(new Set([otherMint, fixture.state.positionMint]));
   });
 

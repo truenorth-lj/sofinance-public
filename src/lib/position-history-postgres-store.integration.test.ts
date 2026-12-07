@@ -64,7 +64,7 @@ describe.skipIf(!url)("Position PostgreSQL persistence and fencing", () => {
   });
 
   it("does not lease a row once closed_at is set", async () => {
-    const c = context("C".repeat(32));
+    const c = context("P".repeat(32));
     const first = await claim(c);
     await store!.request({ op: "release", lease: first.lease! });
     await db!`UPDATE position_history_state SET closed_at = now(), wallet = ${"9".repeat(32)}, venue = 'raydium-clmm' WHERE position_mint = ${c.positionMint}`;

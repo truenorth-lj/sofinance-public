@@ -97,7 +97,7 @@ it("prepares and prompts step 2 after step 1 confirms, even though the closed po
   await click("Resume withdrawal", view);
   await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
 
-  expect(calls.filter((path) => path !== DEX_POSITIONS && path !== ORCA_POSITIONS && path !== BYREAL_POSITIONS && path !== REPORTS)).toEqual(["/api/withdraw-status", "/api/withdraw-quote", "/api/withdraw-prepare"]);
+  expect(calls.filter((path) => path !== DEX_POSITIONS && path !== ORCA_POSITIONS && path !== BYREAL_POSITIONS && path !== REPORTS)).toEqual(["/api/closed-positions", "/api/withdraw-status", "/api/withdraw-quote", "/api/withdraw-prepare"]);
   expect(calls).toContain(DEX_POSITIONS);
   // Step 2 reached the wallet.
   expect(mocks.sign).toHaveBeenCalledOnce();
@@ -172,6 +172,6 @@ it.each([["hangs", () => new Promise<Response>(() => {})], ["fails (500)", () =>
     expect(calls).toContain(DEX_POSITIONS);
     await click("Resume withdrawal", view);
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
-    expect(calls.filter((path) => path !== DEX_POSITIONS && path !== ORCA_POSITIONS && path !== BYREAL_POSITIONS && path !== REPORTS)).toEqual(["/api/withdraw-status", "/api/withdraw-quote", "/api/withdraw-prepare"]);
+    expect(calls.filter((path) => path !== DEX_POSITIONS && path !== ORCA_POSITIONS && path !== BYREAL_POSITIONS && path !== REPORTS)).toEqual(["/api/closed-positions", "/api/withdraw-status", "/api/withdraw-quote", "/api/withdraw-prepare"]);
     expect(mocks.sign).toHaveBeenCalledOnce();
   });
