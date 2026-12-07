@@ -1,11 +1,15 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { PersonalPositionLayout } from "@raydium-io/raydium-sdk-v2";
 import { RAYDIUM_CLMM_PROGRAM_ID } from "@sofinance/engine/ids";
-import { BYREAL_CLMM_PROGRAM_ID } from "@sofinance/engine/protocols/byreal/constants";
+import { BYREAL_CLMM_PROGRAM_ID, BYREAL_PERSONAL_POSITION_LEN, BYREAL_POSITION_DISCRIMINATOR } from "@sofinance/engine/protocols/byreal/constants";
+import { decodeByrealPersonalPosition } from "@sofinance/engine/protocols/byreal/layout";
 import { METEORA_DLMM_PROGRAM_ID } from "@sofinance/engine/protocols/meteora/constants";
+import { METEORA_POSITION_V2_DISCRIMINATOR, decodeMeteoraPosition } from "@sofinance/engine/protocols/meteora/position";
 import { ORCA_WHIRLPOOL_PROGRAM_ID } from "@sofinance/engine/protocols/orca/constants";
-import { VENUE_PROGRAM_IDS, programIdForVenue, transactionClosesPosition } from "./venue-programs";
+import { ORCA_POSITION_ACCOUNT_LEN, ORCA_POSITION_DISCRIMINATOR, decodeOrcaPosition } from "@sofinance/engine/protocols/orca/position";
+import { VENUE_PROGRAM_IDS, observeTransaction, positionAccountLiquidity, programIdForVenue, transactionClosesPosition } from "./venue-programs";
 
 const anchor = (name: string) => createHash("sha256").update(`global:${name}`).digest().subarray(0, 8);
 
@@ -52,5 +56,51 @@ describe("venue programs", () => {
     expect(close).toBe(true);
     expect(burn).toBe(true);
     expect(other).toBe(false);
+  });
+
+  it("reads liquidity from the same bytes each venue decoder uses", () => {
+    expect(PersonalPositionLayout.offsetOf("liquidity")).toBe(81);
+    expect(PersonalPositionLayout.span).toBe(281);
+    const raydium = Buffer.alloc(PersonalPositionLayout.span);
+    Buffer.from("466f967ee60f1975", "hex").copy(raydium);
+    raydium.writeBigUInt64LE(42n, PersonalPositionLayout.offsetOf("liquidity"));
+    expect(positionAccountLiquidity(VENUE_PROGRAM_IDS["raydium-clmm"], raydium)).toBe(42n);
+    expect(positionAccountLiquidity(VENUE_PROGRAM_IDS["raydium-clmm"], Buffer.alloc(8))).toBeNull();
+
+    const byreal = Buffer.alloc(BYREAL_PERSONAL_POSITION_LEN);
+    Buffer.from(BYREAL_POSITION_DISCRIMINATOR).copy(byreal);
+    byreal.writeBigUInt64LE(7n, 81);
+    expect(positionAccountLiquidity(VENUE_PROGRAM_IDS["byreal-clmm"], byreal)).toBe(decodeByrealPersonalPosition(byreal).liquidity);
+
+    const orca = Buffer.alloc(ORCA_POSITION_ACCOUNT_LEN);
+    Buffer.from(ORCA_POSITION_DISCRIMINATOR, "hex").copy(orca);
+    orca.writeBigUInt64LE(9n, 72);
+    expect(positionAccountLiquidity(VENUE_PROGRAM_IDS["orca-whirlpool"], orca)).toBe(decodeOrcaPosition(orca).liquidity);
+
+    const meteora = Buffer.alloc(8120);
+    Buffer.from(METEORA_POSITION_V2_DISCRIMINATOR, "hex").copy(meteora);
+    meteora.writeBigUInt64LE(11n, 72);
+    const decoded = decodeMeteoraPosition(meteora);
+    const shares = decoded.bins.reduce((sum, bin) => sum + bin.liquidityShare, 0n);
+    expect(positionAccountLiquidity(VENUE_PROGRAM_IDS["meteora-dlmm"], meteora)).toBe(shares);
+    expect(shares).toBe(11n);
+  });
+
+  it("reads a confirmed close, including its block time", () => {
+    const mint = "Mint111111111111111111111111111111111111111";
+    const programId = VENUE_PROGRAM_IDS["raydium-clmm"];
+    const observed = observeTransaction({
+      blockTime: 1_700_000_000,
+      meta: { err: null, innerInstructions: [] },
+      transaction: { message: {
+        staticAccountKeys: ["Signer11111111111111111111111111111111111111", mint, programId],
+        header: { numRequiredSignatures: 1 },
+        compiledInstructions: [{ programIdIndex: 2, accountKeyIndexes: [0, 1], data: anchor("close_position") }],
+      } },
+    });
+    expect(observed?.blockTime).toBe(1_700_000_000);
+    expect(observed?.signers).toEqual(["Signer11111111111111111111111111111111111111"]);
+    expect(observed?.closesPosition(mint)).toBe(true);
+    expect(observeTransaction({ blockTime: 1, meta: { err: { InstructionError: [0, ""] } }, transaction: { message: { header: { numRequiredSignatures: 1 }, staticAccountKeys: ["a"] } } })).toBeNull();
   });
 });

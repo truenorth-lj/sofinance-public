@@ -154,7 +154,7 @@ export function settleTxNotice(id: string, status: TxChainStatus, storage?: Pick
   if (status === "confirmed") {
     showTxNotice({ id, flow, state: "success", kind: "landed", title: watch.successTitle, detail: "Confirmed on Solana. Balances refreshed.", signature });
     if (watch.positionMint) notifyPositionHistoryChange(watch.positionMint, signature);
-    if (watch.closesPosition && watch.positionMint) reportPositionClosed(watch.positionMint, watch.wallet);
+    if (watch.closesPosition && watch.positionMint) reportPositionClosed(watch.positionMint, watch.wallet, signature);
   } else if (status === "failed") {
     captureTxClientFailure(flow, "failed", "Transaction landed with an on-chain error");
     showTxNotice({ id, flow, state: "failure", kind: "failed", signature, retry: notice.retry,

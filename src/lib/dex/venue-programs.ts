@@ -35,8 +35,14 @@ const CLOSE_DISCRIMINATORS = new Map<string, Buffer[]>(
   Object.entries(CLOSE_INSTRUCTION_NAMES).map(([programId, names]) => [programId, names.map(anchorDiscriminator)]),
 );
 
+const VENUE_PROGRAM_SET = new Set<string>(Object.values(VENUE_PROGRAM_IDS));
+
 export function programIdForVenue(venue: string): string | null {
   return venue in VENUE_PROGRAM_IDS ? VENUE_PROGRAM_IDS[venue as TrackedVenue] : null;
+}
+
+export function isVenueProgram(programId: string): boolean {
+  return VENUE_PROGRAM_SET.has(programId);
 }
 
 type InstructionLike = {
@@ -77,4 +83,165 @@ export function transactionClosesPosition(tx: TransactionLike, positionMint: str
     if (TOKEN_PROGRAMS.has(programId) && accounts[1] === positionMint && BURN_TAGS.has(data[0] ?? -1)) return true;
   }
   return false;
+}
+
+/**
+ * Liquidity still in a position account, or null when these bytes are not that program's position.
+ * Offsets match the venue decoders (locked by venue-programs.test.ts): Raydium and Byreal personal
+ * position at byte 81, Orca at 72, Meteora as the sum of bin shares. A missing account is closed;
+ * this only answers an account that is still on chain.
+ */
+const PERSONAL_POSITION_DISC = "466f967ee60f1975";
+const ORCA_POSITION_DISC = "aabc8fe47a40f7d0";
+const METEORA_POSITION_DISC = "75b0d4c7f5b485b6";
+const PERSONAL_POSITION_LEN = 281;
+const PERSONAL_LIQUIDITY_AT = 81;
+const ORCA_POSITION_LEN = 216;
+const ORCA_LIQUIDITY_AT = 72;
+const METEORA_BASE_LEN = 8120;
+const METEORA_BASE_BINS = 70;
+const METEORA_MAX_BINS = 1400;
+const METEORA_SHARES_AT = 72;
+const METEORA_LOWER_BIN_AT = 7912;
+const METEORA_UPPER_BIN_AT = 7916;
+const METEORA_EXTRA_BIN_LEN = 112;
+
+function hasDiscriminator(data: Uint8Array, hex: string): boolean {
+  return data.length >= 8 && Buffer.from(data.subarray(0, 8)).toString("hex") === hex;
+}
+
+function readU128(data: Uint8Array, offset: number): bigint | null {
+  if (offset + 16 > data.length) return null;
+  const view = new DataView(data.buffer, data.byteOffset + offset, 16);
+  return view.getBigUint64(0, true) + (view.getBigUint64(8, true) << 64n);
+}
+
+function personalPositionLiquidity(data: Uint8Array): bigint | null {
+  if (data.length !== PERSONAL_POSITION_LEN || !hasDiscriminator(data, PERSONAL_POSITION_DISC)) return null;
+  return readU128(data, PERSONAL_LIQUIDITY_AT);
+}
+
+function orcaPositionLiquidity(data: Uint8Array): bigint | null {
+  if (data.length !== ORCA_POSITION_LEN || !hasDiscriminator(data, ORCA_POSITION_DISC)) return null;
+  return readU128(data, ORCA_LIQUIDITY_AT);
+}
+
+function meteoraPositionLiquidity(data: Uint8Array): bigint | null {
+  if (data.length < METEORA_BASE_LEN || !hasDiscriminator(data, METEORA_POSITION_DISC)) return null;
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const width = view.getInt32(METEORA_UPPER_BIN_AT, true) - view.getInt32(METEORA_LOWER_BIN_AT, true) + 1;
+  if (width < 1 || width > METEORA_MAX_BINS) return null;
+  if (data.length < METEORA_BASE_LEN + Math.max(0, width - METEORA_BASE_BINS) * METEORA_EXTRA_BIN_LEN) return null;
+  let total = 0n;
+  for (let bin = 0; bin < width; bin += 1) {
+    const at = bin < METEORA_BASE_BINS
+      ? METEORA_SHARES_AT + 16 * bin
+      : METEORA_BASE_LEN + (bin - METEORA_BASE_BINS) * METEORA_EXTRA_BIN_LEN;
+    const share = readU128(data, at);
+    if (share === null) return null;
+    total += share;
+  }
+  return total;
+}
+
+const POSITION_LIQUIDITY: Record<string, (data: Uint8Array) => bigint | null> = {
+  [VENUE_PROGRAM_IDS["raydium-clmm"]]: personalPositionLiquidity,
+  [VENUE_PROGRAM_IDS["byreal-clmm"]]: personalPositionLiquidity,
+  [VENUE_PROGRAM_IDS["orca-whirlpool"]]: orcaPositionLiquidity,
+  [VENUE_PROGRAM_IDS["meteora-dlmm"]]: meteoraPositionLiquidity,
+};
+
+export function positionAccountLiquidity(programId: string, data: Uint8Array): bigint | null {
+  return POSITION_LIQUIDITY[programId]?.(data) ?? null;
+}
+
+type RawInstruction = {
+  programIdIndex?: number;
+  programId?: unknown;
+  accountKeyIndexes?: unknown;
+  accounts?: unknown;
+  data?: unknown;
+};
+
+function keyText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (!value || typeof value !== "object") return "";
+  const record = value as { toBase58?: () => string; pubkey?: unknown };
+  if (typeof record.toBase58 === "function") return record.toBase58();
+  return record.pubkey ? keyText(record.pubkey) : "";
+}
+
+function instructionBytes(data: unknown): Uint8Array | undefined {
+  if (typeof data === "string") {
+    try { return bs58.decode(data); } catch { return undefined; }
+  }
+  if (data instanceof Uint8Array) return data;
+  if (Array.isArray(data) && data.every((item) => typeof item === "number")) return Uint8Array.from(data);
+  return undefined;
+}
+
+function asInstruction(raw: RawInstruction, keys: readonly string[]): InstructionLike {
+  const programId = raw.programId !== undefined ? keyText(raw.programId) : keys[raw.programIdIndex ?? -1] ?? "";
+  const indexed = Array.isArray(raw.accountKeyIndexes) ? raw.accountKeyIndexes.filter((item): item is number => typeof item === "number") : [];
+  const accounts = indexed.length
+    ? indexed.map((index) => keys[index] ?? "")
+    : Array.isArray(raw.accounts)
+      ? raw.accounts.map((item) => typeof item === "number" ? keys[item] ?? "" : keyText(item))
+      : [];
+  const data = instructionBytes(raw.data);
+  return data ? { programId, accounts, data } : { programId, accounts };
+}
+
+/** A confirmed successful transaction, normalized enough to check the signer, the program, and a close. */
+export type ObservedTransaction = {
+  blockTime: number;
+  signers: readonly string[];
+  accountKeys: readonly string[];
+  instructions: readonly { programId: string; accounts: readonly string[] }[];
+  closesPosition: (positionMint: string) => boolean;
+};
+
+/** Null unless the transaction succeeded and carries a block time. `getTransaction` at confirmed includes finalized. */
+export function observeTransaction(raw: unknown): ObservedTransaction | null {
+  if (!raw || typeof raw !== "object") return null;
+  const tx = raw as {
+    blockTime?: unknown;
+    meta?: {
+      err?: unknown;
+      loadedAddresses?: { writable?: unknown[]; readonly?: unknown[] } | null;
+      innerInstructions?: { index?: number; instructions?: unknown[] }[] | null;
+    } | null;
+    transaction?: { message?: Record<string, unknown> };
+  };
+  if (!tx.meta || tx.meta.err) return null;
+  if (typeof tx.blockTime !== "number" || !Number.isInteger(tx.blockTime) || tx.blockTime < 0) return null;
+  const message = tx.transaction?.message;
+  if (!message) return null;
+  const signerCount = (message.header as { numRequiredSignatures?: number } | undefined)?.numRequiredSignatures;
+  if (typeof signerCount !== "number" || signerCount < 1) return null;
+  const staticKeys = (Array.isArray(message.staticAccountKeys) ? message.staticAccountKeys
+    : Array.isArray(message.accountKeys) ? message.accountKeys : []).map(keyText);
+  const loaded = [...(tx.meta.loadedAddresses?.writable ?? []), ...(tx.meta.loadedAddresses?.readonly ?? [])].map(keyText);
+  const accountKeys = [...staticKeys, ...loaded];
+  const signers = staticKeys.slice(0, signerCount);
+  if (signers.length < signerCount || signers.some((key) => !key)) return null;
+  const outerRaw = (Array.isArray(message.compiledInstructions) ? message.compiledInstructions
+    : Array.isArray(message.instructions) ? message.instructions : []) as RawInstruction[];
+  const outer = outerRaw.map((instruction) => asInstruction(instruction, accountKeys));
+  const innerGroups = (tx.meta.innerInstructions ?? []).map((group) => ({
+    index: group.index ?? -1,
+    instructions: (group.instructions ?? []).map((instruction) => asInstruction(instruction as RawInstruction, accountKeys)),
+  }));
+  const like: TransactionLike = {
+    transaction: { message: { instructions: outer } },
+    meta: { innerInstructions: innerGroups },
+  };
+  const instructions = [...outer, ...innerGroups.flatMap((group) => group.instructions)].map((instruction) => ({
+    programId: asString(instruction.programId),
+    accounts: (instruction.accounts ?? []).map(asString),
+  }));
+  return {
+    blockTime: tx.blockTime, signers, accountKeys, instructions,
+    closesPosition: (positionMint) => transactionClosesPosition(like, positionMint),
+  };
 }
