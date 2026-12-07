@@ -1,7 +1,7 @@
 "use client";
 import "@/lib/engine-host";
 
-import { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { OpenRangePreset, OpenRangeUiPreset } from "@sofinance/engine/open-range-presets";
 import Link from "next/link";
@@ -19,8 +19,7 @@ import { GeckoTerminalAttribution } from "../gecko-terminal-attribution";
 import { isGeckoTerminalVolume } from "@/lib/gecko-attribution";
 import { InfoTip } from "../info-tip";
 import type { PoolRangeAprState } from "./use-pool-range-apr";
-import type { SameAssetPairContext, SameAssetPresetStrategy } from "@/lib/range-apr/same-asset-presets";
-import { formatPremiumBps, defaultSameAssetStrategy, generateSameAssetPresets } from "@/lib/range-apr/same-asset-presets";
+import { useSameAssetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
 
 const BAND = "text-[10px] tabular-nums text-smoke";
 const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream/70";
@@ -128,7 +127,7 @@ export function RangePresetPicker({
   /** Venue caps (e.g. Meteora 70 bins) that hide a preset from Best and disable its button. */
   unavailable?: Partial<Record<OpenRangeUiPreset["id"], string>>;
   /** Same-asset pair context (market price, fair 1:1, premium) when applicable. */
-  sameAssetContext?: SameAssetPairContext | null;
+  sameAssetContext?: { marketPriceBPerA: number; premiumBps: number; tickSpacing: number } | null;
 }) {
   const locale = useLocale();
   const copy = OPEN_COPY[locale].picker;
@@ -178,39 +177,13 @@ export function RangePresetPicker({
     ...presets.filter((item) => item.help).map((item) => ({ key: item.id, label: copy.about(item.shortLabel), text: copy.presetHelp(item.help!) })),
   ];
 
-  // Same-asset strategy selection: default strategy computed from premium
-  const defaultStrategy = useMemo(() =>
-    sameAssetContext ? defaultSameAssetStrategy(sameAssetContext.premiumBps) : null,
-  [sameAssetContext]);
-
-  const [sameAssetStrategy, setSameAssetStrategy] = useState<SameAssetPresetStrategy | null>(null);
-
-  // Initialize strategy to default when context first appears (one-time setup)
-  const prevContextRef = useRef<SameAssetPairContext | null | undefined>(null);
-  useEffect(() => {
-    if (sameAssetContext && sameAssetContext !== prevContextRef.current && defaultStrategy) {
-      setSameAssetStrategy(defaultStrategy);
-    }
-    prevContextRef.current = sameAssetContext;
-  }, [sameAssetContext, defaultStrategy]);
-
-  // Handler to apply a strategy: generates ranges and updates min/max (never overwrites custom)
-  const applyStrategy = useCallback((strategy: SameAssetPresetStrategy) => {
-    if (!sameAssetContext || selected === "custom") return;
-
-    const presets = generateSameAssetPresets(sameAssetContext, strategy);
-    const range = presets[selected as keyof typeof presets];
-    if (!range) return;
-
-    onMinPrice(range.priceLower.toString());
-    onMaxPrice(range.priceUpper.toString());
-  }, [sameAssetContext, selected, onMinPrice, onMaxPrice]);
-
-  // Handle strategy button click
-  const handleStrategyChange = useCallback((strategy: SameAssetPresetStrategy) => {
-    setSameAssetStrategy(strategy);
-    applyStrategy(strategy);
-  }, [applyStrategy]);
+  // Same-asset strategy selection via custom hook
+  const { sameAssetStrategy, handleStrategyChange } = useSameAssetStrategy(
+    sameAssetContext,
+    selected,
+    onMinPrice,
+    onMaxPrice,
+  );
 
   return (
     <>
@@ -223,7 +196,7 @@ export function RangePresetPicker({
           <div className="mt-1.5 text-[11px] leading-5 text-cream/70">
             {copy.sameAssetPrice(
               sameAssetContext.marketPriceBPerA.toFixed(5),
-              formatPremiumBps(sameAssetContext.premiumBps)
+              (sameAssetContext.premiumBps >= 0 ? "+" : "") + (sameAssetContext.premiumBps / 100).toFixed(1) + " bps"
             )}
           </div>
           <div className="mt-2 flex gap-2">

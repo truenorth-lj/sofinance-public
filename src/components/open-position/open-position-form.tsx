@@ -9,7 +9,6 @@ import type { PoolRangeAprState } from "../range-apr/use-pool-range-apr";
 import { OpenPositionChrome, OPEN_POSITION_SUBMIT } from "./open-position-chrome";
 import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
-import type { SameAssetPairContext } from "@/lib/range-apr/same-asset-presets";
 
 /** Shared subtitle: pair first, then the venue name. */
 export function venueSubtitle(pairLabel: string, venueName: string): string {
@@ -35,7 +34,7 @@ export type OpenFormRange = {
   capitalUsd: number | null;
   showCustom: boolean;
   unavailable?: Partial<Record<OpenRangeUiPreset["id"], string>>;
-  sameAssetContext?: SameAssetPairContext | null;
+  sameAssetContext?: { marketPriceBPerA: number; premiumBps: number; tickSpacing: number } | null;
 };
 
 /**

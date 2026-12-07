@@ -1,9 +1,5 @@
 {
-  "comment": "same-asset-presets is a shared utility module for range computation, not DEX-specific",
-  "imports": {
-    "src/components/open-position/open-position-form.tsx": 1,
-    "src/components/range-apr/range-preset-picker.tsx": 2
-  },
+  "imports": {},
   "branches": {
     "src/components/homepage-pools-table.tsx": 1,
     "src/components/pair-token-icons.tsx": 1,
