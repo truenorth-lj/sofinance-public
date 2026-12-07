@@ -72,7 +72,6 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "16.4.6",
     "happy-dom": "^21.0.4",
-    "playwright": "^1.65.2",
     "sharp": "^0.35.5",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
