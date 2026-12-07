@@ -6,6 +6,7 @@ import { installLayoutMocks } from "../../support/layout-mocks";
 const RANGE_APR = JSON.parse(readFileSync(new URL("../../support/fixtures/pool-range-apr.json", import.meta.url), "utf8")) as Record<string, unknown>;
 
 const BYREAL_POOL = "7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN";
+const BYREAL_CARD = `[data-pool="solana:${BYREAL_POOL}"]`;
 const SHOTS = "/opt/cursor/artifacts";
 
 test.describe("Byreal pool page", () => {
@@ -40,6 +41,21 @@ test.describe("Byreal pool page", () => {
   test("opens /pools/spcx-spcxx-byreal with Calculate, Open, and the deposit inputs", async ({ page }) => {
     mkdirSync(SHOTS, { recursive: true });
     await page.setViewportSize({ width: 1280, height: 900 });
+
+    // Homepage top pools and the /pools list both include this pool (over the $5k floor, its own protocol).
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const homeCard = page.getByTestId("top-pools").locator(BYREAL_CARD);
+    await expect(homeCard).toBeVisible({ timeout: 20_000 });
+    await expect(homeCard).toContainText("Byreal");
+    await expect(homeCard).toContainText("SPCXx/SPCX");
+
+    await page.goto("/pools", { waitUntil: "domcontentloaded" });
+    const listCard = page.getByTestId("pools-cards").locator(BYREAL_CARD);
+    await listCard.scrollIntoViewIfNeeded();
+    await expect(listCard).toBeVisible();
+    await expect(listCard).toContainText("Byreal");
+    await expect(listCard).toContainText("SPCXx/SPCX");
+
     await page.goto("/pools/spcx-spcxx-byreal", { waitUntil: "domcontentloaded" });
     const heading = page.getByRole("heading", { level: 1 });
     await expect(heading).toContainText("Byreal");
@@ -62,8 +78,11 @@ test.describe("Byreal pool page", () => {
 
     await page.getByRole("link", { name: "Open position in SPCXx / SPCX" }).click();
     await expect(page).toHaveURL(new RegExp(`openPool=${BYREAL_POOL}`));
-    const modal = page.getByRole("dialog").filter({ hasText: "Byreal" });
+    // Same Create position sheet the other registry venues use (OpenPositionForm + the registry deposit fields).
+    const modal = page.getByRole("dialog", { name: /Create position/ });
     await expect(modal).toBeVisible();
+    await expect(modal).toContainText("Byreal");
+    await expect(modal.locator("#registry-open-amount")).toBeVisible();
     const options = modal.locator("#registry-open-token option");
     await expect(options).toHaveCount(5);
     const symbols = (await options.allTextContents()).map((label) => label.split("·")[0]!.trim());
