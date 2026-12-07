@@ -122,8 +122,9 @@ export function OpenPositionModal({
         multiplierA: 1,
         multiplierB: 1,
       });
-    } catch {
-      // Gracefully handle detection errors - same-asset features just won't show
+    } catch (error) {
+      // Last-resort guard: log the error so we can diagnose why detection failed
+      console.error(`[same-asset] Detection failed for ${pair.symbolA}/${pair.symbolB}:`, error);
       return null;
     }
   }, [pair.symbolA, pair.symbolB, rangeApr]);
