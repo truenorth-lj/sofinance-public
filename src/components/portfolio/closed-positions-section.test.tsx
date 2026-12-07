@@ -21,7 +21,7 @@ const messages = {
       closedPositionsNote: "Closed positions are no longer active. Check \"Include in stats\" to add their collected fees to the Cumulative fees total above.",
     },
   },
-};
+} as const;
 
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
@@ -39,7 +39,7 @@ afterEach(async () => {
 function render(rows: ClosedPositionRow[], includedKeys: Set<string>, onToggle: (key: string) => void) {
   act(() => {
     root.render(
-      <I18nProvider locale="en" messages={messages}>
+      <I18nProvider locale="en" messages={messages as any}>
         <ClosedPositionsSection rows={rows} includedKeys={includedKeys} onToggle={onToggle} />
       </I18nProvider>
     );
