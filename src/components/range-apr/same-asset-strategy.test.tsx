@@ -50,7 +50,7 @@ describe("Same-asset strategy selection", () => {
     const onMaxPrice = vi.fn();
 
     act(() => {
-      root.render(createElement(LocaleProvider, { locale: "en" }, createElement(RangePresetPicker, {
+      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
         presets: OPEN_RANGE_UI_PRESETS,
         selected: "tight",
         onSelect: vi.fn(),
@@ -63,13 +63,13 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: false,
         sameAssetContext: SPCX_CONTEXT,
-      })));
+      }) }) });
     });
 
     const button = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
     expect(button).toBeTruthy();
 
-    act(() => { button!.click(); });
+    act(() => { button?.click(); });
 
     expect(onMinPrice).toHaveBeenCalled();
     expect(onMaxPrice).toHaveBeenCalled();
@@ -87,7 +87,7 @@ describe("Same-asset strategy selection", () => {
     const onMaxPrice = vi.fn();
 
     act(() => {
-      root.render(createElement(LocaleProvider, { locale: "en" }, createElement(RangePresetPicker, {
+      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
         presets: OPEN_RANGE_UI_PRESETS,
         selected: "tight",
         onSelect: vi.fn(),
@@ -100,7 +100,7 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: false,
         sameAssetContext: SPCX_CONTEXT,
-      })));
+      }) }) });
     });
 
     const button = container.querySelector('[data-testid="same-asset-strategy-fair-centered"]') as HTMLButtonElement;
@@ -119,7 +119,7 @@ describe("Same-asset strategy selection", () => {
     const onMaxPrice = vi.fn();
 
     act(() => {
-      root.render(createElement(LocaleProvider, { locale: "en" }, createElement(RangePresetPicker, {
+      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
         presets: OPEN_RANGE_UI_PRESETS,
         selected: "tight",
         onSelect: vi.fn(),
@@ -132,7 +132,7 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: false,
         sameAssetContext: SPCX_CONTEXT,
-      })));
+      }) }) });
     });
 
     const button = container.querySelector('[data-testid="same-asset-strategy-cover-both"]') as HTMLButtonElement;
@@ -152,7 +152,7 @@ describe("Same-asset strategy selection", () => {
     const onMaxPrice = vi.fn();
 
     act(() => {
-      root.render(createElement(LocaleProvider, { locale: "en" }, createElement(RangePresetPicker, {
+      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
         presets: OPEN_RANGE_UI_PRESETS,
         selected: "tight",
         onSelect: vi.fn(),
@@ -184,7 +184,7 @@ describe("Same-asset strategy selection", () => {
 
   it("strategy buttons are disabled when custom range is selected", () => {
     act(() => {
-      root.render(createElement(LocaleProvider, { locale: "en" }, createElement(RangePresetPicker, {
+      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
         presets: OPEN_RANGE_UI_PRESETS,
         selected: "custom",
         onSelect: vi.fn(),
@@ -197,7 +197,7 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: true,
         sameAssetContext: SPCX_CONTEXT,
-      })));
+      }) }) });
     });
 
     const marketBtn = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
@@ -214,7 +214,7 @@ describe("Same-asset strategy selection", () => {
     const onMaxPrice = vi.fn();
 
     act(() => {
-      root.render(createElement(LocaleProvider, { locale: "en" }, createElement(RangePresetPicker, {
+      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
         presets: OPEN_RANGE_UI_PRESETS,
         selected: "custom",
         onSelect: vi.fn(),
@@ -227,7 +227,7 @@ describe("Same-asset strategy selection", () => {
         capitalUsd: null,
         showCustom: true,
         sameAssetContext: SPCX_CONTEXT,
-      })));
+      }) }) });
     });
 
     const button = container.querySelector('[data-testid="same-asset-strategy-market-centered"]') as HTMLButtonElement;
