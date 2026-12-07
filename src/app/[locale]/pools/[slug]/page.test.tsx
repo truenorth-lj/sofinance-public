@@ -110,6 +110,47 @@ describe("/pools/[slug]", () => {
     expect(notFound).not.toHaveBeenCalled();
   });
 
+  it("resolves /pools/spcx-spcxx-byreal from a snapshot that includes the Byreal SPCX pool", async () => {
+    const byreal = pool({
+      key: "solana:7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN",
+      protocol: "byreal-clmm",
+      poolAddress: "7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN",
+      symbolA: "SPCX",
+      symbolB: "SPCXx",
+      pairLabel: "SPCXx/SPCX",
+      nameA: "SpaceX - Backpack Securities",
+      nameB: "SpaceX xStock",
+      mintA: "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb",
+      mintB: "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
+    });
+    const raydium = pool({
+      key: "solana:raydium-spcx",
+      protocol: "raydium-clmm",
+      poolAddress: "raydium-spcx",
+      symbolA: "SPCX",
+      symbolB: "SPCXx",
+      pairLabel: "SPCXx/SPCX",
+      mintA: "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb",
+      mintB: "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
+    });
+    loadHomepagePoolsSnapshot.mockResolvedValue({
+      pools: [raydium, byreal],
+      apr7d: { "solana:7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN": 8.5, "solana:raydium-spcx": 9 },
+      updated: [],
+    });
+    const params = await generateStaticParams();
+    expect(params.map((row) => row.slug)).toContain("spcx-spcxx-byreal");
+    const html = renderToStaticMarkup(await PublicPoolSlugPage({ params: Promise.resolve({ slug: "spcx-spcxx-byreal" }) }) as ReactElement);
+    expect(html).toContain("Byreal");
+    expect(html).toContain("SPCXx / SPCX");
+    expect(html).toContain("7d APR");
+    expect(html).toContain("8.50%");
+    expect(html).toContain("Calculate");
+    expect(html).toContain("Open position");
+    expect(html).toContain("openPool=7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN");
+    expect(notFound).not.toHaveBeenCalled();
+  });
+
   it("keeps metadata, canonical and JSON-LD, uses the app header, and does not wrap the page in Providers", async () => {
     const src = readFileSync(resolve("src/app/[locale]/pools/[slug]/page.tsx"), "utf8");
     expect(src).toContain("generateMetadata");

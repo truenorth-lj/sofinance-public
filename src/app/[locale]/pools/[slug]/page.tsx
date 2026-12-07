@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { PublicPoolPage } from "@/components/public-pool-page";
+import { PublicPoolPageFallback } from "@/components/public-pool-page-fallback";
 import { aprLookupFrom, snapshotFailedToLoadAprs } from "@/lib/homepage-pools";
 import { loadHomepagePoolsSnapshot } from "@/lib/homepage-pools-snapshot";
 import { serializeJsonLd } from "@/lib/json-ld";
@@ -21,8 +22,9 @@ type PageProps = { params: Promise<{ slug: string; locale?: string }> };
 async function modelFor(params: PageProps["params"]) {
   const { slug, locale: raw = "en" } = await params;
   const locale: Locale = isLocale(raw) ? raw : "en";
-  const model = findPublicPoolPageModel(await loadHomepagePoolsSnapshot(), slug);
-  return { locale, model: model && localizedPoolPageModel(model, locale) };
+  const snapshot = await loadHomepagePoolsSnapshot();
+  const found = findPublicPoolPageModel(snapshot, slug);
+  return { locale, slug, snapshotMissing: snapshot === null, model: found && localizedPoolPageModel(found, locale) };
 }
 
 export async function generateStaticParams() {
@@ -47,12 +49,17 @@ export async function generateMetadata({ params }: PageProps) {
 }
 
 export default async function PublicPoolSlugPage({ params }: PageProps) {
-  const { locale, model } = await modelFor(params);
-  if (!model) notFound();
-  return (
-    <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(publicPoolJsonLd(model, locale)) }} />
-      <PublicPoolPage model={model} locale={locale} />
-    </>
-  );
+  const { locale, slug, snapshotMissing, model } = await modelFor(params);
+  if (model) {
+    return (
+      <>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(publicPoolJsonLd(model, locale)) }} />
+        <PublicPoolPage model={model} locale={locale} />
+      </>
+    );
+  }
+  // The snapshot failed entirely (store down, or a build with no gateway). The client resolves the slug from
+  // the same pool sources as /pools. A loaded snapshot that simply lacks the slug stays a 404.
+  if (!snapshotMissing) notFound();
+  return <PublicPoolPageFallback slug={slug} locale={locale} />;
 }

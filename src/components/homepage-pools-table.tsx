@@ -10,8 +10,7 @@ import {
   type HomepageSolanaRow,
   type HomepageSourceTime,
 } from "@/lib/homepage-pools";
-import { isRhcUniv4DiscoveryEnabled } from "@/lib/protocol-flags";
-import { fetchRwaPairsList } from "@/lib/rwa-pairs-list";
+import { isMeteoraDlmmDiscoveryEnabled, isOrcaDiscoveryEnabled, isRhcUniv4DiscoveryEnabled } from "@/lib/protocol-flags";
 import {
   type PoolChain, type UnifiedPool,
 } from "@/lib/unified-pools/model";
@@ -19,6 +18,7 @@ import { openAction } from "@/lib/unified-pools/open-action";
 import type { Apr7dState } from "@/lib/unified-pools/apr7d";
 import type { RhcPoolSummary } from "@/lib/unified-pools/rows";
 import { PoolResults } from "./unified-pools/pool-results";
+import { loadEnabledPoolSources } from "./unified-pools/use-pool-sources";
 import { usePoolsApr7d } from "./unified-pools/use-pools-apr7d";
 import { rankGroupLookup } from "@/lib/unified-pools/apr7d";
 import type { TokenIconMap } from "@/lib/token-icons/map";
@@ -26,29 +26,12 @@ import { formatUpdatedLabel } from "@/lib/homepage-copy";
 import { useHomepageCopy } from "@/lib/use-homepage-copy";
 import { useLocale } from "@/i18n/locale-context";
 
-type PairsResponse = {
-  pairs?: HomepageSolanaRow[];
-  tokenIcons?: TokenIconMap;
-  fetchedAt?: string;
-  freshness?: { snapshotAt: string; stale: boolean };
-};
-type RhcResponse = { pools?: RhcPoolSummary[]; fetchedAt?: string; snapshot?: { stale?: boolean } };
-
-const RHC_POOLS_URL = "/api/protocol-pools?protocol=uniswap-v4-rhc";
-
 type ChainPools = Partial<Record<PoolChain, HomepagePool[]>>;
 
 function splitByChain(pools: readonly HomepagePool[] | undefined): ChainPools {
   const out: ChainPools = {};
   for (const pool of pools ?? []) (out[pool.chain] ??= []).push(pool);
   return out;
-}
-
-async function fetchRhcPools(signal: AbortSignal | undefined, fallback: string): Promise<RhcResponse> {
-  const response = await fetch(RHC_POOLS_URL, { signal, headers: { Accept: "application/json" } });
-  const body = (await response.json()) as RhcResponse & { error?: string };
-  if (!response.ok) throw new Error(body.error || fallback);
-  return body;
 }
 
 export type HomepagePoolsData = {
@@ -68,8 +51,9 @@ export type HomepagePoolsData = {
 /**
  * The homepage's pools, for the top-5 block. `initial` is the server snapshot (ISR) so the
  * prerendered HTML already lists the pools (ranked by the saved 7-day APRs) plus the "Updated … UTC" time of the saved
- * lists; after mount it refreshes from the CDN-cached `/api/rwa-pairs` and `/api/protocol-pools?protocol=uniswap-v4-rhc`.
- * A chain whose refresh fails keeps its server rows. Without a snapshot `pools` stays null until a fetch returns.
+ * lists; after mount it refreshes from the same enabled pool sources as `/pools` (the saved RWA list plus each
+ * registry venue that source table turns on, including Byreal when money ops are on). A source that fails keeps
+ * its previous rows. Without a snapshot `pools` stays null until a fetch returns.
  */
 export function useHomepagePools(initial?: HomepagePoolsSnapshot | null): HomepagePoolsData {
   const copy = useHomepageCopy();
@@ -82,37 +66,67 @@ export function useHomepagePools(initial?: HomepagePoolsSnapshot | null): Homepa
 
   const hasRows = useRef(Boolean(initial?.pools.length));
   const load = useCallback(async (signal?: AbortSignal) => {
-    const [solana, rhc] = await Promise.allSettled([
-      fetchRwaPairsList<PairsResponse>(signal),
-      isRhcUniv4DiscoveryEnabled() ? fetchRhcPools(signal, copy.topPools.rhcLoadError) : Promise.reject(new Error("disabled")),
-    ]);
+    const { sources, results } = await loadEnabledPoolSources({
+      orca: isOrcaDiscoveryEnabled(),
+      meteora: isMeteoraDlmmDiscoveryEnabled(),
+      rhc: isRhcUniv4DiscoveryEnabled(),
+    }, signal);
     if (signal?.aborted) return;
     setLoading(false);
-    if (solana.status === "rejected" && rhc.status === "rejected") {
+    const fulfilled = results.some((result) => result.status === "fulfilled");
+    if (!fulfilled) {
       // Keep showing the server snapshot when the refresh fails; only an empty list shows the error.
       if (hasRows.current) return;
-      const reason = solana.reason;
+      const reason = results.find((result): result is PromiseRejectedResult => result.status === "rejected")?.reason;
       setError(reason instanceof Error ? reason.message : copy.topPools.loadError);
       return;
     }
-    const fresh = splitByChain(buildHomepagePools({
-      solana: solana.status === "fulfilled" ? solana.value.pairs ?? [] : null,
-      rhc: rhc.status === "fulfilled" ? rhc.value.pools ?? [] : null,
+    const pairIndexes = sources.flatMap((spec, index) => (spec.source === "rhc" ? [] : [index]));
+    const rhcIndex = sources.findIndex((spec) => spec.source === "rhc");
+    const rwaIndex = sources.findIndex((spec) => spec.source === "raydium");
+    const pairOk = pairIndexes.some((index) => results[index]?.status === "fulfilled");
+    const rwaOk = rwaIndex >= 0 && results[rwaIndex]?.status === "fulfilled";
+    const protocolsOf = (ok: boolean) => new Set(pairIndexes.flatMap((index) => {
+      const result = results[index];
+      const matched = ok ? result?.status === "fulfilled" : result?.status !== "fulfilled";
+      return matched ? sources[index]!.protocols ?? [] : [];
     }));
+    const successfulProtocols = protocolsOf(true);
+    const failedProtocols = protocolsOf(false);
+    const freshRows = pairIndexes.flatMap((index) => {
+      const result = results[index];
+      return result?.status === "fulfilled" && Array.isArray(result.value.rows) ? result.value.rows : [];
+    });
     setByChain((current) => {
       const next: ChainPools = { ...current };
-      if (solana.status === "fulfilled") next.solana = fresh.solana ?? [];
-      if (rhc.status === "fulfilled") next.robinhood = fresh.robinhood ?? [];
+      if (pairOk) {
+        const fresh = buildHomepagePools({ solana: freshRows as HomepageSolanaRow[] });
+        const kept = (current?.solana ?? []).filter((pool) => {
+          if (successfulProtocols.has(pool.protocol)) return false;
+          if (!rwaOk) return true;
+          return failedProtocols.has(pool.protocol);
+        });
+        const byKey = new Map<string, HomepagePool>();
+        for (const pool of kept) byKey.set(pool.key, pool);
+        for (const pool of fresh) byKey.set(pool.key, pool);
+        next.solana = [...byKey.values()];
+      }
+      const rhcResult = rhcIndex >= 0 ? results[rhcIndex] : undefined;
+      if (rhcResult?.status === "fulfilled") {
+        const pools = Array.isArray(rhcResult.value.rhc) ? rhcResult.value.rhc : [];
+        next.robinhood = buildHomepagePools({ rhc: pools as RhcPoolSummary[] });
+      }
       hasRows.current = Boolean(next.solana?.length || next.robinhood?.length);
       return next;
     });
-    if (solana.status === "fulfilled" && solana.value.tokenIcons) setIcons(solana.value.tokenIcons);
+    const rwaResult = rwaIndex >= 0 ? results[rwaIndex] : undefined;
+    if (rwaResult?.status === "fulfilled" && rwaResult.value.icons) setIcons(rwaResult.value.icons);
     setUpdated((current) => {
       const next = new Map(current.map((entry) => [entry.chain, entry]));
-      if (solana.status === "fulfilled" && solana.value.fetchedAt)
-        next.set("solana", { chain: "solana", fetchedAt: solana.value.fetchedAt, stale: solana.value.freshness?.stale ?? false });
-      if (rhc.status === "fulfilled" && rhc.value.fetchedAt)
-        next.set("robinhood", { chain: "robinhood", fetchedAt: rhc.value.fetchedAt, stale: rhc.value.snapshot?.stale ?? false });
+      results.forEach((result) => {
+        if (result.status !== "fulfilled") return;
+        for (const entry of result.value.updated ?? []) next.set(entry.chain, entry);
+      });
       return (["solana", "robinhood"] as const).flatMap((chain) => next.get(chain) ?? []);
     });
     setError(null);

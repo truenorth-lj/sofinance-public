@@ -21,6 +21,7 @@ export type { NativeAprRun, NativeAprRunStats, NativeAprRunInput, PreparedAprPoo
 export const readLpObservations: typeof dexRegistry.readLpObservations = (id, ...args) => dexRegistry.readLpObservations(id, ...args);
 export const readLpExitPreview: typeof dexRegistry.readLpExitPreview = (id, ...args) => dexRegistry.readLpExitPreview(id, ...args);
 export const protocolPoolReadPolicyFor: typeof dexRegistry.protocolPoolReadPolicyFor = (id) => dexRegistry.protocolPoolReadPolicyFor(id);
+export const enabledPublicPoolDiscoveries: typeof dexRegistry.enabledPublicPoolDiscoveries = () => dexRegistry.enabledPublicPoolDiscoveries();
 export const readProtocolPools: typeof dexRegistry.readProtocolPools = (id) => dexRegistry.readProtocolPools(id);
 export const readProtocolRangeApr: typeof dexRegistry.readProtocolRangeApr = (id, poolId) => dexRegistry.readProtocolRangeApr(id, poolId);
 export const evmPositionReadPolicyFor: typeof dexRegistry.evmPositionReadPolicyFor = (id) => dexRegistry.evmPositionReadPolicyFor(id);

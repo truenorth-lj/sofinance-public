@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { PoolRangeAprPayload } from "@/lib/range-apr/types";
-import { loadPoolRangeApr } from "./pool-range-apr-client";
+import { loadPoolRangeApr, type RangeAprProtocol } from "./pool-range-apr-client";
 import { aprSnapshotExpired } from "@/lib/rwa-freshness";
 
 export type PoolRangeAprState =
@@ -14,10 +14,13 @@ export type PoolRangeAprState =
 const DEGRADED_RETRY_MS = 20_000;
 const MAX_DEGRADED_RETRIES = 4;
 
-type Settled = { poolId: string; result: { data: PoolRangeAprPayload } | { message: string } };
+type Settled = { poolId: string; protocol: RangeAprProtocol; result: { data: PoolRangeAprPayload } | { message: string } };
 
-/** Loads the per-pool range APR payload (cached and de-duplicated in `pool-range-apr-client`). */
-export function usePoolRangeApr(poolId: string | null, refreshKey?: number): PoolRangeAprState {
+/**
+ * Loads the per-pool range APR payload (cached and de-duplicated in `pool-range-apr-client`).
+ * `protocol` selects the venue route. Omit it for the Raydium saved snapshot (`/api/pool-range-apr`).
+ */
+export function usePoolRangeApr(poolId: string | null, refreshKey?: number, protocol: RangeAprProtocol = "raydium-clmm"): PoolRangeAprState {
   const [settled, setSettled] = useState<Settled | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [now, setNow] = useState(Date.now);
@@ -27,16 +30,16 @@ export function usePoolRangeApr(poolId: string | null, refreshKey?: number): Poo
     let cancelled = false;
     // Deferred like the other data hooks so state is never set synchronously inside the effect.
     const timer = window.setTimeout(() => {
-      loadPoolRangeApr(poolId).then(
-        (data) => { if (!cancelled) setSettled({ poolId, result: { data } }); },
+      loadPoolRangeApr(poolId, protocol).then(
+        (data) => { if (!cancelled) setSettled({ poolId, protocol, result: { data } }); },
         (error: unknown) => {
           if (!cancelled) {
             setSettled((previous) => {
-              if (previous?.poolId === poolId && "data" in previous.result && previous.result.data.freshness) {
+              if (previous?.poolId === poolId && previous.protocol === protocol && "data" in previous.result && previous.result.data.freshness) {
                 const data = previous.result.data;
-                return { poolId, result: { data: { ...data, freshness: { ...data.freshness!, stale: true, lastAttemptStatus: "error" } } } };
+                return { poolId, protocol, result: { data: { ...data, freshness: { ...data.freshness!, stale: true, lastAttemptStatus: "error" } } } };
               }
-              return { poolId, result: { message: error instanceof Error ? error.message : "Range APR estimate unavailable" } };
+              return { poolId, protocol, result: { message: error instanceof Error ? error.message : "Range APR estimate unavailable" } };
             });
           }
         },
@@ -46,7 +49,7 @@ export function usePoolRangeApr(poolId: string | null, refreshKey?: number): Poo
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [poolId, attempt, refreshKey]);
+  }, [poolId, protocol, attempt, refreshKey]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -68,7 +71,7 @@ export function usePoolRangeApr(poolId: string | null, refreshKey?: number): Poo
   }, [degraded, attempt]);
 
   if (!poolId) return { status: "idle" };
-  if (!settled || settled.poolId !== poolId) return { status: "loading" };
+  if (!settled || settled.poolId !== poolId || settled.protocol !== protocol) return { status: "loading" };
   if ("data" in settled.result && aprSnapshotExpired(settled.result.data, now)) {
     return { status: "error", message: "Saved APR data is delayed. Refresh to reload." };
   }
