@@ -1,7 +1,6 @@
 import "@/lib/engine-host";
 import { uiPriceBPerAFromTick } from "@sofinance/engine/position-performance-math";
-
-const DEFAULT_NEAR_EDGE_FRACTION = 0.1;
+import { NEAR_EDGE_RANGE_FRACTION } from "@/lib/near-edge-fraction";
 
 export type RangeSide = "below" | "inside" | "above";
 
@@ -45,7 +44,7 @@ export function rangeStatusFromPrice(input: {
   else rangeSide = "inside";
 
   const width = priceUpper - priceLower;
-  const band = width * (input.nearEdgeFraction ?? DEFAULT_NEAR_EDGE_FRACTION);
+  const band = width * (input.nearEdgeFraction ?? NEAR_EDGE_RANGE_FRACTION);
   const distLower = price - priceLower;
   const distUpper = priceUpper - price;
   let nearEdge = false;

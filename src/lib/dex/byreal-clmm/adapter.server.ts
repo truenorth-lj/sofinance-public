@@ -31,7 +31,7 @@ import { positionPerformanceOf } from "../performance-report";
 
 export type ByrealClmmNative = {
   positionMint: string; positionAccount: string; poolId: string; mintA: string; mintB: string;
-  tickLower: number; tickUpper: number; tickCurrent: number; liquidity: string;
+  tickLower: number; tickUpper: number; tickCurrent: number; tickSpacing: number; liquidity: string;
 };
 
 export type ByrealAdapterOptions = {
@@ -94,7 +94,7 @@ function unified(row: ByrealPositionRow, pool: ByrealPoolSnapshot, fees: { a: bi
   const native: ByrealClmmNative = {
     positionMint: row.positionMint, positionAccount: row.positionAccount, poolId: pool.poolId,
     mintA: pool.state.mint0, mintB: pool.state.mint1, tickLower: row.position.tickLower, tickUpper: row.position.tickUpper,
-    tickCurrent: pool.state.tickCurrent, liquidity: row.position.liquidity.toString(),
+    tickCurrent: pool.state.tickCurrent, tickSpacing: pool.state.tickSpacing, liquidity: row.position.liquidity.toString(),
   };
   return {
     key: positionKey(SOURCE, row.positionMint), source: SOURCE, chain: "solana", nativeId: row.positionMint, poolId: pool.poolId,

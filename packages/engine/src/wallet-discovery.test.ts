@@ -58,6 +58,7 @@ function pool(mintA: PublicKey, mintB: PublicKey) {
   mintA.toBuffer().copy(data, PoolInfoLayout.offsetOf("mintA"));
   mintB.toBuffer().copy(data, PoolInfoLayout.offsetOf("mintB"));
   data.writeBigUInt64LE(1n, PoolInfoLayout.offsetOf("sqrtPriceX64") + 8);
+  data.writeUInt16LE(60, PoolInfoLayout.offsetOf("tickSpacing"));
   return data;
 }
 
@@ -121,7 +122,7 @@ describe("discoverWallet", () => {
     expect(result.positions).toContainEqual(expect.objectContaining({ positionMint: nft.toBase58(), poolId: poolKey.toBase58(),
       mintA: mintA.toBase58(), mintB: mintB.toBase58(), tickLower: -100, tickUpper: 100,
       rangeSide: "inside", liquidity: "10", decimalsA: expect.any(Number), decimalsB: expect.any(Number),
-      feeTierBps: null, symbolA: "HOODx", symbolB: "HOOD" }));
+      feeTierBps: null, symbolA: "HOODx", symbolB: "HOOD", tickSpacing: 60 }));
     expect(result.assets.find((asset) => asset.mint === input.toBase58())).toMatchObject({
       balance: "2000000", totalBalance: "5000000", eligible: true, account: ata.toBase58(),
     });

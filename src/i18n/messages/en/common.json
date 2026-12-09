@@ -1,3 +1,17 @@
 {
-  "language": "Language"
+  "language": "Language",
+  "positionHealth": {
+    "outOfRangeAbove": "Price {price} is above your range ({lower}–{upper})",
+    "outOfRangeBelow": "Price {price} is below your range ({lower}–{upper})",
+    "nearEdgeAbove": "Near the upper edge ({distancePct}% of the range width)",
+    "nearEdgeBelow": "Near the lower edge ({distancePct}% of the range width)",
+    "narrowCoverage": "Only {coverage}% of recent prices covered",
+    "deadPool": "Low activity: TVL ${tvl}, fees ${fees}/24h",
+    "betterPool": "{protocol} has {ratio}x higher fee activity",
+    "suggestedRange": "Suggested range: {lower}–{upper}",
+    "rebalance": "Rebalance",
+    "viewAlternative": "View alternative",
+    "coverage": "Covered {coverage}% of last {period}",
+    "historicalCoverage": "Would cover {coverage}% of recent prices"
+  }
 }
