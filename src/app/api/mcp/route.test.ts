@@ -148,7 +148,7 @@ describe("JSON-RPC envelope", () => {
 
   it("initialize and ping are public", async () => {
     const init = await send({ jsonrpc: "2.0", id: 1, method: "initialize" });
-    expect(init.json.result).toMatchObject({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "sofinance-mcp-server", version: "0.3.0" } });
+    expect(init.json.result).toMatchObject({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "sofinance-mcp-server", version: "0.3.1" } });
     expect(init.json.result.instructions).toContain("pools_list and pool_get_range_apr");
     expect((await send({ jsonrpc: "2.0", id: 2, method: "ping" })).json).toEqual({ jsonrpc: "2.0", id: 2, result: {} });
   });

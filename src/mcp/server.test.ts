@@ -53,7 +53,7 @@ describe("stdio MCP server", () => {
   });
 
   it("identifies itself", () => {
-    expect(client.getServerVersion()).toMatchObject({ name: "sofinance-mcp-server", version: "0.3.0" });
+    expect(client.getServerVersion()).toMatchObject({ name: "sofinance-mcp-server", version: "0.3.1" });
     expect(client.getServerCapabilities()).toMatchObject({ tools: {} });
   });
 

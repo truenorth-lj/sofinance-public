@@ -13,5 +13,10 @@ describe("/server.json", () => {
     expect(await response.json()).toEqual(onDisk);
     expect(onDisk.description.length).toBeLessThanOrEqual(100);
     expect(onDisk.description).toMatch(/Raydium and Meteora/);
+    expect(onDisk.version).toBe("0.3.1");
+    expect(onDisk.repository).toEqual({
+      url: "https://github.com/truenorth-lj/sofinance-public",
+      source: "github",
+    });
   });
 });
