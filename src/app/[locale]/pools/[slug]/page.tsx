@@ -1,9 +1,11 @@
+import { unstable_noStore as noStore } from "next/cache";
 import { notFound } from "next/navigation";
 import { PublicPoolPage } from "@/components/public-pool-page";
 import { PublicPoolPageFallback } from "@/components/public-pool-page-fallback";
 import { aprLookupFrom, snapshotFailedToLoadAprs } from "@/lib/homepage-pools";
 import { loadHomepagePoolsSnapshot } from "@/lib/homepage-pools-snapshot";
 import { serializeJsonLd } from "@/lib/json-ld";
+import { poolsCopy } from "@/lib/pools-copy";
 import { isLocale, type Locale } from "@/i18n/config";
 import {
   findPublicPoolPageModel,
@@ -24,7 +26,11 @@ async function modelFor(params: PageProps["params"]) {
   const locale: Locale = isLocale(raw) ? raw : "en";
   const snapshot = await loadHomepagePoolsSnapshot();
   const found = findPublicPoolPageModel(snapshot, slug);
-  return { locale, slug, snapshotMissing: snapshot === null, model: found && localizedPoolPageModel(found, locale) };
+  const snapshotMissing = snapshot === null;
+  // A loaded snapshot that lacks this slug is a 404. Opt that response out of the 900s ISR cache so a miss
+  // during the first regeneration (for example a discovery timeout) is not served until the next window.
+  if (!snapshotMissing && !found) noStore();
+  return { locale, slug, snapshotMissing, model: found && localizedPoolPageModel(found, locale) };
 }
 
 export async function generateStaticParams() {
@@ -43,7 +49,12 @@ export async function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: PageProps) {
-  const { locale, model } = await modelFor(params);
+  const { locale, snapshotMissing, model } = await modelFor(params);
+  // The client fallback can still resolve the slug when the snapshot failed to load.
+  if (snapshotMissing) {
+    const copy = poolsCopy(locale);
+    return { title: copy.meta.title, description: copy.meta.description };
+  }
   if (!model) return { title: "Pool not found" };
   return publicPoolMetadata(model, locale);
 }

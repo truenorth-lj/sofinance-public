@@ -33,14 +33,16 @@ async function readSolana(): Promise<SolanaSource> {
 }
 
 /**
- * Venues whose public discovery is on. A saved store with no gateway (hermetic e2e, a store that cannot be
- * reached) keeps snapshot-backed venues and skips live RPC / indexer discovery.
+ * Venues whose public discovery is on. Production (store on, a database URL, no gateway) includes every
+ * enabled venue. Live Byreal is one `cachedDiscovery` read per regeneration, still behind the snapshot
+ * timeout, not a call per visitor. A store flag with neither a database URL nor a gateway (hermetic e2e)
+ * has nothing to read and must not open a live RPC, so only snapshot-backed venues are asked.
  */
 function discoveryIds(): readonly string[] {
   const config = getRwaConfig();
-  const savedStoreOnly = config.enabled && !config.gatewayUrl;
+  const unreachable = config.enabled && !config.gatewayUrl && !config.databaseUrl;
   return dexRegistry.enabledPublicPoolDiscoveries().filter((id) => {
-    if (!savedStoreOnly) return true;
+    if (!unreachable) return true;
     return protocolPoolReadPolicyFor(id)?.snapshotBacked === true;
   });
 }

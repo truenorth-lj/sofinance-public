@@ -97,9 +97,13 @@ function addressSlugPart(address: string): string {
   return raw.slice(-6) || "pool";
 }
 
+/** Integer tiers stay `25bps`. A fraction keeps hundredths (`0.5` → `0p5bps`) so it cannot share `1bps`. */
 function feeSlugPart(pool: Pick<UnifiedPool, "feeTierBps" | "poolAddress">): string {
-  if (typeof pool.feeTierBps === "number" && Number.isFinite(pool.feeTierBps) && pool.feeTierBps >= 0) {
-    return `${Math.round(pool.feeTierBps)}bps`;
+  const bps = pool.feeTierBps;
+  if (typeof bps === "number" && Number.isFinite(bps) && bps >= 0) {
+    const shown = Math.round(bps * 100) / 100;
+    const text = Number.isInteger(shown) ? String(shown) : shown.toFixed(2).replace(/0+$/, "").replace(".", "p");
+    return `${text}bps`;
   }
   return addressSlugPart(pool.poolAddress);
 }

@@ -11,11 +11,11 @@ const backend = vi.hoisted(() => ({
   enabled: false, solana: vi.fn(), rhc: vi.fn(), solanaApr: vi.fn(), rhcApr: vi.fn(),
   discoveries: vi.fn((): string[] => ["uniswap-v4-rhc"]),
   pools: vi.fn(), policy: vi.fn(), rangeApr: vi.fn(),
-  storeEnabled: false, gatewayUrl: undefined as string | undefined,
+  storeEnabled: false, gatewayUrl: undefined as string | undefined, databaseUrl: undefined as string | undefined,
 }));
 vi.mock("@/lib/rwa-store", () => ({ getRwaPairs: backend.solana, getPoolAprSnapshot: backend.solanaApr }));
 vi.mock("@/lib/rhc-snapshot", () => ({ getRhcPoolsSnapshot: backend.rhc, getRhcAprSnapshot: backend.rhcApr }));
-vi.mock("@/lib/config/rwa-env", () => ({ getRwaConfig: () => ({ enabled: backend.storeEnabled, gatewayUrl: backend.gatewayUrl }) }));
+vi.mock("@/lib/config/rwa-env", () => ({ getRwaConfig: () => ({ enabled: backend.storeEnabled, gatewayUrl: backend.gatewayUrl, databaseUrl: backend.databaseUrl }) }));
 vi.mock("@/lib/dex", () => ({
   dexRegistry: { enabledPublicPoolDiscoveries: () => backend.discoveries() },
   protocolPoolReadPolicyFor: (id: string) => backend.policy(id),
@@ -33,7 +33,7 @@ const spcxRow = (poolAddress: string, protocol: string, tvlUsd: number) => ({
 });
 
 beforeEach(() => {
-  vi.resetAllMocks(); backend.enabled = false; backend.storeEnabled = false; backend.gatewayUrl = undefined;
+  vi.resetAllMocks(); backend.enabled = false; backend.storeEnabled = false; backend.gatewayUrl = undefined; backend.databaseUrl = undefined;
   backend.discoveries.mockReturnValue(["uniswap-v4-rhc"]);
   backend.policy.mockImplementation((id: string) => ({ snapshotBacked: id === "uniswap-v4-rhc", rangeAprUnavailableMessage: "" }));
   backend.pools.mockImplementation((id: string) => (id === "uniswap-v4-rhc" ? backend.rhc() : Promise.resolve(null)));
@@ -120,7 +120,24 @@ it("keeps the Byreal pool and omits its 7d APR when the range-APR read fails", a
   expect(backend.solanaApr).not.toHaveBeenCalledWith(BYREAL_POOL);
 });
 
-it("skips live discovery when the saved store has no gateway", async () => {
+it("includes Byreal when the store is on, the gateway is unset, and a database URL is set", async () => {
+  const at = new Date().toISOString();
+  backend.storeEnabled = true;
+  backend.databaseUrl = "postgres://rwa.internal/sofinance";
+  backend.solana.mockResolvedValue({ fetchedAt: at, pairs: [spcxRow("raydium-spcx", "raydium-clmm", 200_000)] });
+  backend.discoveries.mockReturnValue(["uniswap-v4-rhc", "byreal-clmm"]);
+  backend.pools.mockImplementation((id: string) => {
+    if (id === "uniswap-v4-rhc") return backend.rhc();
+    if (id === "byreal-clmm") return Promise.resolve({ protocol: "byreal-clmm", pairs: [spcxRow(BYREAL_POOL, "byreal-clmm", 34_720)], fetchedAt: at });
+    return Promise.resolve(null);
+  });
+  const snapshot = await loadHomepagePoolsSnapshot();
+  expect(backend.pools).toHaveBeenCalledWith("byreal-clmm");
+  expect(snapshot!.pools.some((pool) => pool.poolAddress === BYREAL_POOL && pool.protocol === "byreal-clmm")).toBe(true);
+  expect(listPublicPoolPageModels(snapshot).map((page) => page.slug)).toContain("spcx-spcxx-byreal");
+});
+
+it("skips live discovery when the store is on and neither a database nor a gateway is configured", async () => {
   backend.storeEnabled = true;
   backend.discoveries.mockReturnValue(["uniswap-v4-rhc", "byreal-clmm"]);
   const snapshot = await loadHomepagePoolsSnapshot();

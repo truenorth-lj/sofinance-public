@@ -6,6 +6,7 @@ import { PublicPoolPage } from "@/components/public-pool-page";
 import { usePoolSources } from "@/components/unified-pools/use-pool-sources";
 import type { Locale } from "@/i18n/config";
 import type { HomepagePoolsSnapshot } from "@/lib/homepage-pools";
+import { poolsCopy } from "@/lib/pools-copy";
 import { findPublicPoolPageModel, localizedPoolPageModel } from "@/lib/public-pool-pages";
 import { unifiedPoolFlags } from "@/lib/unified-pools/flags";
 import { rhcPool, solanaPool, type RhcPoolSummary, type SolanaPoolRow } from "@/lib/unified-pools/rows";
@@ -33,7 +34,7 @@ export function PublicPoolPageFallback({ slug, locale }: { slug: string; locale:
     return page ? localizedPoolPageModel(page, locale) : undefined;
   }, [loaded, loading, slug, locale]);
 
-  if (loading || model === null) return <p className="p-8 text-sm text-cream">Loading pool data…</p>;
+  if (loading || model === null) return <p className="p-8 text-sm text-cream">{poolsCopy(locale).detail.loading}</p>;
   if (!model) notFound();
   return <PublicPoolPage model={model} locale={locale} />;
 }

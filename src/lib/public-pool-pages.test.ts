@@ -78,6 +78,14 @@ describe("public pool slugs", () => {
     expect([...slugs.values()]).not.toContain("tsla-tslax");
     expect(new Set(slugs.values()).size).toBe(3);
   });
+
+  it("keeps a fractional fee tier off the integer tier's slug", () => {
+    const half = pool({ key: "solana:spcx-half", protocol: "byreal-clmm", poolAddress: "half", symbolA: "SPCX", symbolB: "SPCXx", feeTierBps: 0.5 });
+    const one = pool({ key: "solana:spcx-one", protocol: "byreal-clmm", poolAddress: "one", symbolA: "SPCX", symbolB: "SPCXx", feeTierBps: 1 });
+    const slugs = assignPublicPoolSlugs([half, one]);
+    expect(slugs.get(half.key)).toBe("spcx-spcxx-byreal-0p5bps");
+    expect(slugs.get(one.key)).toBe("spcx-spcxx-byreal-1bps");
+  });
 });
 
 describe("public pool page models", () => {

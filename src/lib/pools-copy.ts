@@ -67,6 +67,7 @@ export type PoolsCopy = {
     home: string; title: (pair: string, dex: string) => string; subline: (chain: string, dex: string, feeTier: string) => string;
     metaTitle: (title: string, chain: string, feeTier: string | null) => string; metaDescription: (pair: string, dex: string, chain: string, curated: boolean) => string;
     facts: string; pair: string; tokens: string; chain: string; dex: string; feeTier: string; tvl: string; volume24h: string; apr: string; multiplier: string; allPools: string;
+    loading: string;
   };
   /** In-page range + fee-estimate preview on `/pools/[slug]`, opened by Calculate, no wallet required. */
   preview: {
@@ -150,7 +151,7 @@ const EN: PoolsCopy = {
       ? `${pair} liquidity pool on ${dex} (${chain}): TVL, 24h volume and an estimated 7-day fee APR. Not a prediction. Fee income can vary.`
       : `${pair} same-stock pool on ${dex} (${chain}): TVL, 24h volume and an estimated 7-day fee APR. Not a prediction. Fees not guaranteed.`,
     facts: "Pool facts", pair: "Pair", tokens: "Tokens", chain: "Chain", dex: "DEX", feeTier: "Fee tier", tvl: "TVL", volume24h: "24h volume", apr: "7d APR",
-    multiplier: "Share multiplier", allPools: "All pools",
+    multiplier: "Share multiplier", allPools: "All pools", loading: "Loading pool data…",
   },
   preview: {
     hint: "Preview the range and fee estimate first. You only need a wallet to open.",
@@ -229,7 +230,7 @@ const ZH_HANS: PoolsCopy = {
       ? `${dex}（${chain}）上的 ${pair} 流动性池：TVL、24h 交易量和估算的 7 天手续费 APR。不是预测。手续费收入会变化。`
       : `${dex}（${chain}）上的 ${pair} 同股票池：TVL、24h 交易量和估算的 7 天手续费 APR。不是预测。手续费不保证。`,
     facts: "流动性池信息", pair: "交易对", tokens: "代币", chain: "链", dex: "DEX", feeTier: "费率档位", tvl: "TVL", volume24h: "24h 交易量", apr: "7 天 APR",
-    multiplier: "股份乘数", allPools: "全部流动性池",
+    multiplier: "股份乘数", allPools: "全部流动性池", loading: "正在加载流动性池数据…",
   },
   preview: {
     hint: "可以先看区间和手续费估算，开仓时才需要连接钱包。",
