@@ -5,7 +5,7 @@ import type { HistoryWindow } from "@/lib/base-stock/historical-coverage";
 export const dynamic = "force-dynamic";
 
 const PUBLIC_ERROR = "Pool data is temporarily unavailable.";
-const POOL_ID = /^0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
+const POOL_OR_TICKER = /^(?:0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})|[A-Za-z][A-Za-z0-9]{0,6}(?:\.[A-Za-z])?c)$/;
 
 function publicMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
@@ -16,8 +16,8 @@ function publicMessage(error: unknown): string {
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const poolId = url.searchParams.get("poolId") ?? "";
-  if (!POOL_ID.test(poolId)) {
-    return Response.json({ error: "Pool id must be a 0x address or a 32-byte id." }, { status: 400, headers: NO_STORE_HEADERS });
+  if (!POOL_OR_TICKER.test(poolId)) {
+    return Response.json({ error: "Enter a pool id or a stock ticker such as NVDAc." }, { status: 400, headers: NO_STORE_HEADERS });
   }
   const windowRaw = url.searchParams.get("window") ?? "7d";
   if (windowRaw !== "7d" && windowRaw !== "30d") {

@@ -63,7 +63,7 @@ function fetcher(url: string, init?: RequestInit): Promise<Response> {
   if (init?.method === "POST") return Promise.resolve(new Response(JSON.stringify([{ id: 0, result: SYMBOL }])));
   if (url.includes("/ohlcv/")) return Promise.resolve(Response.json(ohlcv()));
   if (url.endsWith("page=1") && url.includes("aero-slipstream-base")) return Promise.resolve(Response.json(dexPage));
-  if (url.includes("query=NVDAc")) return Promise.resolve(Response.json(searchPage));
+  if (url.includes("query=nvdac")) return Promise.resolve(Response.json(searchPage));
   if (url.includes(V4)) return Promise.resolve(Response.json(detail));
   return Promise.resolve(Response.json({ data: [], included: [] }));
 }
@@ -73,16 +73,18 @@ const gate = new ThrottleGate({ minSpacingMs: 0, sleep: async () => {} });
 beforeEach(() => clearBaseStockCache());
 
 describe("base stock loader", () => {
-  it("lists indexed pools and fills a fee tier the search name left out", async () => {
+  it("lists indexed pools and leaves the fee empty until an on-chain read decodes", async () => {
     const listed = await listBaseStockPools({ fetcher: fetcher as typeof fetch, gate, rpcUrls: ["https://rpc.test/base"], minTvlUsd: 1000 });
     expect(listed.note).toBe("Fees not guaranteed");
     expect(listed.volumeWindow).toBe("24h");
     expect(listed.onchainCheck).toBe("matched");
     expect(listed.pools.some((pool) => pool.quote === "MEME")).toBe(false);
     expect(listed.pools.map((pool) => [pool.venue, pool.feeTier, pool.verification.onchainSymbol])).toEqual([
-      ["aerodrome-slipstream", "0.352%", "NVDAc"],
-      ["uniswap-v4", "0.3%", "NVDAc"],
+      ["aerodrome-slipstream", null, "NVDAc"],
+      ["uniswap-v4", null, "NVDAc"],
     ]);
+    const filtered = await listBaseStockPools({ token: "nvdac", fetcher: fetcher as typeof fetch, gate, rpcUrls: ["https://rpc.test/base"] });
+    expect(filtered.pools.map((pool) => pool.token)).toEqual(["NVDAc", "NVDAc"]);
   });
 
   it("suggests a range for one verified pool and a custom band", async () => {
@@ -92,13 +94,41 @@ describe("base stock loader", () => {
     });
     expect(suggestion.token).toBe("NVDAc");
     expect(suggestion.venue).toBe("uniswap-v4");
-    expect(suggestion.feeTier).toBe("0.3%");
+    expect(suggestion.feeTier).toBeNull();
     expect(suggestion.status).toBe("ready");
     expect(suggestion.priceUnit).toBe("USDC per 1 NVDAc");
+    expect(suggestion.currentPrice).toBeTypeOf("number");
     expect(suggestion.presets[1]?.name).toBe("Standard");
-    expect(suggestion.presets[1]?.label).toMatch(/^In range \d+% of past 7 days$/);
-    expect(suggestion.custom?.label).toMatch(/^In range \d+% of past 7 days$/);
+    expect(suggestion.presets[1]?.label).toMatch(/^In range \d+% of the past 7 days$/);
+    expect(suggestion.custom?.label).toMatch(/^In range \d+% of the past 7 days$/);
     expect(suggestion.session.offHours).toBeGreaterThan(0);
+  });
+
+  it("resolves a lowercase ticker to the highest-TVL verified pool", async () => {
+    const wdc = "0xb2000000000000000000008fde21a1f5c69fec0b";
+    const poolId = "0x8468bfd8a3c5bb04c44dabf3329d7902f340b12b";
+    const included = [token(wdc, "wdcc", "western-digital-corporation-coinbase-tokenized-stock"), token(USDC, "usdc", "usd-coin")];
+    const row = {
+      attributes: { address: poolId, name: "wdcc / USDC 0.049%", reserve_in_usd: "210000", volume_usd: { h24: "1000" } },
+      relationships: {
+        base_token: { data: { id: `base_${wdc}`, type: "token" } },
+        quote_token: { data: { id: `base_${USDC}`, type: "token" } },
+        dex: { data: { id: "aero-slipstream-base", type: "dex" } },
+      },
+    };
+    const wdccFetcher = (async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" }));
+      if (url.includes("/ohlcv/")) return Response.json(ohlcv());
+      if (url.includes("aero-slipstream-base") && url.includes("page=1")) return Response.json({ data: [row], included });
+      if (url.includes(poolId)) return Response.json({ data: row, included });
+      return Response.json({ data: [], included: [] });
+    }) as typeof fetch;
+    const suggestion = await suggestRangeForPool({
+      poolId: "wdcc", window: "7d", nowSeconds: END, fetcher: wdccFetcher, gate, rpcUrls: ["https://rpc.test/base"],
+    });
+    expect(suggestion.token).toBe("WDCc");
+    expect(suggestion.poolId).toBe(poolId);
+    expect(suggestion.status).toBe("ready");
   });
 
   it("rejects a pool the indexer does not tie to a Coinbase stock", async () => {

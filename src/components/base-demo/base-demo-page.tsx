@@ -148,6 +148,12 @@ export function BaseDemoView({
         {range ? (
           <div className="mt-4 flex flex-col gap-4">
             <p className="text-sm text-cream/70">{range.priceUnit}</p>
+            {range.center !== null || range.currentPrice !== null ? (
+              <p className="text-sm text-cream/80" data-testid="range-prices">
+                {range.center !== null ? `Centre ${price.format(range.center)} (average of included US-session closes). ` : ""}
+                {range.currentPrice !== null ? `Current price ${price.format(range.currentPrice)}.` : ""}
+              </p>
+            ) : null}
             {range.reason ? <p className="text-sm text-cream/80">{range.reason}</p> : null}
             <div className="grid gap-3 md:grid-cols-3">
               {range.presets.map((preset) => (

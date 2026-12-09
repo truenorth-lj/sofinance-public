@@ -31,10 +31,12 @@ describe("suggestFromCloses", () => {
     expect(result.status).toBe("ready");
     expect(result.session.includedHours).toBeGreaterThanOrEqual(MIN_SESSION_CLOSES);
     expect(result.session.offHours).toBeGreaterThan(0);
+    expect(result.currentPrice).toBe(candles.at(-1)?.close);
+    expect(result.center).toBeTypeOf("number");
     expect(result.presets.map((preset) => preset.name)).toEqual(["Tight", "Standard", "Wide"]);
     expect(result.presets.map((preset) => preset.targetCoverage)).toEqual([0.5, 0.8, 0.95]);
     for (const preset of result.presets) {
-      expect(preset.label).toMatch(/^In range \d+% of past 7 days$/);
+      expect(preset.label).toMatch(/^In range \d+% of the past 7 days$/);
       expect(preset.inRangeShare).toBeGreaterThanOrEqual(preset.targetCoverage - 1e-9);
       expect(preset.priceLower).toBeLessThanOrEqual(preset.priceUpper);
     }
@@ -49,7 +51,7 @@ describe("suggestFromCloses", () => {
       custom: { priceMin: 90, priceMax: 120 },
     });
     expect(result.status).toBe("ready");
-    expect(result.custom?.label).toMatch(/^In range \d+% of past 30 days$/);
+    expect(result.custom?.label).toMatch(/^In range \d+% of the past 30 days$/);
     expect(result.custom?.inRangeShare).toBeGreaterThan(0.9);
   });
 
@@ -63,7 +65,7 @@ describe("suggestFromCloses", () => {
   });
 
   it("rounds the published share to a whole percent", () => {
-    expect(inRangeLabel(0.804, "7d")).toBe("In range 80% of past 7 days");
-    expect(inRangeLabel(0.5, "30d")).toBe("In range 50% of past 30 days");
+    expect(inRangeLabel(0.804, "7d")).toBe("In range 80% of the past 7 days");
+    expect(inRangeLabel(0.5, "30d")).toBe("In range 50% of the past 30 days");
   });
 });

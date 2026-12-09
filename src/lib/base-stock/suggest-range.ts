@@ -16,7 +16,7 @@ export const COVERAGE_PRESETS = [
 
 export function inRangeLabel(share: number, window: HistoryWindow): string {
   const days = window === "7d" ? 7 : 30;
-  return `In range ${Math.round(share * 100)}% of past ${days} days`;
+  return `In range ${Math.round(share * 100)}% of the past ${days} days`;
 }
 
 export type SuggestInput = {
@@ -26,6 +26,15 @@ export type SuggestInput = {
   priceUnit: string;
   custom?: { priceMin: number; priceMax: number } | null;
 };
+
+function latestClose(candles: readonly HourlyClose[]): number | null {
+  let best: HourlyClose | null = null;
+  for (const candle of candles) {
+    if (!(candle.close > 0) || !Number.isFinite(candle.close)) continue;
+    if (!best || candle.time > best.time) best = candle;
+  }
+  return best?.close ?? null;
+}
 
 function emptySession(): RangeSuggestion["session"] {
   return {
@@ -48,6 +57,7 @@ export function suggestFromCloses(input: SuggestInput): RangeSuggestion {
     note: FEE_NOTE,
     priceUnit: input.priceUnit,
     center: null as number | null,
+    currentPrice: latestClose(input.candles),
     presets: [] as RangeBand[],
     custom: null as CustomRange | null,
     session: emptySession(),
@@ -90,5 +100,5 @@ export function suggestFromCloses(input: SuggestInput): RangeSuggestion {
       label: inRangeLabel(share, input.window),
     };
   });
-  return { status: "ready", reason: null, window: input.window, note: FEE_NOTE, priceUnit: input.priceUnit, center, presets, custom, session };
+  return { status: "ready", reason: null, window: input.window, note: FEE_NOTE, priceUnit: input.priceUnit, center, currentPrice: latestClose(input.candles), presets, custom, session };
 }

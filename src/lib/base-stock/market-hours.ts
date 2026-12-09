@@ -1,6 +1,7 @@
 /**
  * US equity regular session in America/New_York, plus a stale-NAV flag.
- * A regular-session hour whose close matches the previous hour is treated as a stuck NAV print.
+ * Early-close days end at 13:00. A regular-session hour whose close rounds to the same cent
+ * as the previous hour is treated as a stuck NAV print.
  */
 
 const WEEKDAY: Readonly<Record<string, number>> = {
@@ -9,6 +10,7 @@ const WEEKDAY: Readonly<Record<string, number>> = {
 
 const OPEN_MINUTE = 9 * 60 + 30;
 const CLOSE_MINUTE = 16 * 60;
+const EARLY_CLOSE_MINUTE = 13 * 60;
 
 export type SessionFlag = "regular" | "off-hours" | "stale-nav";
 
@@ -21,6 +23,7 @@ export type ClassifiedHour = {
 type NyParts = { year: number; month: number; day: number; weekday: number; minutes: number };
 
 const holidayCache = new Map<number, Set<string>>();
+const earlyCloseCache = new Map<number, Set<string>>();
 
 function parts(epochSeconds: number): NyParts {
   const formatted = new Intl.DateTimeFormat("en-US", {
@@ -87,11 +90,42 @@ function easter(year: number): { month: number; day: number } {
   return { month, day };
 }
 
+function addUtcDays(year: number, month: number, day: number, delta: number): { year: number; month: number; day: number } {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  date.setUTCDate(date.getUTCDate() + delta);
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+}
+
+/** 13:00 America/New_York close: Black Friday, July 3 when July 4 is a weekday, and Christmas Eve when Christmas is a weekday. */
+function earlyCloses(year: number): Set<string> {
+  const cached = earlyCloseCache.get(year);
+  if (cached) return cached;
+  const days = new Set<string>();
+  const thanksgiving = nthWeekday(year, 11, 4, 4);
+  const blackFriday = addUtcDays(year, thanksgiving.month, thanksgiving.day, 1);
+  if (blackFriday.year === year) days.add(ymd(blackFriday.year, blackFriday.month, blackFriday.day));
+  const july4 = new Date(Date.UTC(year, 6, 4));
+  if (july4.getUTCDay() >= 1 && july4.getUTCDay() <= 5) {
+    const eve = addUtcDays(year, 7, 4, -1);
+    if (eve.year === year) days.add(ymd(eve.year, eve.month, eve.day));
+  }
+  const christmas = new Date(Date.UTC(year, 11, 25));
+  if (christmas.getUTCDay() >= 1 && christmas.getUTCDay() <= 5) {
+    const eve = addUtcDays(year, 12, 25, -1);
+    const eveDate = new Date(Date.UTC(eve.year, eve.month - 1, eve.day));
+    if (eve.year === year && eveDate.getUTCDay() >= 1 && eveDate.getUTCDay() <= 5) days.add(ymd(eve.year, eve.month, eve.day));
+  }
+  earlyCloseCache.set(year, days);
+  return days;
+}
+
 function holidays(year: number): Set<string> {
   const cached = holidayCache.get(year);
   if (cached) return cached;
   const days = new Set<string>();
   observed(year, 1, 1, days);
+  // Jan 1 on a Saturday is observed the Friday before, which belongs to the previous calendar year.
+  observed(year + 1, 1, 1, days);
   observed(year, 6, 19, days);
   observed(year, 7, 4, days);
   observed(year, 12, 25, days);
@@ -114,15 +148,14 @@ function holidays(year: number): Set<string> {
 export function isRegularSessionHour(epochSeconds: number): boolean {
   const clock = parts(epochSeconds);
   if (clock.weekday === 0 || clock.weekday === 6) return false;
-  if (holidays(clock.year).has(ymd(clock.year, clock.month, clock.day))) return false;
-  return clock.minutes >= OPEN_MINUTE && clock.minutes < CLOSE_MINUTE;
+  const date = ymd(clock.year, clock.month, clock.day);
+  if (holidays(clock.year).has(date)) return false;
+  const close = earlyCloses(clock.year).has(date) ? EARLY_CLOSE_MINUTE : CLOSE_MINUTE;
+  return clock.minutes >= OPEN_MINUTE && clock.minutes < close;
 }
 
-const UNCHANGED = 1e-8;
-
 function sameClose(left: number, right: number): boolean {
-  const scale = Math.max(Math.abs(left), Math.abs(right), 1);
-  return Math.abs(left - right) / scale <= UNCHANGED;
+  return Math.round(left * 100) === Math.round(right * 100);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { FEE_NOTE } from "./copy";
 import type { ListedPool } from "./types";
-import { COINBASE_STOCK_ID, STOCK_SYMBOL, venueForDex } from "./venues";
+import { canonicalQuote, canonicalStockSymbol, COINBASE_STOCK_ID, venueForDex } from "./venues";
 
 export type GeckoToken = {
   address: string;
@@ -31,13 +31,6 @@ function numberOrNull(value: unknown): number | null {
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
-}
-
-export function feePctFromName(name: string): number | null {
-  const match = /(\d+(?:\.\d+)?)\s*%/.exec(name);
-  if (!match) return null;
-  const value = Number(match[1]);
-  return Number.isFinite(value) && value >= 0 && value < 100 ? value : null;
 }
 
 export function formatFeeTier(pct: number): string {
@@ -82,15 +75,14 @@ export function parseGeckoPoolPage(body: unknown, fallbackDexId?: string): { poo
     const name = typeof attributes.name === "string" ? attributes.name : "";
     if (!address || !name) continue;
     const volume = record(attributes.volume_usd);
-    const fromName = feePctFromName(name);
-    const fromAttribute = numberOrNull(attributes.pool_fee_percentage);
     pools.push({
       address,
       name,
       dexId: dexIdOf(relationships?.dex) ?? fallbackDexId ?? null,
       tvlUsd: numberOrNull(attributes.reserve_in_usd),
       volume24hUsd: numberOrNull(volume?.h24),
-      feePct: fromName ?? (fromAttribute !== null && fromAttribute >= 0 && fromAttribute < 100 ? fromAttribute : null),
+      // The percent in the pool name, and pool_fee_percentage, are not the swap fee.
+      feePct: null,
       baseTokenId: tokenId(relationships?.base_token),
       quoteTokenId: tokenId(relationships?.quote_token),
     });
@@ -103,7 +95,7 @@ function tokenKey(address: string): string {
 }
 
 export function isCoinbaseStock(token: GeckoToken): boolean {
-  return STOCK_SYMBOL.test(token.symbol) && COINBASE_STOCK_ID.test(token.coingeckoCoinId ?? "");
+  return canonicalStockSymbol(token.symbol) !== null && COINBASE_STOCK_ID.test(token.coingeckoCoinId ?? "");
 }
 
 export type AssembleInput = {
@@ -134,20 +126,23 @@ export function assembleListedPools(input: AssembleInput): ListedPool[] {
     if (!baseToken || !quoteToken) continue;
     const stock = isCoinbaseStock(baseToken) ? baseToken : isCoinbaseStock(quoteToken) ? quoteToken : null;
     const other = stock === baseToken ? quoteToken : stock === quoteToken ? baseToken : null;
-    if (!stock || !other) continue;
-    const onchain = input.onchainSymbols.get(tokenKey(stock.address));
-    if (onchain && onchain !== stock.symbol) continue;
+    const token = stock ? canonicalStockSymbol(stock.symbol) : null;
+    const quote = other ? canonicalQuote(other.symbol) : null;
+    if (!stock || !other || !token || !quote) continue;
+    const onchainRaw = input.onchainSymbols.get(tokenKey(stock.address));
+    const onchain = onchainRaw ? canonicalStockSymbol(onchainRaw) : null;
+    if (onchainRaw && onchain !== token) continue;
     const listed: ListedPool = {
-      token: stock.symbol,
+      token,
       tokenName: stock.name,
       tokenAddress: tokenKey(stock.address),
-      quote: other.symbol,
+      quote,
       quoteAddress: tokenKey(other.address),
       venue,
       dexId: pool.dexId!,
       poolId: tokenKey(pool.address),
-      feeTier: pool.feePct === null ? null : formatFeeTier(pool.feePct),
-      feeTierPct: pool.feePct,
+      feeTier: null,
+      feeTierPct: null,
       tvlUsd: pool.tvlUsd,
       volume24hUsd: pool.volume24hUsd,
       volumeWindow: "24h",

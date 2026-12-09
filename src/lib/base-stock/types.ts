@@ -60,7 +60,10 @@ export type RangeSuggestion = {
   window: HistoryWindow;
   note: string;
   priceUnit: string;
+  /** Average of the included US-session closes. This is the coverage centre, not the latest price. */
   center: number | null;
+  /** Newest hourly close in the series, shown beside the centre. */
+  currentPrice: number | null;
   presets: RangeBand[];
   custom: CustomRange | null;
   session: {

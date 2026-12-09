@@ -449,11 +449,11 @@ const TOOL_DEFINITIONS = {
     },
     list_base_stock_pools: {
         name: "list_base_stock_pools",
-        description: "List Coinbase tokenized-stock pools on Base mainnet (Aerodrome Slipstream and Uniswap v4) quoted in USDC, USDT, WETH, ETH or cbBTC. Each row has the token, venue, pool id, fee tier, TVL and 24h volume (labelled 24h). A pool is included only when GeckoTerminal's coingecko id is a Coinbase tokenized stock and, when the Base read succeeds, the on-chain symbol matches. Fees not guaranteed. Read-only. No wallet or token needed.",
+        description: "List Coinbase tokenized-stock pools on Base mainnet (Aerodrome Slipstream and Uniswap v4) quoted in USDC, USDT, WETH, ETH or cbBTC. Each row has the token, venue, pool id, on-chain fee tier, TVL and 24h volume (labelled 24h). A moving Aerodrome fee is labelled current fee, and a Uniswap v4 LP fee is labelled current. A pool is included only when GeckoTerminal's coingecko id is a Coinbase tokenized stock and, when the Base read succeeds, the on-chain symbol matches. Fees not guaranteed. Read-only. No wallet or token needed.",
         inputSchema: {
             type: "object",
             properties: {
-                token: { type: "string", description: "Optional ticker filter, e.g. NVDAc" },
+                token: { type: "string", description: "Optional ticker filter, e.g. NVDAc or wdcc. Case-insensitive, including BRK.Bc" },
                 minTvlUsd: { type: "number", description: "Minimum TVL in USD. Default 1000" },
             },
             required: [],
@@ -461,11 +461,11 @@ const TOOL_DEFINITIONS = {
     },
     suggest_range: {
         name: "suggest_range",
-        description: "Suggest a price range for one verified Base stock pool from cached hourly closes. Tight, Standard and Wide cover 50%, 80% and 95% of US-session closes over 7d (default) or 30d. The label reads \"In range X% of past 7 days\" (or 30 days). US market off-hours and stale Chainlink NAV hours are excluded and counted. Optional priceMin and priceMax return that custom range's coverage. Fees not guaranteed. Read-only. No wallet or token needed. A range from past closes, not a promise of future fees.",
+        description: "Suggest a price range for one verified Base stock pool from cached hourly closes. Tight, Standard and Wide cover 50%, 80% and 95% of US-session closes over 7d (default) or 30d. The label reads \"In range X% of the past 7 days\" (or 30 days). US market off-hours and stale Chainlink NAV hours are excluded and counted. Optional priceMin and priceMax return that custom range's coverage. Pass a pool id or a ticker such as wdcc. Fees not guaranteed. Read-only. No wallet or token needed. A range from past closes, not a promise of future fees.",
         inputSchema: {
             type: "object",
             properties: {
-                poolId: { type: "string", description: "Pool address or 32-byte Uniswap v4 pool id from list_base_stock_pools" },
+                poolId: { type: "string", description: "Pool address, 32-byte Uniswap v4 pool id, or a stock ticker such as NVDAc" },
                 window: { type: "string", enum: ["7d", "30d"], default: "7d", description: "Hourly-close window. Default 7d" },
                 priceMin: { type: "number", description: "Custom range lower price, quote per 1 base. Set with priceMax" },
                 priceMax: { type: "number", description: "Custom range upper price, quote per 1 base. Set with priceMin" },

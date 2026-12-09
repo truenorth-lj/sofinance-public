@@ -18,6 +18,18 @@ describe("US session hours", () => {
     expect(isRegularSessionHour(at(2026, 12, 25, 15, 0, -5))).toBe(false);
   });
 
+  it("closes early on Black Friday, July 3 and Christmas Eve, and observes New Year's when Jan 1 is a Saturday", () => {
+    expect(isRegularSessionHour(at(2026, 11, 27, 12, 30, -5))).toBe(true);
+    expect(isRegularSessionHour(at(2026, 11, 27, 13, 0, -5))).toBe(false);
+    expect(isRegularSessionHour(at(2025, 7, 3, 12, 30, -4))).toBe(true);
+    expect(isRegularSessionHour(at(2025, 7, 3, 13, 0, -4))).toBe(false);
+    expect(isRegularSessionHour(at(2025, 12, 24, 12, 30, -5))).toBe(true);
+    expect(isRegularSessionHour(at(2025, 12, 24, 13, 0, -5))).toBe(false);
+    expect(isRegularSessionHour(at(2026, 7, 3, 10, 0, -4))).toBe(false);
+    expect(isRegularSessionHour(at(2027, 12, 31, 15, 0, -5))).toBe(false);
+    expect(isRegularSessionHour(at(2028, 1, 3, 15, 0, -5))).toBe(true);
+  });
+
   it("flags an unchanged regular-session close as a stale NAV print and leaves off-hours alone", () => {
     const open = at(2026, 12, 9, 15, 0, -5);
     const previous = open - 3600;
@@ -29,5 +41,9 @@ describe("US session hours", () => {
       { time: night, close: 101 },
     ]);
     expect(classified.map((hour) => hour.flag)).toEqual(["regular", "stale-nav", "off-hours", "off-hours"]);
+    const first = at(2026, 12, 9, 14, 0, -5);
+    const second = at(2026, 12, 9, 15, 0, -5);
+    expect(classifyHours([{ time: first, close: 100.004 }, { time: second, close: 100.001 }]).map((hour) => hour.flag)).toEqual(["regular", "stale-nav"]);
+    expect(classifyHours([{ time: first, close: 100 }, { time: second, close: 100.02 }]).map((hour) => hour.flag)).toEqual(["regular", "regular"]);
   });
 });

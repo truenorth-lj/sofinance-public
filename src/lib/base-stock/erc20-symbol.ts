@@ -1,7 +1,8 @@
 /** `symbol()` selector. Public Base reads only; this never signs. */
 const SYMBOL_DATA = "0x95d89b41";
 
-const DEFAULT_RPC_URLS = ["https://mainnet.base.org", "https://base.publicnode.com", "https://base.drpc.org"] as const;
+export const BASE_RPC_URLS = ["https://mainnet.base.org", "https://base.publicnode.com", "https://base.drpc.org"] as const;
+const DEFAULT_RPC_URLS = BASE_RPC_URLS;
 
 function printable(bytes: string): string | null {
   const text = Buffer.from(bytes, "hex").toString("utf8").replace(/\0+$/g, "");
