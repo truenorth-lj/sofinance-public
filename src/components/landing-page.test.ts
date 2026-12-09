@@ -104,6 +104,7 @@ describe("landing page copy and routes", () => {
       "src/components/site-header.tsx",
       "src/components/site-footer.tsx",
       "content/blog/dex-evolution.md",
+      "content/blog/boxabl-bxbl-tokenized-stock-solana.md",
       "content/blog/bitcoin-quantum-scare-what-holders-can-do.md",
       "content/blog/titan-equities-onchain-pools-vs-sunrise-rfq.md",
       "content/blog/live-passive-market-making-share-denominated-alpha.md",

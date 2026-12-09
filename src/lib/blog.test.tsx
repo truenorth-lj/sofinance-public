@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { publicSitemapEntries, publicSitemapPaths, renderSitemapXml, toSitemapUrls } from "@/lib/public-sitemap";
 import BlogIndexPage from "@/app/[locale]/blog/page";
 import { BlogMarkdown } from "@/components/blog/blog-markdown";
+import { englishCopyViolations } from "@/i18n/lint/copy-rules";
+import { buildLlmsTxt } from "@/lib/llms-txt";
 import {
   BLOG_ORGANIZATION,
   blogArticleJsonLd,
@@ -363,11 +365,104 @@ describe("blog content", () => {
     });
   });
 
+  it("publishes the BOXABL article with a self canonical, sitemap lastmod, and the approved copy rules", async () => {
+    const slug = "boxabl-bxbl-tokenized-stock-solana";
+    const article = getBlogArticle(slug);
+    expect(article).not.toBeNull();
+    expect(articles[0]?.slug).toBe(slug);
+    expect(articles[1]?.slug).toBe("bitcoin-quantum-scare-what-holders-can-do");
+    expect(article?.title).toBe("BOXABL ($BXBL) lands on Solana: one share, two tokens");
+    expect(article?.description).toBe(
+      "Tokenized BOXABL (BXBL) is live on Solana via Sunrise, issued by Backpack Securities. With xStocks' BXBLx already onchain, one Nasdaq share now has two Solana tokens.",
+    );
+    expect(article?.datePublished).toBe("2026-12-09");
+    expect(article?.dateModified).toBe("2026-12-09");
+    expect(article?.faq).toEqual([]);
+    expect(article?.hero.src).toBe(`/blog/${slug}/hero.png`);
+    expect(article?.hero.alt).toMatch(/one share, two tokens on Solana/);
+    expect(article?.hero.alt).toMatch(/\$0\.793/);
+    expect(article?.hero.alt).toMatch(/\$0\.801/);
+    for (const text of [
+      "a tokenized version of its stock is live on Solana through Sunrise",
+      "Backpack Securities issues tokenized BXBL",
+      "backed one-for-one by an existing Nasdaq-listed BOXABL share",
+      "offered only outside the United States to eligible non-U.S. persons (Regulation S)",
+      "xStocks already lists **BXBLx**",
+      "BXBL at $0.793 and BXBLx at $0.801",
+      "a liquidity position between them can collect trading fees",
+      "hold the stock, collect the fees",
+      "Not investment advice.",
+    ]) {
+      expect(article?.body, text).toContain(text);
+    }
+    expect(article?.body).not.toMatch(/\bAPR\b/);
+    expect(article?.body).not.toMatch(/\bLJ\b/);
+    const copy = [article!.title, article!.description, article!.hero.alt, article!.body].join("\n");
+    const stripped = copy.replaceAll("Fees not guaranteed", "");
+    for (const word of ["yield", "apy", "earn", "backtest", "guaranteed", "open source", "auto-rebalance", "re-center", "auto-manage", "passive income", "risk-free", "zero fees", "回測"]) {
+      expect(stripped.toLowerCase(), word).not.toContain(word.toLowerCase());
+    }
+    expect(englishCopyViolations(copy)).toEqual([]);
+    expect(copy).not.toMatch(/\b(LJ|Taiwan|Taipei|Asia)\b/);
+    expect(copy).not.toMatch(/UTC\+8/);
+    expect(getPublicPngSize(article!.hero.src)).toEqual({ width: 1600, height: 900 });
+    expect(publicSitemapPaths()).toContain(`/blog/${slug}`);
+    expect(buildLlmsTxt()).toContain(`[Blog: ${article!.title}](https://sofinancelab.xyz/blog/${slug}): ${article!.description}`);
+    expect(publicSitemapEntries().find((entry) => entry.path === `/blog/${slug}`)).toMatchObject({
+      lastModified: "2026-12-09",
+      changeFrequency: "monthly",
+    });
+    const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
+    const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
+    expect(block).toBeTruthy();
+    expect(block!.indexOf("<lastmod>2026-12-09</lastmod>")).toBeGreaterThan(block!.indexOf("</loc>"));
+    expect(block!.indexOf("<changefreq>monthly</changefreq>")).toBeGreaterThan(block!.indexOf("<lastmod>"));
+    expect(block).not.toContain("xhtml:link");
+    const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
+    expect(html).toContain("<ul");
+    expect(html).toContain("Backpack Securities issues tokenized BXBL");
+    expect(html).toContain("$0.793");
+    const index = renderToStaticMarkup(await BlogIndexPage({ params: Promise.resolve({ locale: "en" }) }));
+    expect(index).toContain(`href="/blog/${slug}"`);
+    expect(index).toContain(article!.title);
+    expect(index).toContain(article!.description);
+    const metadata = blogArticleMetadata(article!);
+    expect(metadata.alternates).toEqual({
+      canonical: `https://sofinancelab.xyz/blog/${slug}`,
+    });
+    expect(metadata.description).toBe(article!.description);
+    expect(metadata.openGraph).toMatchObject({
+      type: "article",
+      url: `https://sofinancelab.xyz/blog/${slug}`,
+      images: [
+        {
+          url: `https://sofinancelab.xyz/blog/${slug}/hero.png`,
+          alt: article!.hero.alt,
+          width: 1600,
+          height: 900,
+        },
+      ],
+    });
+    expect(blogArticleJsonLd(article!)).toMatchObject({
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          headline: article!.title,
+          datePublished: "2026-12-09",
+          dateModified: "2026-12-09",
+          author: { "@type": "Organization", name: "SoFinance" },
+          publisher: { "@type": "Organization", name: "SoFinance" },
+          mainEntityOfPage: { "@id": `https://sofinancelab.xyz/blog/${slug}` },
+        },
+        { "@type": "BreadcrumbList" },
+      ],
+    });
+  });
+
   it("publishes the BTC quantum article with a self canonical, sitemap lastmod, the approved copy rules and its sources", async () => {
     const slug = "bitcoin-quantum-scare-what-holders-can-do";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
-    expect(articles[0]?.slug).toBe(slug);
     expect(article?.title).toBe("BTC's Quantum Scare: What's Confirmed, What's Rumor, and What Holders Can Do");
     expect(article!.description.length).toBeLessThan(155);
     expect(article?.datePublished).toBe("2026-12-05");
