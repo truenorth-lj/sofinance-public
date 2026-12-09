@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/i18n/locale-context";
 import { chineseCopyViolations, englishCopyViolations } from "@/i18n/lint/copy-rules";
+import { getT } from "@/i18n/server";
+import { CANONICAL_SITE_URL } from "@/lib/public-urls";
 import { OG_IMAGE } from "@/lib/seo";
 import {
   COINGECKO_MCP_CLAUDE,
@@ -134,5 +136,56 @@ describe("/mcp intro", () => {
     expect(zh.alternates).toEqual({ ...en.alternates, canonical: "/zh-hans/mcp" });
     expect(en.openGraph).toMatchObject({ images: [{ url: OG_IMAGE.url, width: 1200, height: 630 }] });
     expect(zh.title).toEqual({ absolute: "SoFinance CoinGecko RWA MCP" });
+  });
+
+  it("ships SoftwareApplication and BreadcrumbList JSON-LD and leaves canonical and hreflang unchanged", async () => {
+    const banned = /backtest|\bearn(?:s|ed|ing)?\b|\byields?\b|\bAPY\b|guaranteed|open source|auto-rebalance|免费|收益率|保证/i;
+    const blocks = (html: string) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+    const cases = [
+      { html: enHtml, locale: "en" as const, url: `${CANONICAL_SITE_URL}/mcp`, home: "Home" },
+      { html: zhHtml, locale: "zh-hans" as const, url: `${CANONICAL_SITE_URL}/zh-hans/mcp`, home: "首页" },
+    ];
+
+    for (const { html, locale, url, home } of cases) {
+      const found = blocks(html);
+      expect(found, locale).toHaveLength(1);
+      const jsonLd = JSON.parse(found[0]![1]!.replace(/\\u003c/g, "<"));
+      expect(jsonLd["@context"]).toBe("https://schema.org");
+      const graph = jsonLd["@graph"] as Record<string, unknown>[];
+      expect(graph.map((node) => node["@type"])).toEqual(["SoftwareApplication", "BreadcrumbList"]);
+      const copy = getT(locale, "mcp");
+      expect(graph[0]).toMatchObject({
+        "@type": "SoftwareApplication",
+        name: copy("metaTitle"),
+        description: copy("metaDescription"),
+        url,
+        applicationCategory: "DeveloperApplication",
+        operatingSystem: "Any",
+        inLanguage: locale === "en" ? "en" : "zh-Hans",
+      });
+      expect(graph[0]).not.toHaveProperty("offers");
+      expect(JSON.stringify(graph[0])).not.toMatch(/"price"|"priceCurrency"/);
+      expect(visible(html)).toContain(copy("metaTitle"));
+      expect(visible(html)).toContain(copy("metaDescription"));
+      expect(graph[1]).toEqual({
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: home, item: CANONICAL_SITE_URL },
+          { "@type": "ListItem", position: 2, name: "MCP", item: url },
+        ],
+      });
+      expect(JSON.stringify(jsonLd)).not.toMatch(banned);
+      expect(html).toContain('type="application/ld+json"');
+      expect(html).toContain('"@type":"SoftwareApplication"');
+      expect(html).toContain('"@type":"BreadcrumbList"');
+    }
+
+    const en = await generateMetadata(enParams);
+    const zh = await generateMetadata(zhParams);
+    expect(en.alternates).toEqual({
+      canonical: "/mcp",
+      languages: { en: "/mcp", "zh-Hans": "/zh-hans/mcp", "x-default": "/mcp" },
+    });
+    expect(zh.alternates).toEqual({ ...en.alternates, canonical: "/zh-hans/mcp" });
   });
 });
