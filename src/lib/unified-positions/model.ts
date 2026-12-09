@@ -126,6 +126,19 @@ export function parsePositionKey(value: string | null | undefined): { source: Po
   return source && nativeId ? { source, nativeId } : null;
 }
 
+/**
+ * One key for looking a position up, shared by the Portfolio row map and the Compound all checklist.
+ * A key that parses is rebuilt from its canonical source and native id, so every venue is keyed the same way.
+ * When the key itself does not parse, `fallback` (the position's source and native id) builds it.
+ */
+export function canonicalPositionLookupKey(key: string, fallback?: { source: string; nativeId: string }): string {
+  const parsed = parsePositionKey(key);
+  if (parsed) return positionKey(parsed.source, parsed.nativeId);
+  const source = normalizePositionSource(fallback?.source);
+  if (source && fallback?.nativeId) return positionKey(source, fallback.nativeId);
+  return key;
+}
+
 /** True when two keys name the same position. */
 export function positionKeysEqual(a: string, b: string): boolean {
   const left = parsePositionKey(a);

@@ -275,4 +275,20 @@ describe("compound-all runner: Phase B overlap confirm", () => {
     expect(state.phase).toBe("finished");
     expect(statuses(state)).toEqual(["done", "done"]);
   });
+
+  it("completes a multi-position run across Raydium, Meteora, Orca and Byreal", async () => {
+    const inputs: CompoundAllRowInput[] = [
+      { key: "raydium-clmm:r1", dex: "raydium-clmm", flow: "native-harvest", positionId: "r1" },
+      { key: "meteora-dlmm:m1", dex: "meteora-dlmm", flow: "registry", positionId: "m1" },
+      { key: "orca-whirlpool:o1", dex: "orca-whirlpool", flow: "registry", positionId: "o1" },
+      { key: "byreal-clmm:b1", dex: "byreal-clmm", flow: "registry", positionId: "b1" },
+    ];
+    const h = harness(inputs);
+    const finished = h.runner.start(); await flush();
+    for (const sig of ["r", "m", "o", "b"]) await h.done(sig);
+    const state = await finished;
+    expect(h.prepares).toEqual(["raydium-clmm:r1", "meteora-dlmm:m1", "orca-whirlpool:o1", "byreal-clmm:b1"]);
+    expect(statuses(state)).toEqual(["done", "done", "done", "done"]);
+    expect(state.phase).toBe("finished");
+  });
 });
