@@ -7,8 +7,8 @@ import { chainAddressKey } from "@/lib/dex/address-key";
  *
  * GeckoTerminal is rate limited per egress IP (~30/min) and serverless IPs are shared with other tenants: one
  * call at a time per instance, spaced apart, and a cooldown after a 429 (see `throttle-gate.ts`). A 429 on this
- * shared gate cools every path that uses it. The Base stock list keeps its own gate and does not call
- * `geckoGate.block()`, so a stock-list 429 does not pause Solana range APR.
+ * shared gate cools every path that uses it. The Base stock list keeps its own gate, spaces calls at 10/min
+ * so a list walk stays under this ~30/min IP quota, and does not call `geckoGate.block()`.
  */
 export type GeckoNetwork = "solana" | "robinhood" | "base";
 

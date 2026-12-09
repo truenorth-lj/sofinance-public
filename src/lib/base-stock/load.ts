@@ -15,7 +15,7 @@ import { assembleListedPools, isCoinbaseStock, parseGeckoPoolPage, type GeckoTok
 import { readSwapFees } from "./swap-fee";
 import { suggestFromCloses } from "./suggest-range";
 import type { ListedPool, PoolListResult, RangeSuggestion } from "./types";
-import { canonicalStockSymbol, DEX_SCAN, QUOTE_ASSETS, venueForDex } from "./venues";
+import { canonicalStockSymbol, DEX_SCAN, EXPECTED_C_STOCKS, QUOTE_ASSETS, venueForDex } from "./venues";
 
 const HOURLY_LIMIT = 1000;
 /** A fresh list is served as-is. After this, the last list is served while a refresh runs. */
@@ -33,7 +33,13 @@ type Deps = {
   gate?: ThrottleGate;
   nowSeconds?: number;
   rpcUrls?: readonly string[];
+  sleep?: (ms: number) => Promise<void>;
 };
+
+/** 10 calls/min. GeckoTerminal's keyless quota is about 30/min per IP, shared with Solana range APR. */
+export const BASE_STOCK_GECKO_SPACING_MS = 6_000;
+export const GECKO_FAILURE_BACKOFF_BASE_MS = 1_000;
+const GECKO_FAILURE_BACKOFF_CAP_MS = 20_000;
 
 type CandleSeries = { candles: HourlyClose[]; baseSymbol: string | null; quoteSymbol: string | null };
 type StoredList = PoolListResult & { fetchedAt: number };
@@ -42,8 +48,13 @@ const candleCache = new AsyncCache<CandleSeries>({ ttlMs: CANDLE_TTL_MS, failure
 /**
  * Base stock pages do not use the shared GeckoTerminal gate. A 429 here cools only this gate,
  * so a pool-list walk cannot pause Solana range APR. Calls still wait when that shared gate is busy.
+ * Spacing stays at 10/min so the walk leaves room in the shared ~30/min IP quota.
  */
-const baseStockGeckoGate = new ThrottleGate({ minSpacingMs: 250, defaultCooldownMs: 20_000 });
+export function createBaseStockGeckoGate(options: { now?: () => number; sleep?: (ms: number) => Promise<void> } = {}): ThrottleGate {
+  return new ThrottleGate({ minSpacingMs: BASE_STOCK_GECKO_SPACING_MS, defaultCooldownMs: 20_000, ...options });
+}
+
+const baseStockGeckoGate = createBaseStockGeckoGate();
 let memory: { at: number; value: PoolListResult } | null = null;
 let refreshing: Promise<void> | null = null;
 let persisted: (() => Promise<StoredList>) | null = null;
@@ -61,6 +72,7 @@ function wait(ms: number): Promise<void> {
 async function geckoJson(url: string, deps: Deps): Promise<unknown> {
   const gate = deps.gate ?? baseStockGeckoGate;
   const fetcher = deps.fetcher ?? fetch;
+  const sleep = deps.sleep ?? wait;
   const yieldToShared = gate === baseStockGeckoGate;
   let last = "Pool data is temporarily unavailable.";
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -68,7 +80,7 @@ async function geckoJson(url: string, deps: Deps): Promise<unknown> {
       const run = await gate.run(async () => {
         if (yieldToShared) {
           const busy = Math.max(geckoGate.blockedForMs(), geckoGate.nextStartInMs());
-          if (busy > 0) await wait(busy);
+          if (busy > 0) await sleep(busy);
         }
         const result = await fetchJsonOnce(fetcher, url, 8_000, { next: { revalidate: 3600 } } as RequestInit);
         if (!result.ok && result.status === 429) gate.block(result.retryAfterMs);
@@ -76,15 +88,16 @@ async function geckoJson(url: string, deps: Deps): Promise<unknown> {
         return result.body;
       });
       if ("blocked" in run) {
-        await wait(run.blocked);
+        await sleep(run.blocked);
         continue;
       }
       return run.value;
     } catch (error) {
       last = error instanceof Error && error.message ? error.message : last;
-      const pause = gate.blockedForMs();
-      if (attempt === 4 || pause === 0) break;
-      await wait(pause);
+      if (attempt === 4) break;
+      const backoff = Math.min(GECKO_FAILURE_BACKOFF_CAP_MS, GECKO_FAILURE_BACKOFF_BASE_MS * 2 ** attempt);
+      gate.block(backoff);
+      await sleep(Math.max(gate.blockedForMs(), backoff));
     }
   }
   throw new Error(last);
@@ -122,6 +135,7 @@ async function loadPoolList(minTvlUsd: number, deps: Deps): Promise<PoolListResu
     }
   }
   const discovered = stockTokens(pages);
+  const seen = new Set(discovered.map((token) => canonicalStockSymbol(token.symbol)).filter((ticker): ticker is string => ticker !== null));
   for (const token of discovered) {
     try {
       // Dex pages already include Aerodrome pools. Search adds the other venue for this ticker.
@@ -130,7 +144,21 @@ async function loadPoolList(minTvlUsd: number, deps: Deps): Promise<PoolListResu
       // Keep the pools already read. This token's other venue is absent until the next read.
     }
   }
-  const chain = await readOnchainSymbols(discovered.map((token) => token.address), deps.fetcher ?? fetch, deps.rpcUrls);
+  const missing = EXPECTED_C_STOCKS.filter((ticker) => !seen.has(ticker));
+  for (const ticker of missing) {
+    try {
+      pages.push({ body: await geckoJson(geckoSearchPoolsUrl("base", ticker.toLowerCase()), deps) });
+    } catch {
+      // The warning below covers a ticker that the search could not add.
+    }
+  }
+  const listedTokens = stockTokens(pages);
+  const stillMissing = EXPECTED_C_STOCKS.filter((ticker) => !listedTokens.some((token) => canonicalStockSymbol(token.symbol) === ticker));
+  if (stillMissing.length > 0) {
+    // eslint-disable-next-line no-console -- a page-cap miss must be visible; the message is tickers only
+    console.warn(`[base-stock] expected tickers missing from the pool list: ${stillMissing.join(", ")}`);
+  }
+  const chain = await readOnchainSymbols(listedTokens.map((token) => token.address), deps.fetcher ?? fetch, deps.rpcUrls);
   let pools = assembleListedPools({ pages, onchainSymbols: chain.symbols, minTvlUsd })
     .filter((pool) => QUOTE_ASSETS.has(pool.quote));
   pools = await applySwapFees(pools, deps);
@@ -202,6 +230,10 @@ export async function listBaseStockPools(options: { token?: string; minTvlUsd?: 
   if (memory && now - memory.at < LIST_STALE_MS) {
     void refreshPoolList();
     return present(memory.value, minTvlUsd, options.token);
+  }
+  if (refreshing) {
+    await refreshing;
+    if (memory) return present(memory.value, minTvlUsd, options.token);
   }
   try {
     const stored = await persistedPoolList();

@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
-import { clearBaseStockCache, listBaseStockPools, prewarmBaseStockPools, suggestRangeForPool } from "./load";
+import { BASE_STOCK_GECKO_SPACING_MS, clearBaseStockCache, createBaseStockGeckoGate, GECKO_FAILURE_BACKOFF_BASE_MS, listBaseStockPools, prewarmBaseStockPools, suggestRangeForPool } from "./load";
+import { DEX_SCAN } from "./venues";
 
 vi.mock("server-only", () => ({}));
 
@@ -70,7 +71,16 @@ function fetcher(url: string, init?: RequestInit): Promise<Response> {
 
 const gate = new ThrottleGate({ minSpacingMs: 0, sleep: async () => {} });
 
-beforeEach(() => clearBaseStockCache());
+let missingTickerWarn: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  clearBaseStockCache();
+  missingTickerWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("base stock loader", () => {
   it("lists indexed pools and leaves the fee empty until an on-chain read decodes", async () => {
@@ -143,6 +153,88 @@ describe("base stock loader", () => {
       fetchSpy.mockRestore();
       vi.unstubAllEnvs();
     }
+  });
+
+  it("shares one list walk when requests arrive during the prewarm", async () => {
+    vi.useFakeTimers({ now: Date.now() });
+    vi.stubEnv("VITEST", "");
+    let dexPages = 0;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((async (url: string) => {
+      if (String(url).includes("/dexes/") && String(url).includes("page=")) dexPages += 1;
+      return Response.json({ data: [], included: [] });
+    }) as typeof fetch);
+    try {
+      prewarmBaseStockPools();
+      const pending = Promise.all([listBaseStockPools(), listBaseStockPools()]);
+      await vi.runAllTimersAsync();
+      await pending;
+      expect(dexPages).toBe(DEX_SCAN.reduce((sum, scan) => sum + scan.pages, 0));
+    } finally {
+      fetchSpy.mockRestore();
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+      clearBaseStockCache();
+    }
+  });
+
+  it("backs off when Gecko fails, then continues", async () => {
+    let now = 0;
+    const sleeps: number[] = [];
+    const pause = async (ms: number) => {
+      sleeps.push(ms);
+      now += ms;
+    };
+    const gate = new ThrottleGate({ minSpacingMs: 0, minCooldownMs: 0, maxCooldownMs: 60_000, now: () => now, sleep: pause });
+    let failures = 0;
+    const failing = (async (url: string) => {
+      if (String(url).includes("aero-slipstream-base") && String(url).includes("page=1") && failures < 2) {
+        failures += 1;
+        return new Response("unavailable", { status: 503 });
+      }
+      return Response.json({ data: [], included: [] });
+    }) as typeof fetch;
+    await listBaseStockPools({ fetcher: failing, gate, rpcUrls: ["https://rpc.test/base"], sleep: pause });
+    expect(sleeps.slice(0, 2)).toEqual([GECKO_FAILURE_BACKOFF_BASE_MS, GECKO_FAILURE_BACKOFF_BASE_MS * 2]);
+  });
+
+  it("keeps the Base walk under the shared Gecko IP budget", async () => {
+    expect(60_000 / BASE_STOCK_GECKO_SPACING_MS).toBeLessThanOrEqual(12);
+    let now = 0;
+    const sleeps: number[] = [];
+    const gate = createBaseStockGeckoGate({
+      now: () => now,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        now += ms;
+      },
+    });
+    await gate.run(async () => 1);
+    await gate.run(async () => 2);
+    expect(sleeps).toEqual([BASE_STOCK_GECKO_SPACING_MS]);
+  });
+
+  it("looks up a known ticker missing from the page walk and warns when one is still missing", async () => {
+    const litec = "0xb200000000000000000000eda6c2c6f11e0f838f";
+    const poolId = "0x16b8228cd097865d8f5a534b95e42e17d84551b0";
+    const included = [token(litec, "litec", "lumentum-holdings-inc-coinbase-tokenized-stock"), token(USDC, "USDC", "usd-coin")];
+    const row = {
+      attributes: { address: poolId, name: "LITEc / USDC 0.05%", reserve_in_usd: "210000", volume_usd: { h24: "1000" } },
+      relationships: {
+        base_token: { data: { id: `base_${litec}`, type: "token" } },
+        quote_token: { data: { id: `base_${USDC}`, type: "token" } },
+        dex: { data: { id: "aero-slipstream-base", type: "dex" } },
+      },
+    };
+    const lookup = (async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return new Response(JSON.stringify([{ id: 0, result: "0x" }]));
+      if (String(url).includes("query=litec")) return Response.json({ data: [row], included });
+      return Response.json({ data: [], included: [] });
+    }) as typeof fetch;
+    const listed = await listBaseStockPools({ fetcher: lookup, gate, rpcUrls: ["https://rpc.test/base"], minTvlUsd: 1000 });
+    expect(listed.pools.map((pool) => pool.token)).toEqual(["LITEc"]);
+    const message = missingTickerWarn.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
+    expect(message).toContain("WDCc");
+    expect(message.includes("LITEc")).toBe(false);
   });
 
   it("rejects a pool the indexer does not tie to a Coinbase stock", async () => {
