@@ -184,9 +184,10 @@ async function persistedPoolList(): Promise<StoredList> {
   return persisted();
 }
 
-/** Start a list read without blocking startup. Tests and the production build do not fetch from here. */
+/** Start a list read without blocking startup. The production build, unit tests, and the hermetic server do not fetch from here. */
 export function prewarmBaseStockPools(): void {
-  if (process.env.NEXT_PHASE === "phase-production-build" || process.env.VITEST) return;
+  // SOFINANCE_STOCK_MARKET_LIVE=0 is the hermetic server. Its egress guard records every non-local fetch.
+  if (process.env.SOFINANCE_STOCK_MARKET_LIVE === "0" || process.env.NEXT_PHASE === "phase-production-build" || process.env.VITEST) return;
   void refreshPoolList();
 }
 

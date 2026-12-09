@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
-import { clearBaseStockCache, listBaseStockPools, suggestRangeForPool } from "./load";
+import { clearBaseStockCache, listBaseStockPools, prewarmBaseStockPools, suggestRangeForPool } from "./load";
 
 vi.mock("server-only", () => ({}));
 
@@ -129,6 +129,20 @@ describe("base stock loader", () => {
     expect(suggestion.token).toBe("WDCc");
     expect(suggestion.poolId).toBe(poolId);
     expect(suggestion.status).toBe("ready");
+  });
+
+  it("does not fetch on startup when live market reads are off", async () => {
+    vi.stubEnv("VITEST", "");
+    vi.stubEnv("SOFINANCE_STOCK_MARKET_LIVE", "0");
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      prewarmBaseStockPools();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("rejects a pool the indexer does not tie to a Coinbase stock", async () => {
