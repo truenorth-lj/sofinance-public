@@ -36,7 +36,7 @@ import { captureGrowthEvent } from "@/lib/analytics/client";
 import { GROWTH_EVENTS } from "@/lib/analytics/events";
 import { raydiumPositionSource as positionSource } from "@/lib/unified-positions/sources/raydium";
 import type { PortfolioView } from "@/lib/unified-positions/url";
-import { capabilitiesFor, parsePositionKey, positionKey, positionKeysEqual, toolUnavailableReason, type SourceCapabilities, type ToolId, type UnifiedPosition } from "@/lib/unified-positions/model";
+import { capabilitiesFor, canonicalPositionLookupKey, parsePositionKey, positionKey, positionKeysEqual, toolUnavailableReason, type SourceCapabilities, type ToolId, type UnifiedPosition } from "@/lib/unified-positions/model";
 import { CLOSED_LABEL, groupPositions, isClosed } from "@/lib/unified-positions/rows";
 import type { ExternalPositions } from "./unified-positions/external-positions";
 import { useRegistryPositions } from "./unified-positions/registry-positions";
@@ -344,7 +344,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
       symbolOf={(token) => tokenSymbol(token.id, metadata, token.symbol)}
       onConfirmed={() => { setRegistryRefresh((value) => value + 1); void refreshDiscovery(); refreshReports(); }} />; };
   };
-  const portfolioRows = new Map<string, PortfolioRow>(groups.flatMap((group) => group.positions.map((item): [string, PortfolioRow] => {
+  const portfolioRowEntries = groups.flatMap((group) => group.positions.map((item): [string, PortfolioRow] => {
     const rowFigures = figuresOf(item);
     // Position number tells apart two positions in the same pair (an NFT mint shortened, an EVM token id as-is).
     const id = `#${String(item.nativeId).length > 12 ? short(String(item.nativeId)) : String(item.nativeId)}`;
@@ -361,12 +361,31 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
       actions: rowActions(capabilitiesOf(item), isClosed(item), { activity: item.source === positionSource.id || registry.owns(item) }), compound: rowCompound(item),
       busy: selectedKey === item.key ? addBusy ? { tool: "deposit", label: "Adding…" } : withdrawBusy ? { tool: "withdraw", label: "Withdrawing…" } : undefined : undefined,
       cumulativeFeesUpdating, cumulativeFeesUnavailable, healthHint }];
-  })));
+  }));
+  // Index each row under its own key and under the shared canonical key, so Compound all finds Orca/Byreal rows
+  // even when those venues' checklist keys are spelled differently from the Portfolio row key.
+  const portfolioRows = new Map<string, PortfolioRow>();
+  for (const [key, row] of portfolioRowEntries) {
+    portfolioRows.set(key, row);
+    portfolioRows.set(canonicalPositionLookupKey(key, row.item), row);
+  }
   // Compound all lists the positions that still have fees, as of when it opens (PM review of #535).
   const compoundAllInputs = compoundAllRows(allPositions.map((item) => ({ position: item, compoundSupported: capabilitiesOf(item).compound.supported,
     unclaimedFeesUsd: figuresOf(item)?.unclaimedFeesUsd ?? null, unclaimedFeesRaw: unclaimedFeesRawFor(item.holdings, figures[item.key]?.unclaimedFeesRaw) })),
   (dex) => dexDescriptors.descriptorFor(dex));
-  const compoundAllLabel = (key: string) => { const row = portfolioRows.get(key); return row ? { title: row.title, subtitle: row.subtitle } : { title: key }; };
+  // Checklist title is the pair ("SPCX / SPCXx"), not the row's stock ticker and never the raw key. Lookup uses the shared key.
+  const compoundAllLabel = (key: string) => {
+    const lookup = canonicalPositionLookupKey(key);
+    const row = portfolioRows.get(lookup) ?? portfolioRows.get(key)
+      ?? [...new Set(portfolioRows.values())].find((candidate) => canonicalPositionLookupKey(candidate.item.key, candidate.item) === lookup
+        || (!key.includes(":") && candidate.item.nativeId === key));
+    const item = row?.item ?? allPositions.find((candidate) => canonicalPositionLookupKey(candidate.key, candidate) === lookup
+      || (!key.includes(":") && candidate.nativeId === key));
+    if (!item) return { title: key };
+    const pair = item.tokenA.id || item.tokenB.id ? pairOf(item) : "";
+    const id = `#${String(item.nativeId).length > 12 ? short(String(item.nativeId)) : String(item.nativeId)}`;
+    return { title: pair || row?.title || key, subtitle: id };
+  };
   const openTool = (key: string, view: RowTool) => {
     const found = allPositions.find((item) => item.key === key || positionKeysEqual(item.key, key));
     if (!found) return;

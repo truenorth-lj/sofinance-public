@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isToolSupported, NOT_AVAILABLE_MESSAGE, parsePositionKey, positionKey, positionKeysEqual, SUPPORTED, toolUnavailableReason, unsupported, type SourceCapabilities } from "./model";
+import { isToolSupported, NOT_AVAILABLE_MESSAGE, canonicalPositionLookupKey, parsePositionKey, positionKey, positionKeysEqual, SUPPORTED, toolUnavailableReason, unsupported, type SourceCapabilities } from "./model";
 
 const caps = (over: Partial<SourceCapabilities> = {}): SourceCapabilities => ({
   compound: SUPPORTED, performance: SUPPORTED, deposit: SUPPORTED, withdraw: { supported: true, partial: true }, withdrawOutputs: ["pool-tokens"],
@@ -30,5 +30,13 @@ describe("capabilities", () => {
     expect(toolUnavailableReason(c, "compound")).toBe("Not available for this pool yet");
     expect(toolUnavailableReason(c, "deposit")).toBeNull();
     expect(isToolSupported(caps({ withdraw: { supported: false, reason: "x" } }), "withdraw")).toBe(false);
+  });
+});
+
+describe("canonicalPositionLookupKey", () => {
+  it.each(["raydium-clmm", "meteora-dlmm", "orca-whirlpool", "byreal-clmm"] as const)("keys %s the same way from the key or from source + native id", (source) => {
+    const key = positionKey(source, "Mint111");
+    expect(canonicalPositionLookupKey(key)).toBe(key);
+    expect(canonicalPositionLookupKey("not-a-key", { source, nativeId: "Mint111" })).toBe(key);
   });
 });
