@@ -475,11 +475,11 @@ const TOOL_DEFINITIONS = {
     },
     build_add_liquidity_tx: {
         name: "build_add_liquidity_tx",
-        description: "Prepare an unsigned Uniswap v4 PositionManager add-liquidity transaction (MINT_POSITION and SETTLE_PAIR via modifyLiquidities, plus Permit2 approval steps) for a Base stock pool or the Base Sepolia Stock Hours Hook pool. Returns to, data, value, chainId and a summary. Nothing is signed or broadcast. Base mainnet (8453) is display only. Base Sepolia (84532) can be signed by the caller's own wallet. Refuses when the request country is US. Fees not guaranteed.",
+        description: "Prepare an unsigned Uniswap v4 PositionManager add-liquidity transaction (MINT_POSITION and SETTLE_PAIR via modifyLiquidities, plus Permit2 approval steps) for a Base stock pool or the Base Sepolia Stock Hours Hook pool. Returns to, data, value, chainId and a summary. Nothing is signed or broadcast. Base mainnet (8453) is refused. Base Sepolia (84532) can be signed by the caller's own wallet. When sqrtPriceX96 is omitted, the current price is read from the pool's slot0. Refuses when the request country is US. Fees not guaranteed.",
         inputSchema: {
             type: "object",
             properties: {
-                chainId: { type: "number", enum: [8453, 84532], description: "8453 Base mainnet, shown only. 84532 Base Sepolia, the wallet may sign." },
+                chainId: { type: "number", enum: [8453, 84532], description: "84532 Base Sepolia, the chain a wallet may sign. 8453 is refused." },
                 poolId: { type: "string", description: "32-byte Uniswap v4 pool id" },
                 recipient: { type: "string", description: "Address that receives the position" },
                 amount0: { type: "string", description: "token0 maximum in base units. 0 is allowed when amount1 is positive." },
@@ -488,7 +488,7 @@ const TOOL_DEFINITIONS = {
                 tickUpper: { type: "number", description: "Range upper tick. Set with tickLower." },
                 priceLower: { type: "number", description: "Range lower price, token1 per 1 token0. Set with priceUpper." },
                 priceUpper: { type: "number", description: "Range upper price, token1 per 1 token0. Set with priceLower." },
-                sqrtPriceX96: { type: "string", description: "Current sqrt price as Q64.96. The Stock Hours Hook pool defaults to 2^96." },
+                sqrtPriceX96: { type: "string", description: "Current sqrt price as Q64.96. When omitted, the server reads the pool's slot0." },
                 deadline: { type: "number", description: "Unix deadline. Default is one hour from now." },
                 currency0: { type: "string", description: "Pool key currency0. Required unless poolId is the Stock Hours Hook pool." },
                 currency1: { type: "string" },

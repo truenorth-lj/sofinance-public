@@ -1,4 +1,4 @@
-import { buildAddLiquidityTx, matchListedPoolKey, type AddLiquidityRequest } from "@/lib/base-stock/add-liquidity";
+import { matchListedPoolKey, prepareAddLiquidityTx, type AddLiquidityRequest } from "@/lib/base-stock/add-liquidity";
 import { stockLpBlocked, US_STOCK_LP_MESSAGE } from "@/lib/base-stock/geoblock";
 import { isStockHoursPool, STOCK_HOURS_HOOK } from "@/lib/base-stock/stock-hours-hook";
 import { NO_STORE_HEADERS } from "@/lib/http/no-store";
@@ -24,12 +24,20 @@ export async function POST(request: Request) {
   }
   try {
     const poolId = String(body.poolId ?? "");
+    const chainId = Number(body.chainId ?? (isStockHoursPool(poolId) ? STOCK_HOURS_HOOK.chainId : 8453));
+    if (chainId === 8453) {
+      return Response.json(
+        { error: "Base mainnet transactions are not built. Use the Stock Hours Hook pool on Base Sepolia." },
+        { status: 400, headers: NO_STORE_HEADERS },
+      );
+    }
     const listed = !isStockHoursPool(poolId) && body.currency0 === undefined
       ? matchListedPoolKey({
         poolId,
         tokenAddress: String(body.tokenAddress ?? ""),
         quoteAddress: String(body.quoteAddress ?? ""),
         feeTierPct: typeof body.feeTierPct === "number" ? body.feeTierPct : null,
+        hooks: body.hooks,
       })
       : null;
     if (!isStockHoursPool(poolId) && body.currency0 === undefined && !listed) {
@@ -38,8 +46,8 @@ export async function POST(request: Request) {
         { status: 400, headers: NO_STORE_HEADERS },
       );
     }
-    const tx = buildAddLiquidityTx({
-      chainId: Number(body.chainId ?? (isStockHoursPool(poolId) ? STOCK_HOURS_HOOK.chainId : 8453)),
+    const tx = await prepareAddLiquidityTx({
+      chainId,
       poolId,
       recipient: String(body.recipient ?? ""),
       amount0: String(body.amount0 ?? ""),

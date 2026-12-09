@@ -187,7 +187,7 @@ const baseUnit = z.string().trim().regex(/^\d+$/, "Must be a base-unit integer")
 const evmAddress = z.string().trim().regex(/^0x[0-9a-fA-F]{40}$/, "Must be a 0x address");
 
 export const buildAddLiquidityTxSchema = z.object({
-  chainId: z.union([z.literal(8453), z.literal(84532)]).describe("8453 Base mainnet, shown only. 84532 Base Sepolia, the wallet may sign."),
+  chainId: z.union([z.literal(8453), z.literal(84532)]).describe("84532 Base Sepolia, the chain a wallet may sign. 8453 is refused."),
   poolId: z.string().trim().regex(/^0x[0-9a-fA-F]{64}$/, "Pool id must be a 32-byte id"),
   recipient: evmAddress.describe("Address that receives the position"),
   amount0: baseUnit.describe("token0 maximum in base units. 0 is allowed when amount1 is positive."),
@@ -196,7 +196,7 @@ export const buildAddLiquidityTxSchema = z.object({
   tickUpper: z.number().int().optional().describe("Range upper tick. Set with tickLower."),
   priceLower: z.number().positive().optional().describe("Range lower price, token1 per 1 token0. Set with priceUpper."),
   priceUpper: z.number().positive().optional().describe("Range upper price, token1 per 1 token0. Set with priceLower."),
-  sqrtPriceX96: baseUnit.optional().describe("Current sqrt price as Q64.96. The Stock Hours Hook pool defaults to 2^96."),
+  sqrtPriceX96: baseUnit.optional().describe("Current sqrt price as Q64.96. When omitted, the server reads the pool's slot0."),
   deadline: z.number().int().positive().optional().describe("Unix deadline. Default is one hour from now."),
   currency0: evmAddress.optional().describe("Pool key currency0. Required unless poolId is the Stock Hours Hook pool."),
   currency1: evmAddress.optional(),

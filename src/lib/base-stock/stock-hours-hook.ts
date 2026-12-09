@@ -19,8 +19,6 @@ export const STOCK_HOURS_HOOK = {
   /** Dynamic-fee flag. The hook replaces it with the session fee. */
   fee: 0x800000,
   tickSpacing: 60,
-  /** Initialized at tick 0 (price 1 tUSDC per 1 tSTOCK). */
-  sqrtPriceX96: 1n << 96n,
 } as const;
 
 export const HOOK_SESSION_FEES = [

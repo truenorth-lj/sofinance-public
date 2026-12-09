@@ -1,4 +1,4 @@
-import { buildAddLiquidityTx as buildUnsigned } from "@/lib/base-stock/add-liquidity";
+import { prepareAddLiquidityTx } from "@/lib/base-stock/add-liquidity";
 import { assertStockLpAllowed } from "@/lib/base-stock/geoblock";
 import { listBaseStockPools as loadPools, suggestRangeForPool } from "@/lib/base-stock/load";
 import { mcpRequestCountry } from "@/mcp/request-country";
@@ -23,5 +23,5 @@ export function suggestRange(input: SuggestRangeInput) {
 
 export function buildAddLiquidityTx(input: BuildAddLiquidityTxInput, context?: { country?: string | null }) {
   assertStockLpAllowed(context?.country ?? mcpRequestCountry.getStore());
-  return buildUnsigned(input);
+  return prepareAddLiquidityTx(input);
 }

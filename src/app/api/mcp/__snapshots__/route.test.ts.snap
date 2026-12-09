@@ -931,7 +931,7 @@ exports[`tools/list wire contract > matches the golden snapshot (names, descript
         "openWorldHint": true,
         "readOnlyHint": false,
       },
-      "description": "Prepare an unsigned Uniswap v4 PositionManager add-liquidity transaction (MINT_POSITION and SETTLE_PAIR via modifyLiquidities, plus Permit2 approval steps) for a Base stock pool or the Base Sepolia Stock Hours Hook pool. Returns to, data, value, chainId and a summary. Nothing is signed or broadcast. Base mainnet (8453) is display only. Base Sepolia (84532) can be signed by the caller's own wallet. Refuses when the request country is US. Fees not guaranteed.",
+      "description": "Prepare an unsigned Uniswap v4 PositionManager add-liquidity transaction (MINT_POSITION and SETTLE_PAIR via modifyLiquidities, plus Permit2 approval steps) for a Base stock pool or the Base Sepolia Stock Hours Hook pool. Returns to, data, value, chainId and a summary. Nothing is signed or broadcast. Base mainnet (8453) is refused. Base Sepolia (84532) can be signed by the caller's own wallet. When sqrtPriceX96 is omitted, the current price is read from the pool's slot0. Refuses when the request country is US. Fees not guaranteed.",
       "inputSchema": {
         "properties": {
           "amount0": {
@@ -943,7 +943,7 @@ exports[`tools/list wire contract > matches the golden snapshot (names, descript
             "type": "string",
           },
           "chainId": {
-            "description": "8453 Base mainnet, shown only. 84532 Base Sepolia, the wallet may sign.",
+            "description": "84532 Base Sepolia, the chain a wallet may sign. 8453 is refused.",
             "enum": [
               8453,
               84532,
@@ -985,7 +985,7 @@ exports[`tools/list wire contract > matches the golden snapshot (names, descript
             "type": "string",
           },
           "sqrtPriceX96": {
-            "description": "Current sqrt price as Q64.96. The Stock Hours Hook pool defaults to 2^96.",
+            "description": "Current sqrt price as Q64.96. When omitted, the server reads the pool's slot0.",
             "type": "string",
           },
           "tickLower": {

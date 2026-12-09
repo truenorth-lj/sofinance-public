@@ -11,13 +11,19 @@ import {
 import { FEE_NOTE } from "./copy";
 import { isSupportedChainId, V4_ADDRESSES, type SupportedChainId } from "./v4-addresses";
 import { HOOK_SESSION_FEES, STOCK_HOURS_HOOK, isStockHoursPool, stockHoursPoolKey, type V4PoolKey } from "./stock-hours-hook";
-import { alignTicks, liquidityForAmounts, sqrtPriceAtTick, ticksForPrices } from "./tick-math";
+import { readSlot0 } from "./swap-fee";
+import { amountsForLiquidity, alignTicks, liquidityForAmounts, sqrtPriceAtTick, ticksForPrices } from "./tick-math";
 
 /** v4-periphery Actions.sol: MINT_POSITION then SETTLE_PAIR. */
 const MINT_POSITION = 0x02;
 const SETTLE_PAIR = 0x0d;
 const ACTIONS: Hex = "0x020d";
 const UINT128_MAX = (1n << 128n) - 1n;
+const MAX_UINT160 = (1n << 160n) - 1n;
+const MAX_UINT256 = (1n << 256n) - 1n;
+/** Headroom on the amounts the pool actually pulls. 3% sits inside the 1–5% band. */
+const AMOUNT_HEADROOM_NUMERATOR = 103n;
+const AMOUNT_HEADROOM_DENOMINATOR = 100n;
 
 const POSITION_MANAGER_ABI = parseAbi([
   "function modifyLiquidities(bytes unlockData, uint256 deadline) payable",
@@ -55,6 +61,7 @@ export type AddLiquidityRequest = {
   priceLower?: number;
   priceUpper?: number;
   sqrtPriceX96?: string;
+  priceTick?: number;
   deadline?: number;
   currency0?: string;
   currency1?: string;
@@ -78,6 +85,9 @@ export type AddLiquidityTx = {
   liquidity: string;
   amount0: string;
   amount1: string;
+  amount0Max: string;
+  amount1Max: string;
+  priceTick: number | null;
   symbol0: string;
   symbol1: string;
   hookFees: readonly { regime: string; label: string }[] | null;
@@ -92,12 +102,14 @@ export function poolIdForKey(key: V4PoolKey): Hex {
 }
 
 export function buildAddLiquidityTx(input: AddLiquidityRequest): AddLiquidityTx {
-  if (!isSupportedChainId(input.chainId)) throw new Error("chainId must be 8453 (Base) or 84532 (Base Sepolia)");
+  if (input.chainId === 8453) throw new Error("Base mainnet transactions are not built. Use chainId 84532 for the Stock Hours Hook pool.");
+  if (!isSupportedChainId(input.chainId)) throw new Error("chainId must be 84532 (Base Sepolia)");
   const chain = V4_ADDRESSES[input.chainId];
   const poolId = normalizePoolId(input.poolId);
   const key = resolvePoolKey(input.chainId, poolId, input);
   if (poolIdForKey(key) !== poolId) throw new Error("pool key does not match poolId");
   const recipient = getAddress(input.recipient);
+  assertRecipient(recipient, chain, key);
   let amount0 = parseAmount(input.amount0, "amount0");
   let amount1 = parseAmount(input.amount1, "amount1");
   if (input.currency0 !== undefined && getAddress(input.currency0).toLowerCase() !== key.currency0.toLowerCase()) {
@@ -107,9 +119,8 @@ export function buildAddLiquidityTx(input: AddLiquidityRequest): AddLiquidityTx 
   if (key.currency0 === ZERO_HOOK || key.currency1 === ZERO_HOOK) throw new Error("native currency is not supported");
 
   const ticks = resolveTicks(input, key.tickSpacing);
-  const sqrtPrice = input.sqrtPriceX96 !== undefined
-    ? parseAmount(input.sqrtPriceX96, "sqrtPriceX96")
-    : isStockHoursPool(poolId) ? STOCK_HOURS_HOOK.sqrtPriceX96 : sqrtPriceAtTick(Math.floor((ticks.tickLower + ticks.tickUpper) / 2));
+  if (input.sqrtPriceX96 === undefined) throw new Error("The current pool price is required");
+  const sqrtPrice = parseAmount(input.sqrtPriceX96, "sqrtPriceX96");
   const liquidity = liquidityForAmounts(
     sqrtPrice,
     sqrtPriceAtTick(ticks.tickLower),
@@ -118,6 +129,9 @@ export function buildAddLiquidityTx(input: AddLiquidityRequest): AddLiquidityTx 
     amount1,
   );
   if (liquidity <= 0n || liquidity > UINT128_MAX) throw new Error("those amounts mint no liquidity in this range");
+  const required = amountsForLiquidity(sqrtPrice, sqrtPriceAtTick(ticks.tickLower), sqrtPriceAtTick(ticks.tickUpper), liquidity);
+  const amount0Max = headroom(required.amount0);
+  const amount1Max = headroom(required.amount1);
 
   const now = input.now ?? Math.floor(Date.now() / 1000);
   const deadline = input.deadline ?? now + 60 * 60;
@@ -133,10 +147,10 @@ export function buildAddLiquidityTx(input: AddLiquidityRequest): AddLiquidityTx 
     steps.push({
       kind: "erc20-approve",
       to: token,
-      data: encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [chain.permit2, amount] }),
+      data: encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [chain.permit2, MAX_UINT256] }),
       value: "0",
       chainId: chain.chainId,
-      summary: `Approve Permit2 to spend ${amount.toString()} base units of ${symbol}.`,
+      summary: `Approve Permit2 to spend ${symbol}.`,
     });
     steps.push({
       kind: "permit2-approve",
@@ -144,7 +158,7 @@ export function buildAddLiquidityTx(input: AddLiquidityRequest): AddLiquidityTx 
       data: encodeFunctionData({
         abi: PERMIT2_ABI,
         functionName: "approve",
-        args: [token, chain.positionManager, amount, deadline],
+        args: [token, chain.positionManager, MAX_UINT160, deadline],
       }),
       value: "0",
       chainId: chain.chainId,
@@ -157,8 +171,8 @@ export function buildAddLiquidityTx(input: AddLiquidityRequest): AddLiquidityTx 
     ticks.tickLower,
     ticks.tickUpper,
     liquidity,
-    amount0,
-    amount1,
+    amount0Max,
+    amount1Max,
     recipient,
     "0x",
   ]);
@@ -170,10 +184,11 @@ export function buildAddLiquidityTx(input: AddLiquidityRequest): AddLiquidityTx 
     args: [unlock, BigInt(deadline)],
   });
   const network = chain.name;
+  const priceNote = input.priceTick !== undefined ? `Current pool tick ${input.priceTick}. ` : "";
   const review = chain.signable
     ? "Your wallet can sign these Base Sepolia steps. This server does not sign or broadcast."
     : "Shown for review on Base mainnet. This server does not ask a wallet to sign or broadcast it.";
-  const summary = `Unsigned add-liquidity transaction on ${network}. MINT_POSITION (${MINT_POSITION}) and SETTLE_PAIR (${SETTLE_PAIR}) via PositionManager.modifyLiquidities, ticks ${ticks.tickLower} to ${ticks.tickUpper}. Permit2 approvals are separate unsigned steps. ${review} ${FEE_NOTE}.`;
+  const summary = `Unsigned add-liquidity transaction on ${network}. ${priceNote}MINT_POSITION (${MINT_POSITION}) and SETTLE_PAIR (${SETTLE_PAIR}) via PositionManager.modifyLiquidities, ticks ${ticks.tickLower} to ${ticks.tickUpper}. Permit2 approvals are separate unsigned steps. ${review} ${FEE_NOTE}.`;
   steps.push({
     kind: "modify-liquidities",
     to: chain.positionManager,
@@ -197,6 +212,9 @@ export function buildAddLiquidityTx(input: AddLiquidityRequest): AddLiquidityTx 
     liquidity: liquidity.toString(),
     amount0: amount0.toString(),
     amount1: amount1.toString(),
+    amount0Max: amount0Max.toString(),
+    amount1Max: amount1Max.toString(),
+    priceTick: input.priceTick ?? null,
     symbol0,
     symbol1,
     hookFees: hook ? HOOK_SESSION_FEES.map((row) => ({ regime: row.regime, label: row.label })) : null,
@@ -204,26 +222,69 @@ export function buildAddLiquidityTx(input: AddLiquidityRequest): AddLiquidityTx 
   };
 }
 
+const DYNAMIC_FEE = 0x800000;
+
 /**
- * Try the published token pair and fee against common tick spacings and the zero hook.
- * Returns a key only when its id equals the indexer pool id.
+ * Read the current slot0 when the caller did not supply a price, then build the unsigned steps.
+ * Base mainnet is refused inside `buildAddLiquidityTx`.
+ */
+export async function prepareAddLiquidityTx(input: AddLiquidityRequest, fetcher: typeof fetch = fetch): Promise<AddLiquidityTx> {
+  if (input.sqrtPriceX96 !== undefined || input.chainId !== 84532) return buildAddLiquidityTx(input);
+  const slot = await readSlot0(normalizePoolId(input.poolId), V4_ADDRESSES[84532].stateView, fetcher);
+  if (!slot) throw new Error("The current pool price could not be read");
+  return buildAddLiquidityTx({ ...input, sqrtPriceX96: slot.sqrtPriceX96.toString(), priceTick: slot.tick });
+}
+
+/**
+ * Try the published token pair against a static fee and the dynamic-fee flag.
+ * A caller may supply the pool's hook. A key is returned only when its id equals the indexer pool id.
  */
 export function matchListedPoolKey(input: {
   poolId: string;
   tokenAddress: string;
   quoteAddress: string;
   feeTierPct: number | null;
+  hooks?: string;
 }): V4PoolKey | null {
-  if (input.feeTierPct === null) return null;
-  const fee = Math.round(input.feeTierPct * 10_000);
-  if (!Number.isInteger(fee) || fee < 0 || fee > 0xffffff) return null;
+  const fees = feeCandidates(input.feeTierPct);
   const [currency0, currency1] = sortCurrencies(input.tokenAddress, input.quoteAddress);
   const poolId = normalizePoolId(input.poolId);
-  for (const tickSpacing of TICK_SPACING_CANDIDATES) {
-    const key = { currency0, currency1, fee, tickSpacing, hooks: ZERO_HOOK };
-    if (poolIdForKey(key) === poolId) return key;
+  const hooks = input.hooks === undefined ? ZERO_HOOK : getAddress(input.hooks);
+  for (const fee of fees) {
+    for (const tickSpacing of TICK_SPACING_CANDIDATES) {
+      const key = { currency0, currency1, fee, tickSpacing, hooks };
+      if (poolIdForKey(key) === poolId) return key;
+    }
   }
   return null;
+}
+
+function feeCandidates(feeTierPct: number | null): number[] {
+  if (feeTierPct === null) return [DYNAMIC_FEE];
+  const fee = Math.round(feeTierPct * 10_000);
+  if (!Number.isInteger(fee) || fee < 0 || fee > 0xffffff || fee === DYNAMIC_FEE) return [DYNAMIC_FEE];
+  return [fee, DYNAMIC_FEE];
+}
+
+function headroom(amount: bigint): bigint {
+  if (amount <= 0n) return 0n;
+  const padded = amount * AMOUNT_HEADROOM_NUMERATOR / AMOUNT_HEADROOM_DENOMINATOR + 1n;
+  if (padded > UINT128_MAX) throw new Error("amountMax is too large");
+  return padded;
+}
+
+function assertRecipient(recipient: Address, chain: { positionManager: Address; poolManager: Address; permit2: Address }, key: V4PoolKey): void {
+  const blocked = new Set([
+    ZERO_HOOK.toLowerCase(),
+    "0x0000000000000000000000000000000000000001",
+    "0x0000000000000000000000000000000000000002",
+    chain.positionManager.toLowerCase(),
+    chain.poolManager.toLowerCase(),
+    chain.permit2.toLowerCase(),
+    key.currency0.toLowerCase(),
+    key.currency1.toLowerCase(),
+  ]);
+  if (blocked.has(recipient.toLowerCase())) throw new Error("recipient cannot be the zero address, a precompile, or a contract in this transaction");
 }
 
 function resolvePoolKey(chainId: SupportedChainId, poolId: Hex, input: AddLiquidityRequest): V4PoolKey {

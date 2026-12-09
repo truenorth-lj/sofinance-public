@@ -78,6 +78,39 @@ function min(left: bigint, right: bigint): bigint {
   return left < right ? left : right;
 }
 
+function divRoundUp(numerator: bigint, denominator: bigint): bigint {
+  if (denominator <= 0n) return 0n;
+  return (numerator + denominator - 1n) / denominator;
+}
+
+/** Token amounts a mint pulls for `liquidity` at `sqrtPrice`, rounded up. */
+export function amountsForLiquidity(
+  sqrtPrice: bigint,
+  sqrtLower: bigint,
+  sqrtUpper: bigint,
+  liquidity: bigint,
+): { amount0: bigint; amount1: bigint } {
+  if (sqrtLower > sqrtUpper) [sqrtLower, sqrtUpper] = [sqrtUpper, sqrtLower];
+  if (liquidity <= 0n) return { amount0: 0n, amount1: 0n };
+  if (sqrtPrice <= sqrtLower) return { amount0: amount0For(sqrtLower, sqrtUpper, liquidity), amount1: 0n };
+  if (sqrtPrice >= sqrtUpper) return { amount0: 0n, amount1: amount1For(sqrtLower, sqrtUpper, liquidity) };
+  return {
+    amount0: amount0For(sqrtPrice, sqrtUpper, liquidity),
+    amount1: amount1For(sqrtLower, sqrtPrice, liquidity),
+  };
+}
+
+function amount0For(sqrtA: bigint, sqrtB: bigint, liquidity: bigint): bigint {
+  if (sqrtA > sqrtB) [sqrtA, sqrtB] = [sqrtB, sqrtA];
+  if (sqrtA === 0n || sqrtB === sqrtA) return 0n;
+  return divRoundUp((liquidity << 96n) * (sqrtB - sqrtA), sqrtB * sqrtA);
+}
+
+function amount1For(sqrtA: bigint, sqrtB: bigint, liquidity: bigint): bigint {
+  if (sqrtA > sqrtB) [sqrtA, sqrtB] = [sqrtB, sqrtA];
+  return divRoundUp(liquidity * (sqrtB - sqrtA), Q96);
+}
+
 export function alignTicks(lower: number, upper: number, spacing: number): { tickLower: number; tickUpper: number } {
   if (!Number.isInteger(spacing) || spacing <= 0) throw new Error("tick spacing must be positive");
   if (!Number.isInteger(lower) || !Number.isInteger(upper)) throw new Error("ticks must be integers");

@@ -1,4 +1,4 @@
-import { decodeFunctionResult, encodeFunctionData, type Hex } from "viem";
+import { decodeFunctionResult, encodeFunctionData, type Address, type Hex } from "viem";
 import { BASE_RPC_URLS } from "./erc20-symbol";
 import { formatFeeTier } from "./parse";
 import type { ListedPool } from "./types";
@@ -216,4 +216,34 @@ export async function readSwapFees(
     if (label) labels.set(call.poolId, label);
   });
   return labels;
+}
+
+/** Current Uniswap v4 slot0. `stateView` is the chain's StateView contract. */
+export async function readSlot0(
+  poolId: Hex,
+  stateView: Address,
+  fetcher: typeof fetch = fetch,
+  rpcUrls: readonly string[] = ["https://sepolia.base.org", "https://base-sepolia.publicnode.com"],
+): Promise<{ sqrtPriceX96: bigint; tick: number; lpFee: number } | null> {
+  const data = encodeFunctionData({ abi: stateViewAbi, functionName: "getSlot0", args: [poolId] });
+  const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: stateView, data }, "latest"] });
+  for (const url of rpcUrls) {
+    try {
+      const response = await fetcher(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body,
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!response.ok) continue;
+      const payload = await response.json() as { result?: unknown };
+      if (typeof payload.result !== "string" || !payload.result.startsWith("0x")) continue;
+      const decoded = decodeFunctionResult({ abi: stateViewAbi, functionName: "getSlot0", data: payload.result as Hex });
+      if (decoded[0] <= 0n) continue;
+      return { sqrtPriceX96: decoded[0], tick: Number(decoded[1]), lpFee: Number(decoded[3]) };
+    } catch {
+      // Try the next public endpoint.
+    }
+  }
+  return null;
 }
