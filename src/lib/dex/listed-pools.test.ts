@@ -22,7 +22,10 @@ const byKey = new Map(Object.entries(discoveryInputs.responses).map(([url, value
   const parsed = new URL(url);
   return [`${parsed.hostname.replace(/^lite-/, "")}${parsed.pathname}${parsed.search}`, value];
 }));
-const jupiterBody = Object.entries(discoveryInputs.responses).find(([url]) => url.includes("api.jup.ag"))?.[1]?.body;
+const jupiterBody = Object.entries(discoveryInputs.responses).find(([url]) => {
+  const host = new URL(url).hostname.replace(/^lite-/, "");
+  return host.startsWith("api.") && host.endsWith("jup.ag");
+})?.[1]?.body;
 
 const LISTED = [
   "DUzBLHZ5RZdftPuWVijsvjupndogRM1adGJpsR7YTJro", // Raydium SPCX/SPCXx 1 bps
@@ -45,7 +48,7 @@ const replay = (async (input: RequestInfo | URL) => {
   const hit = byKey.get(key);
   if (hit) return new Response(JSON.stringify(hit.body), { status: hit.status, headers: { "content-type": "application/json" } });
   const parsed = new URL(key.startsWith("http") ? key : `https://${key}`);
-  if (parsed.hostname.includes("jup.ag")) {
+  if (parsed.hostname.replace(/^lite-/, "").endsWith("jup.ag")) {
     return Response.json(jupiterBody ?? []);
   }
   if (parsed.hostname === "dlmm.datapi.meteora.ag" && parsed.searchParams.get("query") === "xStock") {
