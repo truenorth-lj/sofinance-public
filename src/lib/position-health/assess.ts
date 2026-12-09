@@ -7,12 +7,13 @@ import {
   sameAssetRangeFor,
   type SameAssetPairContext,
 } from "@/lib/range-apr/same-asset-presets";
+import { NEAR_EDGE_RANGE_FRACTION } from "@/lib/near-edge-fraction";
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
 import { outOfRangeHint } from "./hint-copy";
 
 /**
  * Position health finding severity levels.
- * - critical: Position is out of range, earning nothing
+ * - critical: Position is out of range, so it collects no trading fees
  * - warning: Position is at risk (near edge, narrow coverage)
  * - info: Suggestions for optimization (better pool, dead pool)
  */
@@ -114,7 +115,7 @@ export type AlternativePool = {
  * Configuration for health assessment thresholds.
  */
 export type HealthConfig = {
-  /** Fraction of range width for near-edge warning (0-1). Default 0.2 = within 20% of range width from edge. */
+  /** Fraction of range width for near-edge warning (0-1). Default is NEAR_EDGE_RANGE_FRACTION (10% of the width). */
   nearEdgeFraction: number;
   /** Minimum historical coverage (0-1) to avoid narrow-coverage warning. */
   minCoveragePct: number;
@@ -134,13 +135,13 @@ export type HealthConfig = {
  * Default health check configuration.
  */
 export const DEFAULT_HEALTH_CONFIG: HealthConfig = {
-  nearEdgeFraction: 0.2, // Within 20% of range width from edge
+  nearEdgeFraction: NEAR_EDGE_RANGE_FRACTION,
   minCoveragePct: 0.5, // Cover at least 50% of recent prices
   minTvlUsd: 1000,
   minFees24hUsd: 0.5,
   minPoolShareForDeadPoolCheck: 0.1, // Only warn if position is >10% of pool
   minUnclaimedFeesUsd: 0.5,
-  betterPoolThreshold: 2.0, // 2x better yield
+  betterPoolThreshold: 2.0, // 2x higher fee activity
 };
 
 /**
@@ -212,7 +213,8 @@ function assessOutOfRange(
   if (position.range.mode !== "price") return null; // Skip tick-mode ranges
 
   const { lower, upper, current } = position.range;
-  if (current === null) return null;
+  const market = current !== null && current > 0 ? current : pool.currentPrice;
+  if (!Number.isFinite(market) || market <= 0) return null;
 
   const type: HealthFindingType =
     position.rangeStatus === "above" ? "out-of-range-above" : "out-of-range-below";
@@ -258,7 +260,7 @@ function assessOutOfRange(
   if (!suggestedRange && pool.tickSpacing !== undefined && pool.tickCurrent !== undefined) {
     // Fallback: simple recentered range (±30 bps)
     const range = computeCenteredRange(
-      current,
+      market,
       30,
       position.tokenA.decimals,
       position.tokenB.decimals,
@@ -275,11 +277,11 @@ function assessOutOfRange(
   return {
     type,
     severity: "critical",
-    reason: outOfRangeHint("en", position.rangeStatus, current, lower, upper),
+    reason: outOfRangeHint("en", position.rangeStatus, market, lower, upper),
     action: suggestedRange ? "Consider rebalancing to a range centered on the current price." : undefined,
     suggestedRange,
     context: {
-      marketPrice: current,
+      marketPrice: market,
       rangeStatus: position.rangeStatus,
       lower,
       upper,
@@ -311,7 +313,7 @@ function assessNearEdge(
     return {
       type: "near-edge-below",
       severity: "warning",
-      reason: `Price is ${pct.toFixed(1)}% from your lower bound.`,
+      reason: `Price is ${pct.toFixed(1)}% of the range width from your lower bound.`,
       action: "Monitor closely or widen your range to avoid going out of range.",
       context: {
         distancePct: pct,
@@ -326,7 +328,7 @@ function assessNearEdge(
     return {
       type: "near-edge-above",
       severity: "warning",
-      reason: `Price is ${pct.toFixed(1)}% from your upper bound.`,
+      reason: `Price is ${pct.toFixed(1)}% of the range width from your upper bound.`,
       action: "Monitor closely or widen your range to avoid going out of range.",
       context: {
         distancePct: pct,

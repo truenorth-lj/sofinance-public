@@ -31,6 +31,8 @@ export type WalletPosition = {
   symbolA: string | null; symbolB: string | null;
   decimalsA: number; decimalsB: number; feeTierBps: number | null;
   tickLower: number; tickUpper: number; tickCurrent: number; rangeSide: "below" | "inside" | "above";
+  /** Pool grid step. Absent when the decoded pool has no positive spacing. */
+  tickSpacing?: number;
   liquidity: string;
 };
 
@@ -160,6 +162,7 @@ export async function discoverWallet(walletAddress: string, connection = rpcConn
         feeTierBps: configId ? feeByConfig.get(configId) ?? null : null,
         tickLower: position.tickLower,
         tickUpper: position.tickUpper, tickCurrent: pool.tickCurrent,
+        ...(pool.tickSpacing > 0 ? { tickSpacing: pool.tickSpacing } : {}),
         rangeSide: positionSide(BigInt(pool.sqrtPriceX64.toString()), BigInt(lower.toString()), BigInt(upper.toString())),
         liquidity: position.liquidity.toString() }];
     } catch { return []; }

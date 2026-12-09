@@ -3,8 +3,8 @@
   "positionHealth": {
     "outOfRangeAbove": "Price {price} is above your range ({lower}–{upper})",
     "outOfRangeBelow": "Price {price} is below your range ({lower}–{upper})",
-    "nearEdgeAbove": "Near upper bound ({distanceBps} bps)",
-    "nearEdgeBelow": "Near lower bound ({distanceBps} bps)",
+    "nearEdgeAbove": "Near the upper edge ({distancePct}% of the range width)",
+    "nearEdgeBelow": "Near the lower edge ({distancePct}% of the range width)",
     "narrowCoverage": "Only {coverage}% of recent prices covered",
     "deadPool": "Low activity: TVL ${tvl}, fees ${fees}/24h",
     "betterPool": "{protocol} has {ratio}x higher fee activity",

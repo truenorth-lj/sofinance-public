@@ -35,8 +35,7 @@ export function usePoolMetrics(): PoolMetricsCache | null {
           if (mounted) setCache(new Map());
         }
       } catch {
-        // On error, return empty cache (no health checks shown)
-        // Silently fail - health checks are optional
+        // On error, pool checks are skipped. Out of range still uses the position itself.
         if (mounted) setCache(new Map());
       }
     }

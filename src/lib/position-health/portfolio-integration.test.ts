@@ -80,4 +80,65 @@ describe("assessPositionWithCache", () => {
     const findings = assessPositionWithCache(position, cache);
     expect(findings[0]).toMatchObject({ type: "out-of-range-above", severity: "critical" });
   });
+
+  it("copies the listed price and a Meteora bin step onto the cache", () => {
+    const cache = buildPoolMetricsCache([
+      pair({ poolAddress: "PoolM", symbolA: "SPCX", symbolB: "SPCXx", priceBPerA: 1.08, binStep: 1 }),
+    ]);
+    expect(lookupPoolMetrics(cache, "PoolM")).toMatchObject({ priceBPerA: 1.08, tickSpacing: 1 });
+  });
+
+  it("still reports out of range when the pool is not in the pair list", () => {
+    const position = venuePosition("raydium-clmm", {
+      range: { mode: "price", lower: 0.98, upper: 1.02, current: 1.08 },
+      native: { tickCurrent: 800, tickSpacing: 1 },
+    });
+    const findings = assessPositionWithCache(position, null);
+    expect(findings[0]).toMatchObject({ type: "out-of-range-above", severity: "critical" });
+    expect(findings.some((finding) => finding.type === "dead-pool" || finding.type === "better-pool")).toBe(false);
+  });
+
+  it.each([
+    ["Raydium", "raydium-clmm", { mode: "tick", tickLower: -100, tickUpper: 100, currentTick: 500 }, { tickSpacing: 1, tickCurrent: 500 }],
+    ["Orca", "orca-whirlpool", { mode: "price", lower: 0.98, upper: 1.02, current: 1.08 }, { tickCurrent: 800, tickSpacing: 1 }],
+    ["Byreal", "byreal-clmm", { mode: "price", lower: 0.98, upper: 1.02, current: 1.08 }, { tickCurrent: 800, tickSpacing: 1 }],
+    ["Meteora", "meteora-dlmm", { mode: "price", lower: 0.98, upper: 1.02, current: 1.08 }, { activeBinId: 80, binStep: 1 }],
+  ] as const)("suggests a range for %s on the portfolio path", (_name, source, range, native) => {
+    const findings = assessPositionWithCache(venuePosition(source, { range, native }), new Map());
+    const finding = findings.find((item) => item.type === "out-of-range-above");
+    expect(finding?.suggestedRange).toEqual(expect.objectContaining({
+      priceLower: expect.any(Number),
+      priceUpper: expect.any(Number),
+    }));
+    expect(finding!.suggestedRange!.priceUpper).toBeGreaterThan(finding!.suggestedRange!.priceLower);
+  });
+
+  it("uses the listed price when the position has ticks but no current price", () => {
+    const cache = buildPoolMetricsCache([
+      pair({ poolAddress: "PoolA", symbolA: "SPCX", symbolB: "SPCXx", priceBPerA: 1.08 }),
+    ]);
+    const findings = assessPositionWithCache(venuePosition("orca-whirlpool", {
+      poolId: "orca-whirlpool:PoolA",
+      range: { mode: "price", lower: 0.98, upper: 1.02, current: null },
+      native: { tickCurrent: 800, tickSpacing: 1 },
+    }), cache);
+    expect(findings[0]?.context).toMatchObject({ marketPrice: 1.08 });
+    expect(findings[0]?.suggestedRange?.priceLower).toEqual(expect.any(Number));
+  });
 });
+
+function venuePosition(source: string, over: Pick<UnifiedPosition, "range" | "native"> & Partial<UnifiedPosition>): UnifiedPosition {
+  return {
+    key: `${source}:mint`,
+    source,
+    chain: "solana",
+    nativeId: "mint",
+    poolId: `${source}:PoolA`,
+    tokenA: { id: "a", symbol: "SPCX", decimals: 6 },
+    tokenB: { id: "b", symbol: "SPCXx", decimals: 6 },
+    rangeStatus: "above",
+    liquidity: "1000",
+    valueUsd: 10,
+    ...over,
+  } as UnifiedPosition;
+}

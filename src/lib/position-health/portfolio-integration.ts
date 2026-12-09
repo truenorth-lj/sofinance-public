@@ -6,6 +6,7 @@
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
 import { assessUnifiedPosition, getMostCriticalFinding } from "./integration";
 import type { HealthFinding } from "./assess";
+import { rangeGridFromPosition } from "./range-grid";
 import type { RwaPairRow } from "@/lib/rwa-pairs";
 
 /**
@@ -21,7 +22,11 @@ export type PoolMetricsEntry = {
   symbolB: string;
   multiplierA?: number;
   multiplierB?: number;
-  /** Alternative pools for the same pair (better yield suggestions). */
+  /** Listed token-B-per-token-A price, when the pair feed has one. */
+  priceBPerA?: number | null;
+  /** Grid step from the pair (Meteora bin step) when the position itself has none. */
+  tickSpacing?: number;
+  /** Alternative pools for the same pair (higher fee activity). */
   alternatives: Array<{
     poolId: string;
     protocol: string;
@@ -68,6 +73,8 @@ export function buildPoolMetricsCache(pairs: RwaPairRow[]): PoolMetricsCache {
       symbolB: pair.symbolB,
       multiplierA: pair.multiplierA,
       multiplierB: pair.multiplierB,
+      priceBPerA: typeof pair.priceBPerA === "number" && pair.priceBPerA > 0 ? pair.priceBPerA : null,
+      ...(typeof pair.binStep === "number" && pair.binStep > 0 ? { tickSpacing: pair.binStep } : {}),
       alternatives: alternativesGroup
         .filter((alt) => alt && alt.poolAddress !== pair.poolAddress)
         .map((alt) => ({
@@ -130,32 +137,39 @@ function withPriceRange(position: UnifiedPosition): UnifiedPosition {
 }
 
 /**
- * Assess health for a position using cached pool metrics.
+ * Assess health for a position. Out of range and a suggested range use the position's own
+ * price and ticks, so they still run when the pool is absent from /api/rwa-pairs.
+ * Dead-pool and better-pool stay quiet without cached metrics.
  */
 export function assessPositionWithCache(
   position: UnifiedPosition,
-  metricsCache: PoolMetricsCache,
+  metricsCache: PoolMetricsCache | null,
 ): HealthFinding[] {
-  const metrics = lookupPoolMetrics(metricsCache, position.poolId);
-  if (!metrics) return [];
-
+  const metrics = metricsCache ? lookupPoolMetrics(metricsCache, position.poolId) : undefined;
+  const grid = rangeGridFromPosition(position);
   const priced = withPriceRange(position);
-  const currentPrice = priced.range.mode === "price" ? priced.range.current : null;
+  const positionPrice = priced.range.mode === "price" && priced.range.current !== null && priced.range.current > 0
+    ? priced.range.current
+    : null;
+  const listedPrice = metrics?.priceBPerA && metrics.priceBPerA > 0 ? metrics.priceBPerA : null;
+  const currentPrice = positionPrice ?? listedPrice;
   if (currentPrice === null) return [];
 
+  const symbol = (value: string | null | undefined) => value ?? undefined;
   return assessUnifiedPosition(
     priced,
     {
       currentPrice,
-      tvlUsd: metrics.tvlUsd,
-      fees24hUsd: metrics.fees24hUsd,
-      feeTierBps: metrics.feeTierBps,
-      symbolA: metrics.symbolA,
-      symbolB: metrics.symbolB,
-      multiplierA: metrics.multiplierA,
-      multiplierB: metrics.multiplierB,
+      tickCurrent: grid.tickCurrent,
+      tickSpacing: grid.tickSpacing ?? metrics?.tickSpacing,
+      tvlUsd: metrics?.tvlUsd,
+      fees24hUsd: metrics?.fees24hUsd,
+      feeTierBps: metrics?.feeTierBps,
+      symbolA: metrics?.symbolA ?? symbol(position.tokenA.symbol),
+      symbolB: metrics?.symbolB ?? symbol(position.tokenB.symbol),
+      multiplierA: metrics?.multiplierA,
+      multiplierB: metrics?.multiplierB,
     },
-    undefined, // No custom config
   );
 }
 
@@ -164,7 +178,7 @@ export function assessPositionWithCache(
  */
 export function getPositionHealthHint(
   position: UnifiedPosition,
-  metricsCache: PoolMetricsCache,
+  metricsCache: PoolMetricsCache | null,
 ): HealthFinding | null {
   const findings = assessPositionWithCache(position, metricsCache);
   return getMostCriticalFinding(findings);

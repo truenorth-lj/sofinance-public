@@ -41,8 +41,14 @@ function meteoraQuotedRange(pool: MeteoraPoolState, lowerBinId: number, upperBin
   };
 }
 
-/** What a Meteora `UnifiedPosition.native` carries: the existing positions row (same shape the legacy UI reads). */
-export type MeteoraDlmmNative = Pick<MeteoraListedPosition, "positionAccount" | "poolId" | "mintA" | "mintB" | "lowerBinId" | "upperBinId" | "activeBinId" | "liquidity">;
+/** The positions row, before the grid step is attached. */
+type MeteoraPositionRow = Pick<MeteoraListedPosition, "positionAccount" | "poolId" | "mintA" | "mintB" | "lowerBinId" | "upperBinId" | "activeBinId" | "liquidity">;
+
+/**
+ * What a Meteora `UnifiedPosition.native` carries. `tickCurrent` is activeBinId * binStep and
+ * `tickSpacing` is binStep, the same encoding the range math uses when binStep is 1.
+ */
+export type MeteoraDlmmNative = MeteoraPositionRow & { binStep: number; tickSpacing: number; tickCurrent: number };
 
 export type MeteoraDlmmAdapterOptions = {
   connection?: () => Connection;
@@ -118,7 +124,7 @@ function cosignerOf(request: OpenRequest) {
   return cosigner;
 }
 
-function unified(row: MeteoraDlmmNative, binStep: number, decimalsX: number, decimalsY: number,
+function unified(row: MeteoraPositionRow, binStep: number, decimalsX: number, decimalsY: number,
   holdings: PositionHoldings = { liquidityRaw: null, unclaimedFeesRaw: null }): UnifiedPosition<MeteoraDlmmNative> {
   const price = (bin: number) => meteoraBinUiPrice(bin, binStep, decimalsX, decimalsY);
   return {
@@ -127,7 +133,8 @@ function unified(row: MeteoraDlmmNative, binStep: number, decimalsX: number, dec
     tokenB: { id: row.mintB, symbol: null, decimals: decimalsY },
     range: { mode: "price", lower: price(row.lowerBinId), upper: price(row.upperBinId + 1), current: price(row.activeBinId) },
     rangeStatus: STATUS[meteoraRangeSide(row.activeBinId, row.lowerBinId, row.upperBinId)],
-    liquidity: row.liquidity, holdings, native: row,
+    liquidity: row.liquidity, holdings,
+    native: { ...row, binStep, tickSpacing: binStep, tickCurrent: row.activeBinId * binStep },
   };
 }
 

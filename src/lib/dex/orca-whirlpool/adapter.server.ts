@@ -28,7 +28,7 @@ import { orcaWhirlpoolDescriptor } from "./descriptor";
 /** What an Orca `UnifiedPosition.native` carries: the position NFT, its PDA, pool and ticks. */
 export type OrcaWhirlpoolNative = {
   positionMint: string; positionAccount: string; poolId: string; mintA: string; mintB: string;
-  tickLower: number; tickUpper: number; tickCurrent: number; liquidity: string;
+  tickLower: number; tickUpper: number; tickCurrent: number; tickSpacing: number; liquidity: string;
 };
 
 export type OrcaWhirlpoolAdapterOptions = {
@@ -90,7 +90,7 @@ function unified(snapshot: OrcaPositionSnapshot): UnifiedPosition<OrcaWhirlpoolN
   const native: OrcaWhirlpoolNative = {
     positionMint: snapshot.positionMint, positionAccount: snapshot.positionAccount, poolId: snapshot.poolId,
     mintA: pool.tokenMintA, mintB: pool.tokenMintB, tickLower: position.tickLowerIndex, tickUpper: position.tickUpperIndex,
-    tickCurrent: pool.tickCurrentIndex, liquidity: position.liquidity.toString(),
+    tickCurrent: pool.tickCurrentIndex, tickSpacing: pool.tickSpacing, liquidity: position.liquidity.toString(),
   };
   return {
     key: positionKey(SOURCE, snapshot.positionMint), source: SOURCE, chain: "solana", nativeId: snapshot.positionMint, poolId: snapshot.poolId,

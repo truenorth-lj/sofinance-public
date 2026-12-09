@@ -355,7 +355,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
     const cumulativeFeesUnavailable = reportedKeys.has(item.key) && historyError && rowFigures?.cumulativeFeesUsd === null;
     const cumulativeFeesUpdating = !historyError && reportedKeys.has(item.key) && cumulativeFeesUpdatingOf(figuresState(item));
     // Position health check (out of range, dead pool, etc.)
-    const healthHint = poolMetrics && !isClosed(item) ? getPositionHealthHint(item, poolMetrics) : null;
+    const healthHint = isClosed(item) ? null : getPositionHealthHint(item, poolMetrics);
     return [item.key, { item, figures: rowFigures, title,
       subtitle: [title !== pair ? pair : null, group.showSourceName ? sourceName(item) : null, title.endsWith(id) ? null : id].filter(Boolean).join(" · "),
       actions: rowActions(capabilitiesOf(item), isClosed(item), { activity: item.source === positionSource.id || registry.owns(item) }), compound: rowCompound(item),

@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { NEAR_EDGE_RANGE_FRACTION } from "@/lib/near-edge-fraction";
 import {
   assessPosition,
+  DEFAULT_HEALTH_CONFIG,
   type PoolMetrics,
   type PriceHistory,
   type AlternativePool,
@@ -192,6 +194,23 @@ describe("assessPosition - near edge", () => {
 
     const nearEdge = findings.find((f) => f.type.startsWith("near-edge"));
     expect(nearEdge).toBeUndefined();
+  });
+
+  it("warns only inside the shared 10% of the range width", () => {
+    expect(DEFAULT_HEALTH_CONFIG.nearEdgeFraction).toBe(NEAR_EDGE_RANGE_FRACTION);
+    expect(NEAR_EDGE_RANGE_FRACTION).toBe(0.1);
+    const band = { mode: "price" as const, lower: 1, upper: 2 };
+    const clear = assessPosition(
+      mockPosition({ range: { ...band, current: 1.88 }, rangeStatus: "in" }),
+      mockPool({ currentPrice: 1.88 }),
+    );
+    expect(clear.find((f) => f.type.startsWith("near-edge"))).toBeUndefined();
+    const close = assessPosition(
+      mockPosition({ range: { ...band, current: 1.92 }, rangeStatus: "in" }),
+      mockPool({ currentPrice: 1.92 }),
+    );
+    const near = close.find((f) => f.type === "near-edge-above");
+    expect(near?.reason).toContain("of the range width");
   });
 });
 

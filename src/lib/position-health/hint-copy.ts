@@ -3,29 +3,109 @@ import zhHans from "@/i18n/messages/zh-hans/common.json";
 import type { Locale } from "@/i18n/config";
 import { formatSigFigs } from "./format-price";
 
-/** Locales the hint speaks. The site routes `en` and `zh-hans`; Traditional is available for the same sentence. */
-export type HintLocale = Locale | "zh-hant";
+/** Locales the hint speaks. The public site routes `en` and `zh-hans`. */
+export type HintLocale = Locale;
 
-const ZH_HANT = {
-  above: "價格 {price} 高於你的範圍（{lower}–{upper}）",
-  below: "價格 {price} 低於你的範圍（{lower}–{upper}）",
-} as const;
+type HintPhrases = typeof en.positionHealth;
 
-function template(locale: HintLocale, side: "above" | "below"): string {
-  if (locale === "zh-hant") return ZH_HANT[side];
-  const catalog = locale === "zh-hans" ? zhHans.positionHealth : en.positionHealth;
-  return side === "above" ? catalog.outOfRangeAbove : catalog.outOfRangeBelow;
+function phrases(locale: HintLocale): HintPhrases {
+  return locale === "zh-hans" ? zhHans.positionHealth : en.positionHealth;
 }
 
 function fill(pattern: string, values: Record<string, string>): string {
   return pattern.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
 }
 
-/** "Price 0.9000 is below your range (0.9500–1.050)", and the zh-Hans / zh-Hant equivalents. */
+/** "Price 0.9000 is below your range (0.9500–1.050)", and the zh-Hans sentence. */
 export function outOfRangeHint(locale: HintLocale, side: "above" | "below", price: number, lower: number, upper: number): string {
-  return fill(template(locale, side), {
+  const pattern = side === "above" ? phrases(locale).outOfRangeAbove : phrases(locale).outOfRangeBelow;
+  return fill(pattern, {
     price: formatSigFigs(price),
     lower: formatSigFigs(lower),
     upper: formatSigFigs(upper),
   });
+}
+
+/** The percent is a share of the range width, not a price distance. */
+export function nearEdgeHint(locale: HintLocale, side: "above" | "below", distancePct: number): string {
+  const pattern = side === "above" ? phrases(locale).nearEdgeAbove : phrases(locale).nearEdgeBelow;
+  return fill(pattern, { distancePct: distancePct.toFixed(1) });
+}
+
+export function suggestedRangeHint(locale: HintLocale, lower: number, upper: number): string {
+  return fill(phrases(locale).suggestedRange, { lower: formatSigFigs(lower), upper: formatSigFigs(upper) });
+}
+
+export function historicalCoverageHint(locale: HintLocale, coveragePct: number): string {
+  return fill(phrases(locale).historicalCoverage, { coverage: String(Math.round(coveragePct)) });
+}
+
+export function rebalanceLabel(locale: HintLocale): string {
+  return phrases(locale).rebalance;
+}
+
+export function viewAlternativeLabel(locale: HintLocale): string {
+  return phrases(locale).viewAlternative;
+}
+
+type HintFinding = {
+  type: string;
+  reason: string;
+  context?: Record<string, unknown>;
+  alternativePool?: { protocol: string };
+};
+
+function num(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/** Catalog sentence for a finding. Falls back to the English reason when the context is incomplete. */
+export function healthHintText(locale: HintLocale, finding: HintFinding): string {
+  const context = finding.context ?? {};
+  const copy = phrases(locale);
+  switch (finding.type) {
+    case "out-of-range-above":
+    case "out-of-range-below": {
+      const price = num(context.marketPrice);
+      const lower = num(context.lower);
+      const upper = num(context.upper);
+      if (price !== undefined && lower !== undefined && upper !== undefined) {
+        return outOfRangeHint(locale, finding.type === "out-of-range-above" ? "above" : "below", price, lower, upper);
+      }
+      return finding.reason;
+    }
+    case "near-edge-above":
+    case "near-edge-below": {
+      const distancePct = num(context.distancePct);
+      if (distancePct === undefined) return finding.reason;
+      return nearEdgeHint(locale, finding.type === "near-edge-above" ? "above" : "below", distancePct);
+    }
+    case "narrow-coverage": {
+      const coverage = num(context.coverage);
+      if (coverage === undefined) return finding.reason;
+      const pct = String(Math.round(coverage * 100));
+      const period = typeof context.period === "string" ? context.period : "";
+      return period ? fill(copy.coverage, { coverage: pct, period }) : fill(copy.narrowCoverage, { coverage: pct });
+    }
+    case "dead-pool": {
+      const tvl = num(context.tvlUsd);
+      const fees = num(context.fees24hUsd);
+      if (tvl === undefined || fees === undefined) return finding.reason;
+      return fill(copy.deadPool, { tvl: tvl.toFixed(0), fees: fees.toFixed(2) });
+    }
+    case "better-pool": {
+      const current = num(context.currentYield);
+      const alternative = num(context.alternativeYield);
+      const protocol = finding.alternativePool?.protocol;
+      if (current === undefined || alternative === undefined || !current || !protocol) return finding.reason;
+      return fill(copy.betterPool, { protocol, ratio: (alternative / current).toFixed(1) });
+    }
+    default:
+      return finding.reason;
+  }
+}
+
+export function healthActionLabel(locale: HintLocale, type: string): string {
+  if (type === "better-pool" || type === "dead-pool") return viewAlternativeLabel(locale);
+  return rebalanceLabel(locale);
 }

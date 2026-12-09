@@ -3,8 +3,8 @@
   "positionHealth": {
     "outOfRangeAbove": "价格 {price} 高于你的范围（{lower}–{upper}）",
     "outOfRangeBelow": "价格 {price} 低于你的范围（{lower}–{upper}）",
-    "nearEdgeAbove": "接近上限（{distanceBps} 基点）",
-    "nearEdgeBelow": "接近下限（{distanceBps} 基点）",
+    "nearEdgeAbove": "接近范围上沿（占范围宽度的 {distancePct}%）",
+    "nearEdgeBelow": "接近范围下沿（占范围宽度的 {distancePct}%）",
     "narrowCoverage": "仅覆盖 {coverage}% 的近期价格",
     "deadPool": "活跃度低：TVL ${tvl}，24小时手续费 ${fees}",
     "betterPool": "{protocol} 的手续费活跃度高 {ratio} 倍",
