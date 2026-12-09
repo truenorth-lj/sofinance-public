@@ -8,6 +8,7 @@ vi.mock("@/components/range-apr/use-pool-range-apr", async () => {
   return { usePoolRangeApr: () => ({ status: "ready" as const, data: tslaPayload }) };
 });
 
+import Link from "next/link";
 import { LocaleProvider } from "@/i18n/locale-context";
 import type { HomepagePool } from "@/lib/homepage-pools";
 import { publicPoolPageModel } from "@/lib/public-pool-pages";
@@ -38,7 +39,7 @@ const model = publicPoolPageModel(pool, 10.5, "tsla-tslax");
 const openHref = "/pools?openPool=tsla-raydium";
 
 function OpenLink() {
-  return <a href={openHref} aria-label="Open position in TSLAx / TSLA">Open position</a>;
+  return <Link href={openHref} aria-label="Open position in TSLAx / TSLA">Open position</Link>;
 }
 
 function renderPlan(locale: "en" | "zh-hans" = "en") {
