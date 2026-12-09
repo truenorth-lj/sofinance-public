@@ -4,6 +4,7 @@ import { BASE_STOCK_GECKO_SPACING_MS, clearBaseStockCache, createBaseStockGeckoG
 import { DEX_SCAN } from "./venues";
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: () => Promise<unknown>) => fn }));
 
 const NVDA = "0xb20000000000000000000078ee7ce2fe4908108c";
 const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
@@ -235,6 +236,100 @@ describe("base stock loader", () => {
     const message = missingTickerWarn.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
     expect(message).toContain("WDCc");
     expect(message.includes("LITEc")).toBe(false);
+  });
+
+  it("shares one walk when the persisted list starts before the prewarm", async () => {
+    vi.useFakeTimers({ now: Date.now() });
+    vi.stubEnv("VITEST", "");
+    let dexPages = 0;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((async (url: string) => {
+      if (String(url).includes("/dexes/") && String(url).includes("page=")) {
+        dexPages += 1;
+        if (dexPages === 1) prewarmBaseStockPools();
+      }
+      return Response.json({ data: [], included: [] });
+    }) as typeof fetch);
+    try {
+      const pending = listBaseStockPools();
+      await vi.runAllTimersAsync();
+      await pending;
+      expect(dexPages).toBe(DEX_SCAN.reduce((sum, scan) => sum + scan.pages, 0));
+    } finally {
+      fetchSpy.mockRestore();
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+      clearBaseStockCache();
+    }
+  });
+
+  it("serves the last list during the failure cooldown and skips the ticker fallback", async () => {
+    const nowMs = 5_000;
+    let gateNow = nowMs;
+    const pause = async (ms: number) => { gateNow += ms; };
+    const coolGate = new ThrottleGate({ minSpacingMs: 0, minCooldownMs: 0, maxCooldownMs: 60_000, now: () => gateNow, sleep: pause });
+    await listBaseStockPools({
+      fetcher: (async () => Response.json({ data: [], included: [] })) as typeof fetch,
+      gate: coolGate,
+      rpcUrls: ["https://rpc.test/base"],
+      sleep: pause,
+      nowMs,
+    });
+    let failures = 0;
+    let searches = 0;
+    const failing = (async (url: string) => {
+      if (String(url).includes("query=")) searches += 1;
+      if (String(url).includes("aero-slipstream-base") && String(url).includes("page=1") && failures < 5) {
+        failures += 1;
+        return new Response("unavailable", { status: 503 });
+      }
+      return Response.json({ data: [], included: [] });
+    }) as typeof fetch;
+    await expect(listBaseStockPools({ fetcher: failing, gate: coolGate, rpcUrls: ["https://rpc.test/base"], sleep: pause, nowMs })).rejects.toThrow(/503/);
+    const served = await listBaseStockPools({ nowMs });
+    expect(served.network).toBe("base");
+    expect(searches).toBe(0);
+    searches = 0;
+    await listBaseStockPools({ fetcher: failing, gate: coolGate, rpcUrls: ["https://rpc.test/base"], sleep: pause, nowMs });
+    expect(searches).toBe(0);
+  });
+
+  it("warns when the free-tier page cap still returns pools", async () => {
+    const capped = (async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return new Response(JSON.stringify([{ id: 0, result: "0x" }]));
+      if (String(url).includes("aero-slipstream-base") && String(url).includes("page=10")) {
+        return Response.json({ data: [{ attributes: { address: AERO } }], included: [] });
+      }
+      return Response.json({ data: [], included: [] });
+    }) as typeof fetch;
+    await listBaseStockPools({ fetcher: capped, gate, rpcUrls: ["https://rpc.test/base"] });
+    const message = missingTickerWarn.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
+    expect(message).toContain("free-tier cap");
+  });
+
+  it("searches a c-stock it has already seen when a later walk's pages omit it", async () => {
+    const zzz = "0xb2000000000000000000000000000000000000aa";
+    const poolId = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const included = [token(zzz, "zzzc", "zzz-coinbase-tokenized-stock"), token(USDC, "USDC", "usd-coin")];
+    const row = {
+      attributes: { address: poolId, name: "ZZZc / USDC", reserve_in_usd: "210000", volume_usd: { h24: "1000" } },
+      relationships: {
+        base_token: { data: { id: `base_${zzz}`, type: "token" } },
+        quote_token: { data: { id: `base_${USDC}`, type: "token" } },
+        dex: { data: { id: "aero-slipstream-base", type: "dex" } },
+      },
+    };
+    let seenOnPage = true;
+    const lookup = (async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return new Response(JSON.stringify([{ id: 0, result: "0x" }]));
+      if (seenOnPage && String(url).includes("page=1") && String(url).includes("aero-slipstream-base")) return Response.json({ data: [row], included });
+      if (String(url).includes("query=zzzc")) return Response.json({ data: [row], included });
+      return Response.json({ data: [], included: [] });
+    }) as typeof fetch;
+    const first = await listBaseStockPools({ fetcher: lookup, gate, rpcUrls: ["https://rpc.test/base"], minTvlUsd: 1000 });
+    expect(first.pools.map((pool) => pool.token)).toContain("ZZZc");
+    seenOnPage = false;
+    const second = await listBaseStockPools({ fetcher: lookup, gate, rpcUrls: ["https://rpc.test/base"], minTvlUsd: 1000 });
+    expect(second.pools.map((pool) => pool.token)).toContain("ZZZc");
   });
 
   it("rejects a pool the indexer does not tie to a Coinbase stock", async () => {

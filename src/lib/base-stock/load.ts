@@ -34,12 +34,18 @@ type Deps = {
   nowSeconds?: number;
   rpcUrls?: readonly string[];
   sleep?: (ms: number) => Promise<void>;
+  /** Test clock. Production uses `Date.now`. */
+  nowMs?: number;
 };
 
 /** 10 calls/min. GeckoTerminal's keyless quota is about 30/min per IP, shared with Solana range APR. */
 export const BASE_STOCK_GECKO_SPACING_MS = 6_000;
 export const GECKO_FAILURE_BACKOFF_BASE_MS = 1_000;
+/** After a Gecko failure, later requests serve the last list or skip the ticker fallback until this elapses. */
+export const LIST_FAILURE_COOLDOWN_MS = 60_000;
 const GECKO_FAILURE_BACKOFF_CAP_MS = 20_000;
+/** GeckoTerminal's keyless API stops at this dex page. A full page here means later pages were not read. */
+const FREE_TIER_PAGE_CAP = 10;
 
 type CandleSeries = { candles: HourlyClose[]; baseSymbol: string | null; quoteSymbol: string | null };
 type StoredList = PoolListResult & { fetchedAt: number };
@@ -56,13 +62,32 @@ export function createBaseStockGeckoGate(options: { now?: () => number; sleep?: 
 
 const baseStockGeckoGate = createBaseStockGeckoGate();
 let memory: { at: number; value: PoolListResult } | null = null;
-let refreshing: Promise<void> | null = null;
+/** The one in-flight list walk. Persisted cache fills and the prewarm both use it. */
+let refreshing: Promise<PoolListResult | null> | null = null;
+let failureCooldownUntil = 0;
+/** Tickers seen on a previous walk, seeded with the known c-stocks. A new ticker joins after it is read. */
+const rememberedTickers = new Set<string>(EXPECTED_C_STOCKS);
 let persisted: (() => Promise<StoredList>) | null = null;
 
 export function clearBaseStockCache(): void {
   memory = null;
   refreshing = null;
+  failureCooldownUntil = 0;
+  rememberedTickers.clear();
+  for (const ticker of EXPECTED_C_STOCKS) rememberedTickers.add(ticker);
   candleCache.clear();
+}
+
+function clock(deps: Deps): number {
+  return deps.nowMs ?? Date.now();
+}
+
+function failureCooldownActive(now: number): boolean {
+  return now < failureCooldownUntil;
+}
+
+function noteListFailure(now: number): void {
+  failureCooldownUntil = Math.max(failureCooldownUntil, now + LIST_FAILURE_COOLDOWN_MS);
 }
 
 function wait(ms: number): Promise<void> {
@@ -94,7 +119,10 @@ async function geckoJson(url: string, deps: Deps): Promise<unknown> {
       return run.value;
     } catch (error) {
       last = error instanceof Error && error.message ? error.message : last;
-      if (attempt === 4) break;
+      if (attempt === 4) {
+        noteListFailure(clock(deps));
+        break;
+      }
       const backoff = Math.min(GECKO_FAILURE_BACKOFF_CAP_MS, GECKO_FAILURE_BACKOFF_BASE_MS * 2 ** attempt);
       gate.block(backoff);
       await sleep(Math.max(gate.blockedForMs(), backoff));
@@ -127,15 +155,36 @@ async function applySwapFees(pools: ListedPool[], deps: Deps): Promise<ListedPoo
   }
 }
 
+function pageEntryCount(body: unknown): number {
+  if (!body || typeof body !== "object" || !("data" in body)) return 0;
+  const data = (body as { data?: unknown }).data;
+  return Array.isArray(data) ? data.length : 0;
+}
+
+function rememberTicker(symbol: string): void {
+  const ticker = canonicalStockSymbol(symbol);
+  if (ticker) rememberedTickers.add(ticker);
+}
+
 async function loadPoolList(minTvlUsd: number, deps: Deps): Promise<PoolListResult> {
   const pages: { body: unknown; fallbackDexId?: string }[] = [];
   for (const scan of DEX_SCAN) {
     for (let page = 1; page <= scan.pages; page += 1) {
-      pages.push({ body: await geckoJson(geckoDexPoolsUrl("base", scan.dexId, page), deps), fallbackDexId: scan.dexId });
+      const body = await geckoJson(geckoDexPoolsUrl("base", scan.dexId, page), deps);
+      pages.push({ body, fallbackDexId: scan.dexId });
+      if (scan.pages >= FREE_TIER_PAGE_CAP && page === scan.pages && pageEntryCount(body) > 0) {
+        // eslint-disable-next-line no-console -- the free-tier page cap can hide a c-stock that has not been seen yet
+        console.warn(`[base-stock] ${scan.dexId} page ${page} is the free-tier cap and still returned pools, so a c-stock past this page can be missing`);
+      }
     }
   }
   const discovered = stockTokens(pages);
-  const seen = new Set(discovered.map((token) => canonicalStockSymbol(token.symbol)).filter((ticker): ticker is string => ticker !== null));
+  const seen = new Set<string>();
+  for (const token of discovered) rememberTicker(token.symbol);
+  for (const token of discovered) {
+    const ticker = canonicalStockSymbol(token.symbol);
+    if (ticker) seen.add(ticker);
+  }
   for (const token of discovered) {
     try {
       // Dex pages already include Aerodrome pools. Search adds the other venue for this ticker.
@@ -144,16 +193,20 @@ async function loadPoolList(minTvlUsd: number, deps: Deps): Promise<PoolListResu
       // Keep the pools already read. This token's other venue is absent until the next read.
     }
   }
-  const missing = EXPECTED_C_STOCKS.filter((ticker) => !seen.has(ticker));
-  for (const ticker of missing) {
-    try {
-      pages.push({ body: await geckoJson(geckoSearchPoolsUrl("base", ticker.toLowerCase()), deps) });
-    } catch {
-      // The warning below covers a ticker that the search could not add.
+  const now = clock(deps);
+  const missing = [...rememberedTickers].filter((ticker) => !seen.has(ticker));
+  if (!failureCooldownActive(now)) {
+    for (const ticker of missing) {
+      try {
+        pages.push({ body: await geckoJson(geckoSearchPoolsUrl("base", ticker.toLowerCase()), deps) });
+      } catch {
+        // The warning below covers a ticker that the search could not add.
+      }
     }
   }
   const listedTokens = stockTokens(pages);
-  const stillMissing = EXPECTED_C_STOCKS.filter((ticker) => !listedTokens.some((token) => canonicalStockSymbol(token.symbol) === ticker));
+  for (const token of listedTokens) rememberTicker(token.symbol);
+  const stillMissing = [...rememberedTickers].filter((ticker) => !listedTokens.some((token) => canonicalStockSymbol(token.symbol) === ticker));
   if (stillMissing.length > 0) {
     // eslint-disable-next-line no-console -- a page-cap miss must be visible; the message is tickers only
     console.warn(`[base-stock] expected tickers missing from the pool list: ${stillMissing.join(", ")}`);
@@ -163,8 +216,10 @@ async function loadPoolList(minTvlUsd: number, deps: Deps): Promise<PoolListResu
     .filter((pool) => QUOTE_ASSETS.has(pool.quote));
   pools = await applySwapFees(pools, deps);
   const withSymbol = pools.filter((pool) => pool.verification.onchainSymbol).length;
-  const onchainCheck = !chain.checked ? "unavailable" : withSymbol === pools.length ? "matched" : "partial";
-  return { network: "base", note: FEE_NOTE, volumeWindow: "24h", minTvlUsd, onchainCheck, pools };
+  const onchainCheck = !chain.checked ? "unavailable" as const : withSymbol === pools.length ? "matched" as const : "partial" as const;
+  const loaded = { network: "base" as const, note: FEE_NOTE, volumeWindow: "24h" as const, minTvlUsd, onchainCheck, pools };
+  remember(loaded);
+  return loaded;
 }
 
 function present(loaded: PoolListResult, minTvlUsd: number, token?: string): PoolListResult {
@@ -183,13 +238,16 @@ function remember(value: PoolListResult, at = Date.now()): void {
   memory = { at, value };
 }
 
-async function refreshPoolList(): Promise<void> {
+/** One walk at a time. A second caller, including the persisted cache and the prewarm, waits on this promise. */
+function startWalk(deps: Deps): Promise<PoolListResult | null> {
   if (refreshing) return refreshing;
+  if (failureCooldownActive(clock(deps))) return Promise.resolve(memory?.value ?? null);
   refreshing = (async () => {
     try {
-      remember(await loadPoolList(0, {}));
+      return await loadPoolList(0, deps);
     } catch {
-      // Keep the last good list. The next request can try again.
+      noteListFailure(clock(deps));
+      return null;
     } finally {
       refreshing = null;
     }
@@ -197,12 +255,17 @@ async function refreshPoolList(): Promise<void> {
   return refreshing;
 }
 
+async function refreshPoolList(): Promise<void> {
+  await startWalk({});
+}
+
 async function persistedPoolList(): Promise<StoredList> {
   if (!persisted) {
     const { unstable_cache } = await import("next/cache");
     persisted = unstable_cache(
       async () => {
-        const loaded = await loadPoolList(0, {});
+        const loaded = await startWalk({});
+        if (!loaded) throw new Error("Pool data is temporarily unavailable.");
         return { ...loaded, fetchedAt: Date.now() };
       },
       ["base-stock-pool-list-v2"],
@@ -225,7 +288,8 @@ export async function listBaseStockPools(options: { token?: string; minTvlUsd?: 
   if (options.fetcher || options.gate || options.rpcUrls) {
     return present(await loadPoolList(minTvlUsd, options), minTvlUsd, options.token);
   }
-  const now = Date.now();
+  const now = clock(options);
+  if (failureCooldownActive(now) && memory) return present(memory.value, minTvlUsd, options.token);
   if (memory && now - memory.at < LIST_FRESH_MS) return present(memory.value, minTvlUsd, options.token);
   if (memory && now - memory.at < LIST_STALE_MS) {
     void refreshPoolList();
@@ -239,7 +303,7 @@ export async function listBaseStockPools(options: { token?: string; minTvlUsd?: 
     const stored = await persistedPoolList();
     const { fetchedAt, ...loaded } = stored;
     remember(loaded, fetchedAt);
-    if (Date.now() - fetchedAt >= LIST_FRESH_MS) void refreshPoolList();
+    if (clock(options) - fetchedAt >= LIST_FRESH_MS && !failureCooldownActive(clock(options))) void refreshPoolList();
     return present(loaded, minTvlUsd, options.token);
   } catch {
     await refreshPoolList();
