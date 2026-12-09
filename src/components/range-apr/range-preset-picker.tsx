@@ -32,6 +32,8 @@ export type HistoricalDisplayBand = {
   priceUpper: number;
   tickLower: number;
   tickUpper: number;
+  /** The venue cap narrowed this band (Meteora's 70 bins). */
+  capped?: boolean;
 };
 
 function formatBandPrice(value: number): string {
@@ -128,7 +130,7 @@ function Headline({ apr, sized, preview, selection, best, others }: {
 export function RangePresetPicker({
   presets, selected, onSelect, minPrice, maxPrice, onMinPrice, onMaxPrice, apr, quotedRange, capitalUsd,
   showCustom = true, unavailable = {}, sameAssetContext, sameAssetStrategy: controlledStrategy, applyStrategy,
-  historyWindow, onHistoryWindow, windowReady, coverageByWidth, displayBands, strategyRange,
+  historyWindow, onHistoryWindow, windowReady, coverageByWidth, displayBands, strategyRange, showBinCap = false,
 }: {
   presets: readonly OpenRangeUiPreset[];
   selected: OpenRangePreset;
@@ -159,6 +161,8 @@ export function RangePresetPicker({
   displayBands?: Partial<Record<(typeof COVERAGE_WIDTHS)[number], HistoricalDisplayBand>> | null;
   /** Ticks of the selected strategy, used for the APR headline before a live quote exists. */
   strategyRange?: TickRange | null;
+  /** Meteora's 70-bin cap disabled a width or narrowed a historical band. */
+  showBinCap?: boolean;
 }) {
   const locale = useLocale();
   const copy = OPEN_COPY[locale].picker;
@@ -375,6 +379,7 @@ export function RangePresetPicker({
         ) : null}
         {Object.entries(unavailable).map(([id, reason]) => reason
           ? <p key={id} className="mt-2 text-xs leading-5 text-cream/80">{presets.find((item) => item.id === id)?.shortLabel ?? id}: {OPEN_COPY[locale].reason(reason)}</p> : null)}
+        {showBinCap ? <p className="mt-2 text-xs leading-5 text-cream/80" data-testid="bin-cap-note">{historyCopy.binCap}</p> : null}
       </div>
       {showCustom && selected === "custom" && (
         <div className="mt-2 grid grid-cols-2 gap-2">

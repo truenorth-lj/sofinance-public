@@ -6,7 +6,7 @@ function texts(locale: string): string[] {
   const copy = historicalStrategyCopy(locale);
   return [
     copy.label, copy.explain, copy.windowLabel("7"), copy.windowLabel("30"),
-    copy.inRangeShare("82", "7"), copy.unavailable, copy.sameBand("Tight, Standard"), copy.outsideBand,
+    copy.inRangeShare("82", "7"), copy.unavailable, copy.sameBand("Tight, Standard"), copy.outsideBand, copy.binCap,
   ];
 }
 

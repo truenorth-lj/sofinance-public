@@ -45,6 +45,7 @@ export type OpenFormRange = {
   coverageByWidth?: Partial<Record<"micro" | "tight" | "standard" | "wide", number>> | null;
   displayBands?: Partial<Record<"micro" | "tight" | "standard" | "wide", HistoricalDisplayBand>> | null;
   strategyRange?: TickRange | null;
+  showBinCap?: boolean;
 };
 
 /**
@@ -186,6 +187,7 @@ export function OpenPositionFormFields({
           coverageByWidth={range.coverageByWidth}
           displayBands={range.displayBands}
           strategyRange={range.strategyRange}
+          showBinCap={range.showBinCap}
         />
       ) : rangeSlot}
 

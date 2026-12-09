@@ -39,17 +39,17 @@ const MAX_BINS = 70;
 
 /** Inclusive bin span, clamped to `max` bins around `center` so one position can hold it. */
 function clampBins(lower: number, upper: number, center: number, max: number) {
-  if (upper - lower + 1 <= max) return { lower, upper };
+  if (upper - lower + 1 <= max) return { lower, upper, capped: false };
   const half = Math.floor((max - 1) / 2);
   const nextLower = center - half;
-  return { lower: nextLower, upper: nextLower + max - 1 };
+  return { lower: nextLower, upper: nextLower + max - 1, capped: true };
 }
 
 /**
  * Same-asset band in bin ids (inclusive). Micro is the centre bin ± 2.
  * Cover-both spans both prices; micro adds 2 bins outside that span, and the percent widths add their buffer.
  */
-export function meteoraSameAssetBins(input: MeteoraStrategyBinInput): { lower: number; upper: number; priceLower?: number; priceUpper?: number } {
+export function meteoraSameAssetBins(input: MeteoraStrategyBinInput): { lower: number; upper: number; priceLower?: number; priceUpper?: number; capped?: boolean } {
   const { strategy, width, marketPrice, fairPrice, step, decimalsA, decimalsB } = input;
   const floor = (price: number) => binEdge(price, step, decimalsA, decimalsB, "floor");
   const ceil = (price: number) => binEdge(price, step, decimalsA, decimalsB, "ceil");
@@ -58,6 +58,7 @@ export function meteoraSameAssetBins(input: MeteoraStrategyBinInput): { lower: n
   if (strategy === "historical-average") {
     const centerPrice = input.centerPrice ?? marketPrice;
     const center = meteoraBinIdAtPrice(centerPrice, step, decimalsA, decimalsB);
+    let capped = false;
     if (width === "micro" || input.priceLower === undefined || input.priceUpper === undefined) {
       lower = center - 2;
       upper = center + 2;
@@ -65,11 +66,13 @@ export function meteoraSameAssetBins(input: MeteoraStrategyBinInput): { lower: n
       const snapped = clampBins(floor(input.priceLower), ceil(input.priceUpper), center, MAX_BINS);
       lower = snapped.lower;
       upper = snapped.upper;
+      capped = snapped.capped;
     }
     return {
       lower, upper,
       priceLower: meteoraBinUiPrice(lower, step, decimalsA, decimalsB),
       priceUpper: meteoraBinUiPrice(upper + 1, step, decimalsA, decimalsB),
+      ...(capped ? { capped: true } : {}),
     };
   }
   if (width === "micro") {

@@ -119,8 +119,10 @@ for (const width of [1280, 390]) {
       if (venue.id === "meteora") {
         await expect(dialog.getByTestId("historical-coverage-standard")).toHaveCount(0);
         await expect(dialog.getByTestId("historical-coverage-wide")).toHaveCount(0);
+        await expect(dialog.getByTestId("bin-cap-note")).toContainText("70 bins");
       } else {
         await expect(dialog.getByTestId("historical-outside")).toBeVisible();
+        await expect(dialog.getByTestId("bin-cap-note")).toHaveCount(0);
       }
       await expect(checkbox, `${venue.protocol}: historical average leaves the fair-price box unchecked`).toBeVisible();
       await expect(checkbox).not.toBeChecked();

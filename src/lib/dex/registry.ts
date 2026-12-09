@@ -95,8 +95,9 @@ export type DexModule = {
    * module: the route never names a DEX id.
    */
   /**
-   * True when this DEX lists the pool. The hourly-close route 404s unless some module returns true.
-   * The route never names a DEX id; each module checks its own allowlist.
+   * True when this DEX lists the pool. Allowlists cover the curated pools; Raydium and Meteora also accept a pool
+   * their scan lists, from a cache, so the hourly-close route does not fan out an RPC per request.
+   * The route 404s when every module returns false. The route never names a DEX id.
    */
   knownPool?: (poolId: string) => Promise<boolean>;
   enabled?: (op: string) => boolean;
@@ -286,9 +287,17 @@ export function createDexRegistry(modules: readonly DexModule[]): DexRegistry {
       return binding(...args);
     },
     async isKnownPool(poolId: string) {
+      let unavailable = false;
       for (const entry of modules) {
-        if (entry.knownPool && await entry.knownPool(poolId)) return true;
+        if (!entry.knownPool) continue;
+        try {
+          if (await entry.knownPool(poolId)) return true;
+        } catch {
+          // One venue's list can fail without hiding a pool another venue lists.
+          unavailable = true;
+        }
       }
+      if (unavailable) throw new Error("Pool list is not available right now");
       return false;
     },
     poolCronFeeds: () => poolCronFeeds,

@@ -40,6 +40,8 @@ describe("meteora same-asset bins", () => {
       centerPrice: 1, priceLower: 0.5, priceUpper: 2,
     });
     expect(wide.upper - wide.lower + 1).toBe(70);
+    expect(wide.capped).toBe(true);
+    expect(micro.capped).toBeUndefined();
     expect(wide.priceLower).toBeLessThan(1);
     expect(wide.priceUpper).toBeGreaterThan(1);
   });

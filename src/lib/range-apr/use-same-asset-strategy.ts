@@ -35,9 +35,8 @@ export function useSameAssetStrategy(
   const [chosen, setChosen] = useState<SameAssetPresetStrategy | null>(null);
   const [historyWindow, setWindow] = useState<HistoryWindow>("7d");
   const candles = hourlyCloses ?? NO_CLOSES;
-  // The window ends at wall-clock now. Reading it during render keeps the first paint on the right band.
-  // eslint-disable-next-line react-hooks/purity -- this clock is the window end, not derived state
-  const nowSeconds = Math.floor(Date.now() / 1000);
+  // Captured once per mount. The initializer is not the render body, so the window end stays pure.
+  const [nowSeconds] = useState(() => Math.floor(Date.now() / 1000));
   const fresh = seriesIsFresh(candles, nowSeconds);
   const windowCloses = useMemo(
     () => (fresh ? closesInWindow(candles, historyWindow, nowSeconds) : []),

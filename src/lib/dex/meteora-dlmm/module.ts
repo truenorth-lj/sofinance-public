@@ -41,7 +41,7 @@ export const meteoraDlmmModule: DexModule = Object.freeze({
     performance: async (...args: Parameters<NonNullable<DexModule["positionReads"]>["performance"]>) => (await import("./position-reads.server")).readMeteoraPerformance(...args),
     range: async (positionMint: string) => (await import("./position-reads.server")).readMeteoraRange(positionMint),
   }),
-  knownPool: async (poolId: string) => (await import("@/lib/meteora-range-apr")).isAllowlistedMeteoraPool(poolId),
+  knownPool: async (poolId: string) => (await import("./listed-pools.server")).isListedMeteoraPool(poolId),
   adapter: async () => (await import("./adapter.server")).createMeteoraDlmmAdapter(),
   // A DLMM position id is its account address.
   portfolioAccountKeys: async (ids) => [...ids],

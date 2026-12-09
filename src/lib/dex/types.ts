@@ -131,7 +131,7 @@ export type DexMeta = {
     priceLower?: number;
     priceUpper?: number;
     centerPrice?: number;
-  }) => { lower: number; upper: number; priceLower?: number; priceUpper?: number };
+  }) => { lower: number; upper: number; priceLower?: number; priceUpper?: number; /** Set when a position cap narrowed this band. */ capped?: boolean };
   /**
    * How the shared Add panel presents price movement. Data only: the panel never branches on a DEX id.
    * `priceTolerance` is present only when quote and prepare accept the user's value. `fixedSwapSlippage` is the

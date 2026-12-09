@@ -256,6 +256,7 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
         priceUpper: units?.priceUpper ?? raw.priceUpper,
         tickLower: units?.lower ?? raw.tickLower,
         tickUpper: units?.upper ?? raw.tickUpper,
+        capped: units?.capped === true,
       }];
     }));
   })();
@@ -416,6 +417,8 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
         coverageByWidth,
         displayBands,
         strategyRange: headlineRange,
+        showBinCap: descriptor.meta.maxRangeUnitsPerPosition === 70
+          && (Object.keys(unavailable).length > 0 || Object.values(displayBands ?? {}).some((band) => band.capped)),
       }}
       parityCenter={sameAssetContext || canCenterOnParity ? {
         checked: sameAssetContext ? strategy.centerOnFair : centerOnParity,

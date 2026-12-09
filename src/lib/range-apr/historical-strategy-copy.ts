@@ -15,6 +15,8 @@ export type HistoricalStrategyCopy = {
   /** "Tight, Standard use the same band." */
   sameBand: (names: string) => string;
   outsideBand: string;
+  /** Shown when a Meteora position cap disables a width or narrows a band to 70 bins. */
+  binCap: string;
 };
 
 const EN: HistoricalStrategyCopy = {
@@ -25,6 +27,7 @@ const EN: HistoricalStrategyCopy = {
   unavailable: "Hourly prices are not available for this window yet",
   sameBand: (names) => `${names} use the same band.`,
   outsideBand: "The market price is outside this band.",
+  binCap: "One position holds at most 70 bins, so a wider band is narrowed or not available to open.",
 };
 
 const ZH_HANS: HistoricalStrategyCopy = {
@@ -35,6 +38,7 @@ const ZH_HANS: HistoricalStrategyCopy = {
   unavailable: "这个窗口还没有每小时价格",
   sameBand: (names) => `${names}是同一区间。`,
   outsideBand: "市价在这个区间之外。",
+  binCap: "一个仓位最多容纳 70 个 bin，更宽的区间会被收窄，或暂时无法开仓。",
 };
 
 const TABLES: Record<HistoricalCopyLocale, HistoricalStrategyCopy> = {

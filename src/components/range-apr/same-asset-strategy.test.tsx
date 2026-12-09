@@ -374,6 +374,7 @@ describe("Same-asset strategy selection", () => {
         coverageByWidth: { tight: 0.5, standard: 0.8, wide: 0.95, micro: 0.4 },
         displayBands: bands,
         unavailable: { wide: "At most 70 bins" },
+        showBinCap: true,
       }) as ReactNode }));
     });
     expect(container.querySelector("[data-testid='preset-tight']")!.textContent).toContain("0.9900–1.0001");
@@ -383,5 +384,6 @@ describe("Same-asset strategy selection", () => {
     expect(container.querySelector("[data-testid='historical-same-band']")!.textContent).toMatch(/Tight, Standard/);
     expect(container.querySelector("[data-testid='historical-outside']")!.textContent).toBe("The market price is outside this band.");
     expect(container.querySelector("[data-testid='same-asset-strategy-historical-average']")!.textContent).toContain("Historical average");
+    expect(container.querySelector("[data-testid='bin-cap-note']")!.textContent).toContain("70 bins");
   });
 });

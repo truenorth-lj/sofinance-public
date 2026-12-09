@@ -21,7 +21,13 @@ export async function GET(request: Request) {
   if (!poolId || !mintA || !mintB || !ADDRESS.test(poolId) || !ADDRESS.test(mintA) || !ADDRESS.test(mintB)) {
     return apiError(new Error("poolId, mintA and mintB are required"), "A valid pool and its two tokens are required", 400);
   }
-  if (!(await isKnownPool(poolId))) {
+  let known = false;
+  try {
+    known = await isKnownPool(poolId);
+  } catch (error) {
+    return apiError(error, "Hourly prices are not available right now", 503);
+  }
+  if (!known) {
     return apiError(new Error("Unknown pool"), "Unknown pool", 404);
   }
   try {
