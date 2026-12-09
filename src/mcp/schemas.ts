@@ -182,3 +182,26 @@ export const suggestRangeSchema = z.object({
   priceMax: z.number().positive().optional().describe("Custom range upper price, quote per 1 base. Set with priceMin"),
 });
 export type SuggestRangeInput = z.infer<typeof suggestRangeSchema>;
+
+const baseUnit = z.string().trim().regex(/^\d+$/, "Must be a base-unit integer");
+const evmAddress = z.string().trim().regex(/^0x[0-9a-fA-F]{40}$/, "Must be a 0x address");
+
+export const buildAddLiquidityTxSchema = z.object({
+  chainId: z.union([z.literal(8453), z.literal(84532)]).describe("8453 Base mainnet, shown only. 84532 Base Sepolia, the wallet may sign."),
+  poolId: z.string().trim().regex(/^0x[0-9a-fA-F]{64}$/, "Pool id must be a 32-byte id"),
+  recipient: evmAddress.describe("Address that receives the position"),
+  amount0: baseUnit.describe("token0 maximum in base units. 0 is allowed when amount1 is positive."),
+  amount1: baseUnit.describe("token1 maximum in base units. 0 is allowed when amount0 is positive."),
+  tickLower: z.number().int().optional().describe("Range lower tick. Set with tickUpper, or pass prices instead."),
+  tickUpper: z.number().int().optional().describe("Range upper tick. Set with tickLower."),
+  priceLower: z.number().positive().optional().describe("Range lower price, token1 per 1 token0. Set with priceUpper."),
+  priceUpper: z.number().positive().optional().describe("Range upper price, token1 per 1 token0. Set with priceLower."),
+  sqrtPriceX96: baseUnit.optional().describe("Current sqrt price as Q64.96. The Stock Hours Hook pool defaults to 2^96."),
+  deadline: z.number().int().positive().optional().describe("Unix deadline. Default is one hour from now."),
+  currency0: evmAddress.optional().describe("Pool key currency0. Required unless poolId is the Stock Hours Hook pool."),
+  currency1: evmAddress.optional(),
+  fee: z.number().int().nonnegative().max(0xffffff).optional().describe("Uniswap fee as uint24, or 8388608 for a dynamic fee."),
+  tickSpacing: z.number().int().positive().max(32767).optional(),
+  hooks: evmAddress.optional(),
+});
+export type BuildAddLiquidityTxInput = z.infer<typeof buildAddLiquidityTxSchema>;

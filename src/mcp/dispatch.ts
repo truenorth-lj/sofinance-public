@@ -20,6 +20,7 @@ import {
   txStatus,
   listBaseStockPools,
   suggestRange,
+  buildAddLiquidityTx,
 } from "./tools";
 import {
   listPositionsSchema,
@@ -40,13 +41,16 @@ import {
   txStatusSchema,
   listBaseStockPoolsSchema,
   suggestRangeSchema,
+  buildAddLiquidityTxSchema,
 } from "./schemas";
 
+type RequestCountry = { country?: string | null };
+
 export type McpDispatchContext =
-  | { surface: "mcp-http"; tokenWallet: string }
+  | ({ surface: "mcp-http"; tokenWallet: string } & RequestCountry)
   /** Remote call with no (valid) bearer token: only `access: "public"` tools run. */
-  | { surface: "mcp-http-public" }
-  | { surface: "mcp-stdio" };
+  | ({ surface: "mcp-http-public" } & RequestCountry)
+  | ({ surface: "mcp-stdio" } & RequestCountry);
 
 /**
  * `public`: read-only tools over saved snapshots that need no wallet and no token on the remote server.
@@ -154,6 +158,9 @@ export const TOOL_DISPATCH = {
   }),
   suggest_range: defineTool({
     access: "public", parser: suggestRangeSchema, missingArgs: "empty-object", binding: noWallet, handler: suggestRange,
+  }),
+  build_add_liquidity_tx: defineTool({
+    access: "public", parser: buildAddLiquidityTxSchema, missingArgs: "empty-object", binding: noWallet, handler: buildAddLiquidityTx,
   }),
   lp_withdraw_submit: defineTool({
     parser: submitWithdrawSchema, missingArgs: "raw", binding: requiredWallet,

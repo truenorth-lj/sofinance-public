@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { AddLiquidityTx } from "@/lib/base-stock/add-liquidity";
+import { STOCK_HOURS_HOOK } from "@/lib/base-stock/stock-hours-hook";
 import type { ListedPool, RangeSuggestion } from "@/lib/base-stock/types";
+import { signTestnetSteps } from "@/lib/base-stock/wallet-sign";
 import type { WindowId } from "./base-demo-model";
 import type { BaseDemoViewProps } from "./base-demo-view";
 
 type PoolResponse = { pools?: ListedPool[]; error?: string };
 type RangeResponse = RangeSuggestion & { error?: string };
 
-/** The demo's read-only state: the pool list, the picked stock and pool, and the suggested range fetched for them. */
-export function useBaseDemo(): BaseDemoViewProps {
+/** Pool list, suggested range, and the unsigned Stock Hours Hook transaction. */
+export function useBaseDemo(txBlocked = false): BaseDemoViewProps {
   const [pools, setPools] = useState<ListedPool[]>([]);
   const [poolsError, setPoolsError] = useState<string | null>(null);
   const [loadingPools, setLoadingPools] = useState(true);
@@ -22,6 +25,17 @@ export function useBaseDemo(): BaseDemoViewProps {
   const [customMin, setCustomMin] = useState("");
   const [customMax, setCustomMax] = useState("");
   const [applied, setApplied] = useState<{ priceMin: number; priceMax: number } | null>(null);
+  const [mode, setMode] = useState<"listed" | "hook">("listed");
+  const [recipient, setRecipient] = useState("");
+  const [amount0, setAmount0] = useState("1000000000000000000");
+  const [amount1, setAmount1] = useState("1000000000000000000");
+  const [tickLower, setTickLower] = useState("-60");
+  const [tickUpper, setTickUpper] = useState("60");
+  const [unsigned, setUnsigned] = useState<AddLiquidityTx | null>(null);
+  const [txError, setTxError] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [signing, setSigning] = useState(false);
+  const [signNote, setSignNote] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -110,6 +124,55 @@ export function useBaseDemo(): BaseDemoViewProps {
     setApplied({ priceMin, priceMax });
   }
 
+  async function prepare() {
+    if (txBlocked) return;
+    if (mode !== "hook") {
+      setUnsigned(null);
+      setTxError("Base mainnet transactions are not built. Use the Stock Hours Hook pool on Base Sepolia.");
+      return;
+    }
+    setPreparing(true);
+    setSignNote(null);
+    try {
+      const response = await fetch("/api/base-stock/tx", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          chainId: STOCK_HOURS_HOOK.chainId,
+          poolId: STOCK_HOURS_HOOK.poolId,
+          recipient,
+          amount0,
+          amount1,
+          tickLower: Number(tickLower),
+          tickUpper: Number(tickUpper),
+        }),
+      });
+      const body = await response.json() as AddLiquidityTx & { error?: string };
+      if (!response.ok) throw new Error(body.error ?? "Could not prepare the transaction.");
+      setUnsigned(body);
+      setTxError(null);
+    } catch (error) {
+      setUnsigned(null);
+      setTxError(error instanceof Error ? error.message : "Could not prepare the transaction.");
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  async function sign() {
+    if (!unsigned?.signable || unsigned.chainId !== 84532) return;
+    setSigning(true);
+    setSignNote(null);
+    try {
+      const hashes = await signTestnetSteps(unsigned.steps);
+      setSignNote(`Wallet submitted ${hashes.length} Base Sepolia transaction${hashes.length === 1 ? "" : "s"}.`);
+    } catch (error) {
+      setSignNote(error instanceof Error ? error.message : "The wallet did not sign.");
+    } finally {
+      setSigning(false);
+    }
+  }
+
   return {
     pools,
     selectedToken: token,
@@ -128,5 +191,25 @@ export function useBaseDemo(): BaseDemoViewProps {
     onCustomMin: setCustomMin,
     onCustomMax: setCustomMax,
     onCheckRange: checkRange,
+    txBlocked,
+    mode,
+    unsigned,
+    txError,
+    recipient,
+    amount0,
+    amount1,
+    tickLower,
+    tickUpper,
+    preparing,
+    signing,
+    signNote,
+    onMode: (next) => { setMode(next); setUnsigned(null); setTxError(null); },
+    onRecipient: setRecipient,
+    onAmount0: setAmount0,
+    onAmount1: setAmount1,
+    onTickLower: setTickLower,
+    onTickUpper: setTickUpper,
+    onPrepare: () => { void prepare(); },
+    onSign: () => { void sign(); },
   };
 }

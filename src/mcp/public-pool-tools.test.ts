@@ -218,7 +218,7 @@ describe("protected tools keep their auth", () => {
 
   it("exactly the snapshot reads, the three position reads and tx_status are public, and metadata agrees with dispatch", () => {
     expect((Object.keys(TOOL_DISPATCH) as ToolName[]).filter(isPublicTool).sort()).toEqual([...PUBLIC_TOOL_NAMES].sort());
-    expect([...PUBLIC_TOOL_NAMES].sort()).toEqual(["list_base_stock_pools", "pool_get_range_apr", "pools_list", "position_get_performance", "position_get_range_status",
+    expect([...PUBLIC_TOOL_NAMES].sort()).toEqual(["build_add_liquidity_tx", "list_base_stock_pools", "pool_get_range_apr", "pools_list", "position_get_performance", "position_get_range_status",
       "positions_list", "suggest_range", "tx_status"]);
     expect(protectedTools).toHaveLength(11);
   });

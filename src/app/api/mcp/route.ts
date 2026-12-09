@@ -6,6 +6,8 @@ import { publicToolError } from "@/mcp/public-tool-error";
 import { sanitizePublicError } from "@/lib/public-error";
 import { captureApiRouteError } from "@/lib/sentry/capture";
 import { dispatchTool, isPublicTool, resolveToolName, toolRateClass, type McpDispatchContext } from "@/mcp/dispatch";
+import { requestCountry } from "@/lib/request-origin/country";
+import { mcpRequestCountry } from "@/mcp/request-country";
 import { MCP_RATE_LIMIT_RETRY_AFTER_SECONDS, mcpRateLimited, type McpRateLimitHit } from "@/lib/mcp-rate-limit";
 import { classifyToolError, mcpOpenToConfirm, mcpToolCallEvents, type McpToolCallRecord } from "@/mcp/analytics";
 import { captureMcpOpenWhenConfirmed } from "@/mcp/open-confirmation";
@@ -248,10 +250,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Public read-only tools run without a token (any Authorization header is ignored for them).
+    // Public tools run without a token (any Authorization header is ignored for them).
     const publicCall = typeof calledName === "string" && isPublicTool(calledName);
+    const country = requestCountry(request.headers)?.country ?? null;
 
-    let context: McpDispatchContext = { surface: "mcp-http-public" };
+    let context: McpDispatchContext = { surface: "mcp-http-public", country };
     if (!publicCall) {
       // Authenticate for protected methods
       const authHeader = request.headers.get("Authorization");
@@ -277,7 +280,7 @@ export async function POST(request: NextRequest) {
         return unauthorized(id ?? null, "invalid");
       }
       tracker?.setAuth("bearer", wallet);
-      context = { surface: "mcp-http", tokenWallet: wallet };
+      context = { surface: "mcp-http", tokenWallet: wallet, country };
     }
 
     // Handle tool calls
@@ -291,7 +294,8 @@ export async function POST(request: NextRequest) {
       }
 
       const toolParams = params as { name: unknown; arguments?: unknown };
-      if (typeof toolParams.name !== "string") {
+      const calledTool = toolParams.name;
+      if (typeof calledTool !== "string") {
         tracker?.track({ outcome: "rejected", errorCode: "invalid_params", httpStatus: 400 });
         return NextResponse.json(
           createJsonRpcError(id ?? null, -32602, "Invalid params: tool name must be a string"),
@@ -300,12 +304,12 @@ export async function POST(request: NextRequest) {
       }
 
       // A hidden pre-0.3 alias still runs; the result says which name to use instead.
-      const resolved = resolveToolName(toolParams.name);
+      const resolved = resolveToolName(calledTool);
       const aliasMeta = resolved?.aliasUsed
-        ? { _meta: { deprecated: `${toolParams.name} was renamed to ${resolved.tool}; call ${resolved.tool} instead (the old name still works for now).` } }
+        ? { _meta: { deprecated: `${calledTool} was renamed to ${resolved.tool}; call ${resolved.tool} instead (the old name still works for now).` } }
         : {};
       try {
-        const result = await dispatchTool(toolParams.name, toolParams.arguments, context);
+        const result = await mcpRequestCountry.run(country, () => dispatchTool(calledTool, toolParams.arguments, context));
         tracker?.track({ outcome: "success", httpStatus: 200, result });
         return NextResponse.json(
           createJsonRpcSuccess(id ?? null, {

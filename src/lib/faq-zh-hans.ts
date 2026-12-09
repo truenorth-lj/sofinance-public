@@ -109,7 +109,7 @@ export const ZH_HANS_FAQ_SECTIONS: readonly FaqSection[] = [
       {
         question: "AI 智能体可以替我使用 SoFinance 吗？",
         answer:
-          "可以，但有限制。SoFinance 运行一个 MCP 服务器。你在 sofinancelab.xyz/app/ai 连接 Solana 钱包并签署一条消息来创建短期访问令牌后，AI 助手可以列出 Solana 同股票池、为仓位报价，并准备未签名、已模拟的交易，用于开设、追加、复投或提取 Raydium 仓位。每一笔仍须由你的钱包签名。同一服务器还有两个只读的 Base 工具，列出 Coinbase 代币化股票池（Aerodrome Slipstream 和 Uniswap v4），并根据过去的小时收盘价建议一个价格范围。它们不准备交易。Robinhood Chain 池子不能通过 MCP 服务器使用。",
+          "可以，但有限制。SoFinance 运行一个 MCP 服务器。你在 sofinancelab.xyz/app/ai 连接 Solana 钱包并签署一条消息来创建短期访问令牌后，AI 助手可以列出 Solana 同股票池、为仓位报价，并准备未签名、已模拟的交易，用于开设、追加、复投或提取 Raydium 仓位。每一笔仍须由你的钱包签名。同一服务器还有两个只读的 Base 工具，列出 Coinbase 代币化股票池（Aerodrome Slipstream 和 Uniswap v4），并根据过去的小时收盘价建议一个价格范围。它们不准备交易。第三个 Base 工具会准备一笔未签名的 Uniswap v4 添加流动性交易，供你的钱包签名。它不签名也不广播，并且会拒绝定位在美国的请求。Robinhood Chain 池子不能通过 MCP 服务器使用。",
       },
     ],
   },

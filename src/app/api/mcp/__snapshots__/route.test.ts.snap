@@ -924,6 +924,94 @@ exports[`tools/list wire contract > matches the golden snapshot (names, descript
       "name": "suggest_range",
       "title": "Suggest a stock range",
     },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+      },
+      "description": "Prepare an unsigned Uniswap v4 PositionManager add-liquidity transaction (MINT_POSITION and SETTLE_PAIR via modifyLiquidities, plus Permit2 approval steps) for a Base stock pool or the Base Sepolia Stock Hours Hook pool. Returns to, data, value, chainId and a summary. Nothing is signed or broadcast. Base mainnet (8453) is display only. Base Sepolia (84532) can be signed by the caller's own wallet. Refuses when the request country is US. Fees not guaranteed.",
+      "inputSchema": {
+        "properties": {
+          "amount0": {
+            "description": "token0 maximum in base units. 0 is allowed when amount1 is positive.",
+            "type": "string",
+          },
+          "amount1": {
+            "description": "token1 maximum in base units. 0 is allowed when amount0 is positive.",
+            "type": "string",
+          },
+          "chainId": {
+            "description": "8453 Base mainnet, shown only. 84532 Base Sepolia, the wallet may sign.",
+            "enum": [
+              8453,
+              84532,
+            ],
+            "type": "number",
+          },
+          "currency0": {
+            "description": "Pool key currency0. Required unless poolId is the Stock Hours Hook pool.",
+            "type": "string",
+          },
+          "currency1": {
+            "type": "string",
+          },
+          "deadline": {
+            "description": "Unix deadline. Default is one hour from now.",
+            "type": "number",
+          },
+          "fee": {
+            "description": "Uniswap fee as uint24, or 8388608 for a dynamic fee.",
+            "type": "number",
+          },
+          "hooks": {
+            "type": "string",
+          },
+          "poolId": {
+            "description": "32-byte Uniswap v4 pool id",
+            "type": "string",
+          },
+          "priceLower": {
+            "description": "Range lower price, token1 per 1 token0. Set with priceUpper.",
+            "type": "number",
+          },
+          "priceUpper": {
+            "description": "Range upper price, token1 per 1 token0. Set with priceLower.",
+            "type": "number",
+          },
+          "recipient": {
+            "description": "Address that receives the position",
+            "type": "string",
+          },
+          "sqrtPriceX96": {
+            "description": "Current sqrt price as Q64.96. The Stock Hours Hook pool defaults to 2^96.",
+            "type": "string",
+          },
+          "tickLower": {
+            "description": "Range lower tick. Set with tickUpper, or pass prices instead.",
+            "type": "number",
+          },
+          "tickSpacing": {
+            "type": "number",
+          },
+          "tickUpper": {
+            "description": "Range upper tick. Set with tickLower.",
+            "type": "number",
+          },
+        },
+        "required": [
+          "chainId",
+          "poolId",
+          "recipient",
+          "amount0",
+          "amount1",
+        ],
+        "type": "object",
+      },
+      "name": "build_add_liquidity_tx",
+      "title": "Prepare a Base add",
+    },
   ],
 }
 `;

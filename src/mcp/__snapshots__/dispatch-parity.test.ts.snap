@@ -1,5 +1,399 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`http > build_add_liquidity_tx preserves backend error sanitization and serialization failure 1`] = `
+[
+  {
+    "body": {
+      "id": 7,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "{
+  "error": "upstream [redacted] [redacted]"
+}",
+            "type": "text",
+          },
+        ],
+        "isError": true,
+      },
+    },
+    "status": 200,
+  },
+  {
+    "body": {
+      "id": 7,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "{
+  "error": "Unknown send; reconcile original-signature"
+}",
+            "type": "text",
+          },
+        ],
+        "isError": true,
+      },
+    },
+    "status": 200,
+  },
+  {
+    "body": {
+      "id": 7,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "{
+  "error": "Tool call failed"
+}",
+            "type": "text",
+          },
+        ],
+        "isError": true,
+      },
+    },
+    "status": 200,
+  },
+  {
+    "body": {
+      "id": 7,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "{
+  "error": "Do not know how to serialize a BigInt"
+}",
+            "type": "text",
+          },
+        ],
+        "isError": true,
+      },
+    },
+    "status": 200,
+  },
+]
+`;
+
+exports[`http > build_add_liquidity_tx preserves parsed arguments, exactly one handler, serialization and all rejection variants 1`] = `
+[
+  {
+    "calls": {
+      "buildAddLiquidityTx": [
+        [
+          {
+            "amount0": "1",
+            "amount1": "1",
+            "chainId": 84532,
+            "poolId": "0xabababababababababababababababababababababababababababababababab",
+            "priceLower": 0.9,
+            "priceUpper": 1.1,
+            "recipient": "0x0000000000000000000000000000000000000001",
+            "tickLower": -60,
+            "tickUpper": 60,
+          },
+        ],
+      ],
+    },
+    "label": "valid",
+    "response": {
+      "body": {
+        "id": 7,
+        "jsonrpc": "2.0",
+        "result": {
+          "content": [
+            {
+              "text": "{
+  "ok": true,
+  "nested": {
+    "values": [
+      1,
+      null,
+      "繁體"
+    ]
+  },
+  "signature": "original-signature"
+}",
+              "type": "text",
+            },
+          ],
+        },
+      },
+      "status": 200,
+    },
+  },
+  {
+    "calls": {},
+    "label": "undefined",
+    "response": {
+      "body": {
+        "id": 7,
+        "jsonrpc": "2.0",
+        "result": {
+          "content": [
+            {
+              "text": "{
+  "error": "Invalid arguments: chainId: Invalid input; poolId: required; recipient: required; amount0: required; amount1: required"
+}",
+              "type": "text",
+            },
+          ],
+          "isError": true,
+        },
+      },
+      "status": 200,
+    },
+  },
+  {
+    "calls": {},
+    "label": "null",
+    "response": {
+      "body": {
+        "id": 7,
+        "jsonrpc": "2.0",
+        "result": {
+          "content": [
+            {
+              "text": "{
+  "error": "Invalid arguments: chainId: Invalid input; poolId: required; recipient: required; amount0: required; amount1: required"
+}",
+              "type": "text",
+            },
+          ],
+          "isError": true,
+        },
+      },
+      "status": 200,
+    },
+  },
+  {
+    "calls": {},
+    "label": "empty",
+    "response": {
+      "body": {
+        "id": 7,
+        "jsonrpc": "2.0",
+        "result": {
+          "content": [
+            {
+              "text": "{
+  "error": "Invalid arguments: chainId: Invalid input; poolId: required; recipient: required; amount0: required; amount1: required"
+}",
+              "type": "text",
+            },
+          ],
+          "isError": true,
+        },
+      },
+      "status": 200,
+    },
+  },
+  {
+    "calls": {},
+    "label": "string",
+    "response": {
+      "body": {
+        "id": 7,
+        "jsonrpc": "2.0",
+        "result": {
+          "content": [
+            {
+              "text": "{
+  "error": "Invalid arguments: (args): Invalid input: expected object, received string"
+}",
+              "type": "text",
+            },
+          ],
+          "isError": true,
+        },
+      },
+      "status": 200,
+    },
+  },
+  {
+    "calls": {},
+    "label": "array",
+    "response": {
+      "body": {
+        "id": 7,
+        "jsonrpc": "2.0",
+        "result": {
+          "content": [
+            {
+              "text": "{
+  "error": "Invalid arguments: (args): Invalid input: expected object, received array"
+}",
+              "type": "text",
+            },
+          ],
+          "isError": true,
+        },
+      },
+      "status": 200,
+    },
+  },
+  {
+    "calls": {
+      "buildAddLiquidityTx": [
+        [
+          {
+            "amount0": "1",
+            "amount1": "1",
+            "chainId": 84532,
+            "poolId": "0xabababababababababababababababababababababababababababababababab",
+            "priceLower": 0.9,
+            "priceUpper": 1.1,
+            "recipient": "0x0000000000000000000000000000000000000001",
+            "tickLower": -60,
+            "tickUpper": 60,
+          },
+        ],
+      ],
+    },
+    "label": "wrong wallet",
+    "response": {
+      "body": {
+        "id": 7,
+        "jsonrpc": "2.0",
+        "result": {
+          "content": [
+            {
+              "text": "{
+  "ok": true,
+  "nested": {
+    "values": [
+      1,
+      null,
+      "繁體"
+    ]
+  },
+  "signature": "original-signature"
+}",
+              "type": "text",
+            },
+          ],
+        },
+      },
+      "status": 200,
+    },
+  },
+  {
+    "calls": {
+      "buildAddLiquidityTx": [
+        [
+          {
+            "amount0": "1",
+            "amount1": "1",
+            "chainId": 84532,
+            "poolId": "0xabababababababababababababababababababababababababababababababab",
+            "priceLower": 0.9,
+            "priceUpper": 1.1,
+            "recipient": "0x0000000000000000000000000000000000000001",
+            "tickLower": -60,
+            "tickUpper": 60,
+          },
+        ],
+      ],
+    },
+    "label": "invalid wallet",
+    "response": {
+      "body": {
+        "id": 7,
+        "jsonrpc": "2.0",
+        "result": {
+          "content": [
+            {
+              "text": "{
+  "ok": true,
+  "nested": {
+    "values": [
+      1,
+      null,
+      "繁體"
+    ]
+  },
+  "signature": "original-signature"
+}",
+              "type": "text",
+            },
+          ],
+        },
+      },
+      "status": 200,
+    },
+  },
+  {
+    "calls": {},
+    "label": "invalid schema and mismatched wallet",
+    "response": {
+      "body": {
+        "id": 7,
+        "jsonrpc": "2.0",
+        "result": {
+          "content": [
+            {
+              "text": "{
+  "error": "Invalid arguments: chainId: Invalid input; poolId: required; recipient: required; amount0: required; amount1: required"
+}",
+              "type": "text",
+            },
+          ],
+          "isError": true,
+        },
+      },
+      "status": 200,
+    },
+  },
+  {
+    "calls": {
+      "buildAddLiquidityTx": [
+        [
+          {
+            "amount0": "1",
+            "amount1": "1",
+            "chainId": 84532,
+            "poolId": "0xabababababababababababababababababababababababababababababababab",
+            "priceLower": 0.9,
+            "priceUpper": 1.1,
+            "recipient": "0x0000000000000000000000000000000000000001",
+            "tickLower": -60,
+            "tickUpper": 60,
+          },
+        ],
+      ],
+    },
+    "label": "omitted wallet",
+    "response": {
+      "body": {
+        "id": 7,
+        "jsonrpc": "2.0",
+        "result": {
+          "content": [
+            {
+              "text": "{
+  "ok": true,
+  "nested": {
+    "values": [
+      1,
+      null,
+      "繁體"
+    ]
+  },
+  "signature": "original-signature"
+}",
+              "type": "text",
+            },
+          ],
+        },
+      },
+      "status": 200,
+    },
+  },
+]
+`;
+
 exports[`http > list_base_stock_pools preserves backend error sanitization and serialization failure 1`] = `
 [
   {
@@ -6848,6 +7242,317 @@ exports[`http > unknown name null keeps the protocol contract 1`] = `
   },
   "status": 400,
 }
+`;
+
+exports[`stdio > build_add_liquidity_tx preserves backend error sanitization and serialization failure 1`] = `
+[
+  {
+    "content": [
+      {
+        "text": "{
+  "error": "upstream [redacted] [redacted]"
+}",
+        "type": "text",
+      },
+    ],
+    "isError": true,
+  },
+  {
+    "content": [
+      {
+        "text": "{
+  "error": "Unknown send; reconcile original-signature"
+}",
+        "type": "text",
+      },
+    ],
+    "isError": true,
+  },
+  {
+    "content": [
+      {
+        "text": "{
+  "error": "Tool call failed"
+}",
+        "type": "text",
+      },
+    ],
+    "isError": true,
+  },
+  {
+    "content": [
+      {
+        "text": "{
+  "error": "Do not know how to serialize a BigInt"
+}",
+        "type": "text",
+      },
+    ],
+    "isError": true,
+  },
+]
+`;
+
+exports[`stdio > build_add_liquidity_tx preserves parsed arguments, exactly one handler, serialization and all rejection variants 1`] = `
+[
+  {
+    "calls": {
+      "buildAddLiquidityTx": [
+        [
+          {
+            "amount0": "1",
+            "amount1": "1",
+            "chainId": 84532,
+            "poolId": "0xabababababababababababababababababababababababababababababababab",
+            "priceLower": 0.9,
+            "priceUpper": 1.1,
+            "recipient": "0x0000000000000000000000000000000000000001",
+            "tickLower": -60,
+            "tickUpper": 60,
+          },
+        ],
+      ],
+    },
+    "label": "valid",
+    "response": {
+      "content": [
+        {
+          "text": "{
+  "ok": true,
+  "nested": {
+    "values": [
+      1,
+      null,
+      "繁體"
+    ]
+  },
+  "signature": "original-signature"
+}",
+          "type": "text",
+        },
+      ],
+    },
+  },
+  {
+    "calls": {},
+    "label": "undefined",
+    "response": {
+      "content": [
+        {
+          "text": "{
+  "error": "Invalid arguments: chainId: Invalid input; poolId: required; recipient: required; amount0: required; amount1: required"
+}",
+          "type": "text",
+        },
+      ],
+      "isError": true,
+    },
+  },
+  {
+    "calls": {},
+    "label": "null",
+    "response": {
+      "protocolError": {
+        "code": -32603,
+        "message": "MCP error -32603: [
+  {
+    "expected": "record",
+    "code": "invalid_type",
+    "path": [
+      "params",
+      "arguments"
+    ],
+    "message": "Invalid input: expected record, received null"
+  }
+]",
+      },
+    },
+  },
+  {
+    "calls": {},
+    "label": "empty",
+    "response": {
+      "content": [
+        {
+          "text": "{
+  "error": "Invalid arguments: chainId: Invalid input; poolId: required; recipient: required; amount0: required; amount1: required"
+}",
+          "type": "text",
+        },
+      ],
+      "isError": true,
+    },
+  },
+  {
+    "calls": {},
+    "label": "string",
+    "response": {
+      "protocolError": {
+        "code": -32603,
+        "message": "MCP error -32603: [
+  {
+    "expected": "record",
+    "code": "invalid_type",
+    "path": [
+      "params",
+      "arguments"
+    ],
+    "message": "Invalid input: expected record, received string"
+  }
+]",
+      },
+    },
+  },
+  {
+    "calls": {},
+    "label": "array",
+    "response": {
+      "protocolError": {
+        "code": -32603,
+        "message": "MCP error -32603: [
+  {
+    "expected": "record",
+    "code": "invalid_type",
+    "path": [
+      "params",
+      "arguments"
+    ],
+    "message": "Invalid input: expected record, received array"
+  }
+]",
+      },
+    },
+  },
+  {
+    "calls": {
+      "buildAddLiquidityTx": [
+        [
+          {
+            "amount0": "1",
+            "amount1": "1",
+            "chainId": 84532,
+            "poolId": "0xabababababababababababababababababababababababababababababababab",
+            "priceLower": 0.9,
+            "priceUpper": 1.1,
+            "recipient": "0x0000000000000000000000000000000000000001",
+            "tickLower": -60,
+            "tickUpper": 60,
+          },
+        ],
+      ],
+    },
+    "label": "wrong wallet",
+    "response": {
+      "content": [
+        {
+          "text": "{
+  "ok": true,
+  "nested": {
+    "values": [
+      1,
+      null,
+      "繁體"
+    ]
+  },
+  "signature": "original-signature"
+}",
+          "type": "text",
+        },
+      ],
+    },
+  },
+  {
+    "calls": {
+      "buildAddLiquidityTx": [
+        [
+          {
+            "amount0": "1",
+            "amount1": "1",
+            "chainId": 84532,
+            "poolId": "0xabababababababababababababababababababababababababababababababab",
+            "priceLower": 0.9,
+            "priceUpper": 1.1,
+            "recipient": "0x0000000000000000000000000000000000000001",
+            "tickLower": -60,
+            "tickUpper": 60,
+          },
+        ],
+      ],
+    },
+    "label": "invalid wallet",
+    "response": {
+      "content": [
+        {
+          "text": "{
+  "ok": true,
+  "nested": {
+    "values": [
+      1,
+      null,
+      "繁體"
+    ]
+  },
+  "signature": "original-signature"
+}",
+          "type": "text",
+        },
+      ],
+    },
+  },
+  {
+    "calls": {},
+    "label": "invalid schema and mismatched wallet",
+    "response": {
+      "content": [
+        {
+          "text": "{
+  "error": "Invalid arguments: chainId: Invalid input; poolId: required; recipient: required; amount0: required; amount1: required"
+}",
+          "type": "text",
+        },
+      ],
+      "isError": true,
+    },
+  },
+  {
+    "calls": {
+      "buildAddLiquidityTx": [
+        [
+          {
+            "amount0": "1",
+            "amount1": "1",
+            "chainId": 84532,
+            "poolId": "0xabababababababababababababababababababababababababababababababab",
+            "priceLower": 0.9,
+            "priceUpper": 1.1,
+            "recipient": "0x0000000000000000000000000000000000000001",
+            "tickLower": -60,
+            "tickUpper": 60,
+          },
+        ],
+      ],
+    },
+    "label": "omitted wallet",
+    "response": {
+      "content": [
+        {
+          "text": "{
+  "ok": true,
+  "nested": {
+    "values": [
+      1,
+      null,
+      "繁體"
+    ]
+  },
+  "signature": "original-signature"
+}",
+          "type": "text",
+        },
+      ],
+    },
+  },
+]
 `;
 
 exports[`stdio > list_base_stock_pools preserves backend error sanitization and serialization failure 1`] = `

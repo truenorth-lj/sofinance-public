@@ -473,6 +473,32 @@ const TOOL_DEFINITIONS = {
             required: ["poolId"],
         },
     },
+    build_add_liquidity_tx: {
+        name: "build_add_liquidity_tx",
+        description: "Prepare an unsigned Uniswap v4 PositionManager add-liquidity transaction (MINT_POSITION and SETTLE_PAIR via modifyLiquidities, plus Permit2 approval steps) for a Base stock pool or the Base Sepolia Stock Hours Hook pool. Returns to, data, value, chainId and a summary. Nothing is signed or broadcast. Base mainnet (8453) is display only. Base Sepolia (84532) can be signed by the caller's own wallet. Refuses when the request country is US. Fees not guaranteed.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                chainId: { type: "number", enum: [8453, 84532], description: "8453 Base mainnet, shown only. 84532 Base Sepolia, the wallet may sign." },
+                poolId: { type: "string", description: "32-byte Uniswap v4 pool id" },
+                recipient: { type: "string", description: "Address that receives the position" },
+                amount0: { type: "string", description: "token0 maximum in base units. 0 is allowed when amount1 is positive." },
+                amount1: { type: "string", description: "token1 maximum in base units. 0 is allowed when amount0 is positive." },
+                tickLower: { type: "number", description: "Range lower tick. Set with tickUpper, or pass prices instead." },
+                tickUpper: { type: "number", description: "Range upper tick. Set with tickLower." },
+                priceLower: { type: "number", description: "Range lower price, token1 per 1 token0. Set with priceUpper." },
+                priceUpper: { type: "number", description: "Range upper price, token1 per 1 token0. Set with priceLower." },
+                sqrtPriceX96: { type: "string", description: "Current sqrt price as Q64.96. The Stock Hours Hook pool defaults to 2^96." },
+                deadline: { type: "number", description: "Unix deadline. Default is one hour from now." },
+                currency0: { type: "string", description: "Pool key currency0. Required unless poolId is the Stock Hours Hook pool." },
+                currency1: { type: "string" },
+                fee: { type: "number", description: "Uniswap fee as uint24, or 8388608 for a dynamic fee." },
+                tickSpacing: { type: "number" },
+                hooks: { type: "string" },
+            },
+            required: ["chainId", "poolId", "recipient", "amount0", "amount1"],
+        },
+    },
 } satisfies Record<string, Tool>;
 export type ToolName = keyof typeof TOOL_DEFINITIONS;
 type ToolAnnotations = NonNullable<Tool["annotations"]>;
@@ -505,13 +531,14 @@ const TOOL_ANNOTATIONS = {
     tx_status: CHAIN_READ,
     list_base_stock_pools: CHAIN_READ,
     suggest_range: CHAIN_READ,
+    build_add_liquidity_tx: PREPARE,
 } as const satisfies Record<ToolName, ToolAnnotations>;
 /** Read-only tools over the site's saved pool snapshot (no wallet, no chain call). */
 export const SNAPSHOT_TOOL_NAMES = ["pools_list", "pool_get_range_apr"] as const satisfies readonly ToolName[];
 /** Tools the remote server answers without a bearer token. Mirrors dispatch `access`. */
 /** Chain reads by wallet address or position mint: public on-chain data, like the site's portfolio. */
 export const POSITION_READ_TOOL_NAMES = ["positions_list", "position_get_range_status", "position_get_performance"] as const satisfies readonly ToolName[];
-export const PUBLIC_TOOL_NAMES = [...SNAPSHOT_TOOL_NAMES, ...POSITION_READ_TOOL_NAMES, "tx_status", "list_base_stock_pools", "suggest_range"] as const satisfies readonly ToolName[];
+export const PUBLIC_TOOL_NAMES = [...SNAPSHOT_TOOL_NAMES, ...POSITION_READ_TOOL_NAMES, "tx_status", "list_base_stock_pools", "suggest_range", "build_add_liquidity_tx"] as const satisfies readonly ToolName[];
 /** "a", "a and b", "a, b and c". */
 export function formatToolNames(names: readonly string[]): string {
     return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -537,6 +564,7 @@ const TOOL_TITLES = {
     tx_status: "Transaction status",
     list_base_stock_pools: "List Base stock pools",
     suggest_range: "Suggest a stock range",
+    build_add_liquidity_tx: "Prepare a Base add",
 } as const satisfies Record<ToolName, string>;
 /**
  * Pre-0.3 names (PR-5 rename). Still callable as hidden aliases: not in tools/list, resolved to the new tool by
@@ -562,7 +590,7 @@ export const TOOL_ALIASES = {
     submit_withdraw: "lp_withdraw_submit",
 } as const satisfies Record<string, ToolName>;
 export type McpSurface = "http" | "stdio";
-const HTTP_ORDER = ["lp_withdraw_prepare", "lp_withdraw_submit", "position_get_performance", "position_get_range_status", "pools_list", "pool_get_range_apr", "positions_list", "lp_add_quote", "lp_add_prepare", "lp_compound_quote", "lp_compound_prepare", "lp_add_submit", "lp_compound_submit", "lp_open_quote", "lp_open_prepare", "lp_open_submit", "tx_status", "list_base_stock_pools", "suggest_range"] as const satisfies readonly ToolName[];
+const HTTP_ORDER = ["lp_withdraw_prepare", "lp_withdraw_submit", "position_get_performance", "position_get_range_status", "pools_list", "pool_get_range_apr", "positions_list", "lp_add_quote", "lp_add_prepare", "lp_compound_quote", "lp_compound_prepare", "lp_add_submit", "lp_compound_submit", "lp_open_quote", "lp_open_prepare", "lp_open_submit", "tx_status", "list_base_stock_pools", "suggest_range", "build_add_liquidity_tx"] as const satisfies readonly ToolName[];
 const STDIO_ORDER: readonly ToolName[] = [
     ...HTTP_ORDER.filter(name => name !== "lp_compound_submit"),
     "lp_compound_submit",

@@ -8,4 +8,4 @@ export { prepareWithdraw, submitWithdrawTransaction } from "./tools/withdraw";
 export { listRwaPairs } from "./tools/rwa";
 export { getPoolRangeApr } from "./tools/pool-apr";
 export { txStatus } from "./tools/tx-status";
-export { listBaseStockPools, suggestRange } from "./tools/base-stock";
+export { listBaseStockPools, suggestRange, buildAddLiquidityTx } from "./tools/base-stock";

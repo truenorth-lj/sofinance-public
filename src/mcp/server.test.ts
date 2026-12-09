@@ -13,7 +13,7 @@ vi.mock("@/mcp/tools", () => Object.fromEntries([
   "listPositions", "quoteAddLiquidity", "prepareTransaction", "quoteCompound", "prepareCompoundTransaction",
   "submitSignedTransaction", "submitCompoundTransaction", "listRwaPairs", "getPositionPerformance",
   "getPositionRangeStatus", "quoteOpenPosition", "prepareOpenPosition", "submitOpenPosition", "prepareWithdraw", "submitWithdrawTransaction", "getPoolRangeApr", "txStatus",
-  "listBaseStockPools", "suggestRange",
+  "listBaseStockPools", "suggestRange", "buildAddLiquidityTx",
 ].map((name) => [name, vi.fn()])));
 
 import { NextRequest } from "next/server";
@@ -24,7 +24,7 @@ const EXPECTED_NAMES = [
   "position_get_performance", "position_get_range_status", "pools_list", "pool_get_range_apr", "positions_list",
   "lp_add_quote", "lp_add_prepare", "lp_compound_quote", "lp_compound_prepare",
   "lp_add_submit", "lp_compound_submit", "lp_open_quote", "lp_open_prepare", "lp_open_submit", "tx_status",
-  "list_base_stock_pools", "suggest_range",
+  "list_base_stock_pools", "suggest_range", "build_add_liquidity_tx",
 ];
 const root = path.resolve(__dirname, "../..");
 let client: Client;
@@ -64,9 +64,9 @@ describe("stdio MCP server", () => {
     return Object.assign({}, ...Object.entries(value).map(([key, item]) => flatten(item, prefix ? `${prefix}.${key}` : key)));
   }
 
-  it("lists the same 19 tool names as the HTTP route", async () => {
+  it("lists the same 20 tool names as the HTTP route", async () => {
     const stdio = await client.listTools();
-    expect(stdio.tools).toHaveLength(19);
+    expect(stdio.tools).toHaveLength(20);
     expect(stdio.tools.map((tool) => tool.name).sort()).toEqual([...EXPECTED_NAMES].sort());
   });
 
@@ -93,7 +93,7 @@ describe("stdio MCP server", () => {
   "position_get_performance", "position_get_range_status", "pools_list", "pool_get_range_apr", "positions_list",
       "lp_add_quote", "lp_add_prepare", "lp_compound_quote", "lp_compound_prepare",
       "lp_add_submit", "lp_open_quote", "lp_open_prepare", "lp_open_submit", "tx_status",
-      "list_base_stock_pools", "suggest_range",
+      "list_base_stock_pools", "suggest_range", "build_add_liquidity_tx",
       "lp_compound_submit",
     ]);
   });
