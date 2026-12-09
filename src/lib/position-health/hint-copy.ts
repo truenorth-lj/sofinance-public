@@ -36,8 +36,20 @@ export function suggestedRangeHint(locale: HintLocale, lower: number, upper: num
   return fill(phrases(locale).suggestedRange, { lower: formatSigFigs(lower), upper: formatSigFigs(upper) });
 }
 
-export function historicalCoverageHint(locale: HintLocale, coveragePct: number): string {
-  return fill(phrases(locale).historicalCoverage, { coverage: String(Math.round(coveragePct)) });
+export function historicalCoverageHint(locale: HintLocale, coveragePct: number, days: number): string {
+  return fill(phrases(locale).historicalCoverage, { coverage: String(Math.round(coveragePct)), days: String(days) });
+}
+
+/** One line on how the suggested range was chosen: history and estimated fees, history only, or the market price. */
+export function suggestionBasisHint(
+  locale: HintLocale,
+  range: { basis: "apr-optimized" | "median" | "market"; historyDays?: number },
+): string {
+  const copy = phrases(locale);
+  const days = String(range.historyDays ?? 30);
+  if (range.basis === "apr-optimized") return fill(copy.suggestedBasisApr, { days });
+  if (range.basis === "median") return fill(copy.suggestedBasisMedian, { days });
+  return copy.suggestedBasisMarket;
 }
 
 export function rebalanceLabel(locale: HintLocale): string {

@@ -8,6 +8,7 @@ import { assessUnifiedPosition, getMostCriticalFinding } from "./integration";
 import type { HealthFinding } from "./assess";
 import { rangeGridFromPosition } from "./range-grid";
 import type { RwaPairRow } from "@/lib/rwa-pairs";
+import type { RangeSuggestionData } from "./suggest-range";
 
 /**
  * Pool metrics cache from /api/rwa-pairs response.
@@ -140,10 +141,13 @@ function withPriceRange(position: UnifiedPosition): UnifiedPosition {
  * Assess health for a position. Out of range and a suggested range use the position's own
  * price and ticks, so they still run when the pool is absent from /api/rwa-pairs.
  * Dead-pool and better-pool stay quiet without cached metrics.
+ * suggestionData (30-day closes and the saved range-APR payload for the pool) upgrades the suggested range
+ * from the market-price rule to a median-centred, APR-chosen width; without it the market-price rule stands.
  */
 export function assessPositionWithCache(
   position: UnifiedPosition,
   metricsCache: PoolMetricsCache | null,
+  suggestionData?: RangeSuggestionData | null,
 ): HealthFinding[] {
   const metrics = metricsCache ? lookupPoolMetrics(metricsCache, position.poolId) : undefined;
   const grid = rangeGridFromPosition(position);
@@ -170,6 +174,8 @@ export function assessPositionWithCache(
       multiplierA: metrics?.multiplierA,
       multiplierB: metrics?.multiplierB,
     },
+    undefined,
+    suggestionData,
   );
 }
 
@@ -179,7 +185,8 @@ export function assessPositionWithCache(
 export function getPositionHealthHint(
   position: UnifiedPosition,
   metricsCache: PoolMetricsCache | null,
+  suggestionData?: RangeSuggestionData | null,
 ): HealthFinding | null {
-  const findings = assessPositionWithCache(position, metricsCache);
+  const findings = assessPositionWithCache(position, metricsCache, suggestionData);
   return getMostCriticalFinding(findings);
 }

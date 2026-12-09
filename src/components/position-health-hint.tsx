@@ -8,6 +8,7 @@ import {
   healthHintText,
   historicalCoverageHint,
   suggestedRangeHint,
+  suggestionBasisHint,
 } from "@/lib/position-health/hint-copy";
 
 export type PositionHealthHintProps = {
@@ -32,13 +33,14 @@ export function PositionHealthHint({ finding, onAction, compact = false }: Posit
     : null;
   const coverage = suggestedRange?.historicalCoverage;
   const coverageLine = suggestion && typeof coverage === "number" && Number.isFinite(coverage)
-    ? historicalCoverageHint(locale, coverage * 100)
+    ? historicalCoverageHint(locale, coverage * 100, suggestedRange?.historyDays ?? 30)
     : null;
+  const basisLine = suggestion && suggestedRange ? suggestionBasisHint(locale, suggestedRange) : null;
 
   if (compact) {
     return (
       <span
-        className="inline-flex max-w-full items-start gap-1 rounded-full border border-white/15 px-2 py-0.5 text-[11px] leading-snug text-smoke"
+        className="inline-flex max-w-full items-start gap-1 rounded-2xl border border-white/15 px-2 py-0.5 text-[11px] leading-snug text-smoke"
         data-testid="position-health-hint-compact"
         data-severity={severity}
         data-type={type}
@@ -51,6 +53,7 @@ export function PositionHealthHint({ finding, onAction, compact = false }: Posit
           {suggestion && (
             <span className="mt-0.5 block" data-testid="position-health-suggested-range">{suggestion}</span>
           )}
+          {basisLine && <span className="block text-smoke" data-testid="position-health-suggested-basis">{basisLine}</span>}
           {coverageLine && <span className="block text-smoke">{coverageLine}</span>}
         </span>
       </span>
@@ -73,6 +76,7 @@ export function PositionHealthHint({ finding, onAction, compact = false }: Posit
         <div className="min-w-0 flex-1 space-y-1">
           <p className="font-medium text-cream/90">{sentence}</p>
           {suggestion && <p className="text-smoke" data-testid="position-health-suggested-range">{suggestion}</p>}
+          {basisLine && <p className="text-smoke" data-testid="position-health-suggested-basis">{basisLine}</p>}
           {coverageLine && <p className="text-smoke">{coverageLine}</p>}
         </div>
         {onAction && (

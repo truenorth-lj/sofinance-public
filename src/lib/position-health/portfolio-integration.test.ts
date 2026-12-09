@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RwaPairRow } from "@/lib/rwa-pairs";
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
 import { assessPositionWithCache, buildPoolMetricsCache, lookupPoolMetrics } from "./portfolio-integration";
+import { suggestionDataFixture } from "./suggestion.fixture";
 
 function pair(over: Partial<RwaPairRow> & Pick<RwaPairRow, "poolAddress" | "symbolA" | "symbolB">): RwaPairRow {
   return over as RwaPairRow;
@@ -111,6 +112,35 @@ describe("assessPositionWithCache", () => {
       priceUpper: expect.any(Number),
     }));
     expect(finding!.suggestedRange!.priceUpper).toBeGreaterThan(finding!.suggestedRange!.priceLower);
+  });
+
+  it.each([
+    ["Raydium", "raydium-clmm", { mode: "tick", tickLower: -10, tickUpper: -1, currentTick: 1 }, { tickSpacing: 1, tickCurrent: 1 }],
+    ["Orca", "orca-whirlpool", { mode: "price", lower: 0.999, upper: 1.0, current: 1.0001 }, { tickCurrent: 1, tickSpacing: 1 }],
+    ["Byreal", "byreal-clmm", { mode: "price", lower: 0.999, upper: 1.0, current: 1.0001 }, { tickCurrent: 1, tickSpacing: 1 }],
+    ["Meteora", "meteora-dlmm", { mode: "price", lower: 0.999, upper: 1.0, current: 1.0001 }, { activeBinId: 1, binStep: 1 }],
+  ] as const)("centres %s on the 30-day median and picks the width from the range-APR payload", (_name, source, range, native) => {
+    const data = suggestionDataFixture();
+    const findings = assessPositionWithCache(venuePosition(source, { range, native }), new Map(), data);
+    const suggested = findings.find((item) => item.type === "out-of-range-above")!.suggestedRange!;
+    expect(suggested.basis).toBe("apr-optimized");
+    expect(suggested.centerPrice).toBeCloseTo(1, 3);
+    expect(suggested.historyDays).toBe(10);
+    expect(suggested.priceLower).toBeLessThanOrEqual(1.0001);
+    expect(suggested.priceUpper).toBeGreaterThanOrEqual(1.0001);
+    // The same four venues produce the same range from the same history.
+    const raydium = assessPositionWithCache(venuePosition("raydium-clmm", {
+      range: { mode: "tick", tickLower: -10, tickUpper: -1, currentTick: 1 }, native: { tickSpacing: 1, tickCurrent: 1 },
+    }), new Map(), data).find((item) => item.type === "out-of-range-above")!.suggestedRange!;
+    expect([suggested.tickLower, suggested.tickUpper]).toEqual([raydium.tickLower, raydium.tickUpper]);
+  });
+
+  it("keeps the market-price suggestion, labelled as such, when no history is loaded", () => {
+    const finding = assessPositionWithCache(venuePosition("orca-whirlpool", {
+      range: { mode: "price", lower: 0.999, upper: 1.0, current: 1.0001 }, native: { tickCurrent: 1, tickSpacing: 1 },
+    }), new Map(), undefined).find((item) => item.type === "out-of-range-above")!;
+    expect(finding.suggestedRange?.basis).toBe("market");
+    expect(finding.suggestedRange?.historicalCoverage).toBeUndefined();
   });
 
   it("uses the listed price when the position has ticks but no current price", () => {

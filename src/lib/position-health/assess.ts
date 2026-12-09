@@ -1,15 +1,15 @@
 import "@/lib/engine-host";
 
 import { detectSameAssetPair } from "@/lib/range-apr/same-asset-detection";
-import {
-  computeCenteredRange,
-  defaultSameAssetStrategy,
-  sameAssetRangeFor,
-  type SameAssetPairContext,
-} from "@/lib/range-apr/same-asset-presets";
+import type { SameAssetPairContext } from "@/lib/range-apr/same-asset-presets";
 import { NEAR_EDGE_RANGE_FRACTION } from "@/lib/near-edge-fraction";
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
 import { outOfRangeHint } from "./hint-copy";
+import {
+  MIN_SUGGESTION_COVERAGE, suggestRange, type RangeSuggestionData, type SuggestedRange,
+} from "./suggest-range";
+
+export type { SuggestedRange } from "./suggest-range";
 
 /**
  * Position health finding severity levels.
@@ -31,18 +31,6 @@ export type HealthFindingType =
   | "dead-pool"
   | "better-pool"
   | "unclaimed-fees-small";
-
-/**
- * A suggested range to rebalance to, with coverage estimate when available.
- */
-export type SuggestedRange = {
-  tickLower: number;
-  tickUpper: number;
-  priceLower: number;
-  priceUpper: number;
-  /** Share of recent prices this range would have covered (0-1), when history is available. */
-  historicalCoverage?: number;
-};
 
 /**
  * A health finding about a position.
@@ -136,7 +124,7 @@ export type HealthConfig = {
  */
 export const DEFAULT_HEALTH_CONFIG: HealthConfig = {
   nearEdgeFraction: NEAR_EDGE_RANGE_FRACTION,
-  minCoveragePct: 0.5, // Cover at least 50% of recent prices
+  minCoveragePct: MIN_SUGGESTION_COVERAGE, // Cover at least 50% of recent prices
   minTvlUsd: 1000,
   minFees24hUsd: 0.5,
   minPoolShareForDeadPoolCheck: 0.1, // Only warn if position is >10% of pool
@@ -152,6 +140,7 @@ export const DEFAULT_HEALTH_CONFIG: HealthConfig = {
  * @param history - Optional price history for coverage estimation
  * @param alternatives - Optional alternative pools for comparison
  * @param config - Optional configuration overrides
+ * @param suggestionData - Optional 30-day closes and range-APR payload for the pool, for the suggested range
  * @returns Array of health findings, ordered by severity (critical first)
  */
 export function assessPosition(
@@ -160,6 +149,7 @@ export function assessPosition(
   history?: PriceHistory,
   alternatives?: AlternativePool[],
   config: Partial<HealthConfig> = {},
+  suggestionData?: RangeSuggestionData | null,
 ): HealthFinding[] {
   const cfg = { ...DEFAULT_HEALTH_CONFIG, ...config };
   const findings: HealthFinding[] = [];
@@ -169,7 +159,7 @@ export function assessPosition(
 
   // 1. Out of range check (critical)
   if (position.rangeStatus === "above" || position.rangeStatus === "below") {
-    const finding = assessOutOfRange(position, pool);
+    const finding = assessOutOfRange(position, pool, cfg, suggestionData);
     if (finding) findings.push(finding);
   }
 
@@ -208,6 +198,8 @@ export function assessPosition(
 function assessOutOfRange(
   position: Pick<UnifiedPosition, "range" | "rangeStatus" | "tokenA" | "tokenB">,
   pool: PoolMetrics,
+  config: HealthConfig,
+  suggestionData: RangeSuggestionData | null | undefined,
 ): HealthFinding | null {
   if (position.rangeStatus !== "above" && position.rangeStatus !== "below") return null;
   if (position.range.mode !== "price") return null; // Skip tick-mode ranges
@@ -219,66 +211,21 @@ function assessOutOfRange(
   const type: HealthFindingType =
     position.rangeStatus === "above" ? "out-of-range-above" : "out-of-range-below";
 
-  // Try same-asset detection to suggest a recentered range
-  let suggestedRange: SuggestedRange | undefined;
-  let context: SameAssetPairContext | null = null;
-
-  if (
-    pool.symbolA &&
-    pool.symbolB &&
-    Number.isFinite(pool.currentPrice) &&
-    pool.currentPrice > 0 &&
-    pool.tickCurrent !== undefined &&
-    pool.tickSpacing !== undefined
-  ) {
-    context = detectSameAssetPair({
-      symbolA: pool.symbolA,
-      symbolB: pool.symbolB,
-      marketPriceBPerA: pool.currentPrice,
-      tickCurrent: pool.tickCurrent,
-      decimalsA: position.tokenA.decimals,
-      decimalsB: position.tokenB.decimals,
-      tickSpacing: pool.tickSpacing,
-      multiplierA: pool.multiplierA,
-      multiplierB: pool.multiplierB,
-    });
-  }
-
-  if (context) {
-    // Standard band for the default strategy. Historical-average needs closes this path does not have,
-    // and sameAssetRangeFor returns null for it; the tick fallback below covers that case.
-    const suggested = sameAssetRangeFor(context, defaultSameAssetStrategy(context.premiumBps), "standard");
-    if (suggested) {
-      suggestedRange = {
-        tickLower: suggested.tickLower,
-        tickUpper: suggested.tickUpper,
-        priceLower: suggested.priceLower,
-        priceUpper: suggested.priceUpper,
-      };
-    }
-  }
-  if (!suggestedRange && pool.tickSpacing !== undefined && pool.tickCurrent !== undefined) {
-    // Fallback: simple recentered range (±30 bps)
-    const range = computeCenteredRange(
-      market,
-      30,
-      position.tokenA.decimals,
-      position.tokenB.decimals,
-      pool.tickSpacing,
-    );
-    suggestedRange = {
-      tickLower: range.tickLower,
-      tickUpper: range.tickUpper,
-      priceLower: range.priceLower,
-      priceUpper: range.priceUpper,
-    };
-  }
+  const context = sameAssetContextFor(position, pool);
+  const grid = pool.tickSpacing !== undefined && pool.tickSpacing > 0
+    ? { decimalsA: position.tokenA.decimals, decimalsB: position.tokenB.decimals, tickSpacing: pool.tickSpacing }
+    : null;
+  const suggestedRange = suggestRange({ market, grid, context, data: suggestionData, minCoverage: config.minCoveragePct });
 
   return {
     type,
     severity: "critical",
     reason: outOfRangeHint("en", position.rangeStatus, market, lower, upper),
-    action: suggestedRange ? "Consider rebalancing to a range centered on the current price." : undefined,
+    action: suggestedRange
+      ? suggestedRange.basis === "market"
+        ? "Consider rebalancing to a range centered on the current price."
+        : "Consider rebalancing to a range centered on the 30-day median price."
+      : undefined,
     suggestedRange,
     context: {
       marketPrice: market,
@@ -286,8 +233,37 @@ function assessOutOfRange(
       lower,
       upper,
       premiumBps: context?.premiumBps,
+      suggestionBasis: suggestedRange?.basis,
     },
   };
+}
+
+/** Same-asset context (wrap pair, premium to the fair 1:1 price) when the pool carries the symbols and grid it needs. */
+function sameAssetContextFor(
+  position: Pick<UnifiedPosition, "tokenA" | "tokenB">,
+  pool: PoolMetrics,
+): SameAssetPairContext | null {
+  if (
+    !pool.symbolA ||
+    !pool.symbolB ||
+    !Number.isFinite(pool.currentPrice) ||
+    pool.currentPrice <= 0 ||
+    pool.tickCurrent === undefined ||
+    pool.tickSpacing === undefined
+  ) {
+    return null;
+  }
+  return detectSameAssetPair({
+    symbolA: pool.symbolA,
+    symbolB: pool.symbolB,
+    marketPriceBPerA: pool.currentPrice,
+    tickCurrent: pool.tickCurrent,
+    decimalsA: position.tokenA.decimals,
+    decimalsB: position.tokenB.decimals,
+    tickSpacing: pool.tickSpacing,
+    multiplierA: pool.multiplierA,
+    multiplierB: pool.multiplierB,
+  });
 }
 
 /**

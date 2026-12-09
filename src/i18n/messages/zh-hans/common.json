@@ -12,6 +12,9 @@
     "rebalance": "调整范围",
     "viewAlternative": "查看替代方案",
     "coverage": "覆盖近 {period} 的 {coverage}%",
-    "historicalCoverage": "预计覆盖 {coverage}% 的近期价格"
+    "historicalCoverage": "过去 {days} 天的价格中，约 {coverage}% 会落在此范围内",
+    "suggestedBasisApr": "以近 {days} 天价格中位数为中心，宽度取估算手续费最高的区间（估算，非预测）",
+    "suggestedBasisMedian": "以近 {days} 天价格中位数为中心",
+    "suggestedBasisMarket": "依当前市价估算（暂无价格历史）"
   }
 }

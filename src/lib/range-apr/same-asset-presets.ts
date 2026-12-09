@@ -224,7 +224,7 @@ function pricesOf(tickLower: number, tickUpper: number, decimalsA: number, decim
 }
 
 /** Micro on a CLMM grid: ±2 tick-spacing steps around the centre price. */
-function centeredMicro(centerPrice: number, decimalsA: number, decimalsB: number, tickSpacing: number): SameAssetBand {
+export function centeredMicro(centerPrice: number, decimalsA: number, decimalsB: number, tickSpacing: number): SameAssetBand {
   const micro = microRangeFromExactTick(exactTickFromUiPrice(centerPrice, decimalsA, decimalsB), tickSpacing);
   return pricesOf(micro.tickLower, micro.tickUpper, decimalsA, decimalsB);
 }
@@ -298,7 +298,7 @@ export type HistoricalBand = SameAssetBand & {
   center: number;
 };
 
-const COVERAGE_FRACTION = { tight: 0.5, standard: 0.8, wide: 0.95 } as const;
+export const COVERAGE_FRACTION = { tight: 0.5, standard: 0.8, wide: 0.95 } as const;
 
 /**
  * Tick-snapped bands around the average close. Tight / Standard / Wide cover 50% / 80% / 95%

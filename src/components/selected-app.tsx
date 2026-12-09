@@ -56,6 +56,7 @@ import { usePortfolioFigures } from "./portfolio/use-portfolio-figures";
 import { cumulativeFeesUpdating as cumulativeFeesUpdatingOf, portfolioTotals, type FiguresState, type PositionFigures } from "@/lib/portfolio/figures";
 import { usePoolMetrics } from "@/lib/position-health/use-pool-metrics";
 import { getPositionHealthHint } from "@/lib/position-health/portfolio-integration";
+import { suggestionPoolAddress, useRangeSuggestionData } from "@/lib/position-health/use-range-suggestion-data";
 
 const short = shortAddress;
 const money = (value: string, decimals: number, digits = 6) => formatAmount(value, decimals, digits);
@@ -344,6 +345,8 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
       symbolOf={(token) => tokenSymbol(token.id, metadata, token.symbol)}
       onConfirmed={() => { setRegistryRefresh((value) => value + 1); void refreshDiscovery(); refreshReports(); }} />; };
   };
+  // 30-day closes and the saved range-APR payload for each out-of-range pool: they make the suggested range history-based.
+  const suggestionData = useRangeSuggestionData(allPositions, poolMetrics);
   const portfolioRowEntries = groups.flatMap((group) => group.positions.map((item): [string, PortfolioRow] => {
     const rowFigures = figuresOf(item);
     // Position number tells apart two positions in the same pair (an NFT mint shortened, an EVM token id as-is).
@@ -355,7 +358,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
     const cumulativeFeesUnavailable = reportedKeys.has(item.key) && historyError && rowFigures?.cumulativeFeesUsd === null;
     const cumulativeFeesUpdating = !historyError && reportedKeys.has(item.key) && cumulativeFeesUpdatingOf(figuresState(item));
     // Position health check (out of range, dead pool, etc.)
-    const healthHint = isClosed(item) ? null : getPositionHealthHint(item, poolMetrics);
+    const healthHint = isClosed(item) ? null : getPositionHealthHint(item, poolMetrics, suggestionData.get(suggestionPoolAddress(item)));
     return [item.key, { item, figures: rowFigures, title,
       subtitle: [title !== pair ? pair : null, group.showSourceName ? sourceName(item) : null, title.endsWith(id) ? null : id].filter(Boolean).join(" · "),
       actions: rowActions(capabilitiesOf(item), isClosed(item), { activity: item.source === positionSource.id || registry.owns(item) }), compound: rowCompound(item),

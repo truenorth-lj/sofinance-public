@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  averageClose, closesInWindow, coverageShare, hasEnoughHistory, MIN_HISTORY_HOURS, narrowestCenteredBand, seriesIsFresh,
+  averageClose, closesInWindow, coverageShare, hasEnoughHistory, medianClose, MIN_HISTORY_HOURS, narrowestCenteredBand, seriesIsFresh,
 } from "./historical-coverage";
 
 const HOUR = 3_600;
@@ -12,6 +12,27 @@ function series(count: number, closeAt: (hourAgo: number) => number) {
     return { time: END - hourAgo * HOUR, close: closeAt(hourAgo) };
   });
 }
+
+describe("medianClose", () => {
+  it("is the middle close, or the mean of the two middle ones", () => {
+    expect(medianClose([3, 1, 2])).toBe(2);
+    expect(medianClose([4, 1, 2, 3])).toBe(2.5);
+    expect(medianClose([1.5])).toBe(1.5);
+  });
+
+  it("does not move for a spike that moves the average", () => {
+    const closes = [...Array.from({ length: 99 }, () => 1), 50];
+    expect(averageClose(closes)).toBeCloseTo(1.49, 10);
+    expect(medianClose(closes)).toBe(1);
+  });
+
+  it("is null for no closes or a close that is not a positive finite number", () => {
+    expect(medianClose([])).toBeNull();
+    expect(medianClose([1, 0, 1])).toBeNull();
+    expect(medianClose([1, Number.NaN])).toBeNull();
+    expect(medianClose([1, -2, 3])).toBeNull();
+  });
+});
 
 describe("historical coverage", () => {
   it("averages the closes inside a window that ends at a given time", () => {
