@@ -15,6 +15,13 @@ const FAQ_SOLANA_POOLS =
 
 const FAQ_ROBINHOOD_CHAIN_POOLS = "SPCX, NVDA, SPY, META, GOOGL, AAPL, MSTR, CRCL, TSLA, QQQ and GME";
 
+/** Shared with `/llms.txt`. The page and FAQPage JSON-LD read it through `FAQ_SECTIONS`. */
+export const FAQ_COMPOUND_REBALANCE: FaqItem = {
+  question: "Does SoFinance auto-compound or auto-rebalance?",
+  answer:
+    "No. On Solana you can compound collected fees in one click, and your wallet signs every transaction.",
+};
+
 export const FAQ_RISK_LINE =
   "Liquidity providing can lose money. Fee APR figures are estimates from recent windows, not promises. Not investment advice.";
 
@@ -48,6 +55,7 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         answer:
           "It is a pool where both sides are the same underlying stock from two issuers. On Solana that is a Backpack Securities token (for example MSTR) paired with the xStocks token (for example MSTRx) on Raydium or Meteora. On Robinhood Chain it is a Robinhood stock token paired with the Ondo Global Markets token for the same stock (for example NVDA/NVDAon) on Uniswap v4. Traders swap between the two versions, and each swap pays the pool fee. Because both tokens track the same share, the relative price usually stays in a narrow band, which makes tight ranges practical. Some tokens use a share multiplier, so the fair pool price can sit slightly away from 1.",
       },
+      FAQ_COMPOUND_REBALANCE,
     ],
   },
   {

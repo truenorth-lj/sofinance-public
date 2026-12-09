@@ -6,6 +6,9 @@
 
 export const COINGECKO_MCP_REPO_URL = "https://github.com/sofinancelab/sofinance-coingecko-mcp";
 
+/** Hosted registry server (`xyz.sofinancelab/sofinance`, `/api/mcp`). The implementation is `src/mcp` in this repo. */
+export const HOSTED_MCP_CODE_URL = "https://github.com/truenorth-lj/sofinance-public/tree/main/src/mcp";
+
 export const COINGECKO_MCP_DEMO_URL = "https://x.com/SoFinancelab/status/2129122200431317179";
 
 /** README Quickstart: clone, install, copy `.env.example`, test, then `npm run mcp`. */

@@ -3,7 +3,11 @@
   "name": "xyz.sofinancelab/sofinance",
   "title": "SoFinance",
   "description": "List same-stock LP pools on Raydium and Meteora, with 7-day fee APR estimates. Fees not guaranteed.",
-  "version": "0.3.0",
+  "version": "0.3.1",
+  "repository": {
+    "url": "https://github.com/truenorth-lj/sofinance-public",
+    "source": "github"
+  },
   "websiteUrl": "https://sofinancelab.xyz/app/ai",
   "remotes": [
     {

@@ -1,4 +1,4 @@
-import type { FaqSection } from "@/lib/faq";
+import type { FaqItem, FaqSection } from "@/lib/faq";
 
 /**
  * Simplified Chinese `/zh-hans/faq` (B2): a 1:1 translation of `faq.ts`, same section ids and question order, every
@@ -8,6 +8,12 @@ import type { FaqSection } from "@/lib/faq";
  */
 
 export const ZH_HANS_FAQ_SOURCE_AS_OF = "30 October 2026";
+
+/** 1:1 with `FAQ_COMPOUND_REBALANCE`. Shared with `/llms.txt`; the page and JSON-LD read it through the sections below. */
+export const ZH_HANS_FAQ_COMPOUND_REBALANCE: FaqItem = {
+  question: "SoFinance 会自动复投或自动再平衡吗？",
+  answer: "不会。在 Solana 上你可以一键把已领取的手续费复投回仓位，每笔交易都由你的钱包签名。",
+};
 
 const POOLS_AS_OF = "2026年10月30日";
 
@@ -59,6 +65,7 @@ export const ZH_HANS_FAQ_SECTIONS: readonly FaqSection[] = [
         answer:
           "这是两边都是同一标的股票、但来自两家发行方的池子。在 Solana 上，是 Backpack Securities 代币（例如 MSTR）与 xStocks 代币（例如 MSTRx）在 Raydium 或 Meteora 上配对。在 Robinhood Chain 上，是 Robinhood 股票代币与同一股票的 Ondo Global Markets 代币（例如 NVDA/NVDAon）在 Uniswap v4 上配对。交易者在两个版本之间兑换，每笔兑换都支付池子手续费。由于两种代币追踪同一股票，相对价格通常保持在一个窄幅区间内，这让窄区间变得可行。有些代币使用股份乘数，所以池子的合理价格可能略微偏离 1。",
       },
+      ZH_HANS_FAQ_COMPOUND_REBALANCE,
     ],
   },
   {

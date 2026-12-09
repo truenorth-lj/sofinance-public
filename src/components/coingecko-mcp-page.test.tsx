@@ -13,6 +13,7 @@ import {
   COINGECKO_MCP_QUICKSTART,
   COINGECKO_MCP_REPO_URL,
   COINGECKO_MCP_TOOL_NAMES,
+  HOSTED_MCP_CODE_URL,
 } from "@/lib/coingecko-mcp-intro";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/mcp" }));
@@ -47,13 +48,15 @@ describe("/mcp intro", () => {
     const how = text.indexOf("How it works");
     const tools = text.indexOf("Sixteen tools on the agent path.");
     const install = text.indexOf("For Claude Code and Cursor.");
+    const code = text.indexOf("Where the code is");
     const cta = text.indexOf("From an agent, or in the app");
     expect(hero).toBeGreaterThanOrEqual(0);
     expect(why).toBeGreaterThan(hero);
     expect(how).toBeGreaterThan(why);
     expect(tools).toBeGreaterThan(how);
     expect(install).toBeGreaterThan(tools);
-    expect(cta).toBeGreaterThan(install);
+    expect(code).toBeGreaterThan(install);
+    expect(cta).toBeGreaterThan(code);
     expect(text).toContain("An MCP server that lets an AI agent read CoinGecko on-chain data, pick a Solana same-stock pool, and open, add to, reduce and close an LP position, USDC in and USDC out.");
     expect(text).toContain("partial MCP that could read data and prepare transactions");
     expect(text).toContain("From 1 December 2026 the SoFinance team built the full agent path");
@@ -99,6 +102,26 @@ describe("/mcp intro", () => {
     expect(zhHtml).toContain('href="/zh-hans/mcp"');
   });
 
+  it("says the code is on GitHub and links each server's path", () => {
+    expect(visible(enHtml)).toContain("Where the code is");
+    expect(visible(enHtml)).toContain("The code is on GitHub.");
+    expect(visible(enHtml)).toContain("CoinGecko RWA MCP, the server on this page");
+    expect(visible(enHtml)).toContain("The server at sofinancelab.xyz/api/mcp");
+    expect(visible(zhHtml)).toContain("代码在哪里");
+    expect(visible(zhHtml)).toContain("代码在 GitHub 上。");
+    expect(visible(zhHtml)).toContain("本页的 CoinGecko RWA MCP 服务器");
+    expect(visible(zhHtml)).toContain("sofinancelab.xyz/api/mcp 的服务器");
+    for (const html of [enHtml, zhHtml]) {
+      const section = html.slice(html.indexOf('id="mcp-code-title"'), html.indexOf('id="mcp-cta-title"'));
+      expect(section).toContain(`href="${COINGECKO_MCP_REPO_URL}"`);
+      expect(section).toContain(`href="${HOSTED_MCP_CODE_URL}"`);
+      expect(section).toContain(COINGECKO_MCP_REPO_URL);
+      expect(section).toContain(HOSTED_MCP_CODE_URL);
+      expect(section).toContain('rel="noopener noreferrer"');
+      expect(section.toLowerCase()).not.toContain("open source");
+    }
+  });
+
   it("credits GeckoTerminal next to the market step and skips the fee line when no APR number is shown", () => {
     const text = visible(enHtml);
     expect(text).toContain("Source: GeckoTerminal · Powered by CoinGecko API");
@@ -111,7 +134,7 @@ describe("/mcp intro", () => {
   it("keeps banned wording and private names out of both locales", () => {
     expect(englishCopyViolations(visible(enHtml))).toEqual([]);
     expect(chineseCopyViolations(visible(zhHtml))).toEqual([]);
-    const blob = `${visible(enHtml)} ${visible(zhHtml)} ${readFileSync(resolve("src/components/coingecko-mcp-page.tsx"), "utf8")}`;
+    const blob = `${visible(enHtml)} ${visible(zhHtml)} ${readFileSync(resolve("src/components/coingecko-mcp-page.tsx"), "utf8")}`.replaceAll(HOSTED_MCP_CODE_URL, "");
     expect(blob).not.toMatch(/truenorth|LIANGJIE|liliangjya|\bLJ\b/i);
     expect(blob).not.toMatch(/零费用|免费|免手续费|收益率|自动管理|自動管理/);
     expect(visible(zhHtml)).toContain("部分 MCP");

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DOCS_PAGES } from "@/lib/docs-nav";
+import { FAQ_COMPOUND_REBALANCE, FAQ_ITEMS } from "@/lib/faq";
+import { ZH_HANS_FAQ_COMPOUND_REBALANCE, ZH_HANS_FAQ_SECTIONS } from "@/lib/faq-zh-hans";
 import { dynamic, GET } from "./route";
 
 describe("/llms.txt", () => {
@@ -46,6 +48,17 @@ describe("/llms.txt", () => {
     // The hand-written llms body still names only the fixed 0.10% fee, never an APR figure.
     const handWritten = text.replace(/^- \[(?:Blog: |博客：).*$/gm, "");
     expect(handWritten.replaceAll("0.10%", "")).not.toMatch(/\d\s*%/);
+  });
+
+  it("repeats the compound FAQ from the shared source, in English and zh-hans", async () => {
+    const text = await GET().text();
+    expect(FAQ_ITEMS).toContain(FAQ_COMPOUND_REBALANCE);
+    expect(ZH_HANS_FAQ_SECTIONS.flatMap((section) => section.items)).toContain(ZH_HANS_FAQ_COMPOUND_REBALANCE);
+    const english = text.slice(0, text.indexOf("## Simplified Chinese pages"));
+    const chinese = text.slice(text.indexOf("## Simplified Chinese pages"));
+    expect(english).toContain(`${FAQ_COMPOUND_REBALANCE.question} ${FAQ_COMPOUND_REBALANCE.answer}`);
+    expect(chinese).toContain(`${ZH_HANS_FAQ_COMPOUND_REBALANCE.question} ${ZH_HANS_FAQ_COMPOUND_REBALANCE.answer}`);
+    expect(english).not.toContain(ZH_HANS_FAQ_COMPOUND_REBALANCE.question);
   });
 
   it("makes no issuer-controls / freeze claim (matches the landing page and FAQ)", async () => {
