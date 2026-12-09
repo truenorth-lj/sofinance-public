@@ -28,6 +28,8 @@ export const VALID_ARGS = {
   pools_list: {},
   pool_get_range_apr: { poolId: pool },
   tx_status: { signature: "1".repeat(64) },
+  list_base_stock_pools: {},
+  suggest_range: { poolId: `0x${"ab".repeat(20)}` },
 } satisfies Record<ToolName, Record<string, unknown>>;
 export const IMPLEMENTATION = {
   lp_withdraw_prepare:"prepareWithdraw",lp_withdraw_submit:"submitWithdrawTransaction",
@@ -37,4 +39,5 @@ export const IMPLEMENTATION = {
   lp_open_quote: "quoteOpenPosition", lp_open_prepare: "prepareOpenPosition", lp_open_submit: "submitOpenPosition",
   position_get_performance: "getPositionPerformance", position_get_range_status: "getPositionRangeStatus",
   pools_list: "listRwaPairs", pool_get_range_apr: "getPoolRangeApr", tx_status: "txStatus",
+  list_base_stock_pools: "listBaseStockPools", suggest_range: "suggestRange",
 } as const satisfies Record<ToolName, keyof typeof tools>;

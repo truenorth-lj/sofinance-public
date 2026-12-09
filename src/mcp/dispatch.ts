@@ -18,6 +18,8 @@ import {
   submitWithdrawTransaction,
   submitOpenPosition,
   txStatus,
+  listBaseStockPools,
+  suggestRange,
 } from "./tools";
 import {
   listPositionsSchema,
@@ -36,6 +38,8 @@ import {
   submitWithdrawSchema,
   submitOpenPositionSchema,
   txStatusSchema,
+  listBaseStockPoolsSchema,
+  suggestRangeSchema,
 } from "./schemas";
 
 export type McpDispatchContext =
@@ -144,6 +148,12 @@ export const TOOL_DISPATCH = {
   }),
   tx_status: defineTool({
     access: "public", parser: txStatusSchema, missingArgs: "raw", binding: noWallet, handler: txStatus,
+  }),
+  list_base_stock_pools: defineTool({
+    access: "public", parser: listBaseStockPoolsSchema, missingArgs: "empty-object", binding: noWallet, handler: listBaseStockPools,
+  }),
+  suggest_range: defineTool({
+    access: "public", parser: suggestRangeSchema, missingArgs: "empty-object", binding: noWallet, handler: suggestRange,
   }),
   lp_withdraw_submit: defineTool({
     parser: submitWithdrawSchema, missingArgs: "raw", binding: requiredWallet,

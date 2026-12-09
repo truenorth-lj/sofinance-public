@@ -1,0 +1,52 @@
+/** GeckoTerminal DEX ids that count for this demo, and the venue name we publish. */
+export const VENUE_BY_DEX_ID = {
+  "aero-slipstream-base": "aerodrome-slipstream",
+  "aerodrome-slipstream-3": "aerodrome-slipstream",
+  "uniswap-v4-base": "uniswap-v4",
+} as const;
+
+export type BaseVenue = (typeof VENUE_BY_DEX_ID)[keyof typeof VENUE_BY_DEX_ID];
+
+export const DEX_SCAN = [
+  // Gecko's dex pages are not in TVL order. WDCc, NOWc, LITEc, BRK.Bc, ADBEc and SNOWc
+  // are on pages 5–10 of this dex, each near $210k TVL.
+  { dexId: "aero-slipstream-base", pages: 10 },
+  { dexId: "aerodrome-slipstream-3", pages: 3 },
+] as const;
+
+/** CoinGecko ids GeckoTerminal attaches to Coinbase tokenized stocks (Tesla's id is plural). */
+export const COINBASE_STOCK_ID = /-coinbase-tokenized-stocks?$/;
+
+/**
+ * Canonical ticker, e.g. "wdcc" and "WDCc" are both "WDCc", and "brk.bc" is "BRK.Bc".
+ * GeckoTerminal lowercases the symbol. The published ticker keeps a lowercase trailing c.
+ */
+const STOCK_SYMBOL_INPUT = /^([a-z][a-z0-9]{0,6}(?:\.[a-z])?)c$/i;
+
+export function canonicalStockSymbol(symbol: string): string | null {
+  const match = STOCK_SYMBOL_INPUT.exec(symbol.trim());
+  const stem = match?.[1];
+  if (!stem) return null;
+  return `${stem.toUpperCase()}c`;
+}
+
+export const STOCK_SYMBOL = /^[A-Z][A-Z0-9]{0,6}(?:\.[A-Z])?c$/;
+
+/**
+ * Quote assets the list keeps. Search also returns meme-token pairs that happen to include the stock;
+ * those are not the Aerodrome / Uniswap v4 stock markets this tool is for.
+ */
+export const QUOTE_ASSETS = new Set(["USDC", "USDT", "WETH", "ETH", "cbBTC"]);
+
+const QUOTE_BY_FOLD = new Map([...QUOTE_ASSETS].map((quote) => [quote.toUpperCase(), quote]));
+
+export function canonicalQuote(symbol: string): string | null {
+  return QUOTE_BY_FOLD.get(symbol.trim().toUpperCase()) ?? null;
+}
+
+export function venueForDex(dexId: string | null | undefined): BaseVenue | null {
+  if (!dexId) return null;
+  return Object.prototype.hasOwnProperty.call(VENUE_BY_DEX_ID, dexId)
+    ? VENUE_BY_DEX_ID[dexId as keyof typeof VENUE_BY_DEX_ID]
+    : null;
+}

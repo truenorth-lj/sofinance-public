@@ -7,8 +7,8 @@ describe("MCP discovery metadata", () => {
   it("has one definition for each tool on both transports", () => {
     for (const surface of ["http", "stdio"] as const) {
       const tools = listToolDefinitions(surface);
-      expect(tools).toHaveLength(17);
-      expect(new Set(tools.map(tool => tool.name)).size).toBe(17);
+      expect(tools).toHaveLength(19);
+      expect(new Set(tools.map(tool => tool.name)).size).toBe(19);
       expect(tools.slice(0, 2).map(tool => tool.name)).toEqual(["lp_withdraw_prepare", "lp_withdraw_submit"]);
       expect(tools.every(tool => tool.inputSchema.type === "object")).toBe(true);
     }

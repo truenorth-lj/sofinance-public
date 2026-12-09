@@ -11,7 +11,7 @@ vi.mock("@/mcp/tools", () => Object.fromEntries([
   "listPositions", "quoteAddLiquidity", "prepareTransaction", "quoteCompound", "prepareCompoundTransaction",
   "submitSignedTransaction", "submitCompoundTransaction", "listRwaPairs", "getPositionPerformance", "getPositionRangeStatus",
   "quoteOpenPosition", "prepareOpenPosition", "submitOpenPosition", "prepareWithdraw", "submitWithdrawTransaction",
-  "getPoolRangeApr", "txStatus",
+  "getPoolRangeApr", "txStatus", "listBaseStockPools", "suggestRange",
 ].map((name) => [name, vi.fn(async () => ({ ok: true }))])));
 import { NextRequest } from "next/server";
 import * as tools from "@/mcp/tools";

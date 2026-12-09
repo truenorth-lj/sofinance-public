@@ -74,10 +74,22 @@ describe("/faq", () => {
     const custody = answer("Is SoFinance custodial? What if the site goes offline?");
     expect(custody).toContain("solscan.io");
     expect(custody).toContain(new URL(RHC_EXPLORER_TX).host);
-    // MCP: Solana only; no Robinhood Chain / Uniswap tool exists.
-    const tools = JSON.stringify([...listToolDefinitions("http"), ...listToolDefinitions("stdio")]);
-    expect(tools).not.toMatch(/robinhood|uniswap|univ4|rhc/i);
-    expect(answer("Can an AI agent use SoFinance for me?")).toContain("Robinhood Chain pools are not available through the MCP server");
+    // Writes stay on Solana. The two Base stock tools are read-only and may name Uniswap v4.
+    // Robinhood Chain still has no MCP tool.
+    const tools = [...listToolDefinitions("http"), ...listToolDefinitions("stdio")];
+    const baseStock = new Set(["list_base_stock_pools", "suggest_range"]);
+    const baseTools = tools.filter((tool) => baseStock.has(tool.name));
+    const other = JSON.stringify(tools.filter((tool) => !baseStock.has(tool.name)));
+    expect(other).not.toMatch(/robinhood|uniswap|univ4|rhc/i);
+    expect([...new Set(baseTools.map((tool) => tool.name))].sort()).toEqual(["list_base_stock_pools", "suggest_range"]);
+    for (const tool of baseTools) {
+      expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);
+      expect(JSON.stringify(tool), tool.name).not.toMatch(/robinhood|univ4|\brhc\b/i);
+    }
+    const agent = answer("Can an AI agent use SoFinance for me?");
+    expect(agent).toContain("two read-only Base tools");
+    expect(agent).toContain("They do not prepare a transaction");
+    expect(agent).toContain("Robinhood Chain pools are not available through the MCP server");
   });
 
   it("makes no issuer-controls / freezing claim in the answers or the FAQPage JSON-LD", () => {
