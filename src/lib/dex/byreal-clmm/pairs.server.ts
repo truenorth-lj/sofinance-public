@@ -8,6 +8,10 @@ import { poolFeeAprPct } from "@sofinance/engine/fee-apr";
 import { BYREAL_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/byreal/constants";
 import { byrealLpFeeFraction, byrealTradeFeeFraction } from "@sofinance/engine/protocols/byreal/layout";
 import { FEE_APR_ESTIMATE_LABEL } from "@/lib/rwa-pairing";
+import { geckoGatedJson } from "@/lib/pool-metrics/gecko-fetch";
+import type { ThrottleGate } from "@/lib/range-apr/throttle-gate";
+import type { JsonResult, RetryOptions } from "@/lib/range-apr/upstream-retry";
+import { logSafeError } from "@/lib/safe-error-log";
 import { applyOnchainFreezeRisk, sortPairs, type RwaPairRow } from "@/lib/rwa-pairs";
 import type { ByrealPairsResult } from "./pairs-types";
 import { readByrealPool, type ByrealOpenDeps, type ByrealPoolSnapshot } from "./open.server";
@@ -64,14 +68,26 @@ export function byrealFeeAprPct(input: {
   return poolFeeAprPct({ feeRate, dailyVolumeUsd: input.volume24hUsd, tvlUsd: input.tvlUsd, lpFeeFraction });
 }
 
-export async function geckoPool(poolId: string, fetcher: typeof fetch, signal?: AbortSignal): Promise<GeckoPool | null> {
-  try {
-    const response = await fetcher(`${GECKO}/${poolId}`, { headers: { Accept: "application/json" }, signal });
-    if (!response.ok) return null;
-    return parseGeckoPool(await response.json());
-  } catch {
+/** The pool read's Data Cache lifetime: the shared cache serves the last good body when GeckoTerminal answers 429. */
+const GECKO_POOL_REVALIDATE_S = 5 * 60;
+
+type GeckoPoolReadOptions = { signal?: AbortSignal; gate?: ThrottleGate; retry?: RetryOptions };
+
+/**
+ * One GeckoTerminal pool (24h volume, token prices, reserve) through the shared GeckoTerminal gate, so a Byreal read
+ * spaces itself with every other pool-metrics call and honours a cooldown after a 429. A failure is logged (status and
+ * reason only, never headers) and read as "no data": the callers say "unavailable" rather than guess.
+ */
+export async function geckoPool(poolId: string, fetcher: typeof fetch, options: GeckoPoolReadOptions = {}): Promise<GeckoPool | null> {
+  const result = await geckoGatedJson(fetcher, `${GECKO}/${poolId}`, {
+    gate: options.gate, retry: { ...options.retry, ...(options.signal ? { signal: options.signal } : {}) },
+    init: { next: { revalidate: GECKO_POOL_REVALIDATE_S } },
+  }).catch((error: unknown): JsonResult => ({ ok: false, reason: error instanceof Error ? error.message : "request failed" }));
+  if (!result.ok) {
+    logSafeError("Byreal GeckoTerminal pool read failed", { venue: "byreal-clmm", poolId, reason: result.reason, status: result.status });
     return null;
   }
+  return parseGeckoPool(result.body);
 }
 
 /** Pool vault balances in UI units, or null when either vault cannot be read. */
@@ -151,7 +167,7 @@ export async function discoverByrealPairs(options: { fetcher?: typeof fetch; con
   for (const spec of BYREAL_ALLOWLISTED_POOLS) {
     if (!connection) break;
     const pool = await readByrealPool(deps, spec.poolAddress);
-    const gecko = await geckoPool(pool.poolId, fetcher, options.signal);
+    const gecko = await geckoPool(pool.poolId, fetcher, { signal: options.signal });
     const priced = gecko ? await vaultUsd(connection, pool, gecko.priceByMint) : null;
     pairs.push(rowOf(pool, gecko, priced ?? gecko?.reserveUsd ?? null));
   }

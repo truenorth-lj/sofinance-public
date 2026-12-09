@@ -19,7 +19,9 @@ import type { ThrottleGate } from "./range-apr/throttle-gate";
 import { fetchJsonOnce } from "./range-apr/upstream-http";
 import { feeTotals, invertCandles, type FeeTotals, type PoolHistory, type PoolHistorySource } from "./range-apr/pool-history";
 import { SAVED_PRICE_HISTORY_MAX_AGE_MS } from "./rwa-freshness";
-import { isRetryableFailure, retryJson, type JsonResult, type RetryOptions } from "./range-apr/upstream-retry";
+import { retryJson, type JsonResult, type RetryOptions } from "./range-apr/upstream-retry";
+import { geckoGatedJson } from "./pool-metrics/gecko-fetch";
+import { logSafeError } from "./safe-error-log";
 import type { OccupancySource, PoolRangeAprPayload, VolumeSource } from "./range-apr/types";
 import type { Connection } from "@solana/web3.js";
 import { NotRaydiumClmmPoolError } from "./range-apr/not-clmm-pool";
@@ -47,6 +49,8 @@ const DEGRADED_TTL_MS = 45_000;
 const STALE_TTL_MS = 60_000;
 /** Price history from an earlier good fetch may stand in for a failed one for this long (48h, shared with the cron). */
 const STALE_GOOD_MAX_MS = SAVED_PRICE_HISTORY_MAX_AGE_MS;
+/** The last good profile may stand in for failed pool economics (fee, TVL, token amounts) for this long. */
+const STALE_ECONOMICS_MAX_MS = 6 * 3_600_000;
 const UPSTREAM_TIMEOUT_MS = 5_000;
 /**
  * Shared Data Cache (Vercel): successful upstream responses are stored for all instances and survive cold
@@ -72,6 +76,8 @@ export type VolumeProfile = {
   issues: string[];
   /** Built from an earlier good fetch because the latest one failed. */
   stale?: boolean;
+  /** The pool's economics (fee, TVL) could not be read just now: they come from the last good profile (see `stale`). */
+  economicsStale?: boolean;
   /** Volume and fees over the window from a history source that publishes fees, for cross-checks. */
   feeTotals?: FeeTotals;
 };
@@ -86,8 +92,12 @@ export function hasPriceHistory(profile: Pick<VolumeProfile, "candles" | "daily"
   return profile.candles.length > 0 || profile.daily?.avgDailyVolumeUsd === 0;
 }
 
-const profileTtl = (profile: VolumeProfile) =>
-  !hasPriceHistory(profile) ? DEGRADED_TTL_MS : profile.stale ? STALE_TTL_MS : ECONOMICS_TTL_MS;
+/**
+ * How long a loaded profile is reused. Shared by every venue's cache. A profile that stands in for failed economics is
+ * re-checked as soon as a failure would have been (FAILURE_TTL_MS), so one bad read never pins old numbers.
+ */
+export const profileTtl = (profile: VolumeProfile) =>
+  !hasPriceHistory(profile) ? DEGRADED_TTL_MS : profile.economicsStale ? FAILURE_TTL_MS : profile.stale ? STALE_TTL_MS : ECONOMICS_TTL_MS;
 
 const volumeCache = new AsyncCache<VolumeProfile>({ ttlMs: ECONOMICS_TTL_MS, failureTtlMs: FAILURE_TTL_MS, ttlFor: profileTtl });
 const chainCache = new AsyncCache<OnchainPoolLiquidity>({ ttlMs: CHAIN_TTL_MS, failureTtlMs: FAILURE_TTL_MS });
@@ -127,8 +137,10 @@ export type HttpPoolEconomicsSource = EconomicsSourceBase & {
 };
 /** Anything else (on-chain fee + indexer TVL, loaded without a single JSON GET). */
 export type LoadedPoolEconomicsSource = EconomicsSourceBase & {
-  load: (poolId: string, fetcher: typeof fetch, signal?: AbortSignal) => Promise<PoolEconomics | null>; url?: never; parse?: never;
+  load: (poolId: string, fetcher: typeof fetch, signal?: AbortSignal, upstream?: EconomicsUpstream) => Promise<PoolEconomics | null>; url?: never; parse?: never;
 };
+/** What a loaded economics source gets so its GeckoTerminal reads share the profile's gate and retry tuning. */
+export type EconomicsUpstream = { gate?: ThrottleGate; retry?: RetryOptions };
 export type PoolEconomicsSource = HttpPoolEconomicsSource | LoadedPoolEconomicsSource;
 
 export const RAYDIUM_ECONOMICS_SOURCE: HttpPoolEconomicsSource = {
@@ -158,10 +170,6 @@ type UpstreamOptions = Pick<FetchPoolRangeAprOptions, "retry" | "gate"> & {
 /** Next's Data Cache hint; ignored by injected test fetchers. */
 const cached = (revalidateSeconds: number, signal?: AbortSignal): RequestInit => ({ next: { revalidate: revalidateSeconds }, ...(signal ? { signal } : {}) });
 
-/** A 429 is never retried (it only deepens the throttle): the gate's cooldown and the caches take over. */
-const notThrottled = (failure: Extract<JsonResult, { ok: false }>) =>
-  failure.status !== 429 && isRetryableFailure(failure.reason);
-
 export async function loadVolumeProfile(
   poolId: string, fetcher: typeof fetch, nowSeconds: number, upstream: UpstreamOptions = {},
 ): Promise<VolumeProfile> {
@@ -175,23 +183,11 @@ export async function loadVolumeProfile(
   const getRaydium = (url: string) => observed(
     retryJson(() => fetchJsonOnce(fetcher, url, UPSTREAM_TIMEOUT_MS, cached(ECONOMICS_REVALIDATE_S, signal)), retryOptions));
   const getGecko = (url: string, revalidateSeconds: number) => observed(getGeckoRaw(url, revalidateSeconds));
-  const getGeckoRaw = async (url: string, revalidateSeconds: number): Promise<JsonResult> => {
-    const run = await gate.run(() => retryJson(
-      async () => {
-        const result = await fetchJsonOnce(fetcher, url, UPSTREAM_TIMEOUT_MS, cached(revalidateSeconds, signal));
-        if (!result.ok && result.status === 429) gate.block(result.retryAfterMs);
-        return result;
-      },
-      // Capped by the gate (the cron gate allows 1): a retry inside the slot would skip the gate's spacing.
-      { ...retryOptions, attempts: Math.min(retryOptions.attempts, 2, gate.maxAttempts), shouldRetry: notThrottled },
-    ));
-    return "value" in run
-      ? run.value
-      : { ok: false, reason: `throttled (429); cooling down ${Math.ceil(run.blocked / 1000)}s` };
-  };
+  const getGeckoRaw = (url: string, revalidateSeconds: number): Promise<JsonResult> =>
+    geckoGatedJson(fetcher, url, { gate, timeoutMs: UPSTREAM_TIMEOUT_MS, init: cached(revalidateSeconds, signal), retry: retryOptions });
   const loadEconomics = async (): Promise<{ economics: PoolEconomics | null; observedAt: string }> => {
     if (economicsSource.load) {
-      const economics = await economicsSource.load(poolId, fetcher, signal).catch(() => null);
+      const economics = await economicsSource.load(poolId, fetcher, signal, { gate, retry: retryOptions }).catch(() => null);
       return { economics, observedAt: new Date().toISOString() };
     }
     const ids = await getRaydium(economicsSource.url(encodeURIComponent(poolId)));
@@ -252,14 +248,31 @@ export function profileFromHistory(
 }
 
 /**
- * `loadVolumeProfile` with stale-if-error: when this fetch lost its price history but an earlier one for the
- * same pool (< 48 h) had it, keep the old history/volume with fresh economics instead of degrading.
+ * `loadVolumeProfile` with stale-if-error, for every venue:
+ *  - when this fetch lost its price history but an earlier one for the same pool (< 48 h) had it, keep the old
+ *    history/volume with fresh economics instead of degrading;
+ *  - when the pool's economics (fee, TVL) cannot be read at all, serve the last good profile (< `STALE_ECONOMICS_MAX_MS`)
+ *    marked stale ("Data delayed") instead of failing the request. Older than that, or with none, it still throws.
+ * A stand-in profile is not remembered as good, so the age bound keeps counting from the last real read.
  */
 export async function loadVolumeProfileResilient(
   poolId: string, fetcher: typeof fetch, nowSeconds: number, upstream: UpstreamOptions = {},
 ): Promise<VolumeProfile> {
-  const fresh = await loadVolumeProfile(poolId, fetcher, nowSeconds, upstream);
   const nowMs = nowSeconds * 1000;
+  let fresh: VolumeProfile;
+  try {
+    fresh = await loadVolumeProfile(poolId, fetcher, nowSeconds, upstream);
+  } catch (error) {
+    const last = lastGoodProfiles.get(poolId);
+    if (upstream.retry?.signal?.aborted || !last || nowMs - last.atMs > STALE_ECONOMICS_MAX_MS) throw error;
+    const minutes = Math.round((nowMs - last.atMs) / 60_000);
+    logSafeError("Range APR: pool data unavailable, serving the last good profile", { poolId, minutes, error });
+    return {
+      ...last.profile,
+      issues: [...last.profile.issues, `pool data unavailable now; using the profile cached ${minutes} min ago`],
+      stale: true, economicsStale: true,
+    };
+  }
   if (hasPriceHistory(fresh)) {
     lastGoodProfiles.set(poolId, { atMs: nowMs, profile: fresh });
     return fresh;

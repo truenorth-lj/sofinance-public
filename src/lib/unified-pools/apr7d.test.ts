@@ -6,7 +6,7 @@ import { payloadForCapital } from "@/lib/range-apr/size-aware";
 import { OPEN_RANGE_UI_PRESETS } from "@sofinance/engine/open-range-presets";
 import { capAprAtPoolFees, CARD_APR_DEPOSIT_USD } from "@/lib/lp-plan-pool-terms";
 import { MAX_POOL_AVERAGE_APR_MULTIPLE } from "@/lib/range-apr/estimate-policy";
-import { cardDataDays, cardWindowDays, poolLpFeesPerDayUsd, rankGroupLookup, summarizeApr7d } from "./apr7d";
+import { APR7D_MISSING, APR7D_OUTAGE, cardDataDays, cardWindowDays, poolLpFeesPerDayUsd, rankGroupLookup, snapshotAprState, summarizeApr7d, withSnapshotFallback } from "./apr7d";
 import type { UnifiedPool, UnifiedProtocol } from "./model";
 import { resolveRhcPresetRanges } from "@/lib/rhc-range-apr-presets";
 import { estimateRangeApr } from "@/lib/range-apr/range-apr";
@@ -173,6 +173,24 @@ describe("cardWindowDays / cardDataDays", () => {
     payload.sample = { ...payload.sample, days: 7, dataDays: 5 };
     expect(cardWindowDays(payload)).toBe(7);
     expect(summarizeApr7d(payload, "raydium-clmm", NOW)).toMatchObject({ status: "ready", days: 7, aprPct: expect.any(Number) });
+  });
+});
+
+describe("withSnapshotFallback", () => {
+  const outage = { status: "missing" as const, reason: APR7D_OUTAGE };
+  it("stands the snapshot's number in for an outage, and only for an outage", () => {
+    expect(withSnapshotFallback(outage, 11.9)).toEqual(snapshotAprState(11.9));
+    expect(snapshotAprState(11.9)).toMatchObject({ status: "ready", aprPct: 11.9, rangeLabel: "", snapshot: true, days: 7 });
+    // A pool the server answered for with no estimate (or an expired one) stays "—": the snapshot is not older news about it.
+    const noEstimate = { status: "missing" as const, reason: APR7D_MISSING };
+    expect(withSnapshotFallback(noEstimate, 11.9)).toBe(noEstimate);
+    const ready = summarizeApr7d(fresh(payloadFixture()), "raydium-clmm", NOW);
+    expect(withSnapshotFallback(ready, 11.9)).toBe(ready);
+    expect(withSnapshotFallback({ status: "loading" }, 11.9)).toEqual({ status: "loading" });
+  });
+  it("ignores a snapshot with no usable number", () => {
+    for (const saved of [undefined, null, Number.NaN, Number.POSITIVE_INFINITY]) expect(withSnapshotFallback(outage, saved)).toBe(outage);
+    expect(withSnapshotFallback(outage, 0)).toMatchObject({ status: "ready", aprPct: 0 });
   });
 });
 

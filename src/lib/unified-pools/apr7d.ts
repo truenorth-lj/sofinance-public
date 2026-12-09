@@ -11,6 +11,8 @@ import { hasTooFewDataDays } from "@/lib/min-data-days";
 /** English `missing` reasons (the UI words them per locale from `degraded`). */
 export const APR7D_MISSING_DEGRADED = "Not enough recent trading data for a 7-day estimate.";
 export const APR7D_MISSING = "No 7-day estimate right now.";
+/** The reason on a `missing` state when the estimate could not be loaded at all (an outage, not "no estimate"). */
+export const APR7D_OUTAGE = "APR data is temporarily unavailable.";
 
 /** When the pool's APR snapshot was taken, and whether its refresh is late or failed ("Data delayed"). */
 export type AprFreshness = { snapshotAt: string; delayed: boolean };
@@ -32,12 +34,31 @@ export type Apr7dState =
     /** Complete UTC days the volume average was taken over (the sample window, zeros included). */
     days: number;
     freshness?: AprFreshness;
+    /** The number is the server snapshot's (no range label, no volume): the live estimate is not loaded. */
+    snapshot?: true;
   }
   /**
    * No complete UTC day in the volume window: no APR is shown ("Too new"). `days` is the window length (0).
    */
   | { status: "new"; days: number; freshness?: AprFreshness }
   | { status: "missing"; reason: string; degraded?: boolean; freshness?: AprFreshness };
+
+/**
+ * A ready state from the server snapshot's APR alone. It has no range or volume, so the card shows the number and leaves
+ * the range blank until (or unless) the live estimate loads.
+ */
+export function snapshotAprState(aprPct: number): Extract<Apr7dState, { status: "ready" }> {
+  return { status: "ready", aprPct, rangeLabel: "", lowConfidence: false, avgDailyVolumeUsd: null, days: 7, snapshot: true };
+}
+
+/**
+ * When the live estimate failed to load (an outage, not a pool without an estimate), the server snapshot's number for
+ * the pool stands in for it. Every other state, and a pool the snapshot has no number for, is returned as is.
+ */
+export function withSnapshotFallback(state: Apr7dState, savedAprPct: number | null | undefined): Apr7dState {
+  if (state.status !== "missing" || state.reason !== APR7D_OUTAGE) return state;
+  return typeof savedAprPct === "number" && Number.isFinite(savedAprPct) ? snapshotAprState(savedAprPct) : state;
+}
 
 /**
  * Days of data behind the traded-day count: the payload's `dataDays` (`countDataDays`, days with both

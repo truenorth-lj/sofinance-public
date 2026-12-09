@@ -10,15 +10,20 @@ import type { UnifiedPool } from "@/lib/unified-pools/model";
 import { POOL_NOT_TRACKED_MESSAGE } from "@/lib/range-apr/not-clmm-pool";
 import { usePoolsApr7d, type Apr7dState } from "./use-pools-apr7d";
 
-const mocks = vi.hoisted(() => ({ payload: null as unknown, calls: [] as unknown[][], rhcEnabled: true }));
-vi.mock("../range-apr/pool-range-apr-client", () => ({ loadPoolRangeApr: async (...args: unknown[]) => { mocks.calls.push(args); if (mocks.payload instanceof Error) throw mocks.payload; return mocks.payload; } }));
+const mocks = vi.hoisted(() => ({ payload: null as unknown, sequence: [] as unknown[], calls: [] as unknown[][], rhcEnabled: true }));
+vi.mock("../range-apr/pool-range-apr-client", () => ({ loadPoolRangeApr: async (...args: unknown[]) => {
+  mocks.calls.push(args);
+  const next = mocks.sequence.length > 0 ? mocks.sequence.shift() : mocks.payload;
+  if (next instanceof Error) throw next;
+  return next;
+} }));
 
 vi.mock("@/lib/protocol-flags", async load => ({ ...await load<typeof import("@/lib/protocol-flags")>(), isRhcApr7dEnabled: () => mocks.rhcEnabled }));
 
 const pool = { key: "solana:p1", chain: "solana", protocol: "raydium-clmm", poolAddress: "p1" } as UnifiedPool;
 let out: Record<string, Apr7dState> = {};
-function Probe({ onState, pools = [pool] }: { onState: (state: Record<string, Apr7dState>) => void; pools?: UnifiedPool[] }) {
-  const state = usePoolsApr7d(pools);
+function Probe({ onState, pools = [pool], snapshotApr }: { onState: (state: Record<string, Apr7dState>) => void; pools?: UnifiedPool[]; snapshotApr?: Record<string, number> }) {
+  const state = usePoolsApr7d(pools, 0, undefined, snapshotApr);
   useEffect(() => { onState(state); }, [state, onState]);
   return null;
 }
@@ -69,6 +74,72 @@ describe("usePoolsApr7d", () => {
     const at = new Date().toISOString();
     expect(await run({ ...data, freshness: { snapshotAt: at, chainObservedAt: at, stale: false, lastAttemptStatus: "error" } }))
       .toMatchObject({ freshness: { delayed: true } });
+  });
+});
+
+describe("usePoolsApr7d when the live read fails", () => {
+  const outage = () => new Error("Byreal range APR is not available for this pool.");
+  const settle = async (ms = 0) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+  const mount = async (snapshotApr?: Record<string, number>) => {
+    mocks.calls = [];
+    await act(async () => { root.render(createElement(Probe, { onState: keep, snapshotApr })); });
+    await settle(1);
+  };
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); mocks.sequence = []; });
+
+  it("shows the server snapshot's number instead of '—' when the pool has one", async () => {
+    mocks.sequence = []; mocks.payload = outage();
+    await mount({ [pool.key]: 21.92 });
+    expect(out[pool.key]).toMatchObject({ status: "ready", aprPct: 21.92, snapshot: true, rangeLabel: "" });
+  });
+
+  it("keeps '—' (a missing estimate, as before) when the snapshot has no number for the pool", async () => {
+    mocks.payload = outage();
+    await mount({ "solana:other": 5 });
+    expect(out[pool.key]).toEqual({ status: "missing", reason: "APR data is temporarily unavailable." });
+    await act(async () => root.unmount()); root = createRoot(container);
+    await mount();
+    expect(out[pool.key]).toMatchObject({ status: "missing" });
+  });
+
+  it("retries once after about 10 s and replaces the snapshot number with the live estimate", async () => {
+    const live = cardPayloadWithAprs({ micro: 3, tight: 4, standard: 61, wide: 5 });
+    mocks.sequence = [outage(), live];
+    await mount({ [pool.key]: 21.92 });
+    expect(mocks.calls).toHaveLength(1);
+    await settle(9_000);
+    expect(mocks.calls).toHaveLength(1); // not before the client cache has dropped the remembered failure
+    expect(out[pool.key]).toMatchObject({ status: "ready", aprPct: 21.92, snapshot: true });
+    await settle(2_000);
+    expect(mocks.calls).toHaveLength(2);
+    expect(out[pool.key]).toMatchObject({ status: "ready", aprPct: 61 });
+    expect(out[pool.key]).not.toHaveProperty("snapshot");
+  });
+
+  it("retries only once, however long the outage lasts", async () => {
+    mocks.sequence = []; mocks.payload = outage();
+    await mount();
+    await settle(60_000);
+    expect(mocks.calls).toHaveLength(2);
+    expect(out[pool.key]).toMatchObject({ status: "missing" });
+  });
+
+  it("does not retry a pool the server does not track, and never shows a snapshot number for it", async () => {
+    mocks.payload = new Error(POOL_NOT_TRACKED_MESSAGE);
+    await mount({ [pool.key]: 21.92 });
+    await settle(30_000);
+    expect(mocks.calls).toHaveLength(1);
+    expect(out[pool.key]).toEqual({ status: "missing", reason: POOL_NOT_TRACKED_MESSAGE });
+  });
+
+  it("a retry scheduled for a list that was replaced does not run", async () => {
+    mocks.payload = outage();
+    await mount();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await settle(30_000);
+    expect(mocks.calls).toHaveLength(1);
   });
 });
 
