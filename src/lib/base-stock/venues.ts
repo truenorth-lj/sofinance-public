@@ -9,9 +9,20 @@ export type BaseVenue = (typeof VENUE_BY_DEX_ID)[keyof typeof VENUE_BY_DEX_ID];
 
 export const DEX_SCAN = [
   // Gecko's dex pages are not in TVL order. WDCc, NOWc, LITEc, BRK.Bc, ADBEc and SNOWc
-  // are on pages 5–10 of this dex, each near $210k TVL.
+  // are on pages 5–10 of this dex, each near $210k TVL. Page 10 is the keyless page cap.
   { dexId: "aero-slipstream-base", pages: 10 },
   { dexId: "aerodrome-slipstream-3", pages: 3 },
+] as const;
+
+/**
+ * Tickers the list must still find when a page-order shift pushes one past the free-tier page cap.
+ * A missing ticker is looked up by search, then warned if that lookup is empty too.
+ */
+export const EXPECTED_C_STOCKS = [
+  "AAPLc", "ADBEc", "AMDc", "AMZNc", "ANTc", "AVGOc", "BEc", "BRK.Bc", "CRCLc", "GMEc",
+  "GOOGLc", "HIMSc", "HOODc", "INTCc", "LITEc", "LLYc", "MCDc", "METAc", "MRNAc", "MRVLc",
+  "MSFTc", "MSTRc", "MUc", "NFLXc", "NOWc", "NVDAc", "ORCLc", "PLTRc", "SKHYc", "SNDKc",
+  "SNOWc", "SPCXc", "TSLAc", "TTWOc", "UBERc", "WDCc",
 ] as const;
 
 /** CoinGecko ids GeckoTerminal attaches to Coinbase tokenized stocks (Tesla's id is plural). */
