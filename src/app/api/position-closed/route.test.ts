@@ -40,7 +40,7 @@ function rawTx(signer: PublicKey = wallet, programId: PublicKey = program, data:
     transaction: { message: {
       staticAccountKeys: [signer, mint, account, programId].map((key) => key.toBase58()),
       header: { numRequiredSignatures: 1 },
-      compiledInstructions: [{ programIdIndex: 3, accountKeyIndexes: [0, 2, 1], data }],
+      compiledInstructions: [{ programIdIndex: 3, accountKeyIndexes: [0, 1, 2], data }],
     } },
   };
 }
@@ -118,7 +118,7 @@ describe("POST /api/position-closed", () => {
       transaction: { message: {
         staticAccountKeys: [wallet, other, mint, account, program].map((key) => key.toBase58()),
         header: { numRequiredSignatures: 2 },
-        compiledInstructions: [{ programIdIndex: 4, accountKeyIndexes: [1, 3, 2], data: disc("close_position") }],
+        compiledInstructions: [{ programIdIndex: 4, accountKeyIndexes: [1, 2, 3], data: disc("close_position") }],
       } },
     });
     expect(await call(body())).toEqual({ status: 400, json: { error: "Transaction was not signed by this position's owner" }, retry: null });

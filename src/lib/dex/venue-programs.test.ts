@@ -79,6 +79,67 @@ describe("venue programs", () => {
     }, mint)).toBe("burner");
   });
 
+  it("accepts a real close and rejects a victim mint appended after the attacker's close", () => {
+    const own = "OwnMint1111111111111111111111111111111111";
+    const victim = "VictimMint1111111111111111111111111111111";
+    const stranger = "StrangerProgram11111111111111111111111111";
+    const cases = [
+      {
+        programId: VENUE_PROGRAM_IDS["raydium-clmm"],
+        name: "close_position",
+        accounts: ["owner", own, "nft-account", "personal-position", "system", "token-program"],
+        authority: "owner",
+      },
+      {
+        programId: VENUE_PROGRAM_IDS["byreal-clmm"],
+        name: "close_position",
+        accounts: ["owner", own, "nft-account", "personal-position", "system", "token-program"],
+        authority: "owner",
+      },
+      {
+        programId: VENUE_PROGRAM_IDS["orca-whirlpool"],
+        name: "close_position_with_token_extensions",
+        accounts: ["authority", "receiver", "position", own, "token-account", "token-2022"],
+        authority: "authority",
+      },
+      {
+        programId: VENUE_PROGRAM_IDS["orca-whirlpool"],
+        name: "close_position",
+        accounts: ["authority", "receiver", "position", own, "token-account", "token-program"],
+        authority: "authority",
+      },
+      {
+        programId: VENUE_PROGRAM_IDS["meteora-dlmm"],
+        name: "close_position2",
+        accounts: [own, "sender", "rent-receiver", "event-authority", "program"],
+        authority: "sender",
+      },
+      {
+        programId: VENUE_PROGRAM_IDS["meteora-dlmm"],
+        name: "close_position",
+        accounts: [own, "lb-pair", "bin-lower", "bin-upper", "sender", "rent-receiver", "event-authority", "program"],
+        authority: "sender",
+      },
+    ];
+    for (const item of cases) {
+      const real = { transaction: { message: { instructions: [{
+        programId: item.programId, data: Buffer.from(anchor(item.name)), accounts: item.accounts,
+      }] } } };
+      const attacked = { transaction: { message: { instructions: [{
+        programId: item.programId, data: Buffer.from(anchor(item.name)), accounts: [...item.accounts, victim],
+      }] } } };
+      const wrongProgram = { transaction: { message: { instructions: [{
+        programId: stranger, data: Buffer.from(anchor(item.name)), accounts: item.accounts,
+      }] } } };
+      expect(transactionClosesPosition(real, own), item.name).toBe(true);
+      expect(transactionCloseAuthority(real, own), item.name).toBe(item.authority);
+      expect(transactionClosesPosition(attacked, own), item.name).toBe(true);
+      expect(transactionClosesPosition(attacked, victim), item.name).toBe(false);
+      expect(transactionCloseAuthority(attacked, victim), item.name).toBeNull();
+      expect(transactionClosesPosition(wrongProgram, own), item.name).toBe(false);
+    }
+  });
+
   it("reads liquidity from the same bytes each venue decoder uses", () => {
     expect(PersonalPositionLayout.offsetOf("liquidity")).toBe(81);
     expect(PersonalPositionLayout.span).toBe(281);

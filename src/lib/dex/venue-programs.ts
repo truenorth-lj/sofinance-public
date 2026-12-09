@@ -14,11 +14,25 @@ export const VENUE_PROGRAM_IDS = {
 
 export type TrackedVenue = keyof typeof VENUE_PROGRAM_IDS;
 
-const CLOSE_INSTRUCTION_NAMES: Record<string, readonly string[]> = {
-  [VENUE_PROGRAM_IDS["raydium-clmm"]]: ["close_position"],
-  [VENUE_PROGRAM_IDS["meteora-dlmm"]]: ["close_position2"],
-  [VENUE_PROGRAM_IDS["orca-whirlpool"]]: ["close_position_with_token_extensions"],
-  [VENUE_PROGRAM_IDS["byreal-clmm"]]: ["close_position"],
+/**
+ * Close instructions, with the account index that is this position and the index of its authority.
+ * A mint or position account anywhere else in the instruction does not count.
+ * Raydium `ClmmInstrument.closePositionInstruction`: nft owner, position NFT mint, NFT account, personal position.
+ * Byreal `byrealClosePositionInstruction`: owner, NFT mint, NFT account, personal position.
+ * Orca `close_position_with_token_extensions` and legacy `ClosePosition`: authority, receiver, position, position mint.
+ * Meteora `close_position2`: position, sender, rent receiver. Legacy `close_position`: position, pair, two bin arrays, sender.
+ */
+const CLOSE_LAYOUTS: Record<string, readonly { name: string; positionIndex: number; authorityIndex: number }[]> = {
+  [VENUE_PROGRAM_IDS["raydium-clmm"]]: [{ name: "close_position", positionIndex: 1, authorityIndex: 0 }],
+  [VENUE_PROGRAM_IDS["byreal-clmm"]]: [{ name: "close_position", positionIndex: 1, authorityIndex: 0 }],
+  [VENUE_PROGRAM_IDS["orca-whirlpool"]]: [
+    { name: "close_position_with_token_extensions", positionIndex: 3, authorityIndex: 0 },
+    { name: "close_position", positionIndex: 3, authorityIndex: 0 },
+  ],
+  [VENUE_PROGRAM_IDS["meteora-dlmm"]]: [
+    { name: "close_position2", positionIndex: 0, authorityIndex: 1 },
+    { name: "close_position", positionIndex: 0, authorityIndex: 4 },
+  ],
 };
 
 const TOKEN_PROGRAMS = new Set([
@@ -31,17 +45,15 @@ function anchorDiscriminator(name: string): Buffer {
   return createHash("sha256").update(`global:${name}`).digest().subarray(0, 8);
 }
 
-const CLOSE_DISCRIMINATORS = new Map<string, Buffer[]>(
-  Object.entries(CLOSE_INSTRUCTION_NAMES).map(([programId, names]) => [programId, names.map(anchorDiscriminator)]),
-);
+type CompiledClose = { discriminator: Buffer; positionIndex: number; authorityIndex: number };
 
-/** Account index of the owner on each venue's close instruction. A burn's authority is accounts[2]. */
-const CLOSE_AUTHORITY_INDEX: Record<string, number> = {
-  [VENUE_PROGRAM_IDS["raydium-clmm"]]: 0,
-  [VENUE_PROGRAM_IDS["meteora-dlmm"]]: 1,
-  [VENUE_PROGRAM_IDS["orca-whirlpool"]]: 0,
-  [VENUE_PROGRAM_IDS["byreal-clmm"]]: 0,
-};
+const COMPILED_CLOSES = new Map<string, CompiledClose[]>(
+  Object.entries(CLOSE_LAYOUTS).map(([programId, layouts]) => [programId, layouts.map((layout) => ({
+    discriminator: anchorDiscriminator(layout.name),
+    positionIndex: layout.positionIndex,
+    authorityIndex: layout.authorityIndex,
+  }))]),
+);
 
 const VENUE_PROGRAM_SET = new Set<string>(Object.values(VENUE_PROGRAM_IDS));
 
@@ -81,41 +93,49 @@ function eachInstruction(tx: TransactionLike): InstructionLike[] {
   ]);
 }
 
+/** Venue close whose program, discriminator, and fixed position index all match. A burn is not a venue close. */
+function matchedClose(instruction: InstructionLike, positionMint: string): CompiledClose | null {
+  const layouts = COMPILED_CLOSES.get(asString(instruction.programId));
+  const data = instructionData(instruction);
+  if (!layouts || !data || data.length < 8) return null;
+  const accounts = (instruction.accounts ?? []).map(asString);
+  const head = data.subarray(0, 8);
+  return layouts.find((layout) => head.equals(layout.discriminator)
+    && accounts[layout.positionIndex] === positionMint
+    && Boolean(accounts[layout.authorityIndex])) ?? null;
+}
+
 /**
  * Owner of a venue close, or the burn authority, when this transaction closes `positionMint`.
- * Raydium, Orca and Byreal put that signer first. Meteora's `close_position2` puts the sender second.
- * An SPL burn's authority is the third account.
+ * The position mint or Meteora position account must sit at that instruction's fixed index.
+ * An SPL burn's mint is the second account and its authority is the third.
  */
 export function transactionCloseAuthority(tx: TransactionLike, positionMint: string): string | null {
   for (const instruction of eachInstruction(tx)) {
+    const close = matchedClose(instruction, positionMint);
+    if (close) {
+      const authority = (instruction.accounts ?? []).map(asString)[close.authorityIndex];
+      if (authority) return authority;
+      continue;
+    }
     const accounts = (instruction.accounts ?? []).map(asString);
-    if (!accounts.includes(positionMint)) continue;
-    const programId = asString(instruction.programId);
     const data = instructionData(instruction);
     if (!data) continue;
-    const discriminators = CLOSE_DISCRIMINATORS.get(programId);
-    if (discriminators?.some((discriminator) => data.subarray(0, 8).equals(discriminator))) {
-      const authority = accounts[CLOSE_AUTHORITY_INDEX[programId] ?? -1];
-      if (authority) return authority;
-    }
-    if (TOKEN_PROGRAMS.has(programId) && accounts[1] === positionMint && BURN_TAGS.has(data[0] ?? -1) && accounts[2]) {
+    if (TOKEN_PROGRAMS.has(asString(instruction.programId)) && accounts[1] === positionMint && BURN_TAGS.has(data[0] ?? -1) && accounts[2]) {
       return accounts[2];
     }
   }
   return null;
 }
 
-/** True when this transaction closes or burns `positionMint` on a registry venue. */
+/** True when a registry venue's close instruction, or an NFT burn, targets `positionMint` at its fixed account index. */
 export function transactionClosesPosition(tx: TransactionLike, positionMint: string): boolean {
   for (const instruction of eachInstruction(tx)) {
+    if (matchedClose(instruction, positionMint)) return true;
     const accounts = (instruction.accounts ?? []).map(asString);
-    if (!accounts.includes(positionMint)) continue;
-    const programId = asString(instruction.programId);
     const data = instructionData(instruction);
     if (!data) continue;
-    const discriminators = CLOSE_DISCRIMINATORS.get(programId);
-    if (discriminators?.some((discriminator) => data.subarray(0, 8).equals(discriminator))) return true;
-    if (TOKEN_PROGRAMS.has(programId) && accounts[1] === positionMint && BURN_TAGS.has(data[0] ?? -1)) return true;
+    if (TOKEN_PROGRAMS.has(asString(instruction.programId)) && accounts[1] === positionMint && BURN_TAGS.has(data[0] ?? -1)) return true;
   }
   return false;
 }
