@@ -5,6 +5,7 @@
 
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
 import { assessPosition, type HealthFinding, type PoolMetrics, type HealthConfig } from "./assess";
+import type { RangeSuggestionData } from "./suggest-range";
 
 /**
  * Assess health for a unified position given pool data.
@@ -26,6 +27,7 @@ export function assessUnifiedPosition(
     multiplierB?: number;
   },
   config?: Partial<HealthConfig>,
+  suggestionData?: RangeSuggestionData | null,
 ): HealthFinding[] {
   // Skip closed positions
   if (position.liquidity === "0") return [];
@@ -56,7 +58,7 @@ export function assessUnifiedPosition(
     multiplierB: poolData.multiplierB,
   };
 
-  return assessPosition(position, pool, undefined, undefined, config);
+  return assessPosition(position, pool, undefined, undefined, config, suggestionData);
 }
 
 /**

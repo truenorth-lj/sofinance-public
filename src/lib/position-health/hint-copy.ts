@@ -36,8 +36,25 @@ export function suggestedRangeHint(locale: HintLocale, lower: number, upper: num
   return fill(phrases(locale).suggestedRange, { lower: formatSigFigs(lower), upper: formatSigFigs(upper) });
 }
 
-export function historicalCoverageHint(locale: HintLocale, coveragePct: number): string {
-  return fill(phrases(locale).historicalCoverage, { coverage: String(Math.round(coveragePct)) });
+export function historicalCoverageHint(locale: HintLocale, coveragePct: number, days: number): string {
+  return fill(phrases(locale).historicalCoverage, { coverage: String(Math.round(coveragePct)), days: String(days) });
+}
+
+/**
+ * One line on how the suggested range was chosen: history and estimated fees, history only, or the market price
+ * (history missing, or the current price outside the history's range). A history band stretched to the current price
+ * adds a short second clause.
+ */
+export function suggestionBasisHint(
+  locale: HintLocale,
+  range: { basis: "apr-optimized" | "median" | "market" | "market-outside-history"; historyDays?: number; widenedToMarket?: boolean },
+): string {
+  const copy = phrases(locale);
+  const days = String(range.historyDays ?? 30);
+  if (range.basis === "market-outside-history") return fill(copy.suggestedBasisMarketOutside, { days });
+  if (range.basis === "market") return copy.suggestedBasisMarket;
+  const base = fill(range.basis === "apr-optimized" ? copy.suggestedBasisApr : copy.suggestedBasisMedian, { days });
+  return range.widenedToMarket ? `${base} · ${copy.suggestedWidened}` : base;
 }
 
 export function rebalanceLabel(locale: HintLocale): string {

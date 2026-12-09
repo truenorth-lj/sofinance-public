@@ -75,6 +75,22 @@ export function averageClose(closes: readonly number[]): number | null {
 }
 
 /**
+ * Median of the closes: the middle one, or the mean of the two middle ones. Unlike the average it does not move
+ * for a short spike (a one-hour wick or a thin-book print), so it is the centre for a suggested range.
+ * Null when any close is not a positive finite number (the same rule as averageClose) or there are none.
+ */
+export function medianClose(closes: readonly number[]): number | null {
+  if (!closes.length) return null;
+  for (const close of closes) {
+    if (!(close > 0) || !Number.isFinite(close)) return null;
+  }
+  const sorted = [...closes].sort((left, right) => left - right);
+  const middle = sorted.length >> 1;
+  const median = sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+  return median > 0 && Number.isFinite(median) ? median : null;
+}
+
+/**
  * Smallest band centred on `center` that contains `fraction` of the closes.
  * Distance is multiplicative (`max(close/center, center/close)`), so 0.99 and 1.01 sit equally far from 1.
  * The radius is the k-th closest close, with k = ceil(fraction × n).
