@@ -8,11 +8,12 @@
  */
 export const SUGGESTED_RANGE_MARKET = 1.0006;
 
-export function suggestedRangeCloses(nowSeconds = Math.floor(Date.now() / 1000)) {
+/** The optional `center` moves the whole series (the 1.0006 market price then sits outside the history's bands). */
+export function suggestedRangeCloses(nowSeconds = Math.floor(Date.now() / 1000), center = 1) {
   const closes: { time: number; close: number }[] = [];
   for (let hourAgo = 1; hourAgo <= 720; hourAgo++) {
     const wobble = (((hourAgo * 7) % 11) - 5) / 5;
-    closes.push({ time: nowSeconds - hourAgo * 3_600, close: hourAgo % 97 === 0 ? 1.08 : 1 + 0.001 * wobble });
+    closes.push({ time: nowSeconds - hourAgo * 3_600, close: hourAgo % 97 === 0 ? 1.08 * center : center + 0.001 * wobble });
   }
   return closes;
 }

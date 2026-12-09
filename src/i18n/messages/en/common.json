@@ -15,6 +15,8 @@
     "historicalCoverage": "Would have covered {coverage}% of the last {days} days of prices",
     "suggestedBasisApr": "Centered on the {days}-day median price, with the width that had the highest estimated fees (estimate, not a prediction)",
     "suggestedBasisMedian": "Centered on the {days}-day median price",
-    "suggestedBasisMarket": "Based on the current market price (price history not available)"
+    "suggestedBasisMarket": "Based on the current market price (price history not available)",
+    "suggestedBasisMarketOutside": "The current price is outside the last {days} days' range, so this is based on the current price",
+    "suggestedWidened": "Widened to include the current price"
   }
 }

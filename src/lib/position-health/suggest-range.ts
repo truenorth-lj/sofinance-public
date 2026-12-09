@@ -2,9 +2,9 @@ import "@/lib/engine-host";
 
 import { capRangeEstimate } from "@/lib/range-apr/estimate-policy";
 import {
-  closesInWindow, hasEnoughHistory, medianClose, seriesIsFresh, WINDOW_HOURS, type HourlyClose,
+  closesInWindow, hasEnoughHistory, medianClose, MIN_HISTORY_HOURS, seriesIsFresh, WINDOW_HOURS, type HourlyClose,
 } from "@/lib/range-apr/historical-coverage";
-import { historyCandidates, type HistoryCandidate } from "@/lib/range-apr/history-candidates";
+import { fitCandidateToMarket, historyCandidates, type HistoryCandidate } from "@/lib/range-apr/history-candidates";
 import { estimateRangeApr } from "@/lib/range-apr/range-apr";
 import { toRangeAprInputs } from "@/lib/range-apr/selection";
 import {
@@ -19,8 +19,11 @@ import { aprSnapshotExpired } from "@/lib/rwa-freshness";
  *   estimated fee APR (see `scoreCandidates`).
  * - median: centred on the same median, width = the band holding 80% of those closes (no APR estimate available).
  * - market: centred on the current market price, +-30 bps (no price history available). The pre-history behaviour.
+ * - market-outside-history: the same market rule, used because history exists but no band from it could hold the
+ *   current price (price is outside the last days' range by more than a modest stretch can reach).
+ * When a history band had to be stretched to reach the current price, `widenedToMarket` is set.
  */
-export type SuggestionBasis = "apr-optimized" | "median" | "market";
+export type SuggestionBasis = "apr-optimized" | "median" | "market" | "market-outside-history";
 
 export type SuggestedRange = {
   tickLower: number;
@@ -30,8 +33,10 @@ export type SuggestedRange = {
   /** Share of the closes this range would have covered (0-1), when history is available. */
   historicalCoverage?: number;
   basis: SuggestionBasis;
-  /** Days of closes behind a history basis (at most 30). */
+  /** Days the closes behind a history basis span (newest minus oldest close in the window, 1-30). */
   historyDays?: number;
+  /** The history band was stretched to include the current market price. */
+  widenedToMarket?: boolean;
   /** Median close the range is centred on (B per A), for a history basis. */
   centerPrice?: number;
   /** Which candidate width won, e.g. "cover-80". */
@@ -48,7 +53,8 @@ export type RangeSuggestionData = {
   asOfSeconds: number;
 };
 
-export type SuggestionGrid = { decimalsA: number; decimalsB: number; tickSpacing: number };
+/** `maxUnits`: the venue's cap on tick spacings (bins) per position (Meteora 70); null or absent when uncapped. */
+export type SuggestionGrid = { decimalsA: number; decimalsB: number; tickSpacing: number; maxUnits?: number | null };
 
 /** A suggestion must have covered at least this share of the closes, or it is rejected whatever its APR. */
 export const MIN_SUGGESTION_COVERAGE = 0.5;
@@ -115,19 +121,34 @@ function fromCandidate(
   return {
     tickLower: candidate.tickLower, tickUpper: candidate.tickUpper,
     priceLower: candidate.priceLower, priceUpper: candidate.priceUpper,
-    historicalCoverage: candidate.coverage, candidateId: candidate.id, ...extra,
+    historicalCoverage: candidate.coverage, candidateId: candidate.id,
+    ...(candidate.widenedToMarket ? { widenedToMarket: true } : {}), ...extra,
   };
 }
 
-/** The 30-day closes for a suggestion, or null when the series is stale or shorter than three days. */
+/**
+ * The 30-day closes for a suggestion, or null when the series is stale or too short (under 72 closes or under three
+ * days between the oldest and newest). GeckoTerminal omits hours with no trade, so `days` is the time the closes span,
+ * not their count / 24.
+ */
 export function suggestionCloses(data: RangeSuggestionData | null | undefined): { closes: number[]; days: number } | null {
   if (!data?.closes?.length || !seriesIsFresh(data.closes, data.asOfSeconds, SUGGESTION_MAX_LAG_SECONDS)) return null;
+  const start = data.asOfSeconds - WINDOW_HOURS["30d"] * 3600;
+  const inWindow = data.closes.filter((c) => Number.isFinite(c.time) && c.close > 0 && Number.isFinite(c.close)
+    && c.time > start && c.time <= data.asOfSeconds);
   const closes = closesInWindow(data.closes, "30d", data.asOfSeconds);
-  if (!hasEnoughHistory(closes.length)) return null;
-  return { closes, days: Math.min(WINDOW_HOURS["30d"] / 24, Math.max(1, Math.round(closes.length / 24))) };
+  if (!hasEnoughHistory(closes.length) || !inWindow.length) return null;
+  const times = inWindow.map((c) => c.time);
+  const spanHours = (Math.max(...times) - Math.min(...times)) / 3600;
+  if (spanHours < MIN_HISTORY_HOURS) return null;
+  return { closes, days: Math.min(WINDOW_HOURS["30d"] / 24, Math.max(1, Math.round(spanHours / 24))) };
 }
 
-/** History path: median centre, width by estimated fee APR. Null when history cannot support a range holding the market price. */
+/**
+ * History path: median centre, width by estimated fee APR. Every band is first fitted to the market price (stretched
+ * to include it, within `MAX_EXTENSION_WIDTH_FACTOR`) and the venue's width cap. Null when no fitted band holds the
+ * market price with enough coverage.
+ */
 export function suggestFromHistory(input: {
   market: number;
   grid: SuggestionGrid;
@@ -140,7 +161,9 @@ export function suggestFromHistory(input: {
   if (center === null) return null;
   const { market, grid, data } = input;
   const minCoverage = input.minCoverage ?? MIN_SUGGESTION_COVERAGE;
-  const candidates = historyCandidates(grid, history.closes, center);
+  const candidates = historyCandidates(grid, history.closes, center)
+    .map((candidate) => fitCandidateToMarket(candidate, grid, history.closes, market, center))
+    .filter((candidate): candidate is HistoryCandidate => candidate !== null);
   const base = { historyDays: history.days, centerPrice: center };
 
   const payload = data?.payload;
@@ -186,6 +209,10 @@ export function suggestRange(input: {
 }): SuggestedRange | undefined {
   const { market, grid, context, data } = input;
   if (!grid) return undefined;
-  return suggestFromHistory({ market, grid, data, minCoverage: input.minCoverage })
-    ?? suggestFromMarket({ market, grid, context });
+  const fromHistory = suggestFromHistory({ market, grid, data, minCoverage: input.minCoverage });
+  if (fromHistory) return fromHistory;
+  const fromMarket = suggestFromMarket({ market, grid, context });
+  const history = suggestionCloses(data);
+  // History exists but no band could hold the current price: say so rather than "history not available".
+  return history ? { ...fromMarket, basis: "market-outside-history", historyDays: history.days } : fromMarket;
 }

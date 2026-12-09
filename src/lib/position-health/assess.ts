@@ -4,6 +4,7 @@ import { detectSameAssetPair } from "@/lib/range-apr/same-asset-detection";
 import type { SameAssetPairContext } from "@/lib/range-apr/same-asset-presets";
 import { NEAR_EDGE_RANGE_FRACTION } from "@/lib/near-edge-fraction";
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
+import { dexDescriptors } from "@/lib/dex/client";
 import { outOfRangeHint } from "./hint-copy";
 import {
   MIN_SUGGESTION_COVERAGE, suggestRange, type RangeSuggestionData, type SuggestedRange,
@@ -213,7 +214,11 @@ function assessOutOfRange(
 
   const context = sameAssetContextFor(position, pool);
   const grid = pool.tickSpacing !== undefined && pool.tickSpacing > 0
-    ? { decimalsA: position.tokenA.decimals, decimalsB: position.tokenB.decimals, tickSpacing: pool.tickSpacing }
+    ? {
+      decimalsA: position.tokenA.decimals, decimalsB: position.tokenB.decimals, tickSpacing: pool.tickSpacing,
+      // The venue's per-position width cap (Meteora 70 bins); null elsewhere.
+      maxUnits: dexDescriptors.descriptorFor(pool.protocol)?.meta.maxRangeUnitsPerPosition ?? null,
+    }
     : null;
   const suggestedRange = suggestRange({ market, grid, context, data: suggestionData, minCoverage: config.minCoveragePct });
 
@@ -222,9 +227,9 @@ function assessOutOfRange(
     severity: "critical",
     reason: outOfRangeHint("en", position.rangeStatus, market, lower, upper),
     action: suggestedRange
-      ? suggestedRange.basis === "market"
+      ? suggestedRange.basis === "market" || suggestedRange.basis === "market-outside-history"
         ? "Consider rebalancing to a range centered on the current price."
-        : "Consider rebalancing to a range centered on the 30-day median price."
+        : `Consider rebalancing to a range centered on the ${suggestedRange.historyDays ?? 30}-day median price.`
       : undefined,
     suggestedRange,
     context: {

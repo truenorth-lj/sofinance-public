@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RwaPairRow } from "@/lib/rwa-pairs";
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
 import { assessPositionWithCache, buildPoolMetricsCache, lookupPoolMetrics } from "./portfolio-integration";
-import { suggestionDataFixture } from "./suggestion.fixture";
+import { HOUR, NOW, suggestionDataFixture } from "./suggestion.fixture";
 
 function pair(over: Partial<RwaPairRow> & Pick<RwaPairRow, "poolAddress" | "symbolA" | "symbolB">): RwaPairRow {
   return over as RwaPairRow;
@@ -133,6 +133,41 @@ describe("assessPositionWithCache", () => {
       range: { mode: "tick", tickLower: -10, tickUpper: -1, currentTick: 1 }, native: { tickSpacing: 1, tickCurrent: 1 },
     }), new Map(), data).find((item) => item.type === "out-of-range-above")!.suggestedRange!;
     expect([suggested.tickLower, suggested.tickUpper]).toEqual([raydium.tickLower, raydium.tickUpper]);
+  });
+
+  it("applies Meteora's 70-bin cap to a history band, and leaves the other venues uncapped", () => {
+    // Closes spread over about +-200 ticks: the Standard (80%) band is far wider than 70 ticks.
+    const closes = Array.from({ length: 240 }, (_, index) => ({ time: NOW - (index + 1) * HOUR, close: 1 + 0.02 * ((((index * 7) % 11) - 5) / 5) }));
+    const data = suggestionDataFixture({ closes, payload: null });
+    const widthFor = (source: string, native: UnifiedPosition["native"]) => {
+      const finding = assessPositionWithCache(venuePosition(source, {
+        range: { mode: "price", lower: 0.999, upper: 1.0, current: 1.0001 }, native,
+      }), new Map(), data).find((item) => item.type === "out-of-range-above")!;
+      const range = finding.suggestedRange!;
+      expect(range.priceLower).toBeLessThanOrEqual(1.0001);
+      expect(range.priceUpper).toBeGreaterThanOrEqual(1.0001);
+      return range.tickUpper - range.tickLower;
+    };
+    expect(widthFor("meteora-dlmm", { activeBinId: 1, binStep: 1 })).toBeLessThanOrEqual(70);
+    expect(widthFor("orca-whirlpool", { tickCurrent: 1, tickSpacing: 1 })).toBeGreaterThan(70);
+    expect(widthFor("raydium-clmm", { tickSpacing: 1, tickCurrent: 1 })).toBeGreaterThan(70);
+  });
+
+  it("stretches the history band to the market price and says so in the action, on every venue", () => {
+    const data = suggestionDataFixture();
+    for (const [source, native] of [
+      ["raydium-clmm", { tickSpacing: 1, tickCurrent: -10 }],
+      ["orca-whirlpool", { tickCurrent: -10, tickSpacing: 1 }],
+      ["byreal-clmm", { tickCurrent: -10, tickSpacing: 1 }],
+      ["meteora-dlmm", { activeBinId: -10, binStep: 1 }],
+    ] as const) {
+      const finding = assessPositionWithCache(venuePosition(source, {
+        range: { mode: "price", lower: 1.001, upper: 1.002, current: 0.999 }, native, rangeStatus: "below",
+      }), new Map(), data).find((item) => item.type === "out-of-range-below")!;
+      expect(finding.suggestedRange).toMatchObject({ basis: "apr-optimized", widenedToMarket: true, historyDays: 10 });
+      expect(finding.suggestedRange!.priceLower).toBeLessThanOrEqual(0.999);
+      expect(finding.action).toBe("Consider rebalancing to a range centered on the 10-day median price.");
+    }
   });
 
   it("keeps the market-price suggestion, labelled as such, when no history is loaded", () => {

@@ -15,6 +15,8 @@
     "historicalCoverage": "过去 {days} 天的价格中，约 {coverage}% 会落在此范围内",
     "suggestedBasisApr": "以近 {days} 天价格中位数为中心，宽度取估算手续费最高的区间（估算，非预测）",
     "suggestedBasisMedian": "以近 {days} 天价格中位数为中心",
-    "suggestedBasisMarket": "依当前市价估算（暂无价格历史）"
+    "suggestedBasisMarket": "依当前市价估算（暂无价格历史）",
+    "suggestedBasisMarketOutside": "当前价格已超出近 {days} 天的价格范围，因此依当前价格估算",
+    "suggestedWidened": "已扩宽至包含当前价格"
   }
 }

@@ -4,7 +4,7 @@ import { historyCandidates } from "@/lib/range-apr/history-candidates";
 import { payloadFixture, degradedPayloadFixture } from "@/lib/range-apr/payload.fixture";
 import {
   MIN_SUGGESTION_COVERAGE, pickBestScored, scoreCandidates, suggestFromHistory, suggestFromMarket, suggestRange,
-  SUGGESTION_MAX_LAG_SECONDS, type ScoredCandidate,
+  SUGGESTION_MAX_LAG_SECONDS, suggestionCloses, type ScoredCandidate,
 } from "./suggest-range";
 import { closesFixture as closes, GRID, HOUR, NOW, payloadFor as payload, suggestionDataFixture as data } from "./suggestion.fixture";
 
@@ -77,6 +77,64 @@ describe("width selection", () => {
     expect(suggestion.historyDays).toBe(10);
     expect(suggestion.estimatedFeeAprPct).toBeGreaterThan(0);
     expect(suggestion.tickLower).toBeLessThan(suggestion.tickUpper);
+  });
+});
+
+describe("market price outside the median bands", () => {
+  const closesOnly = closes(240);
+  const lowest = Math.min(...closesOnly.map((candle) => candle.close));
+
+  it("stretches the history band to hold the market price instead of dropping the history", () => {
+    const market = lowest - 0.0003;
+    const suggestion = suggestFromHistory({ market, grid: GRID, data: data({ closes: closesOnly }) })!;
+    expect(suggestion).not.toBeNull();
+    expect(suggestion.widenedToMarket).toBe(true);
+    expect(suggestion.priceLower).toBeLessThanOrEqual(market);
+    expect(suggestion.priceUpper).toBeGreaterThanOrEqual(market);
+    expect(suggestion.historicalCoverage).toBeGreaterThanOrEqual(MIN_SUGGESTION_COVERAGE);
+    expect(suggestion.basis).toBe("apr-optimized");
+    expect(suggestRange({ market, grid: GRID, context: null, data: data({ closes: closesOnly }) })?.basis).toBe("apr-optimized");
+  });
+
+  it("falls back to the market rule, labelled as outside the history, only when no band can reach the price", () => {
+    const suggestion = suggestRange({ market: 1.2, grid: GRID, context: null, data: data() })!;
+    expect(suggestion.basis).toBe("market-outside-history");
+    expect(suggestion.historyDays).toBe(10);
+    expect(suggestion.priceLower).toBeLessThan(1.2);
+    expect(suggestion.priceUpper).toBeGreaterThan(1.2);
+  });
+
+  it("keeps the plain market label when the history is truly missing", () => {
+    expect(suggestRange({ market: 1.2, grid: GRID, context: null, data: data({ closes: closes(48) }) })?.basis).toBe("market");
+    expect(suggestRange({ market: 1.2, grid: GRID, context: null, data: null })?.basis).toBe("market");
+  });
+
+  it("applies the venue's bin cap to every history candidate", () => {
+    const capped = { ...GRID, maxUnits: 8 };
+    const suggestion = suggestFromHistory({ market: 1.0001, grid: capped, data: data() })!;
+    expect(suggestion.tickUpper - suggestion.tickLower).toBeLessThanOrEqual(8);
+    expect(suggestion.priceLower).toBeLessThanOrEqual(1.0001);
+    expect(suggestion.priceUpper).toBeGreaterThanOrEqual(1.0001);
+  });
+});
+
+describe("days of history", () => {
+  // Sparse hours (no-trade hours are missing): 100 closes, one every 7 hours.
+  const sparse = Array.from({ length: 100 }, (_, index) => ({ time: NOW - (index + 1) * 7 * HOUR, close: 1 + 0.0004 * (((index * 7) % 11) - 5) / 5 }));
+
+  it("is the time the closes span, not their count / 24", () => {
+    expect(suggestionCloses(data({ closes: sparse }))?.days).toBe(29);
+    expect(suggestionCloses(data({ closes: closes(240) }))?.days).toBe(10);
+  });
+
+  it("caps at 30 days and ignores closes outside the 30-day window", () => {
+    const old = Array.from({ length: 900 }, (_, index) => ({ time: NOW - (index + 1) * HOUR, close: 1 }));
+    expect(suggestionCloses(data({ closes: old }))?.days).toBe(30);
+  });
+
+  it("needs three days between the oldest and newest close, not only 72 closes", () => {
+    const dense = Array.from({ length: 80 }, (_, index) => ({ time: NOW - (index + 1) * 1800, close: 1 }));
+    expect(suggestionCloses(data({ closes: dense }))).toBeNull();
   });
 });
 

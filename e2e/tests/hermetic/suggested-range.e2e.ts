@@ -36,7 +36,10 @@ const raydiumRow = {
   tickLower: -20, tickUpper: 4, tickCurrent: 6, rangeSide: "above", liquidity: "5000",
 };
 
-type Mode = "history" | "unavailable";
+// "outside": history centred at 0.9985, so the 1.0006 market price is above every band the median chooses but within reach.
+// "far": history centred at 0.9, so no band can be stretched to the market price.
+type Mode = "history" | "unavailable" | "outside" | "far";
+const CLOSES_CENTER: Record<Mode, number> = { history: 1, unavailable: 1, outside: 0.9985, far: 0.9 };
 
 async function mockApis(page: Page, walletAddress: string, mode: Mode) {
   const calls = { closes: [] as string[], rangeApr: [] as string[] };
@@ -58,7 +61,7 @@ async function mockApis(page: Page, walletAddress: string, mode: Mode) {
     // "unavailable" is what the routes answer when GeckoTerminal has nothing: no closes, and a degraded range-APR payload.
     if (url.pathname === "/api/pool-hourly-closes") {
       calls.closes.push(url.searchParams.get("poolId") ?? "");
-      return json({ closes: mode === "history" ? suggestedRangeCloses() : [], fetchedAt: new Date().toISOString() });
+      return json({ closes: mode === "unavailable" ? [] : suggestedRangeCloses(undefined, CLOSES_CENTER[mode]), fetchedAt: new Date().toISOString() });
     }
     if (url.pathname === "/api/pool-range-apr" || url.pathname === "/api/protocol-pools/range-apr") {
       calls.rangeApr.push(url.searchParams.get("poolId") ?? "");
@@ -142,6 +145,41 @@ test("without price history the hint keeps the market-price range and says so, o
     await expect(row).not.toContainText("Would have covered");
   }
   const shot = keep(testInfo, "suggested-range-market-fallback.png");
+  await page.screenshot({ path: shot.path, fullPage: true });
+  shot.copy();
+});
+
+test("when the market price is above the median bands, the history range is stretched to hold it, on all four venues", async ({ page, wallet }, testInfo) => {
+  await mockApis(page, wallet.address, "outside");
+  await openPortfolio(page, wallet);
+  const suggested: Record<string, string> = {};
+  for (const { source } of VENUES) {
+    const row = rowFor(page, source);
+    await expect(row.getByTestId("position-health-suggested-range")).toBeVisible();
+    await expect(row.getByTestId("position-health-suggested-basis")).toContainText(/-day median price.* · Widened to include the current price$/);
+    await expect(row.getByTestId("position-health-suggested-basis")).not.toContainText("price history not available");
+    await expect(row).toContainText(/Would have covered \d+% of the last 30 days of prices/);
+    suggested[source] = (await row.getByTestId("position-health-suggested-range").innerText()).trim();
+    const [lower, upper] = suggested[source]!.replace(/^Suggested range:\s*/, "").split("–").map(Number);
+    expect(lower).toBeLessThan(SUGGESTED_RANGE_MARKET);
+    expect(upper).toBeGreaterThan(SUGGESTED_RANGE_MARKET);
+  }
+  expect(new Set(Object.values(suggested)).size).toBe(1);
+  const shot = keep(testInfo, "suggested-range-widened.png");
+  await page.screenshot({ path: shot.path, fullPage: true });
+  shot.copy();
+});
+
+test("when the market price is far outside the history, the hint says so and uses the market-price range, on all four venues", async ({ page, wallet }, testInfo) => {
+  await mockApis(page, wallet.address, "far");
+  await openPortfolio(page, wallet);
+  for (const { source } of VENUES) {
+    const row = rowFor(page, source);
+    await expect(row.getByTestId("position-health-suggested-range")).toBeVisible();
+    await expect(row.getByTestId("position-health-suggested-basis")).toHaveText("The current price is outside the last 30 days' range, so this is based on the current price");
+    await expect(row).not.toContainText("price history not available");
+  }
+  const shot = keep(testInfo, "suggested-range-outside-history.png");
   await page.screenshot({ path: shot.path, fullPage: true });
   shot.copy();
 });
