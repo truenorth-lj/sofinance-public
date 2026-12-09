@@ -23,7 +23,7 @@ const raydium = {
   tickLower: -10, tickUpper: 10, tickCurrent: 0, rangeSide: "inside", liquidity: "5000",
 };
 
-test("Compound all checklist titles show the pair on Raydium, Meteora, Orca and Byreal", async ({ page, wallet }) => {
+test("Compound all checklist titles show the pair on Raydium, Meteora, Orca and Byreal", async ({ page, wallet }, testInfo) => {
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     const json = (body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
@@ -51,7 +51,7 @@ test("Compound all checklist titles show the pair on Raydium, Meteora, Orca and 
   await expect(rows).toHaveCount(4);
   const titles = await rows.locator("p.text-sm").allTextContents();
   expect(titles).toEqual(["SPCX / SPCXx", "SPCX / SPCXx", "SPCX / SPCXx", "SPCX / SPCXx"]);
-  await page.screenshot({ path: "/workspace/compound-all-label-shots/compound-all-checklist-titles.png", fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("compound-all-checklist-titles.png"), fullPage: true });
 
   for (const source of ["raydium-clmm", "meteora-dlmm", "orca-whirlpool", "byreal-clmm"]) {
     await page.keyboard.press("Escape");
@@ -59,7 +59,7 @@ test("Compound all checklist titles show the pair on Raydium, Meteora, Orca and 
     await row.locator('[data-tool="deposit"]').click();
     const add = page.locator('dialog[data-testid="deposit-popup"][data-open="true"]');
     await expect(add).toBeVisible();
-    await page.screenshot({ path: `/workspace/compound-all-label-shots/add-liquidity-${source}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`add-liquidity-${source}.png`) });
     await add.locator('button[aria-label="Close"]').first().click();
   }
 });
