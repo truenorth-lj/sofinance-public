@@ -145,7 +145,7 @@ export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLin
     if (connectWallet && !connected) connect();
     setOpenPair({ poolAddress: row.poolAddress, mintA: row.mintA, mintB: row.mintB, symbolA: row.symbolA, symbolB: row.symbolB,
       wrappedSymbol: row.wrappedSymbol, plainSymbol: row.plainSymbol, feeTierBps: row.feeTierBps, token2022A: row.token2022A,
-      token2022B: row.token2022B, freezeRisk: row.freezeRisk });
+      token2022B: row.token2022B, freezeRisk: row.freezeRisk, multiplierA: row.multiplierA, multiplierB: row.multiplierB });
   }, [connected, connect, onOpenRhc, rhcByKey, rowsByKey]);
 
   const [registryOpen, setRegistryOpen] = useState<UnifiedPool | null>(null);

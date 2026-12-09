@@ -17,6 +17,11 @@ vi.mock("../wallet-connection", () => ({ useWalletConnection: () => ({ address: 
 vi.mock("../transactions/use-tx-pipeline", () => ({ useTxPipeline: () => ({ status: "idle", locked: false, closeLocked: false, runSteps: mocks.runSteps, retry: vi.fn(), interrupted: null, dismissInterrupted: vi.fn(), ...mocks.tx }) }));
 
 import { APR_UNAVAILABLE, NO_RANGE_FITS_COPY, openInputs, preferredOpenPresetId, presetOptions, RegistryOpenModal, NETWORK_FEE_COPY, SOL_REFUSED_COPY } from "./registry-open-modal";
+import { meteoraSameAssetBins } from "@/lib/dex/meteora-dlmm/bin-price";
+import { orcaWhirlpoolDescriptor } from "@/lib/dex/orca-whirlpool/descriptor";
+import { byrealClmmDescriptor } from "@/lib/dex/byreal-clmm/descriptor";
+import { closesInWindow } from "@/lib/range-apr/historical-coverage";
+import { historicalPresetBands, sameAssetRangeFor, type SameAssetPairContext } from "@/lib/range-apr/same-asset-presets";
 
 const descriptor = dexDescriptors.descriptorFor("meteora-dlmm")!;
 const pool = { key: "solana:met1", poolAddress: "met1", chain: "solana", protocol: "meteora-dlmm", pairLabel: "TSLAx/TSLA", symbolA: "TSLAx", symbolB: "TSLA",
@@ -88,16 +93,18 @@ describe("preferredOpenPresetId", () => {
 });
 
 let solLamports = "1000000000";
+let hourlyFixture: { time: number; close: number }[] | null = null;
 let root: Root; let container: HTMLDivElement; let quoteBody: Record<string, unknown>; let calls: { url: string; body: unknown }[];
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  mocks.tx = {}; mocks.runSteps.mockClear(); mocks.connected = true; calls = []; solLamports = "1000000000";
+  mocks.tx = {}; mocks.runSteps.mockClear(); mocks.connected = true; calls = []; solLamports = "1000000000"; hourlyFixture = null;
   quoteBody = { poolId: "met1", range: { lowerPrice: 0.9, upperPrice: 1.1, units: 60 }, steps: 2, platformFeeRaw: "1000",
     rent: { refundableLamports: "41899840", nonRefundableLamports: "0", tokenAccountLamports: "2039280" },
     sol: { networkFeeLamports: "15000", swapAccountsLamports: "4245880", reserveLamports: "10000000" } };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
     if (url.startsWith("/api/wallet")) return Response.json({ assets: [{ kind: "native", mint: NATIVE_SOL_MINT, balance: solLamports }, { kind: "token", mint: USDC_MINT, balance: "5000000" }] });
+    if (url.startsWith("/api/pool-hourly-closes")) return Response.json({ closes: hourlyFixture ?? [], fetchedAt: "2026-12-07T00:00:00.000Z" });
     return Response.json(quoteBody);
   }));
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -140,6 +147,87 @@ describe("RegistryOpenModal", () => {
     await act(async () => { checkbox.click(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(500); });
     expect(latestQuote().request.range).toEqual({ kind: "units", lower: 46024, upper: 46083 });
+  });
+
+  it("sends the picked same-asset strategy as the quote range, with the checkbox matching it", async () => {
+    const samePool = { ...pool, symbolA: "SPCXx", symbolB: "SPCX", pairLabel: "SPCXx/SPCX", multiplierA: 1, multiplierB: 1 } as UnifiedPool;
+    const market = 1.00075;
+    const sameApr = { ...apr, pool: { tickSpacing: 10, tickCurrent: 0, currentPrice: market, decimalsA: 8, decimalsB: 6 } } as unknown as PoolRangeAprPayload;
+    const context: SameAssetPairContext = {
+      marketPriceBPerA: market, fairPriceBPerA: 1, premiumBps: 7.5, tickSpacing: 10,
+      decimalsA: 8, decimalsB: 6, tickCurrent: 0, sqrtPriceX64: "1", wrappedSide: "B", plainSymbol: "SPCX", wrappedSymbol: "SPCXx",
+    };
+    const bins = (strategy: "market-centered" | "fair-centered" | "cover-both", width: "micro" | "standard") =>
+      meteoraSameAssetBins({ strategy, width, marketPrice: market, fairPrice: 1, step: 10, decimalsA: 8, decimalsB: 6 });
+    await render({ pool: samePool, apr: sameApr });
+    const checkbox = container.querySelector<HTMLInputElement>("[data-testid=center-on-fair-price]")!;
+    expect(checkbox.checked).toBe(false);
+    expect(container.querySelector("[data-testid=same-asset-strategy-cover-both]")!.className).toContain("bg-lemon");
+    await type("1");
+    const latest = () => (calls.filter((call) => call.url.endsWith("/quote-open")).at(-1)!.body as { request: { range: unknown } }).request.range;
+    expect(latest()).toEqual({ kind: "units", ...bins("cover-both", "standard") });
+
+    const pick = async (strategy: "market-centered" | "fair-centered" | "cover-both") => {
+      await act(async () => { container.querySelector<HTMLButtonElement>(`[data-testid=same-asset-strategy-${strategy}]`)!.click(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    };
+    await pick("market-centered");
+    expect(checkbox.checked).toBe(false);
+    expect(latest()).toEqual({ kind: "units", ...bins("market-centered", "standard") });
+    await pick("fair-centered");
+    expect(checkbox.checked).toBe(true);
+    expect(latest()).toEqual({ kind: "units", ...bins("fair-centered", "standard") });
+    await pick("cover-both");
+    expect(checkbox.checked).toBe(false);
+    expect(latest()).toEqual({ kind: "units", ...bins("cover-both", "standard") });
+
+    const microApr = rankedApr({ micro: 80, tight: 10, standard: 12, wide: 1 });
+    microApr.pool = { ...sameApr.pool } as PoolRangeAprPayload["pool"];
+    await render({ pool: samePool, apr: microApr, ranges: { ...ranges, presets: allRanges } });
+    expect(container.querySelector("[data-testid=preset-best]")!.textContent).toContain("Micro");
+    expect(container.querySelector("[data-testid=same-asset-strategy-cover-both]")!.className).toContain("bg-lemon");
+    await type("1");
+    expect(latest()).toEqual({ kind: "units", ...bins("cover-both", "micro") });
+
+    for (const tickDescriptor of [orcaWhirlpoolDescriptor, byrealClmmDescriptor]) {
+      expect(tickDescriptor.meta.rangeUnit).toBe("tick");
+      calls.length = 0;
+      await render({ pool: { ...samePool, protocol: tickDescriptor.id }, descriptor: tickDescriptor, apr: sameApr });
+      expect(container.querySelector<HTMLInputElement>("[data-testid=center-on-fair-price]")!.checked).toBe(false);
+      await type("1");
+      const ticks = sameAssetRangeFor(context, "cover-both", "standard")!;
+      expect(latest()).toEqual({ kind: "units", lower: ticks.tickLower, upper: ticks.tickUpper });
+    }
+  });
+
+  it("sends the historical-average range on Meteora, Orca and Byreal when hourly closes exist", async () => {
+    const market = 1.00075;
+    const samePool = { ...pool, symbolA: "SPCXx", symbolB: "SPCX", pairLabel: "SPCXx/SPCX", multiplierA: 1, multiplierB: 1 } as UnifiedPool;
+    const sameApr = { ...apr, pool: { tickSpacing: 10, tickCurrent: 0, currentPrice: market, decimalsA: 8, decimalsB: 6 } } as unknown as PoolRangeAprPayload;
+    const context: SameAssetPairContext = {
+      marketPriceBPerA: market, fairPriceBPerA: 1, premiumBps: 7.5, tickSpacing: 10,
+      decimalsA: 8, decimalsB: 6, tickCurrent: 0, sqrtPriceX64: "1", wrappedSide: "B", plainSymbol: "SPCX", wrappedSymbol: "SPCXx",
+    };
+    const now = Math.floor(Date.now() / 1000);
+    hourlyFixture = Array.from({ length: 100 }, (_, index) => ({ time: now - (index + 1) * 3_600, close: index % 5 === 0 ? 1.02 : 1 }));
+    const historical = historicalPresetBands(context, closesInWindow(hourlyFixture, "7d", now))!.standard;
+    const historicalBins = meteoraSameAssetBins({
+      strategy: "historical-average", width: "standard", marketPrice: market, fairPrice: 1, step: 10,
+      decimalsA: 8, decimalsB: 6, priceLower: historical.rawLower, priceUpper: historical.rawUpper, centerPrice: historical.center,
+    });
+    await render({ pool: samePool, apr: sameApr });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(container.querySelector("[data-testid=same-asset-strategy-historical-average]")!.className).toContain("bg-lemon");
+    await type("1");
+    const latest = () => (calls.filter((call) => call.url.endsWith("/quote-open")).at(-1)!.body as { request: { range: unknown } }).request.range;
+    expect(latest()).toEqual({ kind: "units", lower: historicalBins.lower, upper: historicalBins.upper });
+    for (const tickDescriptor of [orcaWhirlpoolDescriptor, byrealClmmDescriptor]) {
+      calls.length = 0;
+      await render({ pool: { ...samePool, protocol: tickDescriptor.id }, descriptor: tickDescriptor, apr: sameApr });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      await type("1");
+      expect(latest()).toEqual({ kind: "units", lower: historical.tickLower, upper: historical.tickUpper });
+    }
   });
 
   it("keeps the four-bin width with APR unavailable and locks the parity checkbox during a transaction", async () => {

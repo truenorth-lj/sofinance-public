@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { hermeticHourlyCloses } from "./hourly-closes-fixture";
 import type { BrowserContext } from "@playwright/test";
 import { randomAddress } from "./tx";
 
@@ -11,8 +12,8 @@ const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, imp
 // stock-market.json: the homepage cards from a Jupiter search read the same day; its Buy options are illustrative.
 const PAIRS = fixture("rwa-pairs.json");
 const RHC_POOLS = fixture("protocol-pools-rhc.json");
+const ORCA_POOLS = fixture("protocol-pools-orca.json");
 const BYREAL_POOLS = fixture("protocol-pools-byreal.json");
-const BYREAL_POOL = "7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN";
 const SOL_PRICE = fixture("sol-usdc-price.json");
 const STOCKS = fixture("stock-market.json");
 const RANGE_APR = JSON.parse(fixture("pool-range-apr.json")) as Record<string, unknown>;
@@ -72,23 +73,33 @@ export async function installLayoutMocks(context: BrowserContext, owner: string,
     if (path === "/api/stock-market") return route.fulfill({ status: 200, contentType: "application/json", body: STOCKS });
     if (path === "/api/sol-usdc-price") return route.fulfill({ status: 200, contentType: "application/json", body: SOL_PRICE });
     if (path === "/api/protocol-pools" && url.searchParams.get("protocol") === "uniswap-v4-rhc") return route.fulfill({ status: 200, contentType: "application/json", body: RHC_POOLS });
+    if (path === "/api/protocol-pools" && url.searchParams.get("protocol") === "orca-whirlpool") return route.fulfill({ status: 200, contentType: "application/json", body: ORCA_POOLS });
     if (path === "/api/protocol-pools" && url.searchParams.get("protocol") === "byreal-clmm") return route.fulfill({ status: 200, contentType: "application/json", body: BYREAL_POOLS });
     if (path === "/api/protocol-pools/range-apr" && url.searchParams.get("protocol") === "byreal-clmm") {
       return route.fulfill(json({ ...RANGE_APR, poolId: url.searchParams.get("poolId"), protocol: "byreal-clmm", readOnly: true }));
     }
-    if (path === "/api/dex/byreal-clmm/open-ranges" && route.request().method() === "POST") {
+    // One captured Raydium range answer stands in for every Solana pool (the layout, not the numbers, is under test).
+    // currentPrice is ~1.0007, so SPCX/SPCXx same-asset presets have a real premium to show.
+    if (path === "/api/pool-range-apr" || path === "/api/protocol-pools/range-apr") return route.fulfill(json({ ...RANGE_APR, poolId: url.searchParams.get("poolId") }));
+    if (path.endsWith("/open-ranges") && route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as { poolId?: string } | null;
       return route.fulfill(json({
-        poolId: BYREAL_POOL,
+        poolId: body?.poolId ?? "",
         decimals: { [SPCX]: 6, [SPCXX]: 8 },
         presets: [
-          { id: "micro", lowerUnit: -2, upperUnit: 1, units: 4, priceLower: 0.99, priceUpper: 1.01 },
-          { id: "standard", lowerUnit: -30, upperUnit: 29, units: 60, priceLower: 0.9, priceUpper: 1.1 },
+          { id: "micro", lowerUnit: -2, upperUnit: 2, units: 4, priceLower: 0.9998, priceUpper: 1.0002 },
+          { id: "tight", lowerUnit: -10, upperUnit: 10, units: 20, priceLower: 0.999, priceUpper: 1.001 },
+          { id: "standard", lowerUnit: -40, upperUnit: 40, units: 80, priceLower: 0.996, priceUpper: 1.004 },
+          { id: "wide", lowerUnit: -120, upperUnit: 120, units: 240, priceLower: 0.988, priceUpper: 1.012 },
         ],
+        parityUnit: 0,
+        centerUnit: 0,
+        currentUnit: 0,
       }));
     }
-    // One captured Raydium range answer stands in for every Solana pool (the layout, not the numbers, is under test).
-    if (path === "/api/pool-range-apr") return route.fulfill(json({ ...RANGE_APR, poolId: url.searchParams.get("poolId") }));
     if (path === "/api/pool-daily-apr") return route.fulfill(json(dailyAprSeries(url.searchParams.get("poolId"))));
+    // Stand-in for the server's cached GeckoTerminal hourly OHLCV (currency=token). The browser never calls Gecko.
+    if (path === "/api/pool-hourly-closes") return route.fulfill(json({ closes: hermeticHourlyCloses(), fetchedAt: "2026-12-07T00:00:00.000Z" }));
     // Anything else (performance, quotes, Robinhood Chain reads) answers like an unavailable upstream: the
     // panels then show their plain error copy, which has to fit a phone too. Never the real server or RPC.
     unmocked.add(`${route.request().method()} ${path}`);

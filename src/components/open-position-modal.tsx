@@ -1,7 +1,8 @@
 "use client";
 import "@/lib/engine-host";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { useSameAssetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
 import { formatSolCost } from "@/lib/sol-cost";
 import { useSolUsdcPrice } from "./use-sol-usdc-price";
 import { formatAmount } from "@sofinance/engine/amount";
@@ -31,6 +32,9 @@ import { solscanTxUrl } from "@/lib/format/explorer";
 import { formatUtcTime } from "@/lib/format/datetime";
 import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
+import { readSameAssetContext } from "@/lib/range-apr/same-asset-detection";
+import { useHourlyCloses } from "@/lib/range-apr/use-hourly-closes";
+import { matchWrapPairShape } from "@/lib/rwa-pairing";
 
 type FieldName = "Token A" | "Token B" | "Aligned range" | "Status" | "Quote validity" | "Total cost" | "Refundable rent (NFT)"
   | "Wallet token account rent" | "Non-refundable rent" | "Network fee (est.)" | "Wallet SOL" | "Protocol fee";
@@ -104,6 +108,35 @@ export function OpenPositionModal({
   const c = useOpenPositionController(pair);
   const solUsdcRate = useSolUsdcPrice();
   const rangeApr = usePoolRangeApr(pair.poolAddress);
+  
+  // Detect same-asset pairs from the range-APR UI price (`pool.currentPrice`). `model.currentSqrt` is a float, not a Q64.64 integer.
+  const sameAssetContext = useMemo(() => {
+    if (rangeApr.status !== "ready" || !rangeApr.data.pool) return null;
+    return readSameAssetContext(
+      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: pair.multiplierA, multiplierB: pair.multiplierB },
+      rangeApr.data,
+    );
+  }, [pair.symbolA, pair.symbolB, pair.multiplierA, pair.multiplierB, rangeApr]);
+  const sameAssetPair = matchWrapPairShape(pair.symbolA, pair.symbolB).matched;
+  const hourlyCloses = useHourlyCloses(sameAssetPair ? pair.poolAddress : null, pair.mintA, pair.mintB, sameAssetPair);
+  const strategy = useSameAssetStrategy(sameAssetContext, c.rangePreset, c.setMinPrice, c.setMaxPrice, c.changeCenterOnParity, hourlyCloses);
+  const { rangePreset, setBandTicks } = c;
+  useEffect(() => {
+    if (rangePreset === "custom" || !strategy.range) {
+      setBandTicks(null);
+      return;
+    }
+    setBandTicks({ tickLower: strategy.range.tickLower, tickUpper: strategy.range.tickUpper });
+  }, [rangePreset, setBandTicks, strategy.range]);
+  const displayBands = strategy.historicalBands
+    ? Object.fromEntries((["micro", "tight", "standard", "wide"] as const).map((width) => {
+      const band = strategy.historicalBands![width];
+      return [width, { priceLower: band.priceLower, priceUpper: band.priceUpper, tickLower: band.tickLower, tickUpper: band.tickUpper }];
+    }))
+    : null;
+  const strategyRange = strategy.range && c.rangePreset !== "custom"
+    ? { tickLower: strategy.range.tickLower, tickUpper: strategy.range.tickUpper }
+    : null;
   // Rank ranges for the amount being typed. Re-pricing is local (the payload carries the model), and the
   // value is debounced so the Best button does not flicker on every keystroke.
   const typedAmount = Number(c.amount);
@@ -306,8 +339,25 @@ export function OpenPositionModal({
         quotedRange,
         capitalUsd,
         showCustom: true,
+        sameAssetContext,
+        sameAssetStrategy: strategy.sameAssetStrategy,
+        applyStrategy: strategy.applyStrategy,
+        historyWindow: strategy.historyWindow,
+        onHistoryWindow: strategy.setHistoryWindow,
+        windowReady: strategy.windowReady,
+        coverageByWidth: strategy.coverageByWidth,
+        displayBands,
+        strategyRange,
       }}
-      parityCenter={{ checked: c.centerOnParity, onChange: c.changeCenterOnParity, disabled: c.busy || c.rangePreset === "custom", mintA: pair.mintA, mintB: pair.mintB }}
+      parityCenter={{
+        checked: sameAssetContext ? strategy.centerOnFair : c.centerOnParity,
+        onChange: sameAssetContext
+          ? (checked) => strategy.applyStrategy(checked ? "fair-centered" : "market-centered")
+          : c.changeCenterOnParity,
+        disabled: c.busy || c.rangePreset === "custom",
+        mintA: pair.mintA,
+        mintB: pair.mintB,
+      }}
       rangeHint={rangeHint ? (
         <p data-testid="small-amount-narrow-range-hint" className="mt-2 text-xs leading-5 text-smoke">{all.reason(rangeHint)}</p>
       ) : null}

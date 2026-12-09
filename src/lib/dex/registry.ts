@@ -94,6 +94,12 @@ export type DexModule = {
    * (no I/O). Omitted = the module is served (Meteora and any current module stay unchanged). The hook is data on the
    * module: the route never names a DEX id.
    */
+  /**
+   * True when this DEX lists the pool. Allowlists cover the curated pools; Raydium and Meteora also accept a pool
+   * their scan lists, from a cache, so the hourly-close route does not fan out an RPC per request.
+   * The route 404s when every module returns false. The route never names a DEX id.
+   */
+  knownPool?: (poolId: string) => Promise<boolean>;
   enabled?: (op: string) => boolean;
   /**
    * When provided and it returns true, the generic `/api/dex/[dex]/[op]` route answers 429 with Retry-After 60
@@ -183,6 +189,8 @@ export type DexRegistry = DexDescriptorRegistry & {
    * The generic route 429s when this is true, without calling `adapterFor`.
    */
   isRateLimited(id: string, op: string, request: Request): boolean;
+  /** True when any registered module lists this pool id. */
+  isKnownPool(poolId: string): Promise<boolean>;
   poolSources(): Promise<readonly PoolSource[]>;
   poolSourceFor(id: string): Promise<PoolSource | null>;
   /**
@@ -277,6 +285,20 @@ export function createDexRegistry(modules: readonly DexModule[]): DexRegistry {
       const binding = canonical ? byId.get(canonical)?.inspectCronPools : undefined;
       if (!binding) throw new DexUnsupportedError();
       return binding(...args);
+    },
+    async isKnownPool(poolId: string) {
+      let unavailable = false;
+      for (const entry of modules) {
+        if (!entry.knownPool) continue;
+        try {
+          if (await entry.knownPool(poolId)) return true;
+        } catch {
+          // One venue's list can fail without hiding a pool another venue lists.
+          unavailable = true;
+        }
+      }
+      if (unavailable) throw new Error("Pool list is not available right now");
+      return false;
     },
     poolCronFeeds: () => poolCronFeeds,
     poolCronPolicyFor(id: string) {

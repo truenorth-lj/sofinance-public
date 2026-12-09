@@ -103,16 +103,7 @@ export type MeteoraOpenPlan = {
 
 
 
-/** UI price (token Y per token X) at the lower edge of a bin. */
-export function meteoraBinUiPrice(binId: number, binStep: number, decimalsX: number, decimalsY: number) {
-  return (1 + binStep / 10_000) ** binId * 10 ** (decimalsX - decimalsY);
-}
-
-/** Nearest bin id whose lower-edge raw UI price (Y per X) is `price`. Uses on-chain binStep and mint decimals only. */
-export function meteoraBinIdAtPrice(price: number, binStep: number, decimalsX: number, decimalsY: number) {
-  if (!(price > 0) || !(binStep > 0)) throw new Error("Price and bin step must be positive");
-  return Math.round(Math.log(price / 10 ** (decimalsX - decimalsY)) / Math.log1p(binStep / 10_000));
-}
+export { meteoraBinIdAtPrice, meteoraBinUiPrice } from "./bin-price";
 
 const RESTRICTION_TEXT: Record<MeteoraMintRestriction, string> = {
   transfer_hook: "runs its issuer's transfer hook on every transfer",

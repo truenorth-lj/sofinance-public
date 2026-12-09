@@ -4,6 +4,8 @@ import { uiPriceBPerAFromTick } from "@sofinance/engine/position-performance-mat
 import {
   alignTickDown, alignTickUp, rangeInputFromFields, resolveOpenRange, ticksFromUiPriceBand,
 } from "@sofinance/engine/open-range";
+import type { OpenRangeInput } from "@sofinance/engine/open-range-input";
+import { sameAssetRangeFor, type SameAssetPairContext } from "./range-apr/same-asset-presets";
 
 describe("open-position range / tick math", () => {
   it("aligns ticks down and up to spacing", () => {
@@ -64,6 +66,57 @@ describe("open-position range / tick math", () => {
     });
     expect(resolved.narrow).toBe(true);
     expect(resolved.warning).toMatch(/out of range/i);
+  });
+
+  it("ignores prices on a named preset and signs the displayed ticks on a spacing-10 pool", () => {
+    const context: SameAssetPairContext = {
+      marketPriceBPerA: 1.0007478499006681,
+      fairPriceBPerA: 1,
+      premiumBps: 7.5,
+      tickSpacing: 10,
+      decimalsA: 8,
+      decimalsB: 6,
+      tickCurrent: -46050,
+      sqrtPriceX64: TickUtil.getSqrtPriceAtTick(-46050).toString(),
+      wrappedSide: "B",
+      plainSymbol: "SPCX",
+      wrappedSymbol: "SPCXx",
+    };
+    const displayed = sameAssetRangeFor(context, "market-centered", "tight")!;
+    expect(displayed.tickLower).toBe(-46060);
+    expect(displayed.tickUpper).toBe(-46040);
+    const pool = {
+      currentPrice: context.marketPriceBPerA,
+      tickCurrent: context.tickCurrent,
+      sqrtPriceX64: context.sqrtPriceX64,
+      decimalsA: 8,
+      decimalsB: 6,
+      tickSpacing: 10,
+    };
+    const signed = resolveOpenRange({
+      ...pool,
+      range: { preset: "tight", centerOnParity: false, tickLower: displayed.tickLower, tickUpper: displayed.tickUpper },
+    });
+    expect(signed.tickLower).toBe(displayed.tickLower);
+    expect(signed.tickUpper).toBe(displayed.tickUpper);
+    const viaPrices = ticksFromUiPriceBand(displayed.priceLower, displayed.priceUpper, 8, 6, 10);
+    expect(viaPrices.tickLower).not.toBe(displayed.tickLower);
+    const fair = sameAssetRangeFor(context, "fair-centered", "tight")!;
+    const fairSigned = resolveOpenRange({
+      ...pool,
+      range: { preset: "tight", centerOnParity: true, tickLower: fair.tickLower, tickUpper: fair.tickUpper },
+    });
+    expect(fairSigned.tickLower).toBe(fair.tickLower);
+    expect(fairSigned.tickUpper).toBe(fair.tickUpper);
+    const micro = resolveOpenRange({ ...pool, range: { preset: "micro" } });
+    const microPriced = resolveOpenRange({
+      ...pool,
+      range: { preset: "micro", minPrice: "0.5", maxPrice: "0.6" } as OpenRangeInput,
+    });
+    expect(microPriced.tickLower).toBe(micro.tickLower);
+    expect(microPriced.tickUpper).toBe(micro.tickUpper);
+    expect(rangeInputFromFields("micro", "0.999", "1.001")).toEqual({ preset: "micro" });
+    expect(rangeInputFromFields("wide")).toEqual({ preset: "wide" });
   });
 
   it("requires custom min/max prices", () => {

@@ -101,6 +101,15 @@ export function ticksFromUiPriceBand(
   return { tickLower, tickUpper };
 }
 
+/** Both ticks set on a named preset, including micro. Prices on a named preset are ignored. */
+function explicitTicks(range: OpenRangeInput): { tickLower: number; tickUpper: number } | null {
+  if (range.preset === "custom" || range.tickLower === undefined || range.tickUpper === undefined) return null;
+  if (!Number.isInteger(range.tickLower) || !Number.isInteger(range.tickUpper) || range.tickLower >= range.tickUpper) {
+    throw new Error("tickLower and tickUpper must be integers with tickLower < tickUpper");
+  }
+  return { tickLower: range.tickLower, tickUpper: range.tickUpper };
+}
+
 export function resolveOpenRange(input: {
   range: OpenRangeInput;
   currentPrice: number;
@@ -115,37 +124,52 @@ export function resolveOpenRange(input: {
     throw new Error("Pool mid price is not a positive B-per-A value");
   }
   const preset = input.range.preset ?? DEFAULT_OPEN_RANGE_PRESET;
+  const ticks = explicitTicks(input.range);
   let requestedMinPrice: number;
   let requestedMaxPrice: number;
   let narrow = false;
   let warning: string | null = null;
   let tickLower: number;
   let tickUpper: number;
-  if (input.range.preset === "micro") {
-    // Tick-based rule (centred +-2 tick-spacing units), so it bypasses the price-band conversion.
+  // Explicit ticks are already the displayed band. Do not convert them from prices or slide them onto fair.
+  let placed = false;
+  if (ticks) {
+    if (ticks.tickLower % tickSpacing !== 0 || ticks.tickUpper % tickSpacing !== 0) {
+      throw new Error("Ticks must align to the pool tick spacing");
+    }
+    ({ tickLower, tickUpper } = ticks);
+    requestedMinPrice = uiPriceBPerAFromTick(tickLower, decimalsA, decimalsB);
+    requestedMaxPrice = uiPriceBPerAFromTick(tickUpper, decimalsA, decimalsB);
+    const spec = preset === "micro" ? null : openRangePresetById(preset);
+    narrow = spec?.narrow ?? tickUpper - tickLower <= NARROW_RANGE_MAX_TICKS;
+    warning = spec?.warning ?? null;
+    placed = true;
+  } else if (preset === "micro") {
+    // Tick-based rule (centred +-2 tick-spacing units). Prices on micro are ignored.
     ({ tickLower, tickUpper } = microRange(sqrtPriceX64, tickSpacing));
     requestedMinPrice = uiPriceBPerAFromTick(tickLower, decimalsA, decimalsB);
     requestedMaxPrice = uiPriceBPerAFromTick(tickUpper, decimalsA, decimalsB);
     narrow = tickUpper - tickLower <= NARROW_RANGE_MAX_TICKS;
+  } else if (input.range.preset === "custom") {
+    requestedMinPrice = parsePositivePrice(input.range.minPrice, "Minimum price");
+    requestedMaxPrice = parsePositivePrice(input.range.maxPrice, "Maximum price");
+    ({ tickLower, tickUpper } = ticksFromUiPriceBand(
+      requestedMinPrice, requestedMaxPrice, decimalsA, decimalsB, tickSpacing,
+    ));
   } else {
-    if (input.range.preset === "custom") {
-      requestedMinPrice = parsePositivePrice(input.range.minPrice, "Minimum price");
-      requestedMaxPrice = parsePositivePrice(input.range.maxPrice, "Maximum price");
-    } else {
-      const spec = openRangePresetById(preset);
-      if (!spec) throw new Error("Unknown range preset");
-      const fraction = spec.percentBps / 10_000;
-      requestedMinPrice = currentPrice * (1 - fraction);
-      requestedMaxPrice = currentPrice * (1 + fraction);
-      narrow = spec.narrow;
-      warning = spec.warning;
-    }
+    const spec = openRangePresetById(preset);
+    if (!spec) throw new Error("Unknown range preset");
+    const fraction = spec.percentBps / 10_000;
+    requestedMinPrice = currentPrice * (1 - fraction);
+    requestedMaxPrice = currentPrice * (1 + fraction);
+    narrow = spec.narrow;
+    warning = spec.warning;
     ({ tickLower, tickUpper } = ticksFromUiPriceBand(
       requestedMinPrice, requestedMaxPrice, decimalsA, decimalsB, tickSpacing,
     ));
   }
   const currentCentered = { tickLower, tickUpper };
-  if (input.range.preset !== "custom" && input.range.centerOnParity) {
+  if (!placed && input.range.preset !== "custom" && input.range.centerOnParity) {
     const width = tickUpper - tickLower;
     const centerPrice = typeof input.range.centerPrice === "number" && Number.isFinite(input.range.centerPrice) && input.range.centerPrice > 0
       ? input.range.centerPrice

@@ -39,6 +39,8 @@ type OpenSubmissionOptions = {
   centerOnParity?: boolean;
   minPrice: string;
   maxPrice: string;
+  tickLower?: number | null;
+  tickUpper?: number | null;
   parsedAmount: bigint | null;
   quote: OpenPositionQuote | null;
   fresh: boolean;
@@ -102,7 +104,7 @@ export function useOpenSubmission() {
 
 /** Input revisions revoke captured quotes; committed generations revoke saved commands and in-flight work. */
 export function useOpenSubmissionCommand({ pair, wallet, inputMint, inputKind, amount, rangePreset, centerOnParity,
-  minPrice, maxPrice, parsedAmount, quote, fresh, busy, identity, open, txWallet, retry,
+  minPrice, maxPrice, tickLower, tickUpper, parsedAmount, quote, fresh, busy, identity, open, txWallet, retry,
   activeRef, walletRef, identityRef, lifetimeRef, jupiterStoreRef, setError, setNow, setQuote, setQuoteLoading,
 }: OpenSubmissionOptions, { setSubmitStage, setRetryError, submittingRef, inputRevision, inputRevisionRef,
   setOpenStep, swapReceiptRef, setSwapReceipt, setReprepare }: ReturnType<typeof useOpenSubmission>) {
@@ -186,7 +188,7 @@ export function useOpenSubmissionCommand({ pair, wallet, inputMint, inputKind, a
         inputKind: receipt ? "token" : inputKind,
         amount: receipt ? rawToDecimalString(receipt.delivered, receipt.decimals) : amount,
         requested: (receipt ? receipt.delivered : parsedAmount?.toString()) ?? "",
-        rangePreset, centerOnParity, minPrice, maxPrice, relayStore: jupiterStoreRef.current,
+        rangePreset, centerOnParity, minPrice, maxPrice, tickLower, tickUpper, relayStore: jupiterStoreRef.current,
         solSwapSignature: receipt?.signature, beforeWallet: blockedBeforeWallet,
       }, {
         wallet: txWallet, storage: safeLocalStorage(), isCurrent: current, retry,
@@ -236,7 +238,7 @@ export function useOpenSubmissionCommand({ pair, wallet, inputMint, inputKind, a
         setOpenStep(null);
       }
     }
-  }, [amount, busy, centerOnParity, fresh, generation, identity, inputRevision, inputRevisionRef, inputKind, inputMint, maxPrice, minPrice, open, pair, parsedAmount, quote, rangePreset, setQuote, setQuoteLoading, txWallet, retry, wallet, activeRef, identityRef, lifetimeRef, jupiterStoreRef, submittingRef, walletRef, setError, setNow, setRetryError, setSubmitStage,
+  }, [amount, busy, centerOnParity, fresh, generation, identity, inputRevision, inputRevisionRef, inputKind, inputMint, maxPrice, minPrice, tickLower, tickUpper, open, pair, parsedAmount, quote, rangePreset, setQuote, setQuoteLoading, txWallet, retry, wallet, activeRef, identityRef, lifetimeRef, jupiterStoreRef, submittingRef, walletRef, setError, setNow, setRetryError, setSubmitStage,
     setOpenStep, setSwapReceipt, swapReceiptRef, setReprepare]);
 
 }

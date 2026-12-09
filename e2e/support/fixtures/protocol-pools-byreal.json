@@ -35,7 +35,11 @@
       "token2022B": true,
       "freezeRiskA": false,
       "freezeRiskB": false,
-      "freezeRisk": false
+      "freezeRisk": false,
+      "multiplierA": 1,
+      "multiplierB": 1,
+      "scaledUiConfigA": { "multiplier": 1, "newMultiplier": 1, "newMultiplierEffectiveTimestamp": 0 },
+      "scaledUiConfigB": { "multiplier": 1, "newMultiplier": 1, "newMultiplierEffectiveTimestamp": 0 }
     }
   ]
 }

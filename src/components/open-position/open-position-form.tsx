@@ -4,9 +4,11 @@ import { ChevronDown, LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import type { OpenRangePreset, OpenRangeUiPreset } from "@sofinance/engine/open-range-presets";
 import type { TickRange } from "@/lib/range-apr/selection";
+import type { HistoricalDisplayBand } from "../range-apr/range-preset-picker";
 import { RangePresetPicker } from "../range-apr/range-preset-picker";
 import type { PoolRangeAprState } from "../range-apr/use-pool-range-apr";
 import { OpenPositionChrome, OPEN_POSITION_SUBMIT } from "./open-position-chrome";
+import type { HistoryWindow, SameAssetStrategyName } from "@/lib/range-apr/historical-coverage";
 import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
 
@@ -34,6 +36,16 @@ export type OpenFormRange = {
   capitalUsd: number | null;
   showCustom: boolean;
   unavailable?: Partial<Record<OpenRangeUiPreset["id"], string>>;
+  sameAssetContext?: { marketPriceBPerA: number; premiumBps: number; tickSpacing: number } | null;
+  sameAssetStrategy?: SameAssetStrategyName;
+  applyStrategy?: (strategy: SameAssetStrategyName) => void;
+  historyWindow?: HistoryWindow;
+  onHistoryWindow?: (window: HistoryWindow) => void;
+  windowReady?: { "7d": boolean; "30d": boolean };
+  coverageByWidth?: Partial<Record<"micro" | "tight" | "standard" | "wide", number>> | null;
+  displayBands?: Partial<Record<"micro" | "tight" | "standard" | "wide", HistoricalDisplayBand>> | null;
+  strategyRange?: TickRange | null;
+  showBinCap?: boolean;
 };
 
 /**
@@ -166,11 +178,22 @@ export function OpenPositionFormFields({
           capitalUsd={range.capitalUsd}
           showCustom={range.showCustom}
           unavailable={range.unavailable}
+          sameAssetContext={range.sameAssetContext}
+          sameAssetStrategy={range.sameAssetStrategy}
+          applyStrategy={range.applyStrategy}
+          historyWindow={range.historyWindow}
+          onHistoryWindow={range.onHistoryWindow}
+          windowReady={range.windowReady}
+          coverageByWidth={range.coverageByWidth}
+          displayBands={range.displayBands}
+          strategyRange={range.strategyRange}
+          showBinCap={range.showBinCap}
         />
       ) : rangeSlot}
 
       {parityCenter ? <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-xs text-cream/80">
         <input type="checkbox" checked={parityCenter.checked} disabled={parityCenter.disabled}
+          data-testid="center-on-fair-price"
           onChange={(event) => parityCenter.onChange(event.target.checked)} className="size-4 accent-lemon" />
         {copy.center(parityCenter)}
       </label> : null}

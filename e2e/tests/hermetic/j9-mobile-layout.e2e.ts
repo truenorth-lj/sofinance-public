@@ -152,6 +152,12 @@ for (const width of widths) {
         await page.getByRole("button", { name: `Open position in ${pair}`, exact: true }).nth(nth).click();
         const dialog = page.getByRole("dialog").first();
         await dialog.waitFor();
+        // SPCX/SPCXx is a same-asset pair: the 1:1 and market-centred presets must actually render.
+        if (pair === "SPCXx/SPCX") {
+          await expect(dialog.getByTestId("same-asset-strategy-market-centered"), `${pair} nth ${nth}: market-centred`).toBeVisible();
+          await expect(dialog.getByTestId("same-asset-strategy-fair-centered"), `${pair} nth ${nth}: 1:1-centred`).toBeVisible();
+          await expect(dialog.getByTestId("same-asset-strategy-cover-both"), `${pair} nth ${nth}: cover both`).toBeVisible();
+        }
         await check(`open-modal-${pair.replace("/", "-")}-${nth + 1}`, { fullPage: false });
         if (close === "Escape") await page.keyboard.press("Escape");
         else await dialog.getByRole("button", { name: "Close", exact: true }).click();

@@ -1,0 +1,130 @@
+[
+  {
+    "address": "5pw5tNUaZJpUCnYjZ1V3gd7XkLbrb4zA9pir4LFph2mj",
+    "name": "SPCX-SPCXx",
+    "token_x": {
+      "address": "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb",
+      "symbol": "SPCX",
+      "name": "SpaceX - Backpack Securities",
+      "decimals": 6,
+      "freeze_authority_disabled": false,
+      "price": 132.2602691377466
+    },
+    "token_y": {
+      "address": "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
+      "symbol": "SPCXx",
+      "name": "SpaceX xStock",
+      "decimals": 8,
+      "freeze_authority_disabled": false,
+      "price": 132.25295326798178
+    },
+    "reserve_x": "Hzeya5PdxVCiEfHJpRs4nAPpf4UXGfsauSGuZLkGMsnC",
+    "reserve_y": "FaSCo3RT7xYc1UW8kAF1qNVdJ12RsaxUSPDKCoFAJSVZ",
+    "token_x_amount": 67.23238,
+    "token_y_amount": 152.5266494,
+    "created_at": 1781592627000,
+    "reward_mint_x": "11111111111111111111111111111111",
+    "reward_mint_y": "11111111111111111111111111111111",
+    "pool_config": {
+      "bin_step": 1,
+      "base_fee_pct": 0.01,
+      "max_fee_pct": 0,
+      "protocol_fee_pct": 10,
+      "collect_fee_mode": 0,
+      "pair_type": 3
+    },
+    "dynamic_fee_pct": 0,
+    "tvl": 29098.425077107066,
+    "current_price": 1.0000995593166522,
+    "volume": {
+      "30m": 0,
+      "1h": 31.687792929401297,
+      "2h": 71.88204682809982,
+      "4h": 783.9662504886852,
+      "12h": 1547.5080197705165,
+      "24h": 26232.25808287907
+    },
+    "fees": {
+      "30m": 0,
+      "1h": 0.002915806566006636,
+      "2h": 0.0066516572052486705,
+      "4h": 0.07263617244107558,
+      "12h": 0.14255812816673663,
+      "24h": 2.414675327000635
+    },
+    "protocol_fees": {
+      "30m": 0,
+      "1h": 0.000265073324182421,
+      "2h": 0.000620940545146766,
+      "4h": 0.007405945581112337,
+      "12h": 0.014796843654344766,
+      "24h": 0.25546507195260143
+    },
+    "is_blacklisted": false,
+    "has_farm": false
+  },
+  {
+    "address": "8k2c9Kiavx5pbWc2dmzhL7vFp11sLgMcKFfSueq8haAh",
+    "name": "TSLA-TSLAx",
+    "token_x": {
+      "address": "TSLAqBbv4CNCnzWFeB7LmydAyEiNMJtve7DYKLpdK4S",
+      "symbol": "TSLA",
+      "name": "Tesla - Backpack Securities",
+      "decimals": 6,
+      "freeze_authority_disabled": false,
+      "price": 359.2886105747645
+    },
+    "token_y": {
+      "address": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      "symbol": "TSLAx",
+      "name": "Tesla xStock",
+      "decimals": 8,
+      "freeze_authority_disabled": false,
+      "price": 358.4084765530533
+    },
+    "reserve_x": "A2M8oPkRgJiSmxpTQxizEzT62zkoN4GHKPiEK3XAdU8G",
+    "reserve_y": "DtjLWq3PFkgZuikdC1bn7HiLAZQLdcTh1df94RLTQJ6A",
+    "token_x_amount": 120.415969,
+    "token_y_amount": 58.74350444,
+    "created_at": 1793157783000,
+    "reward_mint_x": "11111111111111111111111111111111",
+    "reward_mint_y": "11111111111111111111111111111111",
+    "pool_config": {
+      "bin_step": 1,
+      "base_fee_pct": 0.01,
+      "max_fee_pct": 0,
+      "protocol_fee_pct": 10,
+      "collect_fee_mode": 0,
+      "pair_type": 3
+    },
+    "dynamic_fee_pct": 0,
+    "tvl": 64306.28470011609,
+    "current_price": 0.9996996194828832,
+    "volume": {
+      "30m": 0,
+      "1h": 0.15351548251205002,
+      "2h": 103.33727003922657,
+      "4h": 2590.591517665636,
+      "12h": 85622.07806422378,
+      "24h": 353622.30499818997
+    },
+    "fees": {
+      "30m": 0,
+      "1h": 0.000017936985314426,
+      "2h": 0.009314036448058748,
+      "4h": 0.24657004576312933,
+      "12h": 11.276483485105766,
+      "24h": 51.43995216171486
+    },
+    "protocol_fees": {
+      "30m": 0,
+      "1h": 0,
+      "2h": 0.001027727981424469,
+      "4h": 0.02649508498305713,
+      "12h": 1.2175550040255718,
+      "24h": 5.590506571206309
+    },
+    "is_blacklisted": false,
+    "has_farm": false
+  }
+]

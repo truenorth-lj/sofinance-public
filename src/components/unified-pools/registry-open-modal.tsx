@@ -33,6 +33,12 @@ import { useTxWallet } from "../use-tx-wallet";
 import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
 import { unitCenterWithCurrentFallback } from "@/lib/open-range-center";
+import { coverageShare } from "@/lib/range-apr/historical-coverage";
+import { readSameAssetContext } from "@/lib/range-apr/same-asset-detection";
+import { openUnitsForStrategy } from "@/lib/range-apr/same-asset-open-units";
+import { useHourlyCloses } from "@/lib/range-apr/use-hourly-closes";
+import { useSameAssetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
+import { matchWrapPairShape } from "@/lib/rwa-pairing";
 
 /** Slippage for the swap legs of an open (code constant; PR10 rule: no new env flags). */
 const OPEN_SLIPPAGE_BPS = 50;
@@ -188,6 +194,77 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
     : apr instanceof Error ? { status: "error", message: apr.message }
     : { status: "ready", data: apr };
   const pickerSelected = preset?.id ?? "standard";
+  
+  // Same-asset presets need the range-APR UI price, not the open-ranges quote and not `model.currentSqrt` (a float; BN throws on it).
+  const sameAssetContext = useMemo(() => {
+    if (!apr || apr instanceof Error || !apr.pool) return null;
+    return readSameAssetContext(
+      { symbolA: pool.symbolA, symbolB: pool.symbolB, multiplierA: pool.multiplierA, multiplierB: pool.multiplierB },
+      apr,
+    );
+  }, [pool.symbolA, pool.symbolB, pool.multiplierA, pool.multiplierB, apr]);
+  const quotedWidth = preset?.id ?? pickerSelected;
+  const sameAssetPair = matchWrapPairShape(pool.symbolA, pool.symbolB).matched;
+  const hourlyCloses = useHourlyCloses(sameAssetPair ? pool.poolAddress : null, pool.mintA, pool.mintB, sameAssetPair);
+  const strategy = useSameAssetStrategy(sameAssetContext, quotedWidth, () => {}, () => {}, undefined, hourlyCloses);
+  const bandInput = (width: "micro" | "tight" | "standard" | "wide") => {
+    const raw = strategy.historicalBands?.[width];
+    return {
+      strategy: strategy.sameAssetStrategy,
+      width,
+      marketPrice: sameAssetContext?.marketPriceBPerA ?? 0,
+      fairPrice: sameAssetContext?.fairPriceBPerA ?? 0,
+      step: sameAssetContext?.tickSpacing ?? 0,
+      decimalsA: sameAssetContext?.decimalsA ?? 0,
+      decimalsB: sameAssetContext?.decimalsB ?? 0,
+      ...(strategy.sameAssetStrategy === "historical-average" && raw
+        ? { priceLower: raw.rawLower, priceUpper: raw.rawUpper, centerPrice: raw.center }
+        : {}),
+    };
+  };
+  const strategyUnits = sameAssetContext && preset
+    ? openUnitsForStrategy({
+      rangeUnit: descriptor.meta.rangeUnit,
+      ticks: strategy.range,
+      bins: descriptor.meta.priceBandToUnits && (preset.id === "micro" || preset.id === "tight" || preset.id === "standard" || preset.id === "wide")
+        ? descriptor.meta.priceBandToUnits(bandInput(preset.id))
+        : null,
+    })
+    : null;
+  const coverageByWidth = (() => {
+    if (!sameAssetContext || strategy.sameAssetStrategy !== "historical-average" || !strategy.historicalBands) return strategy.coverageByWidth;
+    const snap = descriptor.meta.priceBandToUnits;
+    if (!snap) return strategy.coverageByWidth;
+    const widths = ["micro", "tight", "standard", "wide"] as const;
+    return Object.fromEntries(widths.map((width) => {
+      const units = snap(bandInput(width));
+      const share = units.priceLower !== undefined && units.priceUpper !== undefined
+        ? coverageShare(strategy.windowCloses, units.priceLower, units.priceUpper)
+        : strategy.historicalBands![width].coverage;
+      return [width, share];
+    })) as typeof strategy.coverageByWidth;
+  })();
+  const displayBands = (() => {
+    if (strategy.sameAssetStrategy !== "historical-average" || !strategy.historicalBands || !sameAssetContext) return null;
+    const widths = ["micro", "tight", "standard", "wide"] as const;
+    const snap = descriptor.meta.priceBandToUnits;
+    return Object.fromEntries(widths.map((width) => {
+      const raw = strategy.historicalBands![width];
+      const units = snap?.(bandInput(width));
+      return [width, {
+        priceLower: units?.priceLower ?? raw.priceLower,
+        priceUpper: units?.priceUpper ?? raw.priceUpper,
+        tickLower: units?.lower ?? raw.tickLower,
+        tickUpper: units?.upper ?? raw.tickUpper,
+        capped: units?.capped === true,
+      }];
+    }));
+  })();
+  const headlineRange = strategyUnits && sameAssetContext
+    ? descriptor.meta.rangeUnit === "bin"
+      ? { tickLower: strategyUnits.lower * sameAssetContext.tickSpacing, tickUpper: (strategyUnits.upper + 1) * sameAssetContext.tickSpacing }
+      : { tickLower: strategyUnits.lower, tickUpper: strategyUnits.upper }
+    : null;
 
   let raw: bigint | null = null;
   let problem = "";
@@ -206,10 +283,15 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
     )
     : null;
   const parityLower = usedCenter !== null && preset ? usedCenter - Math.floor(preset.units / 2) : null;
-  const request = token && preset && raw !== null
-    ? { poolId: pool.poolAddress, range: parityLower !== null
+  // A same-asset strategy is the request range. It is not also recentered on the fair-price checkbox.
+  const strategyRange = sameAssetContext ? strategyUnits : null;
+  const fallbackRange = preset
+    ? (parityLower !== null
       ? { kind: "units" as const, lower: parityLower, upper: parityLower + preset.units - 1 }
-      : { kind: "preset" as const, presetId: preset.id }, input: { token: token.id, amountRaw: raw.toString() }, slippageBps: OPEN_SLIPPAGE_BPS }
+      : { kind: "preset" as const, presetId: preset.id })
+    : null;
+  const request = token && preset && raw !== null && (strategyRange ?? (!sameAssetContext ? fallbackRange : null))
+    ? { poolId: pool.poolAddress, range: (strategyRange ?? fallbackRange)!, input: { token: token.id, amountRaw: raw.toString() }, slippageBps: OPEN_SLIPPAGE_BPS }
     : null;
   const requestKey = request ? JSON.stringify(request) : "";
   const [quote, setQuote] = useState<{ key: string; value?: OpenQuote; error?: string } | null>(null);
@@ -326,8 +408,27 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
         capitalUsd: null,
         showCustom: false,
         unavailable,
+        sameAssetContext,
+        sameAssetStrategy: strategy.sameAssetStrategy,
+        applyStrategy: strategy.applyStrategy,
+        historyWindow: strategy.historyWindow,
+        onHistoryWindow: strategy.setHistoryWindow,
+        windowReady: strategy.windowReady,
+        coverageByWidth,
+        displayBands,
+        strategyRange: headlineRange,
+        showBinCap: descriptor.meta.maxRangeUnitsPerPosition === 70
+          && (Object.keys(unavailable).length > 0 || Object.values(displayBands ?? {}).some((band) => band.capped)),
       }}
-      parityCenter={canCenterOnParity ? { checked: centerOnParity, onChange: setCenterOnParity, disabled: tx.locked, mintA: pool.mintA, mintB: pool.mintB } : undefined}
+      parityCenter={sameAssetContext || canCenterOnParity ? {
+        checked: sameAssetContext ? strategy.centerOnFair : centerOnParity,
+        onChange: sameAssetContext
+          ? (checked) => strategy.applyStrategy(checked ? "fair-centered" : "market-centered")
+          : setCenterOnParity,
+        disabled: tx.locked,
+        mintA: pool.mintA,
+        mintB: pool.mintB,
+      } : undefined}
       rangeHint={!rangesError && payload && presets.length > 0 && !presets.some((item) => item.available)
         ? <p role="alert" className="mt-2 text-sm text-cream/80">{copy.modal.noRangeFits}</p>
         : null}

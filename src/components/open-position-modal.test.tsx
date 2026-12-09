@@ -17,6 +17,9 @@ import { HSOL_MINT, SOL_HSOL_CLMM_POOL_ID } from "@/lib/rwa-allowlist";
 import { SOL_POOL_NATIVE_INPUT_MESSAGE } from "@/lib/sol-pool-native-input";
 import type { OpenPositionQuote } from "@sofinance/engine/open-types";
 import { payloadFixture, cardPayloadWithAprs } from "../lib/range-apr/payload.fixture";
+import { readSameAssetContext } from "../lib/range-apr/same-asset-detection";
+import { closesInWindow } from "../lib/range-apr/historical-coverage";
+import { historicalPresetBands, sameAssetRangeFor } from "../lib/range-apr/same-asset-presets";
 import { clearPoolRangeAprClientCache } from "./range-apr/pool-range-apr-client";
 import { OpenPositionModal } from "./open-position-modal";
 import type { OpenPositionPair, useOpenPositionController } from "./use-open-position-controller";
@@ -89,6 +92,7 @@ let failQuote: boolean;
 let quoteCalls: number;
 let deferredQuote: Promise<unknown> | null;
 let quoteBodies: Array<Record<string, unknown>>;
+let hourlyCloses: { time: number; close: number }[] = [];
 
 async function advance(ms: number) {
   await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -130,6 +134,7 @@ beforeEach(() => {
   quoteCalls = 0;
   deferredQuote = null;
   quoteBodies = [];
+  hourlyCloses = [];
   clearPoolRangeAprClientCache();
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (url.startsWith("/api/pool-range-apr")) return { ok: true, json: async () => payloadFixture() };
@@ -144,6 +149,7 @@ beforeEach(() => {
       if (deferredQuote) return deferredQuote;
       return { ok: !failQuote, json: async () => failQuote ? { error: "Quote service unavailable" } : quote() };
     }
+    if (url.startsWith("/api/pool-hourly-closes")) return { ok: true, json: async () => ({ closes: hourlyCloses, fetchedAt: "2026-10-09T12:00:00.000Z" }) };
     if (url === "/api/open-prepare") return new Promise(() => undefined);
     throw new Error(`Unexpected request: ${url}`);
   }));
@@ -161,17 +167,86 @@ afterEach(async () => {
 });
 
 describe("range presets and estimated APR", () => {
-  it("defaults to parity centering and refreshes the quote when unchecked", async () => {
+  it("sends the default same-asset strategy on the quote and follows the fair-price checkbox", async () => {
     await mount();
     const checkbox = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    expect(checkbox.checked).toBe(true);
-    expect(quoteBodies.at(-1)).toMatchObject({ centerOnParity: true });
+    const context = readSameAssetContext(
+      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: 1, multiplierB: 1 },
+      payloadFixture(),
+    )!;
+    // The fixture price is 1:1, so the premium is under 5 bps and the default is market-centred.
+    const market = sameAssetRangeFor(context, "market-centered", "standard")!;
+    const fair = sameAssetRangeFor(context, "fair-centered", "standard")!;
+    expect(checkbox.checked).toBe(false);
+    expect(quoteBodies.at(-1)).toMatchObject({
+      centerOnParity: false,
+      rangePreset: "standard",
+      tickLower: market.tickLower,
+      tickUpper: market.tickUpper,
+    });
+    expect(quoteBodies.at(-1)).not.toHaveProperty("minPrice");
     await act(async () => { checkbox.click(); });
+    expect(checkbox.checked).toBe(true);
     expect(mocks.controller!.quote).toBeNull();
     await advance(450);
-    expect(quoteBodies.at(-1)).toMatchObject({ centerOnParity: false });
+    expect(quoteBodies.at(-1)).toMatchObject({
+      centerOnParity: true,
+      tickLower: fair.tickLower,
+      tickUpper: fair.tickUpper,
+    });
+    expect(quoteBodies.at(-1)).not.toHaveProperty("minPrice");
     await act(async () => { mocks.controller!.choosePreset("custom"); });
     expect(checkbox.disabled).toBe(true);
+  });
+
+  it("sends the historical-average band once three days of hourly closes are in hand", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    hourlyCloses = Array.from({ length: 80 }, (_, index) => ({ time: now - (index + 1) * 3_600, close: index % 10 === 0 ? 1.01 : 1 }));
+    await mount();
+    await advance(450);
+    const context = readSameAssetContext(
+      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: 1, multiplierB: 1 },
+      payloadFixture(),
+    )!;
+    const band = historicalPresetBands(context, closesInWindow(hourlyCloses, "7d", now))!.standard;
+    const checkbox = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(checkbox.checked).toBe(false);
+    expect(container.querySelector("[data-testid='same-asset-strategy-historical-average']")!.className).toContain("bg-lemon");
+    expect(quoteBodies.at(-1)).toMatchObject({
+      centerOnParity: false,
+      rangePreset: "standard",
+      tickLower: band.tickLower,
+      tickUpper: band.tickUpper,
+    });
+    expect(quoteBodies.at(-1)).not.toHaveProperty("minPrice");
+  });
+
+  it("drops custom min and max when a preset is chosen again", async () => {
+    await mount();
+    await advance(450);
+    const context = readSameAssetContext(
+      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: 1, multiplierB: 1 },
+      payloadFixture(),
+    )!;
+    const tight = sameAssetRangeFor(context, "market-centered", "tight")!;
+    await act(async () => { mocks.controller!.choosePreset("custom"); });
+    await act(async () => {
+      mocks.controller!.setMinPrice("0.5");
+      mocks.controller!.setMaxPrice("0.6");
+    });
+    await advance(450);
+    expect(quoteBodies.at(-1)).toMatchObject({ rangePreset: "custom", minPrice: "0.5", maxPrice: "0.6" });
+    const tightButton = container.querySelector<HTMLButtonElement>("[data-testid='preset-tight']")
+      ?? [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Tight"));
+    await act(async () => { tightButton!.click(); });
+    await advance(450);
+    const body = quoteBodies.at(-1)!;
+    expect(body.rangePreset).toBe("tight");
+    expect(body.tickLower).toBe(tight.tickLower);
+    expect(body.tickUpper).toBe(tight.tickUpper);
+    expect(body.minPrice).toBeUndefined();
+    expect(body.maxPrice).toBeUndefined();
+    expect(JSON.stringify(body)).not.toMatch(/0\.5|0\.6/);
   });
 
   const presetButton = (label: string) =>
@@ -206,8 +281,13 @@ describe("range presets and estimated APR", () => {
     await act(async () => { container.querySelector<HTMLButtonElement>("[data-testid='preset-best']")!.click(); });
     await advance(450);
     expect(container.querySelector("[data-testid='preset-best']")!.getAttribute("aria-pressed")).toBe("true");
-    expect(container.querySelector("[data-testid='range-apr-headline']")!.textContent).toBe("~38%");
-    expect(quoteBodies.at(-1)).toMatchObject({ rangePreset: "tight" });
+    // The headline prices the strategy band that will be signed, which is wider than the market preset on this fixture.
+    expect(container.querySelector("[data-testid='range-apr-headline']")!.textContent).toBe("~0%");
+    const tightBand = sameAssetRangeFor(readSameAssetContext(
+      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: 1, multiplierB: 1 },
+      cardPayloadWithAprs({ micro: 10, tight: 38, standard: 20, wide: 5 }),
+    )!, "market-centered", "tight")!;
+    expect(quoteBodies.at(-1)).toMatchObject({ rangePreset: "tight", tickLower: tightBand.tickLower, tickUpper: tightBand.tickUpper });
     expect(container.textContent).toContain("Best for this pool is Tight");
     expect(container.querySelector("[data-testid='small-amount-narrow-range-hint']")).toBeNull();
   });

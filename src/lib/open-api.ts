@@ -21,7 +21,15 @@ export function parseOpenRange(fields: Record<string, unknown>): OpenRangeInput 
     }
     return { preset: "custom", minPrice: fields.minPrice, maxPrice: fields.maxPrice };
   }
-  return { preset, ...(typeof fields.centerOnParity === "boolean" ? { centerOnParity: fields.centerOnParity } : {}) };
+  const center = typeof fields.centerOnParity === "boolean" ? { centerOnParity: fields.centerOnParity } : {};
+  // Named presets ignore prices. A same-asset strategy sends the displayed ticks instead.
+  const lower = fields.tickLower;
+  const upper = fields.tickUpper;
+  if (lower === undefined && upper === undefined) return { preset, ...center };
+  if (typeof lower !== "number" || typeof upper !== "number" || !Number.isInteger(lower) || !Number.isInteger(upper) || lower >= upper) {
+    throw new Error("tickLower and tickUpper must be integers with tickLower < tickUpper");
+  }
+  return { preset, ...center, tickLower: lower, tickUpper: upper };
 }
 
 function parseOpenFields(fields: Record<string, unknown>) {
