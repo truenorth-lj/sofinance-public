@@ -18,7 +18,8 @@ import { SOL_POOL_NATIVE_INPUT_MESSAGE } from "@/lib/sol-pool-native-input";
 import type { OpenPositionQuote } from "@sofinance/engine/open-types";
 import { payloadFixture, cardPayloadWithAprs } from "../lib/range-apr/payload.fixture";
 import { readSameAssetContext } from "../lib/range-apr/same-asset-detection";
-import { sameAssetRangeFor } from "../lib/range-apr/same-asset-presets";
+import { closesInWindow } from "../lib/range-apr/historical-coverage";
+import { historicalPresetBands, sameAssetRangeFor } from "../lib/range-apr/same-asset-presets";
 import { clearPoolRangeAprClientCache } from "./range-apr/pool-range-apr-client";
 import { OpenPositionModal } from "./open-position-modal";
 import type { OpenPositionPair, useOpenPositionController } from "./use-open-position-controller";
@@ -91,6 +92,7 @@ let failQuote: boolean;
 let quoteCalls: number;
 let deferredQuote: Promise<unknown> | null;
 let quoteBodies: Array<Record<string, unknown>>;
+let hourlyCloses: { time: number; close: number }[] = [];
 
 async function advance(ms: number) {
   await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -132,6 +134,7 @@ beforeEach(() => {
   quoteCalls = 0;
   deferredQuote = null;
   quoteBodies = [];
+  hourlyCloses = [];
   clearPoolRangeAprClientCache();
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (url.startsWith("/api/pool-range-apr")) return { ok: true, json: async () => payloadFixture() };
@@ -146,6 +149,7 @@ beforeEach(() => {
       if (deferredQuote) return deferredQuote;
       return { ok: !failQuote, json: async () => failQuote ? { error: "Quote service unavailable" } : quote() };
     }
+    if (url.startsWith("/api/pool-hourly-closes")) return { ok: true, json: async () => ({ closes: hourlyCloses, fetchedAt: "2026-10-09T12:00:00.000Z" }) };
     if (url === "/api/open-prepare") return new Promise(() => undefined);
     throw new Error(`Unexpected request: ${url}`);
   }));
@@ -191,6 +195,27 @@ describe("range presets and estimated APR", () => {
     });
     await act(async () => { mocks.controller!.choosePreset("custom"); });
     expect(checkbox.disabled).toBe(true);
+  });
+
+  it("sends the historical-average band once three days of hourly closes are in hand", async () => {
+    const now = Math.floor(Date.parse("2026-10-09T12:00:00Z") / 1000);
+    hourlyCloses = Array.from({ length: 80 }, (_, index) => ({ time: now - (index + 1) * 3_600, close: index % 10 === 0 ? 1.01 : 1 }));
+    await mount();
+    await advance(450);
+    const context = readSameAssetContext(
+      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: 1, multiplierB: 1 },
+      payloadFixture(),
+    )!;
+    const band = historicalPresetBands(context, closesInWindow(hourlyCloses, "7d", now - 3_600))!.standard;
+    const checkbox = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(checkbox.checked).toBe(false);
+    expect(container.querySelector("[data-testid='same-asset-strategy-historical-average']")!.className).toContain("bg-lemon");
+    expect(quoteBodies.at(-1)).toMatchObject({
+      centerOnParity: false,
+      rangePreset: "standard",
+      minPrice: band.priceLower.toString(),
+      maxPrice: band.priceUpper.toString(),
+    });
   });
 
   const presetButton = (label: string) =>

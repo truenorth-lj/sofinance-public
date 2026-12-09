@@ -20,7 +20,8 @@ import { APR_UNAVAILABLE, NO_RANGE_FITS_COPY, openInputs, preferredOpenPresetId,
 import { meteoraSameAssetBins } from "@/lib/dex/meteora-dlmm/bin-price";
 import { orcaWhirlpoolDescriptor } from "@/lib/dex/orca-whirlpool/descriptor";
 import { byrealClmmDescriptor } from "@/lib/dex/byreal-clmm/descriptor";
-import { sameAssetRangeFor, type SameAssetPairContext } from "@/lib/range-apr/same-asset-presets";
+import { closesInWindow } from "@/lib/range-apr/historical-coverage";
+import { historicalPresetBands, sameAssetRangeFor, type SameAssetPairContext } from "@/lib/range-apr/same-asset-presets";
 
 const descriptor = dexDescriptors.descriptorFor("meteora-dlmm")!;
 const pool = { key: "solana:met1", poolAddress: "met1", chain: "solana", protocol: "meteora-dlmm", pairLabel: "TSLAx/TSLA", symbolA: "TSLAx", symbolB: "TSLA",
@@ -92,16 +93,18 @@ describe("preferredOpenPresetId", () => {
 });
 
 let solLamports = "1000000000";
+let hourlyFixture: { time: number; close: number }[] | null = null;
 let root: Root; let container: HTMLDivElement; let quoteBody: Record<string, unknown>; let calls: { url: string; body: unknown }[];
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  mocks.tx = {}; mocks.runSteps.mockClear(); mocks.connected = true; calls = []; solLamports = "1000000000";
+  mocks.tx = {}; mocks.runSteps.mockClear(); mocks.connected = true; calls = []; solLamports = "1000000000"; hourlyFixture = null;
   quoteBody = { poolId: "met1", range: { lowerPrice: 0.9, upperPrice: 1.1, units: 60 }, steps: 2, platformFeeRaw: "1000",
     rent: { refundableLamports: "41899840", nonRefundableLamports: "0", tokenAccountLamports: "2039280" },
     sol: { networkFeeLamports: "15000", swapAccountsLamports: "4245880", reserveLamports: "10000000" } };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
     if (url.startsWith("/api/wallet")) return Response.json({ assets: [{ kind: "native", mint: NATIVE_SOL_MINT, balance: solLamports }, { kind: "token", mint: USDC_MINT, balance: "5000000" }] });
+    if (url.startsWith("/api/pool-hourly-closes")) return Response.json({ closes: hourlyFixture ?? [], fetchedAt: "2026-12-07T00:00:00.000Z" });
     return Response.json(quoteBody);
   }));
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -194,6 +197,36 @@ describe("RegistryOpenModal", () => {
       await type("1");
       const ticks = sameAssetRangeFor(context, "cover-both", "standard")!;
       expect(latest()).toEqual({ kind: "units", lower: ticks.tickLower, upper: ticks.tickUpper });
+    }
+  });
+
+  it("sends the historical-average range on Meteora, Orca and Byreal when hourly closes exist", async () => {
+    const market = 1.00075;
+    const samePool = { ...pool, symbolA: "SPCXx", symbolB: "SPCX", pairLabel: "SPCXx/SPCX", multiplierA: 1, multiplierB: 1 } as UnifiedPool;
+    const sameApr = { ...apr, pool: { tickSpacing: 10, tickCurrent: 0, currentPrice: market, decimalsA: 8, decimalsB: 6 } } as unknown as PoolRangeAprPayload;
+    const context: SameAssetPairContext = {
+      marketPriceBPerA: market, fairPriceBPerA: 1, premiumBps: 7.5, tickSpacing: 10,
+      decimalsA: 8, decimalsB: 6, tickCurrent: 0, sqrtPriceX64: "1", wrappedSide: "B", plainSymbol: "SPCX", wrappedSymbol: "SPCXx",
+    };
+    const now = 1_700_000_000;
+    hourlyFixture = Array.from({ length: 100 }, (_, index) => ({ time: now - (index + 1) * 3_600, close: index % 5 === 0 ? 1.02 : 1 }));
+    const historical = historicalPresetBands(context, closesInWindow(hourlyFixture, "7d"))!.standard;
+    const historicalBins = meteoraSameAssetBins({
+      strategy: "historical-average", width: "standard", marketPrice: market, fairPrice: 1, step: 10,
+      decimalsA: 8, decimalsB: 6, priceLower: historical.rawLower, priceUpper: historical.rawUpper, centerPrice: historical.center,
+    });
+    await render({ pool: samePool, apr: sameApr });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(container.querySelector("[data-testid=same-asset-strategy-historical-average]")!.className).toContain("bg-lemon");
+    await type("1");
+    const latest = () => (calls.filter((call) => call.url.endsWith("/quote-open")).at(-1)!.body as { request: { range: unknown } }).request.range;
+    expect(latest()).toEqual({ kind: "units", lower: historicalBins.lower, upper: historicalBins.upper });
+    for (const tickDescriptor of [orcaWhirlpoolDescriptor, byrealClmmDescriptor]) {
+      calls.length = 0;
+      await render({ pool: { ...samePool, protocol: tickDescriptor.id }, descriptor: tickDescriptor, apr: sameApr });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      await type("1");
+      expect(latest()).toEqual({ kind: "units", lower: historical.tickLower, upper: historical.tickUpper });
     }
   });
 

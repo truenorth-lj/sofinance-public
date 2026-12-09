@@ -173,6 +173,12 @@ describe("defaultSameAssetStrategy", () => {
     expect(defaultSameAssetStrategy(100)).toBe("market-centered");
     expect(defaultSameAssetStrategy(-75)).toBe("market-centered");
   });
+
+  it("uses historical average once three days of hourly closes exist", () => {
+    expect(defaultSameAssetStrategy(3, 72)).toBe("historical-average");
+    expect(defaultSameAssetStrategy(10, 200)).toBe("historical-average");
+    expect(defaultSameAssetStrategy(10, 71)).toBe("cover-both");
+  });
 });
 
 describe("formatPremiumBps", () => {
@@ -222,5 +228,7 @@ describe("strategyExplanation", () => {
     expect(strategyExplanation("market-centered")).toContain("market price");
     expect(strategyExplanation("fair-centered")).toContain("1:1");
     expect(strategyExplanation("cover-both")).toContain("both");
+    expect(strategyExplanation("historical-average")).toContain("average hourly close");
+    expect(strategyExplanation("historical-average")).not.toMatch(/\b(backtest|earn|yield|APY|guaranteed)\b/i);
   });
 });

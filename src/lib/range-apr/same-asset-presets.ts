@@ -5,6 +5,9 @@ import { TickUtil } from "@sofinance/engine/protocols/raydium/liquidity-math";
 import { uiPriceBPerAFromTick } from "@sofinance/engine/position-performance-math";
 import { exactTickFromUiPrice, usableTickBounds } from "@sofinance/engine/range-apr/tick-math";
 import { microRangeFromExactTick, nearestBoundary } from "@sofinance/engine/range-apr/micro-range";
+import {
+  averageClose, coverageShare, hasEnoughHistory, narrowestCenteredBand,
+} from "./historical-coverage";
 
 /**
  * Same-asset pair context for range preset computation. Includes the market price, the fair 1:1 price,
@@ -199,7 +202,10 @@ export function computeCoverBothRange(
 /**
  * Preset strategy for same-asset pairs.
  */
-export type SameAssetPresetStrategy = "market-centered" | "fair-centered" | "cover-both";
+export type CenteredStrategy = "market-centered" | "fair-centered" | "cover-both";
+
+/** `historical-average` centres on the average hourly close. The other three stay selectable. */
+export type SameAssetPresetStrategy = CenteredStrategy | "historical-average";
 
 /** Width buttons the open form offers. `micro` is ±2 steps; the others are basis-point half-widths. */
 export type SameAssetWidth = "micro" | "tight" | "standard" | "wide";
@@ -246,7 +252,7 @@ function coverMicro(context: SameAssetPairContext): SameAssetBand {
  */
 export function generateSameAssetPresets(
   context: SameAssetPairContext,
-  strategy: SameAssetPresetStrategy,
+  strategy: CenteredStrategy,
 ): Record<SameAssetWidth, SameAssetBand> {
   const { marketPriceBPerA, fairPriceBPerA, decimalsA, decimalsB, tickSpacing } = context;
   const center = strategy === "fair-centered" ? fairPriceBPerA : marketPriceBPerA;
@@ -267,12 +273,75 @@ export function generateSameAssetPresets(
  * One band for the width button and the strategy the user (or the default) picked.
  * `custom` has no strategy band. `micro` is included, so a Best = Micro click still has a range.
  */
+/** Snap an explicit price band onto the tick grid, the same way cover-both snaps its span. */
+export function snapPriceBand(
+  priceLower: number,
+  priceUpper: number,
+  decimalsA: number,
+  decimalsB: number,
+  tickSpacing: number,
+): SameAssetBand {
+  const lowerTick = exactTickFromUiPrice(priceLower, decimalsA, decimalsB);
+  const upperTick = exactTickFromUiPrice(priceUpper, decimalsA, decimalsB);
+  const bounds = usableTickBounds(tickSpacing);
+  const tickLower = Math.max(bounds.min, Math.floor(lowerTick / tickSpacing) * tickSpacing);
+  let tickUpper = Math.min(bounds.max, Math.ceil(upperTick / tickSpacing) * tickSpacing);
+  if (tickLower >= tickUpper) tickUpper = tickLower + tickSpacing;
+  return pricesOf(tickLower, tickUpper, decimalsA, decimalsB);
+}
+
+export type HistoricalBand = SameAssetBand & {
+  coverage: number;
+  /** Prices before the tick snap. Bin venues snap these, then clamp to their position cap. */
+  rawLower: number;
+  rawUpper: number;
+  center: number;
+};
+
+const COVERAGE_FRACTION = { tight: 0.5, standard: 0.8, wide: 0.95 } as const;
+
+/**
+ * Tick-snapped bands around the average close. Tight / Standard / Wide cover 50% / 80% / 95%
+ * before the snap; `coverage` is the share the snapped range actually contains. Micro stays ±2 steps.
+ * Null when the closes have no positive average.
+ */
+export function historicalPresetBands(
+  spec: { decimalsA: number; decimalsB: number; tickSpacing: number },
+  closes: readonly number[],
+): Record<SameAssetWidth, HistoricalBand> | null {
+  const center = averageClose(closes);
+  if (center === null) return null;
+  const { decimalsA, decimalsB, tickSpacing } = spec;
+  const fromRaw = (rawLower: number, rawUpper: number, snapped: SameAssetBand): HistoricalBand => ({
+    ...snapped,
+    coverage: coverageShare(closes, snapped.priceLower, snapped.priceUpper),
+    rawLower,
+    rawUpper,
+    center,
+  });
+  const micro = centeredMicro(center, decimalsA, decimalsB, tickSpacing);
+  const covered = (fraction: number) => {
+    const raw = narrowestCenteredBand(closes, center, fraction);
+    return fromRaw(raw.priceLower, raw.priceUpper, snapPriceBand(raw.priceLower, raw.priceUpper, decimalsA, decimalsB, tickSpacing));
+  };
+  return {
+    micro: fromRaw(micro.priceLower, micro.priceUpper, micro),
+    tight: covered(COVERAGE_FRACTION.tight),
+    standard: covered(COVERAGE_FRACTION.standard),
+    wide: covered(COVERAGE_FRACTION.wide),
+  };
+}
+
 export function sameAssetRangeFor(
   context: SameAssetPairContext,
   strategy: SameAssetPresetStrategy,
   width: string,
-): SameAssetBand | null {
+  closes?: readonly number[] | null,
+): (SameAssetBand & { coverage?: number }) | null {
   if (width !== "micro" && width !== "tight" && width !== "standard" && width !== "wide") return null;
+  if (strategy === "historical-average") {
+    return closes?.length ? historicalPresetBands(context, closes)?.[width] ?? null : null;
+  }
   return generateSameAssetPresets(context, strategy)[width];
 }
 
@@ -282,7 +351,12 @@ export function sameAssetRangeFor(
  * - If premium is moderate (5-50 bps), use cover-both (span both prices).
  * - If premium is large (>50 bps), use market-centered (trade where the action is).
  */
-export function defaultSameAssetStrategy(premiumBps: number): SameAssetPresetStrategy {
+/**
+ * Default strategy. Historical average (7d) when at least three days of hourly closes exist;
+ * otherwise the premium rule: under 5 bps or over 50 bps is market-centred, 5–50 bps is cover-both.
+ */
+export function defaultSameAssetStrategy(premiumBps: number, historyHours = 0): SameAssetPresetStrategy {
+  if (hasEnoughHistory(historyHours)) return "historical-average";
   const absPremium = Math.abs(premiumBps);
   if (absPremium < 5) return "market-centered";
   if (absPremium <= 50) return "cover-both";
@@ -309,5 +383,7 @@ export function strategyExplanation(strategy: SameAssetPresetStrategy): string {
       return "Centered on 1:1: only collects fees if the price reverts to fair value.";
     case "cover-both":
       return "Spans fair and market: captures trades in both directions, wider than market-centered alone.";
+    case "historical-average":
+      return "Centred on the average hourly close over the selected window.";
   }
 }

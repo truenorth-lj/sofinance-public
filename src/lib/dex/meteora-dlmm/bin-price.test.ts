@@ -27,6 +27,23 @@ describe("meteora same-asset bins", () => {
     expect(meteoraBinUiPrice(cover.upper + 1, step, decimalsA, decimalsB)).toBeGreaterThan(market);
   });
 
+  it("snaps a historical band onto bins and clamps it to 70 around the centre", () => {
+    const center = meteoraBinIdAtPrice(1, step, decimalsA, decimalsB);
+    const micro = meteoraSameAssetBins({
+      strategy: "historical-average", width: "micro", marketPrice: market, fairPrice: fair, step, decimalsA, decimalsB,
+      centerPrice: 1, priceLower: 0.99, priceUpper: 1.01,
+    });
+    expect(micro.lower).toBe(center - 2);
+    expect(micro.upper).toBe(center + 2);
+    const wide = meteoraSameAssetBins({
+      strategy: "historical-average", width: "wide", marketPrice: market, fairPrice: fair, step, decimalsA, decimalsB,
+      centerPrice: 1, priceLower: 0.5, priceUpper: 2,
+    });
+    expect(wide.upper - wide.lower + 1).toBe(70);
+    expect(wide.priceLower).toBeLessThan(1);
+    expect(wide.priceUpper).toBeGreaterThan(1);
+  });
+
   it("is the descriptor's bin band, and it is not the CLMM tick band", () => {
     const bins = meteoraDlmmDescriptor.meta.priceBandToUnits?.({
       strategy: "cover-both", width: "standard", marketPrice: market, fairPrice: fair, step, decimalsA, decimalsB,

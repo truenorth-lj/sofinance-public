@@ -33,9 +33,12 @@ import { useTxWallet } from "../use-tx-wallet";
 import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
 import { unitCenterWithCurrentFallback } from "@/lib/open-range-center";
+import { coverageShare } from "@/lib/range-apr/historical-coverage";
 import { readSameAssetContext } from "@/lib/range-apr/same-asset-detection";
 import { openUnitsForStrategy } from "@/lib/range-apr/same-asset-open-units";
+import { useHourlyCloses } from "@/lib/range-apr/use-hourly-closes";
 import { useSameAssetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
+import { matchWrapPairShape } from "@/lib/rwa-pairing";
 
 /** Slippage for the swap legs of an open (code constant; PR10 rule: no new env flags). */
 const OPEN_SLIPPAGE_BPS = 50;
@@ -201,24 +204,46 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
     );
   }, [pool.symbolA, pool.symbolB, pool.multiplierA, pool.multiplierB, apr]);
   const quotedWidth = preset?.id ?? pickerSelected;
-  const strategy = useSameAssetStrategy(sameAssetContext, quotedWidth, () => {}, () => {});
+  const sameAssetPair = matchWrapPairShape(pool.symbolA, pool.symbolB).matched;
+  const hourlyCloses = useHourlyCloses(sameAssetPair ? pool.poolAddress : null, pool.mintA, pool.mintB, sameAssetPair);
+  const strategy = useSameAssetStrategy(sameAssetContext, quotedWidth, () => {}, () => {}, undefined, hourlyCloses);
+  const bandInput = (width: "micro" | "tight" | "standard" | "wide") => {
+    const raw = strategy.historicalBands?.[width];
+    return {
+      strategy: strategy.sameAssetStrategy,
+      width,
+      marketPrice: sameAssetContext?.marketPriceBPerA ?? 0,
+      fairPrice: sameAssetContext?.fairPriceBPerA ?? 0,
+      step: sameAssetContext?.tickSpacing ?? 0,
+      decimalsA: sameAssetContext?.decimalsA ?? 0,
+      decimalsB: sameAssetContext?.decimalsB ?? 0,
+      ...(strategy.sameAssetStrategy === "historical-average" && raw
+        ? { priceLower: raw.rawLower, priceUpper: raw.rawUpper, centerPrice: raw.center }
+        : {}),
+    };
+  };
   const strategyUnits = sameAssetContext && preset
     ? openUnitsForStrategy({
       rangeUnit: descriptor.meta.rangeUnit,
       ticks: strategy.range,
       bins: descriptor.meta.priceBandToUnits && (preset.id === "micro" || preset.id === "tight" || preset.id === "standard" || preset.id === "wide")
-        ? descriptor.meta.priceBandToUnits({
-          strategy: strategy.sameAssetStrategy,
-          width: preset.id,
-          marketPrice: sameAssetContext.marketPriceBPerA,
-          fairPrice: sameAssetContext.fairPriceBPerA,
-          step: sameAssetContext.tickSpacing,
-          decimalsA: sameAssetContext.decimalsA,
-          decimalsB: sameAssetContext.decimalsB,
-        })
+        ? descriptor.meta.priceBandToUnits(bandInput(preset.id))
         : null,
     })
     : null;
+  const coverageByWidth = (() => {
+    if (!sameAssetContext || strategy.sameAssetStrategy !== "historical-average" || !strategy.historicalBands) return strategy.coverageByWidth;
+    const snap = descriptor.meta.priceBandToUnits;
+    if (!snap) return strategy.coverageByWidth;
+    const widths = ["micro", "tight", "standard", "wide"] as const;
+    return Object.fromEntries(widths.map((width) => {
+      const units = snap(bandInput(width));
+      const share = units.priceLower !== undefined && units.priceUpper !== undefined
+        ? coverageShare(strategy.windowCloses, units.priceLower, units.priceUpper)
+        : strategy.historicalBands![width].coverage;
+      return [width, share];
+    })) as typeof strategy.coverageByWidth;
+  })();
 
   let raw: bigint | null = null;
   let problem = "";
@@ -365,6 +390,10 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
         sameAssetContext,
         sameAssetStrategy: strategy.sameAssetStrategy,
         applyStrategy: strategy.applyStrategy,
+        historyWindow: strategy.historyWindow,
+        onHistoryWindow: strategy.setHistoryWindow,
+        windowReady: strategy.windowReady,
+        coverageByWidth,
       }}
       parityCenter={sameAssetContext || canCenterOnParity ? {
         checked: sameAssetContext ? strategy.centerOnFair : centerOnParity,

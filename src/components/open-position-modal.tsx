@@ -33,6 +33,8 @@ import { formatUtcTime } from "@/lib/format/datetime";
 import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
 import { readSameAssetContext } from "@/lib/range-apr/same-asset-detection";
+import { useHourlyCloses } from "@/lib/range-apr/use-hourly-closes";
+import { matchWrapPairShape } from "@/lib/rwa-pairing";
 
 type FieldName = "Token A" | "Token B" | "Aligned range" | "Status" | "Quote validity" | "Total cost" | "Refundable rent (NFT)"
   | "Wallet token account rent" | "Non-refundable rent" | "Network fee (est.)" | "Wallet SOL" | "Protocol fee";
@@ -111,11 +113,13 @@ export function OpenPositionModal({
   const sameAssetContext = useMemo(() => {
     if (rangeApr.status !== "ready" || !rangeApr.data.pool) return null;
     return readSameAssetContext(
-      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: pair.multiplierA ?? 1, multiplierB: pair.multiplierB ?? 1 },
+      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: pair.multiplierA, multiplierB: pair.multiplierB },
       rangeApr.data,
     );
   }, [pair.symbolA, pair.symbolB, pair.multiplierA, pair.multiplierB, rangeApr]);
-  const strategy = useSameAssetStrategy(sameAssetContext, c.rangePreset, c.setMinPrice, c.setMaxPrice, c.changeCenterOnParity);
+  const sameAssetPair = matchWrapPairShape(pair.symbolA, pair.symbolB).matched;
+  const hourlyCloses = useHourlyCloses(sameAssetPair ? pair.poolAddress : null, pair.mintA, pair.mintB, sameAssetPair);
+  const strategy = useSameAssetStrategy(sameAssetContext, c.rangePreset, c.setMinPrice, c.setMaxPrice, c.changeCenterOnParity, hourlyCloses);
   // Rank ranges for the amount being typed. Re-pricing is local (the payload carries the model), and the
   // value is debounced so the Best button does not flicker on every keystroke.
   const typedAmount = Number(c.amount);
@@ -321,6 +325,10 @@ export function OpenPositionModal({
         sameAssetContext,
         sameAssetStrategy: strategy.sameAssetStrategy,
         applyStrategy: strategy.applyStrategy,
+        historyWindow: strategy.historyWindow,
+        onHistoryWindow: strategy.setHistoryWindow,
+        windowReady: strategy.windowReady,
+        coverageByWidth: strategy.coverageByWidth,
       }}
       parityCenter={{
         checked: sameAssetContext ? strategy.centerOnFair : c.centerOnParity,

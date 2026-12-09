@@ -22,25 +22,56 @@ function binEdge(price: number, binStep: number, decimalsX: number, decimalsY: n
 const HALF_BPS = { tight: 5, standard: 30, wide: 100 } as const;
 
 export type MeteoraStrategyBinInput = {
-  strategy: "market-centered" | "fair-centered" | "cover-both";
+  strategy: "market-centered" | "fair-centered" | "cover-both" | "historical-average";
   width: "micro" | "tight" | "standard" | "wide";
   marketPrice: number;
   fairPrice: number;
   step: number;
   decimalsA: number;
   decimalsB: number;
+  /** Explicit coverage prices for historical average, before this venue snaps them to bins. */
+  priceLower?: number;
+  priceUpper?: number;
+  centerPrice?: number;
 };
+
+const MAX_BINS = 70;
+
+/** Inclusive bin span, clamped to `max` bins around `center` so one position can hold it. */
+function clampBins(lower: number, upper: number, center: number, max: number) {
+  if (upper - lower + 1 <= max) return { lower, upper };
+  const half = Math.floor((max - 1) / 2);
+  const nextLower = center - half;
+  return { lower: nextLower, upper: nextLower + max - 1 };
+}
 
 /**
  * Same-asset band in bin ids (inclusive). Micro is the centre bin ± 2.
  * Cover-both spans both prices; micro adds 2 bins outside that span, and the percent widths add their buffer.
  */
-export function meteoraSameAssetBins(input: MeteoraStrategyBinInput): { lower: number; upper: number } {
+export function meteoraSameAssetBins(input: MeteoraStrategyBinInput): { lower: number; upper: number; priceLower?: number; priceUpper?: number } {
   const { strategy, width, marketPrice, fairPrice, step, decimalsA, decimalsB } = input;
   const floor = (price: number) => binEdge(price, step, decimalsA, decimalsB, "floor");
   const ceil = (price: number) => binEdge(price, step, decimalsA, decimalsB, "ceil");
   let lower: number;
   let upper: number;
+  if (strategy === "historical-average") {
+    const centerPrice = input.centerPrice ?? marketPrice;
+    const center = meteoraBinIdAtPrice(centerPrice, step, decimalsA, decimalsB);
+    if (width === "micro" || input.priceLower === undefined || input.priceUpper === undefined) {
+      lower = center - 2;
+      upper = center + 2;
+    } else {
+      const snapped = clampBins(floor(input.priceLower), ceil(input.priceUpper), center, MAX_BINS);
+      lower = snapped.lower;
+      upper = snapped.upper;
+    }
+    return {
+      lower, upper,
+      priceLower: meteoraBinUiPrice(lower, step, decimalsA, decimalsB),
+      priceUpper: meteoraBinUiPrice(upper + 1, step, decimalsA, decimalsB),
+    };
+  }
   if (width === "micro") {
     if (strategy === "cover-both") {
       lower = Math.min(floor(fairPrice), floor(marketPrice)) - 2;

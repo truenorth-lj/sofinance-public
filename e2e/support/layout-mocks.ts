@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { hermeticHourlyCloses } from "./hourly-closes-fixture";
 import type { BrowserContext } from "@playwright/test";
 import { randomAddress } from "./tx";
 
@@ -97,6 +98,8 @@ export async function installLayoutMocks(context: BrowserContext, owner: string,
       }));
     }
     if (path === "/api/pool-daily-apr") return route.fulfill(json(dailyAprSeries(url.searchParams.get("poolId"))));
+    // Stand-in for the server's cached GeckoTerminal hourly OHLCV (currency=token). The browser never calls Gecko.
+    if (path === "/api/pool-hourly-closes") return route.fulfill(json({ closes: hermeticHourlyCloses(), fetchedAt: "2026-12-07T00:00:00.000Z" }));
     // Anything else (performance, quotes, Robinhood Chain reads) answers like an unavailable upstream: the
     // panels then show their plain error copy, which has to fit a phone too. Never the real server or RPC.
     unmocked.add(`${route.request().method()} ${path}`);

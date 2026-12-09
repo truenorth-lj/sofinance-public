@@ -19,9 +19,13 @@ import { GeckoTerminalAttribution } from "../gecko-terminal-attribution";
 import { isGeckoTerminalVolume } from "@/lib/gecko-attribution";
 import { InfoTip } from "../info-tip";
 import type { PoolRangeAprState } from "./use-pool-range-apr";
+import type { HistoryWindow, SameAssetStrategyName } from "@/lib/range-apr/historical-coverage";
+import { historicalStrategyCopy } from "@/lib/range-apr/historical-strategy-copy";
 import { useSameAssetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
 
-type SameAssetPresetStrategy = "market-centered" | "fair-centered" | "cover-both";
+type SameAssetPresetStrategy = SameAssetStrategyName;
+const STRATEGIES = ["market-centered", "fair-centered", "cover-both", "historical-average"] as const;
+const COVERAGE_WIDTHS = ["tight", "standard", "wide", "micro"] as const;
 
 const BAND = "text-[10px] tabular-nums text-smoke";
 const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream/70";
@@ -111,6 +115,7 @@ function Headline({ apr, sized, preview, selection, best, others }: {
 export function RangePresetPicker({
   presets, selected, onSelect, minPrice, maxPrice, onMinPrice, onMaxPrice, apr, quotedRange, capitalUsd,
   showCustom = true, unavailable = {}, sameAssetContext, sameAssetStrategy: controlledStrategy, applyStrategy,
+  historyWindow, onHistoryWindow, windowReady, coverageByWidth,
 }: {
   presets: readonly OpenRangeUiPreset[];
   selected: OpenRangePreset;
@@ -133,9 +138,14 @@ export function RangePresetPicker({
   /** Highlight owned by the parent. When set with `applyStrategy`, the parent applies the band. */
   sameAssetStrategy?: SameAssetPresetStrategy;
   applyStrategy?: (strategy: SameAssetPresetStrategy) => void;
+  historyWindow?: HistoryWindow;
+  onHistoryWindow?: (window: HistoryWindow) => void;
+  windowReady?: { "7d": boolean; "30d": boolean };
+  coverageByWidth?: Partial<Record<(typeof COVERAGE_WIDTHS)[number], number>> | null;
 }) {
   const locale = useLocale();
   const copy = OPEN_COPY[locale].picker;
+  const historyCopy = historicalStrategyCopy(locale);
   const served = apr.status === "ready" ? apr.data : null;
   // Re-priced locally for the typed amount (fee share changes with deposit size); ranking is by APR only.
   const data = useMemo(() => {
@@ -202,26 +212,52 @@ export function RangePresetPicker({
               `${sameAssetContext.premiumBps >= 0 ? "+" : "−"}${Math.abs(sameAssetContext.premiumBps).toFixed(1)} bps`,
             )}
           </div>
-          <div className="mt-2 grid grid-cols-3 gap-1.5">
-            {(["market-centered", "fair-centered", "cover-both"] as const).map((strategy) => (
-              <button
-                key={strategy}
-                type="button"
-                onClick={() => handleStrategyChange(strategy)}
-                disabled={selected === "custom"}
-                className={`min-w-0 rounded-lg px-1.5 py-2 text-center text-[11px] leading-tight transition-colors sm:text-xs ${
-                  sameAssetStrategy === strategy
-                    ? "bg-lemon text-ink font-semibold"
-                    : "bg-white/5 text-cream/80 hover:bg-white/10"
-                } ${selected === "custom" ? "opacity-40 cursor-not-allowed" : ""}`}
-                title={copy.strategyExplain[strategy]}
-                data-testid={`same-asset-strategy-${strategy}`}
-              >
-                <div className="whitespace-nowrap font-medium">{copy.strategyLabels[strategy]}</div>
-                <div className="mt-0.5 text-[10px] opacity-80">{copy.strategyExplain[strategy]}</div>
-              </button>
-            ))}
+          <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            {STRATEGIES.map((strategy) => {
+              const label = strategy === "historical-average" ? historyCopy.label : copy.strategyLabels[strategy];
+              const explain = strategy === "historical-average" ? historyCopy.explain : copy.strategyExplain[strategy];
+              const blocked = strategy === "historical-average" && windowReady !== undefined && !windowReady["7d"] && !windowReady["30d"];
+              return (
+                <button
+                  key={strategy}
+                  type="button"
+                  onClick={() => handleStrategyChange(strategy)}
+                  disabled={selected === "custom" || blocked}
+                  className={`min-w-0 rounded-lg px-1.5 py-2 text-center text-[11px] leading-tight transition-colors sm:text-xs ${
+                    sameAssetStrategy === strategy
+                      ? "bg-lemon text-ink font-semibold"
+                      : "bg-white/5 text-cream/80 hover:bg-white/10"
+                  } ${selected === "custom" || blocked ? "opacity-40 cursor-not-allowed" : ""}`}
+                  title={explain}
+                  data-testid={`same-asset-strategy-${strategy}`}
+                >
+                  <div className="whitespace-nowrap font-medium">{label}</div>
+                  <div className="mt-0.5 text-[10px] opacity-80">{explain}</div>
+                </button>
+              );
+            })}
           </div>
+          {onHistoryWindow ? (
+            <div className="mt-1.5 flex gap-1.5" role="group" aria-label={historyCopy.label}>
+              {(["7d", "30d"] as const).map((window) => {
+                const days = window === "30d" ? "30" : "7";
+                const ready = windowReady?.[window] ?? false;
+                const active = sameAssetStrategy === "historical-average" && (historyWindow ?? "7d") === window;
+                return (
+                  <button
+                    key={window}
+                    type="button"
+                    disabled={!ready || selected === "custom"}
+                    onClick={() => onHistoryWindow(window)}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] whitespace-nowrap ${active ? "border-lemon bg-lemon text-ink font-semibold" : "border-white/20 text-cream/80"} disabled:cursor-not-allowed disabled:opacity-40`}
+                    data-testid={`history-window-${window}`}
+                  >
+                    {historyCopy.windowLabel(days)}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </>
       )}
       <div className="mt-2 space-y-2" role="group" aria-label={copy.presetsAria}>
@@ -282,6 +318,20 @@ export function RangePresetPicker({
             <span className={`leading-3 ${BAND}`}>{copy.minMax}</span>
           </button> : null}
         </div>
+        {sameAssetStrategy === "historical-average" && coverageByWidth ? (
+          <div className="space-y-0.5" data-testid="historical-coverage">
+            {COVERAGE_WIDTHS.map((id) => {
+              const share = coverageByWidth[id];
+              if (share === undefined) return null;
+              const days = (historyWindow ?? "7d") === "30d" ? "30" : "7";
+              return (
+                <p key={id} className="text-[11px] leading-4 text-cream/80" data-testid={`historical-coverage-${id}`}>
+                  {preset(id)?.shortLabel ?? id}: {historyCopy.inRangeShare(String(Math.round(share * 100)), days)}
+                </p>
+              );
+            })}
+          </div>
+        ) : null}
         {Object.entries(unavailable).map(([id, reason]) => reason
           ? <p key={id} className="mt-2 text-xs leading-5 text-cream/80">{presets.find((item) => item.id === id)?.shortLabel ?? id}: {OPEN_COPY[locale].reason(reason)}</p> : null)}
       </div>

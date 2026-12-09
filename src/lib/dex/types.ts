@@ -120,14 +120,18 @@ export type DexMeta = {
    * send CLMM ticks as bin ids. Tick venues leave this unset and use the tick band.
    */
   priceBandToUnits?: (input: {
-    strategy: "market-centered" | "fair-centered" | "cover-both";
+    strategy: "market-centered" | "fair-centered" | "cover-both" | "historical-average";
     width: "micro" | "tight" | "standard" | "wide";
     marketPrice: number;
     fairPrice: number;
     step: number;
     decimalsA: number;
     decimalsB: number;
-  }) => { lower: number; upper: number };
+    /** Explicit coverage prices. Bin venues snap these and stay inside the position cap. */
+    priceLower?: number;
+    priceUpper?: number;
+    centerPrice?: number;
+  }) => { lower: number; upper: number; priceLower?: number; priceUpper?: number };
   /**
    * How the shared Add panel presents price movement. Data only: the panel never branches on a DEX id.
    * `priceTolerance` is present only when quote and prepare accept the user's value. `fixedSwapSlippage` is the

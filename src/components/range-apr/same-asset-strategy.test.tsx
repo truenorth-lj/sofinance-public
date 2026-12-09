@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/i18n/locale-context";
 import { RangePresetPicker } from "./range-preset-picker";
 import { OPEN_RANGE_UI_PRESETS } from "@sofinance/engine/open-range-presets";
+import type { HourlyClose } from "@/lib/range-apr/historical-coverage";
 import type { SameAssetPairContext } from "@/lib/range-apr/same-asset-presets";
+import { useSameAssetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
 import { payloadFixture } from "@/lib/range-apr/payload.fixture";
 
 // Mock context for SPCX/SPCXx with ~5.4 bps premium
@@ -319,5 +321,19 @@ describe("Same-asset strategy selection", () => {
     renderAt(12);
     const cover = container.querySelector('[data-testid="same-asset-strategy-cover-both"]') as HTMLButtonElement;
     expect(cover.className).toContain("bg-lemon");
+  });
+
+  it("switches the highlight to historical average when hourly closes arrive, until a click", () => {
+    const now = 1_700_000_000;
+    const closes: HourlyClose[] = Array.from({ length: 80 }, (_, index) => ({ time: now - (index + 1) * 3_600, close: 1 }));
+    function Probe({ history }: { history: readonly HourlyClose[] | null }) {
+      const strategy = useSameAssetStrategy(SPCX_CONTEXT, "standard", () => {}, () => {}, undefined, history);
+      return createElement("div", { "data-testid": "probe", "data-strategy": strategy.sameAssetStrategy });
+    }
+    const strategyOf = () => container.querySelector("[data-testid=probe]")!.getAttribute("data-strategy");
+    act(() => { root.render(createElement(Probe, { history: null })); });
+    expect(strategyOf()).toBe("cover-both");
+    act(() => { root.render(createElement(Probe, { history: closes })); });
+    expect(strategyOf()).toBe("historical-average");
   });
 });

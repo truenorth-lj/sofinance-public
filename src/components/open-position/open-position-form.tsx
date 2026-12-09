@@ -7,6 +7,7 @@ import type { TickRange } from "@/lib/range-apr/selection";
 import { RangePresetPicker } from "../range-apr/range-preset-picker";
 import type { PoolRangeAprState } from "../range-apr/use-pool-range-apr";
 import { OpenPositionChrome, OPEN_POSITION_SUBMIT } from "./open-position-chrome";
+import type { HistoryWindow, SameAssetStrategyName } from "@/lib/range-apr/historical-coverage";
 import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
 
@@ -35,8 +36,12 @@ export type OpenFormRange = {
   showCustom: boolean;
   unavailable?: Partial<Record<OpenRangeUiPreset["id"], string>>;
   sameAssetContext?: { marketPriceBPerA: number; premiumBps: number; tickSpacing: number } | null;
-  sameAssetStrategy?: "market-centered" | "fair-centered" | "cover-both";
-  applyStrategy?: (strategy: "market-centered" | "fair-centered" | "cover-both") => void;
+  sameAssetStrategy?: SameAssetStrategyName;
+  applyStrategy?: (strategy: SameAssetStrategyName) => void;
+  historyWindow?: HistoryWindow;
+  onHistoryWindow?: (window: HistoryWindow) => void;
+  windowReady?: { "7d": boolean; "30d": boolean };
+  coverageByWidth?: Partial<Record<"micro" | "tight" | "standard" | "wide", number>> | null;
 };
 
 /**
@@ -172,6 +177,10 @@ export function OpenPositionFormFields({
           sameAssetContext={range.sameAssetContext}
           sameAssetStrategy={range.sameAssetStrategy}
           applyStrategy={range.applyStrategy}
+          historyWindow={range.historyWindow}
+          onHistoryWindow={range.onHistoryWindow}
+          windowReady={range.windowReady}
+          coverageByWidth={range.coverageByWidth}
         />
       ) : rangeSlot}
 
