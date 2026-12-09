@@ -3,10 +3,10 @@ import { listToolDefinitions, TOOL_ALIASES } from "./tool-definitions";
 import { HTTP_TOOL_NAMES, MCP_TOOL_COUNT } from "./tool-names";
 
 describe("client-side tool names", () => {
-  it("equal the names tools/list serves, in order (17 tools)", () => {
+  it("equal the names tools/list serves, in order (19 tools)", () => {
     expect([...HTTP_TOOL_NAMES]).toEqual(listToolDefinitions("http").map((tool) => tool.name));
     expect(new Set(listToolDefinitions("stdio").map((tool) => tool.name))).toEqual(new Set(HTTP_TOOL_NAMES));
-    expect(MCP_TOOL_COUNT).toBe(17);
+    expect(MCP_TOOL_COUNT).toBe(19);
   });
 
   it("every tool has a non-empty title; aliases are hidden and point at a listed tool", () => {

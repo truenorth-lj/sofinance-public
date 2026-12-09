@@ -46,6 +46,7 @@ export function serverInstructions(): string {
     `No token needed for ${formatToolNames(SNAPSHOT_TOOL_NAMES)}: the listed pools and their 7-day range APR estimates from the site's saved snapshot.`,
     `No token needed for ${formatToolNames(POSITION_READ_TOOL_NAMES)} either: Raydium CLMM positions and wallet assets read on-chain by wallet address or position mint.`,
     "No token needed for tx_status either: the finality of a Solana transaction signature, for wallets that broadcast a prepared transaction themselves.",
+    "No token needed for list_base_stock_pools and suggest_range: Coinbase tokenized-stock pools on Base, and a range from past hourly closes. Fees not guaranteed.",
     "Requests are rate limited per IP (position reads 12 per minute); over a limit answers HTTP 429 with Retry-After.",
     `Every other tool is bound to one wallet and needs Authorization: Bearer <token> from ${mcpSetupUrl()} (connect wallet, Sign to get MCP config; valid 24h).`,
     "Prepare tools return unsigned, simulated transactions and a sign link; nothing moves until the user's wallet signs.",

@@ -218,8 +218,8 @@ describe("protected tools keep their auth", () => {
 
   it("exactly the snapshot reads, the three position reads and tx_status are public, and metadata agrees with dispatch", () => {
     expect((Object.keys(TOOL_DISPATCH) as ToolName[]).filter(isPublicTool).sort()).toEqual([...PUBLIC_TOOL_NAMES].sort());
-    expect([...PUBLIC_TOOL_NAMES].sort()).toEqual(["pool_get_range_apr", "pools_list", "position_get_performance", "position_get_range_status",
-      "positions_list", "tx_status"]);
+    expect([...PUBLIC_TOOL_NAMES].sort()).toEqual(["list_base_stock_pools", "pool_get_range_apr", "pools_list", "position_get_performance", "position_get_range_status",
+      "positions_list", "suggest_range", "tx_status"]);
     expect(protectedTools).toHaveLength(11);
   });
 
@@ -237,7 +237,7 @@ describe("protected tools keep their auth", () => {
 
 describe("tool annotations", () => {
   const READ = ["pools_list", "pool_get_range_apr", "positions_list", "position_get_range_status", "position_get_performance",
-    "lp_add_quote", "lp_compound_quote", "lp_open_quote", "tx_status"];
+    "lp_add_quote", "lp_compound_quote", "lp_open_quote", "tx_status", "list_base_stock_pools", "suggest_range"];
   it.each(["http", "stdio"] as const)("%s: every tool has annotations; reads are readOnly, submits destructive", (surface) => {
     for (const tool of listToolDefinitions(surface)) {
       expect(tool.annotations, tool.name).toBeDefined();

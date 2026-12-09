@@ -17,6 +17,7 @@ const handlers = vi.hoisted(() => ({
   listPositions: vi.fn(), quoteAddLiquidity: vi.fn(), prepareTransaction: vi.fn(), quoteCompound: vi.fn(),
   prepareCompoundTransaction: vi.fn(), submitSignedTransaction: vi.fn(), submitCompoundTransaction: vi.fn(),
   quoteOpenPosition: vi.fn(), prepareOpenPosition: vi.fn(), submitOpenPosition: vi.fn(), txStatus: vi.fn(),
+  listBaseStockPools: vi.fn(), suggestRange: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("./tools", () => handlers);
@@ -26,8 +27,8 @@ import { createMcpServer } from "./create-server";
 const names = Object.keys(VALID_ARGS) as (keyof typeof VALID_ARGS)[];
 const optional = ["position_get_performance", "position_get_range_status"];
 const positionReads = ["positions_list", "position_get_range_status", "position_get_performance"];
-const none = ["pools_list", "pool_get_range_apr", "tx_status", ...positionReads];
-const publicTools = ["pools_list", "pool_get_range_apr", "tx_status", ...positionReads];
+const none = ["pools_list", "pool_get_range_apr", "tx_status", "list_base_stock_pools", "suggest_range", ...positionReads];
+const publicTools = ["pools_list", "pool_get_range_apr", "tx_status", "list_base_stock_pools", "suggest_range", ...positionReads];
 const resultValue = { ok: true, nested: { values: [1, null, "繁體"], omitted: undefined }, signature: "original-signature" };
 let client: Client;
 let server: ReturnType<typeof createMcpServer>;

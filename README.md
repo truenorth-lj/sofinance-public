@@ -189,7 +189,7 @@ Kept on both web API and MCP paths:
 | HMAC permit | Binds message, wallet, selection, amounts, floor, starting state |
 | Re-verify | On submit: permit, on-chain state, re-simulate, then broadcast |
 
-## MCP tools (17)
+## MCP tools (19)
 
 | Tool | Purpose | Key params |
 |------|---------|------------|
@@ -208,10 +208,12 @@ Kept on both web API and MCP paths:
 | `lp_open_submit` | Permit check → re-sim → broadcast (two signers: wallet + NFT mint) | `signedTransaction`, `permit`, `wallet`, full `summary` unchanged |
 | `lp_withdraw_prepare` | Simulated withdrawal + permit + sign link; supports two-stage withdrawal | `wallet`, `positionMint`, `percent` or `targetUSDC`, `receive?`, `outputMint?`, `confirmHighImpact?`; second stage: `stage=swap`, `tx1Signature`, complete `previous` result |
 | `lp_withdraw_submit` | Permit/signature/expiry check → re-sim → broadcast | `wallet`, `signedTransaction`, `permit`, full `summary` unchanged, `confirmHighImpact?` |
+| `list_base_stock_pools` | Coinbase tokenized-stock pools on Base (Aerodrome Slipstream and Uniswap v4): token, venue, pool id, fee tier, TVL, 24h volume. Fees not guaranteed | `token?`, `minTvlUsd?` |
+| `suggest_range` | Tight / Standard / Wide from cached hourly closes (50% / 80% / 95% of US-session hours). Fees not guaranteed | `poolId`, `window?` (`7d` or `30d`), `priceMin?`, `priceMax?` |
 
 Renamed in 0.3.0. The pre-0.3 names (`list_rwa_pairs`, `list_positions`, `quote_open_position`, `prepare_transaction`, `submit_withdraw`, …) still work as hidden aliases: they are not in `tools/list`, run the same tool with the same auth and limits, and add `_meta.deprecated` naming the new tool. Full map: `TOOL_ALIASES` in `src/mcp/tool-definitions.ts`.
 
-No token needed for the read-only tools `pools_list`, `pool_get_range_apr`, `positions_list`, `position_get_range_status`, `position_get_performance` and `tx_status` (any wallet address; a token sent along is ignored). Every other tool needs a wallet-bound Bearer token. `/api/mcp` is rate limited per IP, per server instance: 120 requests/min, 60 `tools/call`/min, 12 position reads/min; over a limit returns HTTP 429, JSON-RPC error `-32029` and `Retry-After: 60`.
+No token needed for the read-only tools `pools_list`, `pool_get_range_apr`, `positions_list`, `position_get_range_status`, `position_get_performance`, `tx_status`, `list_base_stock_pools` and `suggest_range` (any wallet address; a token sent along is ignored). Every other tool needs a wallet-bound Bearer token. `/api/mcp` is rate limited per IP, per server instance: 120 requests/min, 60 `tools/call`/min, 12 position reads/min; over a limit returns HTTP 429, JSON-RPC error `-32029` and `Retry-After: 60`.
 
 ## Quickstart — web
 

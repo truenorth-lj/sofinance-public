@@ -113,6 +113,7 @@ describe("navGroup", () => {
         "/app/rhc": "app",
         "/app/rwa-pairs": "app",
         "/app/sign/[token]": "app",
+        "/base-demo": "marketing",
         "/blog": "marketing",
         "/blog/[slug]": "marketing",
         "/docs": "marketing",

@@ -447,6 +447,32 @@ const TOOL_DEFINITIONS = {
             required: ["signature"],
         },
     },
+    list_base_stock_pools: {
+        name: "list_base_stock_pools",
+        description: "List Coinbase tokenized-stock pools on Base mainnet (Aerodrome Slipstream and Uniswap v4) quoted in USDC, USDT, WETH, ETH or cbBTC. Each row has the token, venue, pool id, fee tier, TVL and 24h volume (labelled 24h). A pool is included only when GeckoTerminal's coingecko id is a Coinbase tokenized stock and, when the Base read succeeds, the on-chain symbol matches. Fees not guaranteed. Read-only. No wallet or token needed.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                token: { type: "string", description: "Optional ticker filter, e.g. NVDAc" },
+                minTvlUsd: { type: "number", description: "Minimum TVL in USD. Default 1000" },
+            },
+            required: [],
+        },
+    },
+    suggest_range: {
+        name: "suggest_range",
+        description: "Suggest a price range for one verified Base stock pool from cached hourly closes. Tight, Standard and Wide cover 50%, 80% and 95% of US-session closes over 7d (default) or 30d. The label reads \"In range X% of past 7 days\" (or 30 days). US market off-hours and stale Chainlink NAV hours are excluded and counted. Optional priceMin and priceMax return that custom range's coverage. Fees not guaranteed. Read-only. No wallet or token needed. A range from past closes, not a promise of future fees.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                poolId: { type: "string", description: "Pool address or 32-byte Uniswap v4 pool id from list_base_stock_pools" },
+                window: { type: "string", enum: ["7d", "30d"], default: "7d", description: "Hourly-close window. Default 7d" },
+                priceMin: { type: "number", description: "Custom range lower price, quote per 1 base. Set with priceMax" },
+                priceMax: { type: "number", description: "Custom range upper price, quote per 1 base. Set with priceMin" },
+            },
+            required: ["poolId"],
+        },
+    },
 } satisfies Record<string, Tool>;
 export type ToolName = keyof typeof TOOL_DEFINITIONS;
 type ToolAnnotations = NonNullable<Tool["annotations"]>;
@@ -477,13 +503,15 @@ const TOOL_ANNOTATIONS = {
     lp_open_submit: SUBMIT,
     lp_withdraw_submit: SUBMIT,
     tx_status: CHAIN_READ,
+    list_base_stock_pools: CHAIN_READ,
+    suggest_range: CHAIN_READ,
 } as const satisfies Record<ToolName, ToolAnnotations>;
 /** Read-only tools over the site's saved pool snapshot (no wallet, no chain call). */
 export const SNAPSHOT_TOOL_NAMES = ["pools_list", "pool_get_range_apr"] as const satisfies readonly ToolName[];
 /** Tools the remote server answers without a bearer token. Mirrors dispatch `access`. */
 /** Chain reads by wallet address or position mint: public on-chain data, like the site's portfolio. */
 export const POSITION_READ_TOOL_NAMES = ["positions_list", "position_get_range_status", "position_get_performance"] as const satisfies readonly ToolName[];
-export const PUBLIC_TOOL_NAMES = [...SNAPSHOT_TOOL_NAMES, ...POSITION_READ_TOOL_NAMES, "tx_status"] as const satisfies readonly ToolName[];
+export const PUBLIC_TOOL_NAMES = [...SNAPSHOT_TOOL_NAMES, ...POSITION_READ_TOOL_NAMES, "tx_status", "list_base_stock_pools", "suggest_range"] as const satisfies readonly ToolName[];
 /** "a", "a and b", "a, b and c". */
 export function formatToolNames(names: readonly string[]): string {
     return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -507,6 +535,8 @@ const TOOL_TITLES = {
     lp_withdraw_prepare: "Prepare withdrawal",
     lp_withdraw_submit: "Submit withdrawal",
     tx_status: "Transaction status",
+    list_base_stock_pools: "List Base stock pools",
+    suggest_range: "Suggest a stock range",
 } as const satisfies Record<ToolName, string>;
 /**
  * Pre-0.3 names (PR-5 rename). Still callable as hidden aliases: not in tools/list, resolved to the new tool by
@@ -532,7 +562,7 @@ export const TOOL_ALIASES = {
     submit_withdraw: "lp_withdraw_submit",
 } as const satisfies Record<string, ToolName>;
 export type McpSurface = "http" | "stdio";
-const HTTP_ORDER = ["lp_withdraw_prepare", "lp_withdraw_submit", "position_get_performance", "position_get_range_status", "pools_list", "pool_get_range_apr", "positions_list", "lp_add_quote", "lp_add_prepare", "lp_compound_quote", "lp_compound_prepare", "lp_add_submit", "lp_compound_submit", "lp_open_quote", "lp_open_prepare", "lp_open_submit", "tx_status"] as const satisfies readonly ToolName[];
+const HTTP_ORDER = ["lp_withdraw_prepare", "lp_withdraw_submit", "position_get_performance", "position_get_range_status", "pools_list", "pool_get_range_apr", "positions_list", "lp_add_quote", "lp_add_prepare", "lp_compound_quote", "lp_compound_prepare", "lp_add_submit", "lp_compound_submit", "lp_open_quote", "lp_open_prepare", "lp_open_submit", "tx_status", "list_base_stock_pools", "suggest_range"] as const satisfies readonly ToolName[];
 const STDIO_ORDER: readonly ToolName[] = [
     ...HTTP_ORDER.filter(name => name !== "lp_compound_submit"),
     "lp_compound_submit",

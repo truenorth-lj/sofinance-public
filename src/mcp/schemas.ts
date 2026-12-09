@@ -166,3 +166,19 @@ export const txStatusSchema = z.object({
   commitment: z.enum(["confirmed", "finalized"]).default("confirmed"),
 });
 export type TxStatusInput = z.infer<typeof txStatusSchema>;
+
+const basePoolIdSchema = z.string().trim().regex(/^0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/, "Pool id must be a 0x address or a 32-byte id");
+
+export const listBaseStockPoolsSchema = z.object({
+  token: z.string().trim().min(1).max(32).optional().describe("Optional ticker filter, e.g. NVDAc"),
+  minTvlUsd: z.number().nonnegative().max(1_000_000_000).optional().describe("Minimum TVL in USD. Default 1000"),
+});
+export type ListBaseStockPoolsInput = z.infer<typeof listBaseStockPoolsSchema>;
+
+export const suggestRangeSchema = z.object({
+  poolId: basePoolIdSchema.describe("Pool address or 32-byte Uniswap v4 pool id from list_base_stock_pools"),
+  window: z.enum(["7d", "30d"]).default("7d").describe("Hourly-close window. Default 7d"),
+  priceMin: z.number().positive().optional().describe("Custom range lower price, quote per 1 base. Set with priceMax"),
+  priceMax: z.number().positive().optional().describe("Custom range upper price, quote per 1 base. Set with priceMin"),
+});
+export type SuggestRangeInput = z.infer<typeof suggestRangeSchema>;

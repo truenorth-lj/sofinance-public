@@ -12,6 +12,7 @@ vi.mock("@/mcp/tools", () => Object.fromEntries([
   "listPositions", "quoteAddLiquidity", "prepareTransaction", "quoteCompound", "prepareCompoundTransaction",
   "submitSignedTransaction", "submitCompoundTransaction", "listRwaPairs", "getPositionPerformance",
   "getPositionRangeStatus", "quoteOpenPosition", "prepareOpenPosition", "submitOpenPosition", "prepareWithdraw", "submitWithdrawTransaction", "getPoolRangeApr", "txStatus",
+  "listBaseStockPools", "suggestRange",
 ].map((name) => [name, vi.fn()])));
 
 import { NextRequest } from "next/server";
@@ -63,8 +64,9 @@ const EXPECTED_TOOL_NAMES = [
   "position_get_performance", "position_get_range_status", "pools_list", "pool_get_range_apr", "positions_list",
   "lp_add_quote", "lp_add_prepare", "lp_compound_quote", "lp_compound_prepare",
   "lp_add_submit", "lp_compound_submit", "lp_open_quote", "lp_open_prepare", "lp_open_submit", "tx_status",
+  "list_base_stock_pools", "suggest_range",
 ];
-const PUBLIC_TOOLS = ["pools_list", "pool_get_range_apr", "positions_list", "position_get_range_status", "position_get_performance", "tx_status"];
+const PUBLIC_TOOLS = ["pools_list", "pool_get_range_apr", "positions_list", "position_get_range_status", "position_get_performance", "tx_status", "list_base_stock_pools", "suggest_range"];
 const POSITION_READS = ["positions_list", "position_get_range_status", "position_get_performance"];
 
 describe("removed tools", () => {
@@ -72,7 +74,7 @@ describe("removed tools", () => {
     const { json } = await send({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     const names = json.result.tools.map((tool: { name: string }) => tool.name);
     expect(names).not.toContain("get_pool_activity");
-    expect(names).toHaveLength(17);
+    expect(names).toHaveLength(19);
     const call = await callTool("get_pool_activity", { poolId: pool });
     expect(call.json.result.isError).toBe(true);
     expect(call.json.result.content[0].text).toContain("Unknown tool: get_pool_activity");
@@ -80,7 +82,7 @@ describe("removed tools", () => {
 });
 
 describe("tools/list wire contract", () => {
-  it("lists exactly the 17 tools in the current order, without authentication", async () => {
+  it("lists exactly the 19 tools in the current order, without authentication", async () => {
     const { response, json } = await send({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     expect(response.status).toBe(200);
     expect(json).toMatchObject({ jsonrpc: "2.0", id: 1 });
@@ -111,6 +113,8 @@ describe("tools/list wire contract", () => {
     lp_compound_submit: "submitCompoundTransactionSchema", lp_open_quote: "quoteOpenPositionSchema",
     lp_open_prepare: "prepareOpenPositionSchema", lp_open_submit: "submitOpenPositionSchema",
     tx_status: "txStatusSchema",
+    list_base_stock_pools: "listBaseStockPoolsSchema",
+    suggest_range: "suggestRangeSchema",
   };
   it("the hand-written JSON schemas list the same properties and required fields as the zod schemas that actually validate calls", async () => {
     const { json } = await send({ jsonrpc: "2.0", id: 1, method: "tools/list" });
@@ -327,6 +331,8 @@ const VALID_ARGS: Record<string, unknown> = {
   pools_list: {},
   pool_get_range_apr: { poolId: pool },
   tx_status: { signature: "1".repeat(64) },
+  list_base_stock_pools: {},
+  suggest_range: { poolId: `0x${"ab".repeat(20)}` },
 };
 const IMPLEMENTATION: Record<string, string> = {
   lp_withdraw_prepare:"prepareWithdraw",lp_withdraw_submit:"submitWithdrawTransaction",
@@ -336,11 +342,12 @@ const IMPLEMENTATION: Record<string, string> = {
   lp_open_quote: "quoteOpenPosition", lp_open_prepare: "prepareOpenPosition", lp_open_submit: "submitOpenPosition",
   position_get_performance: "getPositionPerformance", position_get_range_status: "getPositionRangeStatus",
   pools_list: "listRwaPairs", pool_get_range_apr: "getPoolRangeApr", tx_status: "txStatus",
+  list_base_stock_pools: "listBaseStockPools", suggest_range: "suggestRange",
 };
 const WALLET_REQUIRED = EXPECTED_TOOL_NAMES.filter((name) => !PUBLIC_TOOLS.includes(name));
 
 describe("tools/call dispatch and wallet binding", () => {
-  it("covers all 17 tools", () => {
+  it("covers all 19 tools", () => {
     expect(Object.keys(VALID_ARGS).sort()).toEqual([...EXPECTED_TOOL_NAMES].sort());
     expect(Object.keys(IMPLEMENTATION).sort()).toEqual([...EXPECTED_TOOL_NAMES].sort());
   });

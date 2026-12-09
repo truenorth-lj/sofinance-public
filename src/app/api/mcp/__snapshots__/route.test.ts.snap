@@ -859,6 +859,71 @@ exports[`tools/list wire contract > matches the golden snapshot (names, descript
       "name": "tx_status",
       "title": "Transaction status",
     },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true,
+      },
+      "description": "List Coinbase tokenized-stock pools on Base mainnet (Aerodrome Slipstream and Uniswap v4) quoted in USDC, USDT, WETH, ETH or cbBTC. Each row has the token, venue, pool id, fee tier, TVL and 24h volume (labelled 24h). A pool is included only when GeckoTerminal's coingecko id is a Coinbase tokenized stock and, when the Base read succeeds, the on-chain symbol matches. Fees not guaranteed. Read-only. No wallet or token needed.",
+      "inputSchema": {
+        "properties": {
+          "minTvlUsd": {
+            "description": "Minimum TVL in USD. Default 1000",
+            "type": "number",
+          },
+          "token": {
+            "description": "Optional ticker filter, e.g. NVDAc",
+            "type": "string",
+          },
+        },
+        "required": [],
+        "type": "object",
+      },
+      "name": "list_base_stock_pools",
+      "title": "List Base stock pools",
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true,
+      },
+      "description": "Suggest a price range for one verified Base stock pool from cached hourly closes. Tight, Standard and Wide cover 50%, 80% and 95% of US-session closes over 7d (default) or 30d. The label reads "In range X% of past 7 days" (or 30 days). US market off-hours and stale Chainlink NAV hours are excluded and counted. Optional priceMin and priceMax return that custom range's coverage. Fees not guaranteed. Read-only. No wallet or token needed. A range from past closes, not a promise of future fees.",
+      "inputSchema": {
+        "properties": {
+          "poolId": {
+            "description": "Pool address or 32-byte Uniswap v4 pool id from list_base_stock_pools",
+            "type": "string",
+          },
+          "priceMax": {
+            "description": "Custom range upper price, quote per 1 base. Set with priceMin",
+            "type": "number",
+          },
+          "priceMin": {
+            "description": "Custom range lower price, quote per 1 base. Set with priceMax",
+            "type": "number",
+          },
+          "window": {
+            "default": "7d",
+            "description": "Hourly-close window. Default 7d",
+            "enum": [
+              "7d",
+              "30d",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "poolId",
+        ],
+        "type": "object",
+      },
+      "name": "suggest_range",
+      "title": "Suggest a stock range",
+    },
   ],
 }
 `;

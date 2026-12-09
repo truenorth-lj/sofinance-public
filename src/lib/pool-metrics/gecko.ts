@@ -9,7 +9,7 @@ import { chainAddressKey } from "@/lib/dex/address-key";
  * call at a time per instance, spaced apart, and a cooldown after a 429 (see `throttle-gate.ts`). A 429 seen on
  * any path cools every path down.
  */
-export type GeckoNetwork = "solana" | "robinhood";
+export type GeckoNetwork = "solana" | "robinhood" | "base";
 
 const GECKO_TERMINAL_API = "https://api.geckoterminal.com/api/v2";
 
@@ -20,6 +20,22 @@ export const geckoPoolsUrl = (network: GeckoNetwork) => `${GECKO_TERMINAL_API}/n
 export function geckoOhlcvUrl(network: GeckoNetwork, poolId: string, timeframe: "day" | "hour", query: { limit: number; currency: "usd" | "token" }): string {
   const id = chainAddressKey(network, poolId);
   return `${geckoPoolsUrl(network)}/${encodeURIComponent(id)}/ohlcv/${timeframe}?aggregate=1&limit=${query.limit}&currency=${query.currency}`;
+}
+
+/** One page of pools on a GeckoTerminal DEX, with token records included. */
+export function geckoDexPoolsUrl(network: GeckoNetwork, dexId: string, page: number): string {
+  return `${GECKO_TERMINAL_API}/networks/${network}/dexes/${encodeURIComponent(dexId)}/pools?include=base_token%2Cquote_token&page=${page}`;
+}
+
+/** Pool search on one network, with token records included. */
+export function geckoSearchPoolsUrl(network: GeckoNetwork, query: string): string {
+  return `${GECKO_TERMINAL_API}/search/pools?query=${encodeURIComponent(query)}&network=${network}&include=base_token%2Cquote_token`;
+}
+
+/** One pool, with its tokens and DEX included. Pool ids are lowercased on EVM networks. */
+export function geckoPoolUrl(network: GeckoNetwork, poolId: string): string {
+  const id = chainAddressKey(network, poolId);
+  return `${geckoPoolsUrl(network)}/${encodeURIComponent(id)}?include=base_token%2Cquote_token%2Cdex`;
 }
 
 /** Page / API requests (one call at a time, refused during a cooldown so a page never waits on a 429). */
