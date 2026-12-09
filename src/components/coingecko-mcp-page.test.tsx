@@ -47,13 +47,15 @@ describe("/mcp intro", () => {
     const how = text.indexOf("How it works");
     const tools = text.indexOf("Sixteen tools on the agent path.");
     const install = text.indexOf("For Claude Code and Cursor.");
+    const code = text.indexOf("Where the code is");
     const cta = text.indexOf("From an agent, or in the app");
     expect(hero).toBeGreaterThanOrEqual(0);
     expect(why).toBeGreaterThan(hero);
     expect(how).toBeGreaterThan(why);
     expect(tools).toBeGreaterThan(how);
     expect(install).toBeGreaterThan(tools);
-    expect(cta).toBeGreaterThan(install);
+    expect(code).toBeGreaterThan(install);
+    expect(cta).toBeGreaterThan(code);
     expect(text).toContain("An MCP server that lets an AI agent read CoinGecko on-chain data, pick a Solana same-stock pool, and open, add to, reduce and close an LP position, USDC in and USDC out.");
     expect(text).toContain("partial MCP that could read data and prepare transactions");
     expect(text).toContain("From 1 December 2026 the SoFinance team built the full agent path");
@@ -97,6 +99,19 @@ describe("/mcp intro", () => {
     expect(zhHtml).toContain('href="/app"');
     expect(zhHtml).not.toContain('href="/zh-hans/app');
     expect(zhHtml).toContain('href="/zh-hans/mcp"');
+  });
+
+  it("says the code is on GitHub and links the repo that contains this server", () => {
+    expect(visible(enHtml)).toContain("Where the code is");
+    expect(visible(enHtml)).toContain("The code is on GitHub.");
+    expect(visible(zhHtml)).toContain("代码在哪里");
+    expect(visible(zhHtml)).toContain("代码在 GitHub 上。");
+    for (const html of [enHtml, zhHtml]) {
+      const section = html.slice(html.indexOf('id="mcp-code-title"'), html.indexOf('id="mcp-cta-title"'));
+      expect(section).toContain(`href="${COINGECKO_MCP_REPO_URL}"`);
+      expect(section).toContain('rel="noopener noreferrer"');
+      expect(section.toLowerCase()).not.toContain("open source");
+    }
   });
 
   it("credits GeckoTerminal next to the market step and skips the fee line when no APR number is shown", () => {

@@ -145,6 +145,13 @@ export function CoingeckoMcpPage({ locale }: { locale: Locale }) {
           </p>
         </InkCard>
 
+        <InkCard className="mt-3" aria-labelledby="mcp-code-title" data-testid="mcp-code">
+          <h2 id="mcp-code-title" className="text-lg font-semibold tracking-[-0.02em] text-cream">{t("codeTitle")}</h2>
+          <p className="mt-3 text-sm leading-7 text-cream/85">
+            <a href={COINGECKO_MCP_REPO_URL} {...EXTERNAL_LINK_PROPS} className="text-cream underline underline-offset-2">{t("codeBody")}</a>
+          </p>
+        </InkCard>
+
         <InkCard className="mt-3" aria-labelledby="mcp-cta-title">
           <h2 id="mcp-cta-title" className="text-lg font-semibold tracking-[-0.02em] text-cream">{t("ctaTitle")}</h2>
           <p className="mt-3 text-sm leading-7 text-cream/85">{t("ctaBody")}</p>

@@ -34,6 +34,8 @@
   "installTokenBefore": "Position reads and check_tx_status call the SoFinance app with no token. Open, add, reduce and close need a token from the ",
   "installTokenLink": "AI agents page",
   "installTokenAfter": ". Connect a wallet there and sign. This server never accepts a private key.",
+  "codeTitle": "Where the code is",
+  "codeBody": "The code is on GitHub.",
   "copy": "Copy",
   "copied": "Copied",
   "ctaTitle": "From an agent, or in the app",

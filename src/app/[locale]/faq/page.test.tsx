@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { FAQ_ITEMS, FAQ_SECTIONS } from "@/lib/faq";
+import { englishCopyViolations } from "@/i18n/lint/copy-rules";
+import { FAQ_COMPOUND_REBALANCE, FAQ_ITEMS, FAQ_SECTIONS } from "@/lib/faq";
 import { DEFAULT_SWAP_FEE_BPS } from "@sofinance/engine/swap/fee";
 import { OPEN_FEE_BPS } from "@sofinance/engine/protocols/uniswap-v4/open-constants";
 import { RHC_EXPLORER_TX } from "@/lib/dex/uniswap-v4-rhc/wallet/open-execute";
@@ -82,6 +83,11 @@ describe("/faq", () => {
   it("makes no issuer-controls / freezing claim in the answers or the FAQPage JSON-LD", () => {
     const text = JSON.stringify(jsonLd) + FAQ_ITEMS.map((item) => item.answer).join(" ");
     expect(text).not.toMatch(/issuer controls|freezing|freeze/i);
+  });
+
+  it("keeps the compound question on the shared FAQ source and the copy-rules linter", () => {
+    expect(FAQ_ITEMS).toContain(FAQ_COMPOUND_REBALANCE);
+    expect(englishCopyViolations(`${FAQ_COMPOUND_REBALANCE.question} ${FAQ_COMPOUND_REBALANCE.answer}`)).toEqual([]);
   });
 
   it("is a static page", () => {
