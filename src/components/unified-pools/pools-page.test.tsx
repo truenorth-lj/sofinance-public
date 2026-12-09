@@ -4,7 +4,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const seen = vi.hoisted(() => ({ openRhc: null as null | ((r: { pool: unknown }) => void), deepLink: [] as (string | undefined)[], deepLinkCalc: [] as (string | undefined)[], initialQuery: [] as (string | undefined)[],
+const seen = vi.hoisted(() => ({ openRhc: null as null | ((r: { pool: unknown }) => void), deepLink: [] as (string | undefined)[], deepLinkCalc: [] as (string | undefined)[], initialQuery: [] as (string | undefined)[], snapshotApr: [] as unknown[],
   panel: vi.fn<(props: Record<string, unknown>) => void>() }));
 vi.mock("../ink", () => ({
   InkShell: ({ children }: { children: unknown }) => createElement("main", null, children as never),
@@ -13,7 +13,8 @@ vi.mock("../site-header", () => ({ SiteHeader: () => null }));
 vi.mock("../site-footer", () => ({ SiteFooter: () => null }));
 vi.mock("../wallet-connection", () => ({ useWalletConnection: () => ({ address: null, connected: false, connect: vi.fn(), disconnect: vi.fn() }) }));
 vi.mock("./unified-pools-panel", () => ({
-  UnifiedPoolsPanel: (props: { onOpenRhc: (r: { pool: unknown }) => void; deepLinkPool?: string; deepLinkCalc?: string; initialQuery?: string }) => {
+  UnifiedPoolsPanel: (props: { onOpenRhc: (r: { pool: unknown }) => void; deepLinkPool?: string; deepLinkCalc?: string; initialQuery?: string; snapshotApr?: unknown }) => {
+    seen.snapshotApr.push(props.snapshotApr);
     seen.openRhc = props.onOpenRhc; seen.deepLink.push(props.deepLinkPool); seen.deepLinkCalc.push(props.deepLinkCalc); seen.initialQuery.push(props.initialQuery); return createElement("section", { id: "pools" });
   },
 }));
@@ -35,7 +36,7 @@ let container: HTMLDivElement; let root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
-  seen.openRhc = null; seen.deepLink = []; seen.deepLinkCalc = []; seen.initialQuery = []; seen.panel.mockReset();
+  seen.openRhc = null; seen.deepLink = []; seen.deepLinkCalc = []; seen.initialQuery = []; seen.snapshotApr = []; seen.panel.mockReset();
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 
@@ -59,6 +60,13 @@ describe("PoolsPage (/pools)", () => {
     await act(async () => { root.render(createElement(EvmWalletProvider, { enabled: false, session: createEvmSession({ discover }) },
       createElement(PoolsPage, { flags: { orca: false, meteora: false, rhc: true }, rhcSigningEnabled: true, initialQuery: "tesla" }))); });
     expect(seen.initialQuery.at(-1)).toBe("tesla");
+  });
+
+  it("passes the server snapshot's APRs through to the pool list", async () => {
+    const snapshotApr = { "solana:spcx-byreal": 21.92 };
+    await act(async () => { root.render(createElement(EvmWalletProvider, { enabled: false, session: createEvmSession({ discover }) },
+      createElement(PoolsPage, { flags: { orca: false, meteora: false, rhc: true }, rhcSigningEnabled: true, snapshotApr }))); });
+    expect(seen.snapshotApr.at(-1)).toBe(snapshotApr);
   });
 
   it("passes a calc deep link through to the pool list", async () => {

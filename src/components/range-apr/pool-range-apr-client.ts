@@ -3,6 +3,7 @@ export type { RangeAprProtocol, RangeAprOptions } from "@/lib/dex/client";
 import { AsyncCache } from "@/lib/async-cache";
 import { createConcurrencyLimit } from "@/lib/concurrency-limit";
 import type { PoolRangeAprPayload } from "@/lib/range-apr/types";
+import { RANGE_APR_FAILURE_TTL_MS } from "@/lib/range-apr/retry-policy";
 
 /**
  * Browser fetcher for `/api/pool-range-apr`. Every consumer (pair cards and the Create position
@@ -14,7 +15,7 @@ let cacheEpoch = 0;
 /** A degraded payload (no estimates) is kept only briefly so the next ask hits the server again. */
 const DEGRADED_TTL_MS = 8_000;
 const cache = new AsyncCache<PoolRangeAprPayload>({
-  ttlMs: 60_000, failureTtlMs: 10_000, ttlFor: (payload) => (payload.sample.degraded ? DEGRADED_TTL_MS : 60_000),
+  ttlMs: 60_000, failureTtlMs: RANGE_APR_FAILURE_TTL_MS, ttlFor: (payload) => (payload.sample.degraded ? DEGRADED_TTL_MS : 60_000),
 });
 
 /**

@@ -7,6 +7,7 @@ import { UNIV4_RHC_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/uniswap
 import type { UnifiedPool } from "@/lib/unified-pools/model";
 import { CARD_RANGE_APR_7D_HELP } from "@/lib/apr-labels/copy";
 import type { Apr7dState } from "./use-pools-apr7d";
+import { snapshotAprState } from "@/lib/unified-pools/apr7d";
 import { UnifiedPoolsPanel, type UnifiedPoolFlags } from "./unified-pools-panel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   registryModal: vi.fn(),
   calc: vi.fn(),
   openOverride: null as null | { supported: false; reason: string },
+  snapshotApr: undefined as unknown,
   planOverride: null as null | { supported: false; reason: string },
 }));
 vi.mock("@/lib/dex/descriptor-registry", async (importOriginal) => {
@@ -38,8 +40,8 @@ vi.mock("@/lib/dex/client", async (importOriginal) => {
   return { ...actual, dexDescriptors };
 });
 vi.mock("./use-pools-apr7d", () => ({
-  usePoolsApr7d: (pools: UnifiedPool[]) => Object.fromEntries(pools.map((pool): [string, Apr7dState] => [pool.key,
-    mocks.state[pool.poolAddress] ?? (pool.poolAddress in mocks.apr ? { status: "ready", aprPct: mocks.apr[pool.poolAddress]!, rangeLabel: "Standard", lowConfidence: false, avgDailyVolumeUsd: null, days: 7 } : { status: "missing", reason: "No 7-day estimate" })])),
+  usePoolsApr7d: (pools: UnifiedPool[], _refreshKey?: number, _rwaListKeys?: unknown, snapshotApr?: unknown) => (mocks.snapshotApr = snapshotApr, Object.fromEntries(pools.map((pool): [string, Apr7dState] => [pool.key,
+    mocks.state[pool.poolAddress] ?? (pool.poolAddress in mocks.apr ? { status: "ready", aprPct: mocks.apr[pool.poolAddress]!, rangeLabel: "Standard", lowConfidence: false, avgDailyVolumeUsd: null, days: 7 } : { status: "missing", reason: "No 7-day estimate" })]))),
 }));
 vi.mock("../wallet-connection", () => ({ useWalletConnection: () => ({ connected: mocks.connected, connect: mocks.connect }) }));
 vi.mock("./registry-open-modal", () => ({ RegistryOpenModal: (props: { pool: { poolAddress: string }; descriptor: { id: string } }) => {
@@ -68,6 +70,7 @@ beforeEach(() => {
   mocks.apr = { spcxA: 40, spcxB: 12, tsla: 20 };
   mocks.connected = false;
   mocks.state = {};
+  mocks.snapshotApr = undefined;
   mocks.icons = undefined;
   mocks.planOverride = null;
   mocks.openOverride = null;
@@ -93,8 +96,8 @@ afterEach(() => {
 });
 
 const PROD: UnifiedPoolFlags = { orca: false, meteora: false, rhc: true };
-async function render(flags: UnifiedPoolFlags = PROD, props: { deepLinkPool?: string; deepLinkCalc?: string; initialQuery?: string; onOpenRhc?: (r: unknown) => void } = {}) {
-  await act(async () => { root.render(createElement(UnifiedPoolsPanel, { flags, onOpenRhc: props.onOpenRhc ?? vi.fn(), deepLinkPool: props.deepLinkPool, deepLinkCalc: props.deepLinkCalc, initialQuery: props.initialQuery })); });
+async function render(flags: UnifiedPoolFlags = PROD, props: { deepLinkPool?: string; deepLinkCalc?: string; initialQuery?: string; onOpenRhc?: (r: unknown) => void; snapshotApr?: Record<string, number> } = {}) {
+  await act(async () => { root.render(createElement(UnifiedPoolsPanel, { flags, onOpenRhc: props.onOpenRhc ?? vi.fn(), deepLinkPool: props.deepLinkPool, deepLinkCalc: props.deepLinkCalc, initialQuery: props.initialQuery, snapshotApr: props.snapshotApr })); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
 }
 const shown = () => [...container.querySelectorAll("[data-pool]")].map((el) => el.getAttribute("data-pool"));
@@ -432,6 +435,22 @@ describe("UnifiedPoolsPanel cards (the RWA pairs card fields)", () => {
     const row = container.querySelector("[data-testid=pools-table] tr[data-pool='solana:spcxA']")!;
     expect(row.querySelector("[data-testid=apr7d]")!.textContent).toBe("Too new");
     expect(row.querySelector("[data-testid=apr24h]")).toBeNull();
+  });
+
+  it("hands the server snapshot's APRs to the APR hook, and a snapshot-sourced number shows with the range left blank", async () => {
+    const snapshotApr = { "solana:spcxA": 21.92 };
+    mocks.state = { spcxA: snapshotAprState(21.92) };
+    await render(PROD, { snapshotApr });
+    expect(mocks.snapshotApr).toBe(snapshotApr);
+    const spcx = card("solana:spcxA");
+    expect(spcx.querySelector("[data-testid=apr7d]")!.textContent).toBe("21.92%");
+    expect(spcx.querySelector("[data-testid=apr7d]")!.getAttribute("data-apr-status")).toBe("ready");
+    // No range to name yet: a dash, not an empty coloured pill.
+    const range = spcx.querySelector("[data-testid=highest-range]")!;
+    expect(range.textContent).toBe("—");
+    expect(range.className).not.toMatch(/bg-lilac/);
+    // A snapshot number is not a live estimate: labelled "Data delayed".
+    expect(spcx.querySelector("[data-testid=apr-delayed]")!.textContent).toBe("Data delayed");
   });
 
   it("shows the highest range next to its 7d APR, and a delayed note with no Updated time", async () => {

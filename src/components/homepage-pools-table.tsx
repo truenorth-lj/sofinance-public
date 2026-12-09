@@ -148,8 +148,8 @@ export function useHomepagePools(initial?: HomepagePoolsSnapshot | null): Homepa
   // comes from `/api/rwa-pairs`, so its Meteora pools read their saved APR snapshot.
   const all = useMemo(() => pools ?? [], [pools]);
   const rwaListKeys = useMemo(() => new Set(all.filter((pool) => pool.chain === "solana").map((pool) => pool.key)), [all]);
-  const apr = usePoolsApr7d(all, 0, rwaListKeys);
   const serverApr = initial?.apr7d;
+  const apr = usePoolsApr7d(all, 0, rwaListKeys, serverApr);
   // Until a pool's estimate loads on the client, the server snapshot's value ranks it (and is printed in the top-5
   // block), so the server HTML and the first client render list the same pools, in the same order, with the same numbers.
   const apr7d = useCallback((pool: UnifiedPool) => {

@@ -7,6 +7,7 @@ vi.mock("./range-apr/onchain-liquidity", () => ({ readOnchainPoolLiquidity: read
 
 import { clearPoolRangeAprCache, fetchPoolRangeApr, RANGE_APR_ASSUMPTIONS } from "./pool-range-apr";
 import { ThrottleGate } from "./range-apr/throttle-gate";
+import { summarizeApr7d } from "@/lib/unified-pools/apr7d";
 import { createCronGeckoGate } from "./pool-metrics/gecko";
 
 const NO_WAIT = { sleep: async (ms: number) => { void ms; } };
@@ -243,10 +244,56 @@ describe("fetchPoolRangeApr", () => {
     expect(good.sample.priceHistoryStale).toBeUndefined();
     expect(soon.sample.issues.some((issue) => /using price history cached 60 min ago/.test(issue))).toBe(true);
     expect(soon.presets.map((preset) => preset.estimate.status)).toEqual(good.presets.map((preset) => preset.estimate.status));
+    // Labelled "Data delayed" on the card, timed at the good read (the earlier fetch).
+    expect(summarizeApr7d(soon, "raydium-clmm", (NOW + 3_600) * 1000).freshness)
+      .toEqual({ snapshotAt: new Date(NOW * 1000).toISOString(), delayed: true });
     const day2 = await fetchPoolRangeApr(POOL, { fetcher: broken, nowSeconds: NOW + 47 * 3_600, retry: NO_WAIT, gate: gate(), bypassCache: true });
     expect(day2.sample).toMatchObject({ degraded: false, priceHistoryStale: true }); // saved history is usable up to 48h
     const later = await fetchPoolRangeApr(POOL, { fetcher: broken, nowSeconds: NOW + 49 * 3_600, retry: NO_WAIT, gate: gate(), bypassCache: true });
     expect(later.sample.degraded).toBe(true);
+  });
+
+  it("serves the last good profile, marked delayed, when pool economics fail later (every venue), but not past the bound", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const good = await fetchPoolRangeApr(POOL, { fetcher: fetcher().impl, nowSeconds: NOW, retry: NO_WAIT, gate: gate(), bypassCache: true });
+      const noEconomics = fetcher({ ids: null }).impl;
+      const soon = await fetchPoolRangeApr(POOL, { fetcher: noEconomics, nowSeconds: NOW + 1_800, retry: NO_WAIT, gate: gate(), bypassCache: true });
+      expect(soon.sample).toMatchObject({ degraded: false, occupancySource: "hourly-candles", priceHistoryStale: true });
+      expect(soon.sample.issues.some((issue) => /pool data unavailable now; using the profile cached 30 min ago/.test(issue))).toBe(true);
+      expect(soon.pool).toEqual(good.pool);
+      expect(soon.presets.map((preset) => preset.estimate)).toEqual(good.presets.map((preset) => preset.estimate));
+      expect(summarizeApr7d(soon, "raydium-clmm", (NOW + 1_800) * 1000).freshness)
+        .toEqual({ snapshotAt: new Date(NOW * 1000).toISOString(), delayed: true });
+      expect(log).toHaveBeenCalledWith("Range APR: pool data unavailable, serving the last good profile", expect.anything());
+      const hours5 = await fetchPoolRangeApr(POOL, { fetcher: noEconomics, nowSeconds: NOW + 5 * 3_600, retry: NO_WAIT, gate: gate(), bypassCache: true });
+      expect(hours5.sample.priceHistoryStale).toBe(true);
+      await expect(fetchPoolRangeApr(POOL, { fetcher: noEconomics, nowSeconds: NOW + 7 * 3_600, retry: NO_WAIT, gate: gate(), bypassCache: true }))
+        .rejects.toThrow(/economics unavailable/i);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("a stand-in for failed economics is re-checked after 15 s, not kept for the 30 minute TTL", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const ask = (f: ReturnType<typeof fetcher>, seconds: number) => {
+        vi.setSystemTime(new Date(seconds * 1000));
+        return fetchPoolRangeApr(POOL, { fetcher: f.impl, nowSeconds: seconds, retry: NO_WAIT, gate: gate() });
+      };
+      await ask(fetcher(), NOW);
+      const down = await ask(fetcher({ ids: null }), NOW + 31 * 60);
+      expect(down.sample.priceHistoryStale).toBe(true);
+      const healthy = fetcher();
+      expect((await ask(healthy, NOW + 31 * 60 + 5)).sample.priceHistoryStale).toBe(true);
+      expect(healthy.calls).toHaveLength(0);
+      expect((await ask(healthy, NOW + 31 * 60 + 20)).sample.priceHistoryStale).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
   });
 
   it("re-checks a degraded profile within a minute instead of serving it for the 30 minute TTL", async () => {

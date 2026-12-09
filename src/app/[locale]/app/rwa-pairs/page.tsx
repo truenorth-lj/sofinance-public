@@ -44,7 +44,7 @@ export default async function RwaPairsPage({ searchParams, params = Promise.reso
       <HideOnMount>
         <PublicPoolsTable snapshot={snapshot} locale={locale} />
       </HideOnMount>
-      <PoolsPage flags={flags} rhcSigningEnabled={rhcSigning} deepLinkPool={deepLinkPool || undefined} deepLinkCalc={deepLinkCalc || undefined} initialQuery={initialQuery || undefined} detailHrefs={detailHrefs} />
+      <PoolsPage flags={flags} rhcSigningEnabled={rhcSigning} deepLinkPool={deepLinkPool || undefined} deepLinkCalc={deepLinkCalc || undefined} initialQuery={initialQuery || undefined} detailHrefs={detailHrefs} snapshotApr={snapshot?.apr7d} />
     </>
   );
 }

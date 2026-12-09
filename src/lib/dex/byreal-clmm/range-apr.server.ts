@@ -7,7 +7,7 @@ import { byrealAllowlistedPool } from "@sofinance/engine/protocols/byreal/consta
 import { byrealTradeFeeFraction } from "@sofinance/engine/protocols/byreal/layout";
 import { AsyncCache } from "@/lib/async-cache";
 import {
-  assemblePoolRangeApr, hasPriceHistory, loadVolumeProfileResilient, type FetchPoolRangeAprOptions, type LoadedPoolEconomicsSource, type VolumeProfile,
+  assemblePoolRangeApr, loadVolumeProfileResilient, profileTtl, type EconomicsUpstream, type FetchPoolRangeAprOptions, type LoadedPoolEconomicsSource, type VolumeProfile,
 } from "@/lib/pool-range-apr";
 import { VOLUME_WINDOW_DAYS } from "@/lib/range-apr/daily-volume";
 import { readByrealPoolLiquidity } from "@/lib/range-apr/byreal-liquidity";
@@ -64,11 +64,14 @@ export function byrealPoolEconomics(
 
 /** TVL: the vaults at GeckoTerminal's token prices, else GeckoTerminal's reserve (the same rule as the pools list). */
 async function loadByrealEconomics(
-  poolId: string, fetcher: typeof fetch, signal?: AbortSignal, connection: Connection = rpcConnection(),
+  poolId: string, fetcher: typeof fetch, signal?: AbortSignal, connection: Connection = rpcConnection(), upstream: EconomicsUpstream = {},
 ): Promise<PoolEconomics | null> {
+  // The GeckoTerminal read starts before the RPC read: it queues on the shared gate ahead of the profile's candle calls, so
+  // a 429 on a candle call cannot refuse the pool read that was already waiting its turn.
+  const geckoRead = geckoPool(poolId, fetcher, { signal, gate: upstream.gate, retry: upstream.retry });
   const pool = await readByrealPool(byrealReadDeps(connection), poolId);
   const [gecko, balances]: [GeckoPool | null, Awaited<ReturnType<typeof vaultBalances>>] = await Promise.all([
-    geckoPool(poolId, fetcher, signal), vaultBalances(connection, pool),
+    geckoRead, vaultBalances(connection, pool),
   ]);
   const priced = gecko ? await vaultUsd(connection, pool, gecko.priceByMint) : null;
   return byrealPoolEconomics(pool, balances, priced ?? gecko?.reserveUsd ?? null);
@@ -77,15 +80,13 @@ async function loadByrealEconomics(
 function byrealEconomicsSource(connection?: Connection): LoadedPoolEconomicsSource {
   return {
     name: "Byreal", protocol: "byreal-clmm", source: BYREAL_ECONOMICS_SOURCE_TEXT,
-    load: (poolId, fetcher, signal) => loadByrealEconomics(poolId, fetcher, signal, connection),
+    load: (poolId, fetcher, signal, upstream) => loadByrealEconomics(poolId, fetcher, signal, connection, upstream),
   };
 }
 
 export const isAllowlistedByrealPool = (poolId: string) => byrealAllowlistedPool(poolId) !== null;
 
-const volumeCache = new AsyncCache<VolumeProfile>({
-  ttlMs: 30 * 60_000, failureTtlMs: 15_000, ttlFor: (profile) => (!hasPriceHistory(profile) ? 45_000 : profile.stale ? 60_000 : 30 * 60_000),
-});
+const volumeCache = new AsyncCache<VolumeProfile>({ ttlMs: 30 * 60_000, failureTtlMs: 15_000, ttlFor: profileTtl });
 const chainCache = new AsyncCache<OnchainPoolLiquidity>({ ttlMs: 30_000, failureTtlMs: 15_000 });
 
 export function clearByrealRangeAprCache() {

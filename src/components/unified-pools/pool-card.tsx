@@ -109,8 +109,8 @@ export function PoolCard({ pool, apr, action, icons, onCalculate, calculateHref,
         {en ? HIGHEST_RANGE_COLUMN_LABEL : copy.apr.highestRange}
         {ready && <InfoTip label={copy.apr.aboutHighestRange} placement="above" tone="light">{en ? HIGHEST_RANGE_HELP : copy.apr.highestRangeHelp}</InfoTip>}
       </p>
-      <span data-testid="highest-range" className={cn("mt-1.5 inline-block max-w-full truncate rounded-full px-3 py-1 align-top text-sm font-medium", ready ? "bg-lilac" : "bg-ink/10")}>
-        {ready ? copy.notes.range(ready.rangeLabel) : apr?.status === "missing" || apr?.status === "new" ? "—" : "…"}
+      <span data-testid="highest-range" className={cn("mt-1.5 inline-block max-w-full truncate rounded-full px-3 py-1 align-top text-sm font-medium", ready?.rangeLabel ? "bg-lilac" : "bg-ink/10")}>
+        {ready ? (ready.rangeLabel ? copy.notes.range(ready.rangeLabel) : "—") : apr?.status === "missing" || apr?.status === "new" ? "—" : "…"}
       </span>
     </div>}
     <dl className="mt-5 grid grid-cols-3 gap-x-4 gap-y-4 border-t border-ink/20 pt-4">

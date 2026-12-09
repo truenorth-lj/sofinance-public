@@ -588,6 +588,22 @@ describe("homepage pools: single top-5 block", () => {
     expect(container.querySelector("[data-testid=homepage-view-all]")!.textContent).toBe("See all 3 pools →");
   });
 
+  it("keeps printing the server snapshot's APR when the pool's live estimate fails to load, instead of dropping it", async () => {
+    const pairs = [pair({ poolAddress: "spcx-pool", tvlUsd: 300_000 }) as HomepageSolanaRow];
+    const initial = toHomepagePoolsSnapshot({
+      solana: { pairs, fetchedAt: "2026-10-30T11:02:00.000Z", stale: false },
+      apr7d: { "solana:spcx-pool": 12.5 },
+    });
+    mocks.aprFor.mockImplementation(() => ({ status: "error", message: "Byreal range APR is not available for this pool." }));
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    await act(async () => {
+      root.render(createElement(HomepageMarketView, { initialPools: initial }));
+    });
+    for (let round = 0; round < 3; round += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
+    expect(keysOf()).toEqual([sol("spcx-pool")]);
+    expect(aprOf(rowsOf()[0]!).textContent).toBe("12.50%");
+  });
+
   it("uses the server snapshot's 7-day APRs to pick, order, and print the top 5 until the client estimates load", async () => {
     const pairs = [
       pair({ poolAddress: "spcx-pool", tvlUsd: 256_900 }) as HomepageSolanaRow,

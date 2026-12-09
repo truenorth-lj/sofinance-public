@@ -4,7 +4,7 @@ import "server-only";
 import type { Connection } from "@solana/web3.js";
 import { ORCA_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/orca/constants";
 import { AsyncCache } from "./async-cache";
-import { assemblePoolRangeApr, hasPriceHistory, loadVolumeProfileResilient, type FetchPoolRangeAprOptions, type VolumeProfile } from "./pool-range-apr";
+import { assemblePoolRangeApr, loadVolumeProfileResilient, profileTtl, type FetchPoolRangeAprOptions, type VolumeProfile } from "./pool-range-apr";
 import { VOLUME_WINDOW_DAYS } from "./range-apr/daily-volume";
 import { ORCA_ECONOMICS_SOURCE } from "./range-apr/orca-economics";
 import { readOrcaPoolLiquidity, type OrcaPoolLiquidity } from "./range-apr/orca-liquidity";
@@ -35,7 +35,7 @@ export type OrcaRangeAprPayload = PoolRangeAprPayload & {
 
 export const isAllowlistedOrcaPool = (poolId: string) => ORCA_ALLOWLISTED_POOLS.some((pool) => pool.poolAddress === poolId);
 
-const volumeCache = new AsyncCache<VolumeProfile>({ ttlMs: 30 * 60_000, failureTtlMs: 15_000, ttlFor: (profile) => (!hasPriceHistory(profile) ? 45_000 : profile.stale ? 60_000 : 30 * 60_000) });
+const volumeCache = new AsyncCache<VolumeProfile>({ ttlMs: 30 * 60_000, failureTtlMs: 15_000, ttlFor: profileTtl });
 const chainCache = new AsyncCache<OrcaPoolLiquidity>({ ttlMs: 30_000, failureTtlMs: 15_000 });
 
 export function clearOrcaRangeAprCache() {

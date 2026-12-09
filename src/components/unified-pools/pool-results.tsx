@@ -9,7 +9,7 @@ import { useLocale } from "@/i18n/locale-context";
 import { useHomepageCopy } from "@/lib/use-homepage-copy";
 import { usePoolsCopy } from "@/lib/use-pools-copy";
 import type { TokenIconMap } from "@/lib/token-icons/map";
-import type { Apr7dState } from "@/lib/unified-pools/apr7d";
+import { snapshotAprState, type Apr7dState } from "@/lib/unified-pools/apr7d";
 import type {
   Apr7dLookup,
   SortDir,
@@ -83,7 +83,7 @@ function FullPoolResults({ view, pools, apr, actionFor, sort, onSort, icons, onC
 export function cardAprState(state: Apr7dState | undefined, saved: number | null): Apr7dState | undefined {
   if (state?.status === "ready" || state?.status === "new" || state?.status === "missing") return state;
   if (typeof saved === "number" && Number.isFinite(saved)) {
-    return { status: "ready", aprPct: saved, rangeLabel: "", lowConfidence: false, avgDailyVolumeUsd: null, days: 7 };
+    return snapshotAprState(saved);
   }
   return state;
 }

@@ -73,8 +73,8 @@ function fetcher(options: { gecko?: number; hourly?: number } = {}) {
   return { impl, calls };
 }
 
-const run = (f = fetcher()) => fetchByrealRangeApr(POOL, {
-  fetcher: f.impl, connection: fakeConnection(), nowSeconds: NOW, bypassCache: true, retry: NO_WAIT, gate: gate(),
+const run = (f = fetcher(), nowSeconds = NOW) => fetchByrealRangeApr(POOL, {
+  fetcher: f.impl, connection: fakeConnection(), nowSeconds, bypassCache: true, retry: NO_WAIT, gate: gate(),
 });
 
 afterEach(() => { clearByrealRangeAprCache(); clearPoolRangeAprCache(); vi.mocked(readByrealPool).mockReset(); });
@@ -145,6 +145,66 @@ describe("fetchByrealRangeApr (read-only, SPCX/SPCXx)", () => {
   it("fails clearly when no USD TVL can be established (GeckoTerminal pool missing)", async () => {
     useSnapshot();
     await expect(run(fetcher({ gecko: 404 }))).rejects.toThrow(/Pool economics unavailable from Byreal/);
+  });
+
+  it("serves the last good profile, marked delayed, when the pool read fails later (no 503), and says so in the log", async () => {
+    useSnapshot();
+    const good = await run();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const down = await run(fetcher({ gecko: 503 }), NOW + 20 * 60);
+      expect(down.sample).toMatchObject({ degraded: false, priceHistoryStale: true });
+      expect(down.sample.issues.some((issue) => /pool data unavailable now; using the profile cached 20 min ago/.test(issue))).toBe(true);
+      expect(down.pool.tvlUsd).toBe(good.pool.tvlUsd);
+      expect(down.presets.map((preset) => preset.estimate)).toEqual(good.presets.map((preset) => preset.estimate));
+      // The card still gets a number, labelled "Data delayed" (a live payload has no freshness, so the flag comes
+      // from the sample), timed at the good read the stand-in came from (20 min earlier).
+      const card = summarizeApr7d(down, "byreal-clmm", (NOW + 20 * 60) * 1000);
+      expect(card.status).toBe("ready");
+      expect(down.freshness).toBeUndefined();
+      expect(card.freshness).toEqual({ snapshotAt: new Date(NOW * 1000).toISOString(), delayed: true });
+      const messages = log.mock.calls.map((call) => String(call[0]));
+      expect(messages).toContain("Byreal GeckoTerminal pool read failed");
+      expect(messages).toContain("Range APR: pool data unavailable, serving the last good profile");
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/user-agent|authorization|api[-_]?key|secret/i);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("still fails clearly when the last good profile is older than the bound, or there is none", async () => {
+    useSnapshot();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(run(fetcher({ gecko: 503 }))).rejects.toThrow(/Pool economics unavailable from Byreal/); // none yet
+    await run();
+    await expect(run(fetcher({ gecko: 503 }), NOW + 5 * 3_600)).resolves.toMatchObject({ sample: { priceHistoryStale: true } });
+    await expect(run(fetcher({ gecko: 503 }), NOW + 7 * 3_600)).rejects.toThrow(/Pool economics unavailable from Byreal/);
+    vi.restoreAllMocks();
+  });
+
+  it("does not let a stand-in profile block the retry: the next ask after the failure window reads fresh data", async () => {
+    useSnapshot();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const cached = (f: ReturnType<typeof fetcher>, seconds: number) => {
+        vi.setSystemTime(new Date(seconds * 1000));
+        return fetchByrealRangeApr(POOL, { fetcher: f.impl, connection: fakeConnection(), nowSeconds: seconds, retry: NO_WAIT, gate: gate() });
+      };
+      await cached(fetcher(), NOW);
+      const down = await cached(fetcher({ gecko: 503 }), NOW + 31 * 60); // the 30 min cache has expired: the read fails, the old profile stands in
+      expect(down.sample.priceHistoryStale).toBe(true);
+      const again = fetcher();
+      const stillStale = await cached(again, NOW + 31 * 60 + 5);
+      expect(stillStale.sample.priceHistoryStale).toBe(true); // inside the 15 s window (no hammering of a throttled upstream)
+      expect(again.calls).toHaveLength(0);
+      const recovered = await cached(again, NOW + 31 * 60 + 20);
+      expect(recovered.sample.priceHistoryStale).toBeUndefined();
+      expect(again.calls.length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
   });
 
   it("refuses non-allowlisted pools without any upstream call", async () => {

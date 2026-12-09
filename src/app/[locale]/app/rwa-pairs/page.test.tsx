@@ -8,6 +8,8 @@ vi.mock("@/lib/homepage-pools-snapshot", () => ({
 }));
 
 import { PoolsPage } from "@/components/unified-pools/pools-page";
+import { loadHomepagePoolsSnapshot } from "@/lib/homepage-pools-snapshot";
+import type { HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import RwaPairsPage from "./page";
 
 function poolsPageProps(node: ReactElement) {
@@ -27,6 +29,13 @@ describe("/app/rwa-pairs page", () => {
     }
     const deepLink = poolsPageProps(await RwaPairsPage({ searchParams: Promise.resolve({ risk: "freeze", openPool: "abc" }) }) as ReactElement);
     expect(deepLink).toEqual({ ...plain, deepLinkPool: "abc" });
+  });
+
+  it("hands the snapshot's 7-day APRs to the pool list, for a pool whose live estimate fails to load", async () => {
+    const snapshot = { pools: [], apr7d: { "solana:7u3S": 21.92 }, icons: {}, updated: [] } as unknown as HomepagePoolsSnapshot;
+    vi.mocked(loadHomepagePoolsSnapshot).mockResolvedValueOnce(snapshot);
+    expect(poolsPageProps(await RwaPairsPage({ searchParams: Promise.resolve({}) }) as ReactElement).snapshotApr).toEqual({ "solana:7u3S": 21.92 });
+    expect(poolsPageProps(await RwaPairsPage({ searchParams: Promise.resolve({}) }) as ReactElement).snapshotApr).toBeUndefined(); // no snapshot, no fallback
   });
 
   it("passes ?q= through as initialQuery so the list search is prefilled, including with a deep link", async () => {

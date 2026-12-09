@@ -92,7 +92,7 @@ export type OpenRhcRequest = { pool: RhcPoolView };
  * see `lib/unified-pools/model.ts` for the rule). Opening a Solana pool connects the Solana wallet and opens the
  * existing Create position modal; opening a Robinhood Chain pool asks the page to open its dialog on the nav's EVM wallet.
  */
-export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLinkCalc = "", initialQuery = "", header, detailHrefs }: {
+export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLinkCalc = "", initialQuery = "", header, detailHrefs, snapshotApr }: {
   flags: UnifiedPoolFlags;
   onOpenRhc: (request: OpenRhcRequest) => void;
   /** `?openPool=` from the URL: open this pool once it is listed. */
@@ -104,6 +104,8 @@ export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLin
   header?: ReactNode;
   /** Server-built `pool.key → /pools/<slug>` map; missing keys stay unlinked. */
   detailHrefs?: Readonly<Record<string, string>>;
+  /** Server snapshot's 7-day APR per pool key: shown for a pool whose live estimate failed to load. */
+  snapshotApr?: Readonly<Record<string, number>>;
 }) {
   const { connected, connect } = useWalletConnection();
   const { loaded, errors, loading, refreshKey, refresh: reloadSources } = usePoolSources(flags);
@@ -125,7 +127,7 @@ export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLin
   const rhcByKey = useMemo(() => new Map(loaded.rhc.map((summary) => [`robinhood:${summary.poolId.toLowerCase()}`, summary as RhcPoolSummary])), [loaded.rhc]);
 
   const rwaListKeys = useMemo(() => new Set(loaded.rwaList ?? []), [loaded.rwaList]);
-  const apr = usePoolsApr7d(pools, refreshKey, rwaListKeys);
+  const apr = usePoolsApr7d(pools, refreshKey, rwaListKeys, snapshotApr);
   const apr7d = useCallback((pool: UnifiedPool) => { const state = apr[pool.key]; return state?.status === "ready" ? state.aprPct : null; }, [apr]);
   // By APR (either direction): normal pools, then Low TVL, then pools not supported yet.
   const group = useMemo(() => rankGroupLookup(), []);

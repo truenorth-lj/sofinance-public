@@ -10,6 +10,7 @@ import { geckoOhlcvUrl, geckoPoolsUrl } from "@/lib/pool-metrics/gecko";
 import { geckoJson, type PoolDailyAprResult } from "@/lib/pool-daily-apr";
 import { parseGeckoDailyVolumes, POOL_DAILY_APR_LABEL } from "@/lib/pool-daily-apr-math";
 import { lpFeeFraction } from "@/lib/range-apr/build-model";
+import type { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 import { DexError } from "../errors";
 import { readByrealPool } from "./open.server";
 import { byrealPoolEconomics } from "./range-apr.server";
@@ -19,6 +20,8 @@ const DAILY_APR_DAYS = 90;
 
 export type ByrealDailyAprDeps = {
   fetcher?: typeof fetch;
+  /** GeckoTerminal gate for the pool read (tests pass their own so cooldowns do not leak). */
+  gate?: ThrottleGate;
   connection?: Connection;
   nowSeconds?: number;
   /** Stored daily TVL (`date` → USD) for the pool between two UTC days; a throw means "unavailable", never a failure. */
@@ -39,8 +42,9 @@ export async function byrealPoolDailyApr(poolId: string, deps: ByrealDailyAprDep
   const lastDay = lastCompleteUtcDayStart(nowSeconds);
   const firstDay = lastDay - (DAILY_APR_DAYS - 1) * SECONDS_PER_DAY;
   const economics = async () => {
+    const geckoRead = geckoPool(poolId, fetcher, { gate: deps.gate }); // queued on the shared gate before the volume call
     const pool = await readByrealPool(byrealReadDeps(connection), poolId);
-    const [gecko, balances] = await Promise.all([geckoPool(poolId, fetcher), vaultBalances(connection, pool)]);
+    const [gecko, balances] = await Promise.all([geckoRead, vaultBalances(connection, pool)]);
     const priced = gecko ? await vaultUsd(connection, pool, gecko.priceByMint) : null;
     return { economics: byrealPoolEconomics(pool, balances, priced ?? gecko?.reserveUsd ?? null), createdAtSeconds: gecko?.createdAtSeconds ?? null };
   };
