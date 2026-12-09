@@ -6,16 +6,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HomepagePool, HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import { USDC_MINT, USDT_MINT } from "@/lib/rwa-allowlist";
 
-const { notFound, loadHomepagePoolsSnapshot } = vi.hoisted(() => ({
+const { notFound, loadHomepagePoolsSnapshot, noStore } = vi.hoisted(() => ({
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
   loadHomepagePoolsSnapshot: vi.fn(),
+  noStore: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound, usePathname: () => "/pools/tsla-tslax" }));
+vi.mock("next/cache", () => ({ unstable_noStore: noStore }));
 vi.mock("@/lib/homepage-pools-snapshot", () => ({ loadHomepagePoolsSnapshot }));
+vi.mock("@/components/public-pool-page-fallback", () => ({ PublicPoolPageFallback: () => null }));
 
+import { POOLS_COPY } from "@/lib/pools-copy";
 import PublicPoolSlugPage, { dynamicParams, generateMetadata, generateStaticParams } from "./page";
 
 const pool = (extra: Partial<HomepagePool> & Pick<HomepagePool, "key" | "protocol" | "poolAddress" | "symbolA" | "symbolB">): HomepagePool => ({
@@ -45,6 +49,7 @@ const snapshot: HomepagePoolsSnapshot = {
 describe("/pools/[slug]", () => {
   beforeEach(() => {
     notFound.mockClear();
+    noStore.mockClear();
     loadHomepagePoolsSnapshot.mockReset();
     loadHomepagePoolsSnapshot.mockResolvedValue(snapshot);
     vi.stubEnv("NEXT_PUBLIC_REOWN_PROJECT_ID", "test-reown-id");
@@ -65,6 +70,22 @@ describe("/pools/[slug]", () => {
     expect(notFound).toHaveBeenCalled();
     await expect(generateMetadata({ params: Promise.resolve({ slug: "usdc-usdt" }) })).resolves.toEqual({ title: "Pool not found" });
     await expect(generateMetadata({ params: Promise.resolve({ slug: "not-a-pool" }) })).resolves.toEqual({ title: "Pool not found" });
+    expect(noStore).toHaveBeenCalled();
+  });
+
+  it("does not call a missing snapshot Pool not found, and leaves a resolved page on the ISR cache", async () => {
+    loadHomepagePoolsSnapshot.mockResolvedValue(null);
+    await expect(generateMetadata({ params: Promise.resolve({ slug: "spcx-spcxx-byreal" }) })).resolves.toEqual({
+      title: POOLS_COPY.en.meta.title,
+      description: POOLS_COPY.en.meta.description,
+    });
+    await PublicPoolSlugPage({ params: Promise.resolve({ slug: "spcx-spcxx-byreal" }) });
+    expect(notFound).not.toHaveBeenCalled();
+    expect(noStore).not.toHaveBeenCalled();
+    loadHomepagePoolsSnapshot.mockResolvedValue(snapshot);
+    const html = renderToStaticMarkup(await PublicPoolSlugPage({ params: Promise.resolve({ slug: "tsla-tslax" }) }) as ReactElement);
+    expect(html).toContain("TSLAx / TSLA");
+    expect(noStore).not.toHaveBeenCalled();
   });
 
   it("server-renders unique metadata, H1, JSON-LD breadcrumbs and facts under a Reown id", async () => {
@@ -122,6 +143,7 @@ describe("/pools/[slug]", () => {
       nameB: "SpaceX xStock",
       mintA: "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb",
       mintB: "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
+      feeTierBps: 0.5,
     });
     const raydium = pool({
       key: "solana:raydium-spcx",
@@ -143,6 +165,7 @@ describe("/pools/[slug]", () => {
     const html = renderToStaticMarkup(await PublicPoolSlugPage({ params: Promise.resolve({ slug: "spcx-spcxx-byreal" }) }) as ReactElement);
     expect(html).toContain("Byreal");
     expect(html).toContain("SPCXx / SPCX");
+    expect(html).toContain("0.5 bps");
     expect(html).toContain("7d APR");
     expect(html).toContain("8.50%");
     expect(html).toContain("Calculate");
