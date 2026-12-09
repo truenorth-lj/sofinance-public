@@ -242,7 +242,7 @@ describe("landing page copy and routes", () => {
     expect(results).toContain("buildCalculatePath");
     expect(urls).toContain("?calc=");
     expect(table).not.toContain("openUnavailableReason");
-    expect(table).toContain("fetchRwaPairsList");
+    expect(table).toContain("loadEnabledPoolSources");
     // The homepage top 5 is PoolResults in top mode; /pools keeps PoolResults in full mode (PoolTable / cards).
     expect(table).toContain('from "./unified-pools/pool-results"');
     expect(table).toContain('mode="top"');

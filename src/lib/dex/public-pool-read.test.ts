@@ -72,6 +72,7 @@ it("returns null for off/unknown/prototype ids and refuses cross-protocol pools 
     expect(await readProtocolPools(id)).toBeNull(); expect(await readProtocolRangeApr(id, ORCA)).toBeNull();
   }
   expect(backend.orca).not.toHaveBeenCalled(); expect(backend.meteora).not.toHaveBeenCalled(); expect(backend.rhc).not.toHaveBeenCalled();
+  expect(dexRegistry.enabledPublicPoolDiscoveries()).toEqual(["uniswap-v4-rhc", "byreal-clmm"]);
   // In production Orca pool discovery stays off (above), while its position reads and money ops are served.
   expect(dexRegistry.isDisabled("orca-whirlpool", "positions")).toBe(false);
   expect(dexRegistry.isDisabled("orca-whirlpool", "open")).toBe(false);

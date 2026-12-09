@@ -74,6 +74,9 @@ export async function installLayoutMocks(context: BrowserContext, owner: string,
     if (path === "/api/protocol-pools" && url.searchParams.get("protocol") === "uniswap-v4-rhc") return route.fulfill({ status: 200, contentType: "application/json", body: RHC_POOLS });
     if (path === "/api/protocol-pools" && url.searchParams.get("protocol") === "orca-whirlpool") return route.fulfill({ status: 200, contentType: "application/json", body: ORCA_POOLS });
     if (path === "/api/protocol-pools" && url.searchParams.get("protocol") === "byreal-clmm") return route.fulfill({ status: 200, contentType: "application/json", body: BYREAL_POOLS });
+    if (path === "/api/protocol-pools/range-apr" && url.searchParams.get("protocol") === "byreal-clmm") {
+      return route.fulfill(json({ ...RANGE_APR, poolId: url.searchParams.get("poolId"), protocol: "byreal-clmm", readOnly: true }));
+    }
     // One captured Raydium range answer stands in for every Solana pool (the layout, not the numbers, is under test).
     // currentPrice is ~1.0007, so SPCX/SPCXx same-asset presets have a real premium to show.
     if (path === "/api/pool-range-apr" || path === "/api/protocol-pools/range-apr") return route.fulfill(json({ ...RANGE_APR, poolId: url.searchParams.get("poolId") }));
