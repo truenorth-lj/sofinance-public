@@ -4,7 +4,7 @@ import { detectSameAssetPair } from "@/lib/range-apr/same-asset-detection";
 import {
   computeCenteredRange,
   defaultSameAssetStrategy,
-  generateSameAssetPresets,
+  sameAssetRangeFor,
   type SameAssetPairContext,
 } from "@/lib/range-apr/same-asset-presets";
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
@@ -243,18 +243,19 @@ function assessOutOfRange(
   }
 
   if (context) {
-    // Suggest a range centered on current market price
-    const strategy = defaultSameAssetStrategy(context.premiumBps);
-    const presets = generateSameAssetPresets(context, strategy);
-    const suggested = presets.standard;
-
-    suggestedRange = {
-      tickLower: suggested.tickLower,
-      tickUpper: suggested.tickUpper,
-      priceLower: suggested.priceLower,
-      priceUpper: suggested.priceUpper,
-    };
-  } else if (pool.tickSpacing !== undefined && pool.tickCurrent !== undefined) {
+    // Standard band for the default strategy. Historical-average needs closes this path does not have,
+    // and sameAssetRangeFor returns null for it; the tick fallback below covers that case.
+    const suggested = sameAssetRangeFor(context, defaultSameAssetStrategy(context.premiumBps), "standard");
+    if (suggested) {
+      suggestedRange = {
+        tickLower: suggested.tickLower,
+        tickUpper: suggested.tickUpper,
+        priceLower: suggested.priceLower,
+        priceUpper: suggested.priceUpper,
+      };
+    }
+  }
+  if (!suggestedRange && pool.tickSpacing !== undefined && pool.tickCurrent !== undefined) {
     // Fallback: simple recentered range (±30 bps)
     const range = computeCenteredRange(
       current,
