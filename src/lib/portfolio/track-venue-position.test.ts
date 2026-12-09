@@ -4,8 +4,10 @@ import { VENUE_PROGRAM_IDS } from "@/lib/dex/venue-programs";
 
 const enabled = vi.hoisted(() => ({ value: true }));
 const db = vi.hoisted(() => {
-  const onConflictDoUpdate = vi.fn(async (_update: { setWhere?: unknown }) => undefined);
-  const values = vi.fn((_row: Record<string, unknown>) => ({ onConflictDoUpdate }));
+  const onConflictDoUpdate = vi.fn<(update: { setWhere?: unknown }) => Promise<void>>(async () => undefined);
+  const values = vi.fn<(row: Record<string, unknown>) => { onConflictDoUpdate: typeof onConflictDoUpdate }>(
+    () => ({ onConflictDoUpdate }),
+  );
   const insert = vi.fn(() => ({ values }));
   return { insert, values, onConflictDoUpdate };
 });
