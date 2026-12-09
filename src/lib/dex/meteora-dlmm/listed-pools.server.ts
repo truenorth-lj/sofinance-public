@@ -30,6 +30,11 @@ function listedIds(): Promise<ReadonlySet<string>> {
   return inflight;
 }
 
+export function clearListedMeteoraPoolCache() {
+  cache = null;
+  inflight = null;
+}
+
 export async function isListedMeteoraPool(poolId: string): Promise<boolean> {
   if (await listedMeteoraPool(poolId)) return true;
   if (getRwaConfig().enabled) return false;

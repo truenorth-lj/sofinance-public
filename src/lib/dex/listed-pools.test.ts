@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
@@ -7,12 +7,15 @@ import { setFetchReplay } from "@/lib/test-support/offline-fetch";
 import { clearJupiterTagsCache } from "@/lib/rwa-jupiter-tags";
 import { clearRwaPairsCache } from "@/lib/rwa-pairs";
 import { clearXstocksWhitelistCache } from "@/lib/rwa-xstocks-whitelist";
+import { clearListedMeteoraPoolCache } from "./meteora-dlmm/listed-pools.server";
+import { clearListedRaydiumPoolCache } from "./raydium-clmm/listed-pools.server";
 import { dexRegistry } from "./registry-instance";
 
 /**
  * The real registry, with `knownPool` left in place. Unit tests cannot open the network, so this replays the
  * recorded Raydium discovery responses (the same recording the discovery golden uses) and two recorded Meteora
- * pool documents. Nothing here stubs `isKnownPool`.
+ * pool documents. Nothing here stubs `isKnownPool`. The store flag is forced off so both env-matrix cells take that
+ * discovery path; a dummy database is not the list under test.
  */
 const discoveryInputs = JSON.parse(readFileSync(new URL("../pool-metrics/__fixtures__/solana-discovery-inputs.json", import.meta.url), "utf8")) as {
   responses: Record<string, { status: number; body: unknown }>;
@@ -61,7 +64,19 @@ const replay = (async (input: RequestInfo | URL) => {
 }) as typeof fetch;
 
 describe("isKnownPool on the real registry", () => {
+  beforeEach(() => {
+    vi.stubEnv("SOFINANCE_RWA_DB_ENABLED", "false");
+    clearListedRaydiumPoolCache();
+    clearListedMeteoraPoolCache();
+    clearRwaPairsCache();
+    clearJupiterTagsCache();
+    clearXstocksWhitelistCache();
+  });
+
   afterEach(() => {
+    vi.unstubAllEnvs();
+    clearListedRaydiumPoolCache();
+    clearListedMeteoraPoolCache();
     clearRwaPairsCache();
     clearJupiterTagsCache();
     clearXstocksWhitelistCache();

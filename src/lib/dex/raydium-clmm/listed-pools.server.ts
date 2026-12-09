@@ -44,6 +44,11 @@ function listedIds(): Promise<ReadonlySet<string>> {
   return inflight;
 }
 
+export function clearListedRaydiumPoolCache() {
+  cache = null;
+  inflight = null;
+}
+
 export async function isListedRaydiumPool(poolId: string): Promise<boolean> {
   if (isAllowlistedPoolId(poolId)) return true;
   return (await listedIds()).has(poolId);
