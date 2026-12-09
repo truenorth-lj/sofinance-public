@@ -197,6 +197,7 @@ export const buildAddLiquidityTxSchema = z.object({
   priceLower: z.number().positive().optional().describe("Range lower price, token1 per 1 token0. Set with priceUpper."),
   priceUpper: z.number().positive().optional().describe("Range upper price, token1 per 1 token0. Set with priceLower."),
   sqrtPriceX96: baseUnit.optional().describe("Current sqrt price as Q64.96. When omitted, the server reads the pool's slot0."),
+  slippageBps: z.number().int().min(0).max(1000).optional().describe("Price band in basis points for amount0Max and amount1Max. Default is 50."),
   deadline: z.number().int().positive().optional().describe("Unix deadline. Default is one hour from now."),
   currency0: evmAddress.optional().describe("Pool key currency0. Required unless poolId is the Stock Hours Hook pool."),
   currency1: evmAddress.optional(),

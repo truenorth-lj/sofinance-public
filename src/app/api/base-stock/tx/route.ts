@@ -57,6 +57,7 @@ export async function POST(request: Request) {
       priceLower: body.priceLower,
       priceUpper: body.priceUpper,
       sqrtPriceX96: body.sqrtPriceX96,
+      slippageBps: body.slippageBps,
       deadline: body.deadline,
       currency0: body.currency0 ?? listed?.currency0,
       currency1: body.currency1 ?? listed?.currency1,

@@ -489,6 +489,7 @@ const TOOL_DEFINITIONS = {
                 priceLower: { type: "number", description: "Range lower price, token1 per 1 token0. Set with priceUpper." },
                 priceUpper: { type: "number", description: "Range upper price, token1 per 1 token0. Set with priceLower." },
                 sqrtPriceX96: { type: "string", description: "Current sqrt price as Q64.96. When omitted, the server reads the pool's slot0." },
+                slippageBps: { type: "number", description: "Price band in basis points for amount0Max and amount1Max. Default is 50." },
                 deadline: { type: "number", description: "Unix deadline. Default is one hour from now." },
                 currency0: { type: "string", description: "Pool key currency0. Required unless poolId is the Stock Hours Hook pool." },
                 currency1: { type: "string" },

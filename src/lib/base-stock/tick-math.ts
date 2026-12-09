@@ -111,6 +111,61 @@ function amount1For(sqrtA: bigint, sqrtB: bigint, liquidity: bigint): bigint {
   return divRoundUp(liquidity * (sqrtB - sqrtA), Q96);
 }
 
+/**
+ * Default price band for the amounts a mint may pull.
+ * 50 bps is about 50 ticks, past the ~1.7-tick rise that makes a 3% pad on the spot amounts too small.
+ */
+export const DEFAULT_SLIPPAGE_BPS = 50;
+export const MAX_SLIPPAGE_BPS = 1_000;
+
+const SQRT_SCALE = 1n << 256n;
+
+function isqrt(value: bigint): bigint {
+  if (value < 2n) return value;
+  let x = 1n << (BigInt(value.toString(2).length + 1) >> 1n);
+  let y = (x + value / x) >> 1n;
+  while (y < x) {
+    x = y;
+    y = (x + value / x) >> 1n;
+  }
+  return x;
+}
+
+/** sqrtPrice moved by `slippageBps` in either direction. */
+export function sqrtPriceBand(sqrtPrice: bigint, slippageBps: number): { low: bigint; high: bigint } {
+  if (!Number.isInteger(slippageBps) || slippageBps < 0 || slippageBps > 10_000) {
+    throw new Error("slippageBps must be an integer from 0 to 10000");
+  }
+  if (sqrtPrice <= 0n) throw new Error("sqrt price must be positive");
+  if (slippageBps === 0) return { low: sqrtPrice, high: sqrtPrice };
+  const sqrtNumer = isqrt(BigInt(10_000 + slippageBps) * SQRT_SCALE);
+  const sqrtDenom = isqrt(10_000n * SQRT_SCALE);
+  const high = sqrtPrice * sqrtNumer / sqrtDenom;
+  const low = sqrtPrice * sqrtDenom / sqrtNumer;
+  return { low: low > 0n ? low : 1n, high: high > 0n ? high : sqrtPrice };
+}
+
+/**
+ * Largest token0 and token1 a mint of `liquidity` can pull inside the slippage band.
+ * Token0 is largest at the low price and token1 at the high price, including outside the position.
+ * One extra base unit covers the round-up at the band edge.
+ */
+export function amountMaxForLiquidity(
+  sqrtPrice: bigint,
+  sqrtLower: bigint,
+  sqrtUpper: bigint,
+  liquidity: bigint,
+  slippageBps: number,
+): { amount0Max: bigint; amount1Max: bigint } {
+  const band = sqrtPriceBand(sqrtPrice, slippageBps);
+  const amount0 = amountsForLiquidity(band.low, sqrtLower, sqrtUpper, liquidity).amount0;
+  const amount1 = amountsForLiquidity(band.high, sqrtLower, sqrtUpper, liquidity).amount1;
+  return {
+    amount0Max: amount0 === 0n ? 0n : amount0 + 1n,
+    amount1Max: amount1 === 0n ? 0n : amount1 + 1n,
+  };
+}
+
 export function alignTicks(lower: number, upper: number, spacing: number): { tickLower: number; tickUpper: number } {
   if (!Number.isInteger(spacing) || spacing <= 0) throw new Error("tick spacing must be positive");
   if (!Number.isInteger(lower) || !Number.isInteger(upper)) throw new Error("ticks must be integers");

@@ -5,7 +5,7 @@ import { buildAddLiquidityTx, matchListedPoolKey, poolIdForKey, prepareAddLiquid
 import { US_STOCK_LP_MESSAGE, assertStockLpAllowed, stockLpBlocked } from "./geoblock";
 import { HOOK_SESSION_FEES, STOCK_HOURS_HOOK, stockHoursPoolKey } from "./stock-hours-hook";
 import { stateViewAbi } from "./swap-fee";
-import { amountsForLiquidity, sqrtPriceAtTick } from "./tick-math";
+import { amountMaxForLiquidity, amountsForLiquidity, DEFAULT_SLIPPAGE_BPS, sqrtPriceAtTick } from "./tick-math";
 import { V4_ADDRESSES } from "./v4-addresses";
 
 const RECIPIENT = "0x1111111111111111111111111111111111111111";
@@ -54,19 +54,35 @@ describe("unsigned add liquidity", () => {
     expect(tx.summary).toContain("Current pool tick -17");
     expect(tx.summary).toContain("Fees not guaranteed");
     expect(tx.priceTick).toBe(-17);
-    const required = amountsForLiquidity(LIVE_SQRT, sqrtPriceAtTick(-60), sqrtPriceAtTick(60), BigInt(tx.liquidity));
-    expect(BigInt(tx.amount0Max)).toBe(required.amount0 * 103n / 100n + 1n);
-    expect(BigInt(tx.amount1Max)).toBe(required.amount1 * 103n / 100n + 1n);
+    const lower = sqrtPriceAtTick(-60);
+    const upper = sqrtPriceAtTick(60);
+    const capped = amountMaxForLiquidity(LIVE_SQRT, lower, upper, BigInt(tx.liquidity), DEFAULT_SLIPPAGE_BPS);
+    expect(BigInt(tx.amount0Max)).toBe(capped.amount0Max);
+    expect(BigInt(tx.amount1Max)).toBe(capped.amount1Max);
+    const movedUp = amountsForLiquidity(sqrtPriceAtTick(-15), lower, upper, BigInt(tx.liquidity));
+    const movedDown = amountsForLiquidity(sqrtPriceAtTick(-19), lower, upper, BigInt(tx.liquidity));
+    expect(BigInt(tx.amount1Max)).toBeGreaterThanOrEqual(movedUp.amount1);
+    expect(BigInt(tx.amount0Max)).toBeGreaterThanOrEqual(movedDown.amount0);
+    const tight = buildAddLiquidityTx({ ...priced, slippageBps: 0 });
+    expect(BigInt(tight.amount1Max)).toBeLessThan(movedUp.amount1);
     const approve = decodeFunctionData({
       abi: parseAbi(["function approve(address spender, uint256 amount)"]),
       data: tx.steps[0]!.data,
     });
-    expect(approve.args[1]).toBe((1n << 256n) - 1n);
+    expect(approve.args[1]).toBe(BigInt(tx.amount0Max));
+    expect(tx.steps[0]!.summary).toContain(tx.amount0Max);
     const permit = decodeFunctionData({
       abi: parseAbi(["function approve(address token, address spender, uint160 amount, uint48 expiration)"]),
       data: tx.steps[1]!.data,
     });
-    expect(permit.args[2]).toBe((1n << 160n) - 1n);
+    expect(permit.args[2]).toBe(BigInt(tx.amount0Max));
+    expect(tx.steps[1]!.summary).toContain(tx.amount0Max);
+    const approve1 = decodeFunctionData({
+      abi: parseAbi(["function approve(address spender, uint256 amount)"]),
+      data: tx.steps[2]!.data,
+    });
+    expect(approve1.args[1]).toBe(BigInt(tx.amount1Max));
+    expect(tx.steps[2]!.summary).toContain(tx.amount1Max);
     expect(JSON.stringify(tx)).not.toMatch(/private key/i);
 
     const decoded = decodeFunctionData({
@@ -83,7 +99,8 @@ describe("unsigned add liquidity", () => {
     expect(() => buildAddLiquidityTx({ ...priced, chainId: 8453 })).toThrow(/mainnet/);
     expect(() => buildAddLiquidityTx({ ...hookRequest, chainId: 1 })).toThrow(/84532/);
     expect(() => buildAddLiquidityTx(hookRequest)).toThrow(/current pool price/);
-    expect(() => buildAddLiquidityTx({ ...priced, recipient: "0x0000000000000000000000000000000000000001" })).toThrow(/recipient/);
+    expect(() => buildAddLiquidityTx({ ...priced, recipient: "0x0000000000000000000000000000000000000001" })).toThrow(/0x1, 0x2/);
+    expect(() => buildAddLiquidityTx({ ...priced, slippageBps: 1001 })).toThrow(/slippageBps/);
     expect(() => buildAddLiquidityTx({ ...priced, recipient: "0x0000000000000000000000000000000000000002" })).toThrow(/recipient/);
     expect(() => buildAddLiquidityTx({ ...priced, recipient: V4_ADDRESSES[84532].positionManager })).toThrow(/recipient/);
     expect(() => buildAddLiquidityTx({ ...priced, recipient: V4_ADDRESSES[84532].poolManager })).toThrow(/recipient/);

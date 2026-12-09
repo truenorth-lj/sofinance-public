@@ -984,6 +984,10 @@ exports[`tools/list wire contract > matches the golden snapshot (names, descript
             "description": "Address that receives the position",
             "type": "string",
           },
+          "slippageBps": {
+            "description": "Price band in basis points for amount0Max and amount1Max. Default is 50.",
+            "type": "number",
+          },
           "sqrtPriceX96": {
             "description": "Current sqrt price as Q64.96. When omitted, the server reads the pool's slot0.",
             "type": "string",

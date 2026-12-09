@@ -12,18 +12,13 @@ import { FEE_NOTE } from "./copy";
 import { isSupportedChainId, V4_ADDRESSES, type SupportedChainId } from "./v4-addresses";
 import { HOOK_SESSION_FEES, STOCK_HOURS_HOOK, isStockHoursPool, stockHoursPoolKey, type V4PoolKey } from "./stock-hours-hook";
 import { readSlot0 } from "./swap-fee";
-import { amountsForLiquidity, alignTicks, liquidityForAmounts, sqrtPriceAtTick, ticksForPrices } from "./tick-math";
+import { amountMaxForLiquidity, alignTicks, DEFAULT_SLIPPAGE_BPS, liquidityForAmounts, MAX_SLIPPAGE_BPS, sqrtPriceAtTick, ticksForPrices } from "./tick-math";
 
 /** v4-periphery Actions.sol: MINT_POSITION then SETTLE_PAIR. */
 const MINT_POSITION = 0x02;
 const SETTLE_PAIR = 0x0d;
 const ACTIONS: Hex = "0x020d";
 const UINT128_MAX = (1n << 128n) - 1n;
-const MAX_UINT160 = (1n << 160n) - 1n;
-const MAX_UINT256 = (1n << 256n) - 1n;
-/** Headroom on the amounts the pool actually pulls. 3% sits inside the 1–5% band. */
-const AMOUNT_HEADROOM_NUMERATOR = 103n;
-const AMOUNT_HEADROOM_DENOMINATOR = 100n;
 
 const POSITION_MANAGER_ABI = parseAbi([
   "function modifyLiquidities(bytes unlockData, uint256 deadline) payable",
@@ -62,6 +57,8 @@ export type AddLiquidityRequest = {
   priceUpper?: number;
   sqrtPriceX96?: string;
   priceTick?: number;
+  /** Price band for amount0Max and amount1Max, in basis points. Default is 50. */
+  slippageBps?: number;
   deadline?: number;
   currency0?: string;
   currency1?: string;
@@ -129,9 +126,16 @@ export function buildAddLiquidityTx(input: AddLiquidityRequest): AddLiquidityTx 
     amount1,
   );
   if (liquidity <= 0n || liquidity > UINT128_MAX) throw new Error("those amounts mint no liquidity in this range");
-  const required = amountsForLiquidity(sqrtPrice, sqrtPriceAtTick(ticks.tickLower), sqrtPriceAtTick(ticks.tickUpper), liquidity);
-  const amount0Max = headroom(required.amount0);
-  const amount1Max = headroom(required.amount1);
+  const slippageBps = resolveSlippageBps(input.slippageBps);
+  const maxes = amountMaxForLiquidity(
+    sqrtPrice,
+    sqrtPriceAtTick(ticks.tickLower),
+    sqrtPriceAtTick(ticks.tickUpper),
+    liquidity,
+    slippageBps,
+  );
+  const amount0Max = capUint128(maxes.amount0Max);
+  const amount1Max = capUint128(maxes.amount1Max);
 
   const now = input.now ?? Math.floor(Date.now() / 1000);
   const deadline = input.deadline ?? now + 60 * 60;
@@ -142,15 +146,16 @@ export function buildAddLiquidityTx(input: AddLiquidityRequest): AddLiquidityTx 
   const symbol0 = hook ? STOCK_HOURS_HOOK.symbol0 : "token0";
   const symbol1 = hook ? STOCK_HOURS_HOOK.symbol1 : "token1";
   const steps: UnsignedStep[] = [];
-  for (const [token, amount, symbol] of [[key.currency0, amount0, symbol0], [key.currency1, amount1, symbol1]] as const) {
-    if (amount === 0n) continue;
+  for (const [token, amountMax, symbol] of [[key.currency0, amount0Max, symbol0], [key.currency1, amount1Max, symbol1]] as const) {
+    if (amountMax === 0n) continue;
+    const baseUnits = amountMax.toString();
     steps.push({
       kind: "erc20-approve",
       to: token,
-      data: encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [chain.permit2, MAX_UINT256] }),
+      data: encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [chain.permit2, amountMax] }),
       value: "0",
       chainId: chain.chainId,
-      summary: `Approve Permit2 to spend ${symbol}.`,
+      summary: `Approve Permit2 to spend ${baseUnits} base units of ${symbol}.`,
     });
     steps.push({
       kind: "permit2-approve",
@@ -158,11 +163,11 @@ export function buildAddLiquidityTx(input: AddLiquidityRequest): AddLiquidityTx 
       data: encodeFunctionData({
         abi: PERMIT2_ABI,
         functionName: "approve",
-        args: [token, chain.positionManager, MAX_UINT160, deadline],
+        args: [token, chain.positionManager, amountMax, deadline],
       }),
       value: "0",
       chainId: chain.chainId,
-      summary: `Permit2 allows the PositionManager to pull ${symbol} until the deadline.`,
+      summary: `Permit2 allows the PositionManager to pull ${baseUnits} base units of ${symbol} until the deadline.`,
     });
   }
 
@@ -266,11 +271,17 @@ function feeCandidates(feeTierPct: number | null): number[] {
   return [fee, DYNAMIC_FEE];
 }
 
-function headroom(amount: bigint): bigint {
-  if (amount <= 0n) return 0n;
-  const padded = amount * AMOUNT_HEADROOM_NUMERATOR / AMOUNT_HEADROOM_DENOMINATOR + 1n;
-  if (padded > UINT128_MAX) throw new Error("amountMax is too large");
-  return padded;
+function resolveSlippageBps(value: number | undefined): number {
+  if (value === undefined) return DEFAULT_SLIPPAGE_BPS;
+  if (!Number.isInteger(value) || value < 0 || value > MAX_SLIPPAGE_BPS) {
+    throw new Error(`slippageBps must be an integer from 0 to ${MAX_SLIPPAGE_BPS}`);
+  }
+  return value;
+}
+
+function capUint128(amount: bigint): bigint {
+  if (amount > UINT128_MAX) throw new Error("amountMax is too large");
+  return amount;
 }
 
 function assertRecipient(recipient: Address, chain: { positionManager: Address; poolManager: Address; permit2: Address }, key: V4PoolKey): void {
@@ -284,7 +295,9 @@ function assertRecipient(recipient: Address, chain: { positionManager: Address; 
     key.currency0.toLowerCase(),
     key.currency1.toLowerCase(),
   ]);
-  if (blocked.has(recipient.toLowerCase())) throw new Error("recipient cannot be the zero address, a precompile, or a contract in this transaction");
+  if (blocked.has(recipient.toLowerCase())) {
+    throw new Error("recipient cannot be the zero address, 0x1, 0x2, or a contract in this transaction");
+  }
 }
 
 function resolvePoolKey(chainId: SupportedChainId, poolId: Hex, input: AddLiquidityRequest): V4PoolKey {
