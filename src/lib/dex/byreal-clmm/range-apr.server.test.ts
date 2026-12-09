@@ -157,8 +157,12 @@ describe("fetchByrealRangeApr (read-only, SPCX/SPCXx)", () => {
       expect(down.sample.issues.some((issue) => /pool data unavailable now; using the profile cached 20 min ago/.test(issue))).toBe(true);
       expect(down.pool.tvlUsd).toBe(good.pool.tvlUsd);
       expect(down.presets.map((preset) => preset.estimate)).toEqual(good.presets.map((preset) => preset.estimate));
-      // The card still gets a number, and the freshness flag makes it "Data delayed".
-      expect(summarizeApr7d(down, "byreal-clmm", (NOW + 20 * 60) * 1000).status).toBe("ready");
+      // The card still gets a number, labelled "Data delayed" (a live payload has no freshness, so the flag comes
+      // from the sample), timed at the good read the stand-in came from (20 min earlier).
+      const card = summarizeApr7d(down, "byreal-clmm", (NOW + 20 * 60) * 1000);
+      expect(card.status).toBe("ready");
+      expect(down.freshness).toBeUndefined();
+      expect(card.freshness).toEqual({ snapshotAt: new Date(NOW * 1000).toISOString(), delayed: true });
       const messages = log.mock.calls.map((call) => String(call[0]));
       expect(messages).toContain("Byreal GeckoTerminal pool read failed");
       expect(messages).toContain("Range APR: pool data unavailable, serving the last good profile");

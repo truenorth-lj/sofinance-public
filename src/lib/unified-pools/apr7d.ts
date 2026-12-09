@@ -34,7 +34,10 @@ export type Apr7dState =
     /** Complete UTC days the volume average was taken over (the sample window, zeros included). */
     days: number;
     freshness?: AprFreshness;
-    /** The number is the server snapshot's (no range label, no volume): the live estimate is not loaded. */
+    /**
+     * The number is the server snapshot's (no range label, no volume): the live estimate is not loaded. Always paired
+     * with `freshness.delayed` ("Data delayed").
+     */
     snapshot?: true;
   }
   /**
@@ -47,8 +50,13 @@ export type Apr7dState =
  * A ready state from the server snapshot's APR alone. It has no range or volume, so the card shows the number and leaves
  * the range blank until (or unless) the live estimate loads.
  */
-export function snapshotAprState(aprPct: number): Extract<Apr7dState, { status: "ready" }> {
-  return { status: "ready", aprPct, rangeLabel: "", lowConfidence: false, avgDailyVolumeUsd: null, days: 7, snapshot: true };
+export function snapshotAprState(aprPct: number, snapshotAt = ""): Extract<Apr7dState, { status: "ready" }> {
+  return {
+    status: "ready", aprPct, rangeLabel: "", lowConfidence: false, avgDailyVolumeUsd: null, days: 7, snapshot: true,
+    // A snapshot number is not a live estimate, so it is always labelled "Data delayed". Its time is unknown here
+    // (the snapshot map carries numbers only); an empty time gives the mark no tooltip.
+    freshness: { snapshotAt, delayed: true },
+  };
 }
 
 /**
@@ -95,9 +103,14 @@ export function summarizeApr7d(payload: PoolRangeAprPayload, protocol: UnifiedPr
   // Product rule: the number stays, labelled "Data delayed", while the snapshot is under 48h old; past 48h it is
   // "—" (`aprSnapshotExpired`). "Data delayed": server `stale` (older than 26h, or computed from saved price history,
   // see `aprSnapshotDelayed`), a failed last refresh, or a snapshot this browser already sees as late (cached response).
-  const freshness = payload.freshness ? {
+  const freshness: AprFreshness | undefined = payload.freshness ? {
     snapshotAt: payload.freshness.snapshotAt,
     delayed: payload.freshness.stale || payload.freshness.lastAttemptStatus === "error" || expired || aprSnapshotLate(payload, nowMs),
+  } : payload.sample.priceHistoryStale ? {
+    // A live payload (Byreal, Orca, Meteora live routes) carries no `freshness`; a stand-in built from earlier good data
+    // says so with `sample.priceHistoryStale`. Label it "Data delayed" too, timed at the data it stands in for.
+    snapshotAt: payload.sample.priceHistoryStaleSince ?? payload.fetchedAt,
+    delayed: true,
   } : undefined;
   const days = cardWindowDays(payload);
   if (!expired && Number.isFinite(days) && hasTooFewDataDays(days)) {

@@ -7,6 +7,7 @@ vi.mock("./range-apr/onchain-liquidity", () => ({ readOnchainPoolLiquidity: read
 
 import { clearPoolRangeAprCache, fetchPoolRangeApr, RANGE_APR_ASSUMPTIONS } from "./pool-range-apr";
 import { ThrottleGate } from "./range-apr/throttle-gate";
+import { summarizeApr7d } from "@/lib/unified-pools/apr7d";
 import { createCronGeckoGate } from "./pool-metrics/gecko";
 
 const NO_WAIT = { sleep: async (ms: number) => { void ms; } };
@@ -243,6 +244,9 @@ describe("fetchPoolRangeApr", () => {
     expect(good.sample.priceHistoryStale).toBeUndefined();
     expect(soon.sample.issues.some((issue) => /using price history cached 60 min ago/.test(issue))).toBe(true);
     expect(soon.presets.map((preset) => preset.estimate.status)).toEqual(good.presets.map((preset) => preset.estimate.status));
+    // Labelled "Data delayed" on the card, timed at the good read (the earlier fetch).
+    expect(summarizeApr7d(soon, "raydium-clmm", (NOW + 3_600) * 1000).freshness)
+      .toEqual({ snapshotAt: new Date(NOW * 1000).toISOString(), delayed: true });
     const day2 = await fetchPoolRangeApr(POOL, { fetcher: broken, nowSeconds: NOW + 47 * 3_600, retry: NO_WAIT, gate: gate(), bypassCache: true });
     expect(day2.sample).toMatchObject({ degraded: false, priceHistoryStale: true }); // saved history is usable up to 48h
     const later = await fetchPoolRangeApr(POOL, { fetcher: broken, nowSeconds: NOW + 49 * 3_600, retry: NO_WAIT, gate: gate(), bypassCache: true });
@@ -259,6 +263,8 @@ describe("fetchPoolRangeApr", () => {
       expect(soon.sample.issues.some((issue) => /pool data unavailable now; using the profile cached 30 min ago/.test(issue))).toBe(true);
       expect(soon.pool).toEqual(good.pool);
       expect(soon.presets.map((preset) => preset.estimate)).toEqual(good.presets.map((preset) => preset.estimate));
+      expect(summarizeApr7d(soon, "raydium-clmm", (NOW + 1_800) * 1000).freshness)
+        .toEqual({ snapshotAt: new Date(NOW * 1000).toISOString(), delayed: true });
       expect(log).toHaveBeenCalledWith("Range APR: pool data unavailable, serving the last good profile", expect.anything());
       const hours5 = await fetchPoolRangeApr(POOL, { fetcher: noEconomics, nowSeconds: NOW + 5 * 3_600, retry: NO_WAIT, gate: gate(), bypassCache: true });
       expect(hours5.sample.priceHistoryStale).toBe(true);

@@ -449,6 +449,8 @@ describe("UnifiedPoolsPanel cards (the RWA pairs card fields)", () => {
     const range = spcx.querySelector("[data-testid=highest-range]")!;
     expect(range.textContent).toBe("—");
     expect(range.className).not.toMatch(/bg-lilac/);
+    // A snapshot number is not a live estimate: labelled "Data delayed".
+    expect(spcx.querySelector("[data-testid=apr-delayed]")!.textContent).toBe("Data delayed");
   });
 
   it("shows the highest range next to its 7d APR, and a delayed note with no Updated time", async () => {

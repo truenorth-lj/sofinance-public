@@ -75,6 +75,11 @@ export type PoolRangeAprPayload = {
      * (at most `SAVED_PRICE_HISTORY_MAX_AGE_MS` old). Not degraded: the estimate stands, shown as "Data delayed".
      */
     priceHistoryStale?: boolean;
+    /**
+     * When the earlier good data behind a `priceHistoryStale` estimate was read (ISO). The live stand-ins set it, so the
+     * card can say "Data delayed" with that time although a live payload has no `freshness`.
+     */
+    priceHistoryStaleSince?: string;
     /** Why upstream data was missing (for diagnosis), e.g. "GeckoTerminal hourly candles: Upstream request failed (429)". */
     issues: string[];
   };

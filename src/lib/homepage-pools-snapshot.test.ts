@@ -71,6 +71,21 @@ it("puts a ready 7d APR on the snapshot so a pool page model shows the same perc
   expect(model?.apr7d).not.toBe("—");
 });
 
+it("leaves a saved APR snapshot older than 48h out of the snapshot's apr7d (the client fallback never gets an expired number)", async () => {
+  const old = new Date(Date.now() - 49 * 3_600_000).toISOString();
+  const payload = payloadFixture();
+  payload.freshness = { snapshotAt: old, chainObservedAt: old, volumeObservedAt: old, stale: true };
+  backend.solanaApr.mockResolvedValue(payload); backend.rhcApr.mockResolvedValue(payload);
+  const snapshot = await loadHomepagePoolsSnapshot();
+  expect(snapshot).not.toBeNull();
+  expect(snapshot!.pools.length).toBeGreaterThan(0);
+  expect(snapshot!.apr7d).toEqual({});
+
+  const recent = new Date(Date.now() - 47 * 3_600_000).toISOString();
+  payload.freshness = { snapshotAt: recent, chainObservedAt: recent, volumeObservedAt: recent, stale: true };
+  expect(Object.keys((await loadHomepagePoolsSnapshot())!.apr7d).length).toBeGreaterThan(0); // under 48h: kept (labelled delayed)
+});
+
 it("does not record an empty APR map when every read fails (homepage still renders the pools)", async () => {
   backend.solanaApr.mockRejectedValue(new Error("store down"));
   const snapshot = await loadHomepagePoolsSnapshot();

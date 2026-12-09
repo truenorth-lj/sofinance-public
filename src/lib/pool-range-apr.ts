@@ -78,6 +78,8 @@ export type VolumeProfile = {
   stale?: boolean;
   /** The pool's economics (fee, TVL) could not be read just now: they come from the last good profile (see `stale`). */
   economicsStale?: boolean;
+  /** When the good profile this one stands in for was read (set on both kinds of stand-in). */
+  standInSinceMs?: number;
   /** Volume and fees over the window from a history source that publishes fees, for cross-checks. */
   feeTotals?: FeeTotals;
 };
@@ -270,7 +272,7 @@ export async function loadVolumeProfileResilient(
     return {
       ...last.profile,
       issues: [...last.profile.issues, `pool data unavailable now; using the profile cached ${minutes} min ago`],
-      stale: true, economicsStale: true,
+      stale: true, economicsStale: true, standInSinceMs: last.atMs,
     };
   }
   if (hasPriceHistory(fresh)) {
@@ -286,7 +288,7 @@ export async function loadVolumeProfileResilient(
     candles: last.profile.candles,
     sources: last.profile.sources,
     issues: [...fresh.issues, `using price history cached ${minutes} min ago`],
-    stale: true,
+    stale: true, standInSinceMs: last.atMs,
   };
 }
 
@@ -386,6 +388,8 @@ export function assemblePoolRangeApr(
       }),
       degraded,
       ...(profile.stale && !degraded ? { priceHistoryStale: true } : {}),
+      ...(profile.stale && !degraded && profile.standInSinceMs !== undefined
+        ? { priceHistoryStaleSince: new Date(profile.standInSinceMs).toISOString() } : {}),
       issues: idle ? [...profile.issues, "no trades in the sample window"] : profile.issues,
     },
     referenceCapitalUsd: RANGE_APR_REFERENCE_CAPITAL_USD,

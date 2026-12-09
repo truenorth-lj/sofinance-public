@@ -5,7 +5,7 @@ import type { Connection } from "@solana/web3.js";
 import { meteoraBinArrayIndexesForRange } from "@sofinance/engine/protocols/meteora/accounts";
 import { METEORA_ALLOWLISTED_POOLS, type MeteoraPoolSpec } from "@sofinance/engine/protocols/meteora/constants";
 import { AsyncCache } from "./async-cache";
-import { assemblePoolRangeApr, hasPriceHistory, loadVolumeProfileResilient, type FetchPoolRangeAprOptions, type VolumeProfile } from "./pool-range-apr";
+import { assemblePoolRangeApr, loadVolumeProfileResilient, profileTtl, type FetchPoolRangeAprOptions, type VolumeProfile } from "./pool-range-apr";
 import { VOLUME_WINDOW_DAYS } from "./range-apr/daily-volume";
 import { datapiFeeCrossCheck, type PoolHistorySource } from "./range-apr/meteora-datapi-history";
 import { meteoraEconomicsSource } from "./range-apr/meteora-economics";
@@ -62,7 +62,7 @@ export type MeteoraRangeAprPayload = PoolRangeAprPayload & {
 
 export const isAllowlistedMeteoraPool = (poolId: string) => METEORA_ALLOWLISTED_POOLS.some((pool) => pool.poolAddress === poolId);
 
-const volumeCache = new AsyncCache<VolumeProfile>({ ttlMs: 30 * 60_000, failureTtlMs: 15_000, ttlFor: (profile) => (!hasPriceHistory(profile) ? 45_000 : profile.stale ? 60_000 : 30 * 60_000) });
+const volumeCache = new AsyncCache<VolumeProfile>({ ttlMs: 30 * 60_000, failureTtlMs: 15_000, ttlFor: profileTtl });
 const chainCache = new AsyncCache<MeteoraPoolLiquidity>({ ttlMs: 30_000, failureTtlMs: 15_000 });
 
 export function clearMeteoraRangeAprCache() {
