@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  averageClose, closesInWindow, coverageShare, hasEnoughHistory, MIN_HISTORY_HOURS, narrowestCenteredBand,
+  averageClose, closesInWindow, coverageShare, hasEnoughHistory, MIN_HISTORY_HOURS, narrowestCenteredBand, seriesIsFresh,
 } from "./historical-coverage";
 
 const HOUR = 3_600;
@@ -14,10 +14,11 @@ function series(count: number, closeAt: (hourAgo: number) => number) {
 }
 
 describe("historical coverage", () => {
-  it("averages the closes and keeps the last 7 or 30 days, ending at the newest close", () => {
+  it("averages the closes inside a window that ends at a given time", () => {
     const candles = series(800, (hourAgo) => (hourAgo <= 168 ? 1 : 1.02));
-    const week = closesInWindow(candles, "7d");
-    const month = closesInWindow(candles, "30d");
+    const newest = END - HOUR;
+    const week = closesInWindow(candles, "7d", newest);
+    const month = closesInWindow(candles, "30d", newest);
     expect(week).toHaveLength(168);
     expect(month).toHaveLength(720);
     expect(averageClose(week)).toBe(1);
@@ -42,5 +43,15 @@ describe("historical coverage", () => {
     expect(wide.priceUpper).toBeCloseTo(1.01, 10);
     expect(coverageShare(closes, wide.priceLower, wide.priceUpper)).toBeCloseTo(160 / 168, 10);
     expect(coverageShare(closes, 1, 1)).toBeCloseTo(152 / 168, 10);
+  });
+
+  it("anchors a live window at now and treats a stale series as no closes", () => {
+    const candles = series(200, () => 1);
+    const now = END + 10 * 24 * HOUR;
+    expect(seriesIsFresh(candles, now)).toBe(false);
+    expect(closesInWindow(candles, "7d", now)).toEqual([]);
+    const freshNow = END;
+    expect(seriesIsFresh(candles, freshNow)).toBe(true);
+    expect(closesInWindow(candles, "7d", freshNow)).toHaveLength(167);
   });
 });

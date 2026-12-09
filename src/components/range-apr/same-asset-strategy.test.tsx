@@ -324,7 +324,7 @@ describe("Same-asset strategy selection", () => {
   });
 
   it("switches the highlight to historical average when hourly closes arrive, until a click", () => {
-    const now = 1_700_000_000;
+    const now = Math.floor(Date.now() / 1000);
     const closes: HourlyClose[] = Array.from({ length: 80 }, (_, index) => ({ time: now - (index + 1) * 3_600, close: 1 }));
     function Probe({ history }: { history: readonly HourlyClose[] | null }) {
       const strategy = useSameAssetStrategy(SPCX_CONTEXT, "standard", () => {}, () => {}, undefined, history);
@@ -335,5 +335,53 @@ describe("Same-asset strategy selection", () => {
     expect(strategyOf()).toBe("cover-both");
     act(() => { root.render(createElement(Probe, { history: closes })); });
     expect(strategyOf()).toBe("historical-average");
+  });
+
+  it("treats a stale hourly series as missing and keeps the premium default", () => {
+    const closes: HourlyClose[] = Array.from({ length: 80 }, (_, index) => ({ time: 1_700_000_000 - (index + 1) * 3_600, close: 1 }));
+    function Probe() {
+      const strategy = useSameAssetStrategy(SPCX_CONTEXT, "standard", () => {}, () => {}, undefined, closes);
+      return createElement("div", { "data-testid": "probe", "data-strategy": strategy.sameAssetStrategy });
+    }
+    act(() => { root.render(createElement(Probe)); });
+    expect(container.querySelector("[data-testid=probe]")!.getAttribute("data-strategy")).toBe("cover-both");
+  });
+
+  it("shows the historical band, hides a disabled coverage row, notes identical bands, and warns when the market is outside", () => {
+    const bands = {
+      tight: { priceLower: 0.99, priceUpper: 1.0001, tickLower: -10, tickUpper: 10 },
+      standard: { priceLower: 0.99, priceUpper: 1.0001, tickLower: -10, tickUpper: 10 },
+      wide: { priceLower: 0.95, priceUpper: 1.05, tickLower: -50, tickUpper: 50 },
+      micro: { priceLower: 0.98, priceUpper: 1.02, tickLower: -20, tickUpper: 20 },
+    };
+    act(() => {
+      root.render(createElement(LocaleProvider, { locale: "en", children: createElement(RangePresetPicker, {
+        presets: OPEN_RANGE_UI_PRESETS,
+        selected: "tight",
+        onSelect: vi.fn(),
+        minPrice: "",
+        maxPrice: "",
+        onMinPrice: vi.fn(),
+        onMaxPrice: vi.fn(),
+        apr: { status: "ready", data: payloadFixture() },
+        quotedRange: null,
+        sameAssetContext: SPCX_CONTEXT,
+        sameAssetStrategy: "historical-average",
+        applyStrategy: vi.fn(),
+        historyWindow: "7d",
+        onHistoryWindow: vi.fn(),
+        windowReady: { "7d": true, "30d": true },
+        coverageByWidth: { tight: 0.5, standard: 0.8, wide: 0.95, micro: 0.4 },
+        displayBands: bands,
+        unavailable: { wide: "At most 70 bins" },
+      }) as ReactNode }));
+    });
+    expect(container.querySelector("[data-testid='preset-tight']")!.textContent).toContain("0.9900–1.0001");
+    expect(container.querySelector("[data-testid='preset-tight']")!.textContent).not.toContain("±");
+    expect(container.querySelector("[data-testid='historical-coverage-wide']")).toBeNull();
+    expect(container.querySelector("[data-testid='historical-coverage-tight']")!.textContent).toContain("In range 50% of the past 7 days");
+    expect(container.querySelector("[data-testid='historical-same-band']")!.textContent).toMatch(/Tight, Standard/);
+    expect(container.querySelector("[data-testid='historical-outside']")!.textContent).toBe("The market price is outside this band.");
+    expect(container.querySelector("[data-testid='same-asset-strategy-historical-average']")!.textContent).toContain("Historical average");
   });
 });

@@ -5,6 +5,7 @@ import type { OpenPositionQuote } from "@sofinance/engine/open-types";
 import type { OpenRangePreset } from "@sofinance/engine/open-range-presets";
 import type { WalletAsset } from "@sofinance/engine/wallet-types";
 import { jupiterRelayEnabled, jupiterRelayFailureMessage, postWithJupiterRelay, type JupiterRelayStore } from "@/lib/jupiter/browser-relay";
+import { openRangeRequestFields } from "@/lib/open-range-request";
 
 type ApiError = { error: string };
 type OpenPreviewOptions = {
@@ -17,6 +18,8 @@ type OpenPreviewOptions = {
   centerOnParity?: boolean;
   minPrice: string;
   maxPrice: string;
+  tickLower?: number | null;
+  tickUpper?: number | null;
   selectedAsset: WalletAsset | null;
   parsedAmount: bigint | null;
   formError: string;
@@ -51,7 +54,7 @@ export function useOpenPreview() {
   const invalidateQuote = useCallback(() => { quoteRequestRef.current += 1; }, []);
 
   const start = useCallback(({ pair, wallet, inputMint, selectedAsset, busy, submitStage,
-    parsedAmount, formError, inputKind, amount, rangePreset, centerOnParity, minPrice, maxPrice,
+    parsedAmount, formError, inputKind, amount, rangePreset, centerOnParity, minPrice, maxPrice, tickLower, tickUpper,
     walletRef, jupiterStoreRef, setNow }: OpenPreviewOptions) => {
     if (!pair || !wallet || !inputMint || !selectedAsset?.eligible || busy || submitStage === "confirmed") return;
     if (parsedAmount === null || formError) return;
@@ -77,7 +80,7 @@ export function useOpenPreview() {
           const signal = typeof AbortSignal.any === "function" ? AbortSignal.any([aborter.signal, timeout]) : aborter.signal;
           const response = await postWithJupiterRelay("/api/open-quote", {
             wallet, poolId: pair.poolAddress, inputMint, inputKind, amount,
-            rangePreset, centerOnParity, minPrice, maxPrice,
+            ...openRangeRequestFields({ rangePreset, centerOnParity, minPrice, maxPrice, tickLower, tickUpper }),
           }, { store: jupiterStoreRef.current, signal });
           const data = await response.json() as OpenPositionQuote | ApiError;
           if (!currentRequest()) return;
@@ -122,12 +125,12 @@ export function useOpenPreview() {
 
 /** Register after the facade clock and wallet discovery, at the original quote effect site. */
 export function useOpenPreviewEffect(
-  { amount, busy, formError, inputKind, inputMint, maxPrice, minPrice, pair, parsedAmount,
+  { amount, busy, formError, inputKind, inputMint, maxPrice, minPrice, tickLower, tickUpper, pair, parsedAmount,
     rangePreset, centerOnParity, selectedAsset, submitStage, wallet, walletRef, jupiterStoreRef, setNow }: OpenPreviewOptions,
   { start, quoteRevision }: Pick<ReturnType<typeof useOpenPreview>, "start" | "quoteRevision">,
 ) {
-  useEffect(() => start({ amount, busy, formError, inputKind, inputMint, maxPrice, minPrice,
+  useEffect(() => start({ amount, busy, formError, inputKind, inputMint, maxPrice, minPrice, tickLower, tickUpper,
     pair, parsedAmount, rangePreset, centerOnParity, selectedAsset, submitStage, wallet, walletRef, jupiterStoreRef, setNow }),
-  [amount, busy, formError, inputKind, inputMint, maxPrice, minPrice, pair, parsedAmount,
+  [amount, busy, formError, inputKind, inputMint, maxPrice, minPrice, tickLower, tickUpper, pair, parsedAmount,
     quoteRevision, rangePreset, centerOnParity, selectedAsset, submitStage, wallet, walletRef, jupiterStoreRef, setNow, start]);
 }

@@ -6,6 +6,7 @@ import "server-only";
 import { dexRegistry } from "./registry-instance";
 
 export { dexRegistry };
+export const isKnownPool = (poolId: string) => dexRegistry.isKnownPool(poolId);
 export const readCronTokenIcons: typeof dexRegistry.readCronTokenIcons = (id, input) => dexRegistry.readCronTokenIcons(id, input);
 export const inspectCronPools: typeof dexRegistry.inspectCronPools = (id, ...args) => dexRegistry.inspectCronPools(id, ...args);
 export type { CronIconInput, CronPoolInspectionResult } from "./cron-discovery";

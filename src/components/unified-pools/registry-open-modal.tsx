@@ -244,6 +244,26 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
       return [width, share];
     })) as typeof strategy.coverageByWidth;
   })();
+  const displayBands = (() => {
+    if (strategy.sameAssetStrategy !== "historical-average" || !strategy.historicalBands || !sameAssetContext) return null;
+    const widths = ["micro", "tight", "standard", "wide"] as const;
+    const snap = descriptor.meta.priceBandToUnits;
+    return Object.fromEntries(widths.map((width) => {
+      const raw = strategy.historicalBands![width];
+      const units = snap?.(bandInput(width));
+      return [width, {
+        priceLower: units?.priceLower ?? raw.priceLower,
+        priceUpper: units?.priceUpper ?? raw.priceUpper,
+        tickLower: units?.lower ?? raw.tickLower,
+        tickUpper: units?.upper ?? raw.tickUpper,
+      }];
+    }));
+  })();
+  const headlineRange = strategyUnits && sameAssetContext
+    ? descriptor.meta.rangeUnit === "bin"
+      ? { tickLower: strategyUnits.lower * sameAssetContext.tickSpacing, tickUpper: (strategyUnits.upper + 1) * sameAssetContext.tickSpacing }
+      : { tickLower: strategyUnits.lower, tickUpper: strategyUnits.upper }
+    : null;
 
   let raw: bigint | null = null;
   let problem = "";
@@ -394,6 +414,8 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
         onHistoryWindow: strategy.setHistoryWindow,
         windowReady: strategy.windowReady,
         coverageByWidth,
+        displayBands,
+        strategyRange: headlineRange,
       }}
       parityCenter={sameAssetContext || canCenterOnParity ? {
         checked: sameAssetContext ? strategy.centerOnFair : centerOnParity,

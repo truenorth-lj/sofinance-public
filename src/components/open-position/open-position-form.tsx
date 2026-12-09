@@ -4,6 +4,7 @@ import { ChevronDown, LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import type { OpenRangePreset, OpenRangeUiPreset } from "@sofinance/engine/open-range-presets";
 import type { TickRange } from "@/lib/range-apr/selection";
+import type { HistoricalDisplayBand } from "../range-apr/range-preset-picker";
 import { RangePresetPicker } from "../range-apr/range-preset-picker";
 import type { PoolRangeAprState } from "../range-apr/use-pool-range-apr";
 import { OpenPositionChrome, OPEN_POSITION_SUBMIT } from "./open-position-chrome";
@@ -42,6 +43,8 @@ export type OpenFormRange = {
   onHistoryWindow?: (window: HistoryWindow) => void;
   windowReady?: { "7d": boolean; "30d": boolean };
   coverageByWidth?: Partial<Record<"micro" | "tight" | "standard" | "wide", number>> | null;
+  displayBands?: Partial<Record<"micro" | "tight" | "standard" | "wide", HistoricalDisplayBand>> | null;
+  strategyRange?: TickRange | null;
 };
 
 /**
@@ -181,6 +184,8 @@ export function OpenPositionFormFields({
           onHistoryWindow={range.onHistoryWindow}
           windowReady={range.windowReady}
           coverageByWidth={range.coverageByWidth}
+          displayBands={range.displayBands}
+          strategyRange={range.strategyRange}
         />
       ) : rangeSlot}
 

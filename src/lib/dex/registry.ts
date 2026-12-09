@@ -94,6 +94,11 @@ export type DexModule = {
    * (no I/O). Omitted = the module is served (Meteora and any current module stay unchanged). The hook is data on the
    * module: the route never names a DEX id.
    */
+  /**
+   * True when this DEX lists the pool. The hourly-close route 404s unless some module returns true.
+   * The route never names a DEX id; each module checks its own allowlist.
+   */
+  knownPool?: (poolId: string) => Promise<boolean>;
   enabled?: (op: string) => boolean;
   /**
    * When provided and it returns true, the generic `/api/dex/[dex]/[op]` route answers 429 with Retry-After 60
@@ -183,6 +188,8 @@ export type DexRegistry = DexDescriptorRegistry & {
    * The generic route 429s when this is true, without calling `adapterFor`.
    */
   isRateLimited(id: string, op: string, request: Request): boolean;
+  /** True when any registered module lists this pool id. */
+  isKnownPool(poolId: string): Promise<boolean>;
   poolSources(): Promise<readonly PoolSource[]>;
   poolSourceFor(id: string): Promise<PoolSource | null>;
   /**
@@ -277,6 +284,12 @@ export function createDexRegistry(modules: readonly DexModule[]): DexRegistry {
       const binding = canonical ? byId.get(canonical)?.inspectCronPools : undefined;
       if (!binding) throw new DexUnsupportedError();
       return binding(...args);
+    },
+    async isKnownPool(poolId: string) {
+      for (const entry of modules) {
+        if (entry.knownPool && await entry.knownPool(poolId)) return true;
+      }
+      return false;
     },
     poolCronFeeds: () => poolCronFeeds,
     poolCronPolicyFor(id: string) {

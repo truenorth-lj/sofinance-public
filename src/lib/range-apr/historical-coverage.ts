@@ -19,24 +19,48 @@ export const WINDOW_HOURS: Record<HistoryWindow, number> = { "7d": 7 * 24, "30d"
 /** At least three days of hourly closes before historical average can be the default. */
 export const MIN_HISTORY_HOURS = 3 * 24;
 
+/** A series whose newest close is older than this, relative to now, is missing data. */
+export const STALE_SERIES_SECONDS = 2 * 60 * 60;
+
 const HOUR_SECONDS = 3_600;
 
 export type HourlyClose = { time: number; close: number };
 
+/** Newest usable close time, or 0 when the series has none. */
+export function newestCloseTime(candles: readonly HourlyClose[]): number {
+  let newest = 0;
+  for (const candle of candles) {
+    if (Number.isFinite(candle.time) && candle.time > newest && candle.close > 0 && Number.isFinite(candle.close)) newest = candle.time;
+  }
+  return newest;
+}
+
 /**
- * Hourly closes in the window ending at `endSeconds` (defaults to the newest close).
- * A close exactly one window ago is outside: the newest close plus the hours after that boundary.
+ * True when the newest close is within `maxLagSeconds` of `nowSeconds`.
+ * An older series is missing data: the window is not slid back to that candle.
+ */
+export function seriesIsFresh(
+  candles: readonly HourlyClose[],
+  nowSeconds: number,
+  maxLagSeconds = STALE_SERIES_SECONDS,
+): boolean {
+  const newest = newestCloseTime(candles);
+  return newest > 0 && nowSeconds >= newest && nowSeconds - newest <= maxLagSeconds;
+}
+
+/**
+ * Hourly closes in the window ending at `endSeconds` (wall-clock now for a live series).
+ * A close exactly one window ago is outside.
  */
 export function closesInWindow(
   candles: readonly HourlyClose[],
   window: HistoryWindow,
-  endSeconds?: number,
+  endSeconds: number,
 ): number[] {
   const usable = candles.filter((candle) => Number.isFinite(candle.time) && candle.close > 0 && Number.isFinite(candle.close));
-  if (!usable.length) return [];
-  const end = endSeconds ?? usable.reduce((max, candle) => Math.max(max, candle.time), 0);
-  const start = end - WINDOW_HOURS[window] * HOUR_SECONDS;
-  return usable.filter((candle) => candle.time > start && candle.time <= end).map((candle) => candle.close);
+  if (!usable.length || !Number.isFinite(endSeconds)) return [];
+  const start = endSeconds - WINDOW_HOURS[window] * HOUR_SECONDS;
+  return usable.filter((candle) => candle.time > start && candle.time <= endSeconds).map((candle) => candle.close);
 }
 
 export function averageClose(closes: readonly number[]): number | null {

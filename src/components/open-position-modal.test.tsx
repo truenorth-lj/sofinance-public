@@ -181,24 +181,26 @@ describe("range presets and estimated APR", () => {
     expect(quoteBodies.at(-1)).toMatchObject({
       centerOnParity: false,
       rangePreset: "standard",
-      minPrice: market.priceLower.toString(),
-      maxPrice: market.priceUpper.toString(),
+      tickLower: market.tickLower,
+      tickUpper: market.tickUpper,
     });
+    expect(quoteBodies.at(-1)).not.toHaveProperty("minPrice");
     await act(async () => { checkbox.click(); });
     expect(checkbox.checked).toBe(true);
     expect(mocks.controller!.quote).toBeNull();
     await advance(450);
     expect(quoteBodies.at(-1)).toMatchObject({
       centerOnParity: true,
-      minPrice: fair.priceLower.toString(),
-      maxPrice: fair.priceUpper.toString(),
+      tickLower: fair.tickLower,
+      tickUpper: fair.tickUpper,
     });
+    expect(quoteBodies.at(-1)).not.toHaveProperty("minPrice");
     await act(async () => { mocks.controller!.choosePreset("custom"); });
     expect(checkbox.disabled).toBe(true);
   });
 
   it("sends the historical-average band once three days of hourly closes are in hand", async () => {
-    const now = Math.floor(Date.parse("2026-10-09T12:00:00Z") / 1000);
+    const now = Math.floor(Date.now() / 1000);
     hourlyCloses = Array.from({ length: 80 }, (_, index) => ({ time: now - (index + 1) * 3_600, close: index % 10 === 0 ? 1.01 : 1 }));
     await mount();
     await advance(450);
@@ -206,16 +208,45 @@ describe("range presets and estimated APR", () => {
       { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: 1, multiplierB: 1 },
       payloadFixture(),
     )!;
-    const band = historicalPresetBands(context, closesInWindow(hourlyCloses, "7d", now - 3_600))!.standard;
+    const band = historicalPresetBands(context, closesInWindow(hourlyCloses, "7d", now))!.standard;
     const checkbox = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(checkbox.checked).toBe(false);
     expect(container.querySelector("[data-testid='same-asset-strategy-historical-average']")!.className).toContain("bg-lemon");
     expect(quoteBodies.at(-1)).toMatchObject({
       centerOnParity: false,
       rangePreset: "standard",
-      minPrice: band.priceLower.toString(),
-      maxPrice: band.priceUpper.toString(),
+      tickLower: band.tickLower,
+      tickUpper: band.tickUpper,
     });
+    expect(quoteBodies.at(-1)).not.toHaveProperty("minPrice");
+  });
+
+  it("drops custom min and max when a preset is chosen again", async () => {
+    await mount();
+    await advance(450);
+    const context = readSameAssetContext(
+      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: 1, multiplierB: 1 },
+      payloadFixture(),
+    )!;
+    const tight = sameAssetRangeFor(context, "market-centered", "tight")!;
+    await act(async () => { mocks.controller!.choosePreset("custom"); });
+    await act(async () => {
+      mocks.controller!.setMinPrice("0.5");
+      mocks.controller!.setMaxPrice("0.6");
+    });
+    await advance(450);
+    expect(quoteBodies.at(-1)).toMatchObject({ rangePreset: "custom", minPrice: "0.5", maxPrice: "0.6" });
+    const tightButton = container.querySelector<HTMLButtonElement>("[data-testid='preset-tight']")
+      ?? [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Tight"));
+    await act(async () => { tightButton!.click(); });
+    await advance(450);
+    const body = quoteBodies.at(-1)!;
+    expect(body.rangePreset).toBe("tight");
+    expect(body.tickLower).toBe(tight.tickLower);
+    expect(body.tickUpper).toBe(tight.tickUpper);
+    expect(body.minPrice).toBeUndefined();
+    expect(body.maxPrice).toBeUndefined();
+    expect(JSON.stringify(body)).not.toMatch(/0\.5|0\.6/);
   });
 
   const presetButton = (label: string) =>
@@ -250,8 +281,13 @@ describe("range presets and estimated APR", () => {
     await act(async () => { container.querySelector<HTMLButtonElement>("[data-testid='preset-best']")!.click(); });
     await advance(450);
     expect(container.querySelector("[data-testid='preset-best']")!.getAttribute("aria-pressed")).toBe("true");
-    expect(container.querySelector("[data-testid='range-apr-headline']")!.textContent).toBe("~38%");
-    expect(quoteBodies.at(-1)).toMatchObject({ rangePreset: "tight" });
+    // The headline prices the strategy band that will be signed, which is wider than the market preset on this fixture.
+    expect(container.querySelector("[data-testid='range-apr-headline']")!.textContent).toBe("~0%");
+    const tightBand = sameAssetRangeFor(readSameAssetContext(
+      { symbolA: pair.symbolA, symbolB: pair.symbolB, multiplierA: 1, multiplierB: 1 },
+      cardPayloadWithAprs({ micro: 10, tight: 38, standard: 20, wide: 5 }),
+    )!, "market-centered", "tight")!;
+    expect(quoteBodies.at(-1)).toMatchObject({ rangePreset: "tight", tickLower: tightBand.tickLower, tickUpper: tightBand.tickUpper });
     expect(container.textContent).toContain("Best for this pool is Tight");
     expect(container.querySelector("[data-testid='small-amount-narrow-range-hint']")).toBeNull();
   });

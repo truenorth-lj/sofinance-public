@@ -1,4 +1,5 @@
 import { apiError } from "@/lib/api-response";
+import { isKnownPool } from "@/lib/dex";
 import { loadHourlyCloses } from "@/lib/pool-metrics/hourly-closes.server";
 
 /**
@@ -19,6 +20,9 @@ export async function GET(request: Request) {
   const mintB = url.searchParams.get("mintB");
   if (!poolId || !mintA || !mintB || !ADDRESS.test(poolId) || !ADDRESS.test(mintA) || !ADDRESS.test(mintB)) {
     return apiError(new Error("poolId, mintA and mintB are required"), "A valid pool and its two tokens are required", 400);
+  }
+  if (!(await isKnownPool(poolId))) {
+    return apiError(new Error("Unknown pool"), "Unknown pool", 404);
   }
   try {
     const body = await loadHourlyCloses({ poolId, mintA, mintB });

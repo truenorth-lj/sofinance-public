@@ -27,6 +27,19 @@ type SameAssetPresetStrategy = SameAssetStrategyName;
 const STRATEGIES = ["market-centered", "fair-centered", "cover-both", "historical-average"] as const;
 const COVERAGE_WIDTHS = ["tight", "standard", "wide", "micro"] as const;
 
+export type HistoricalDisplayBand = {
+  priceLower: number;
+  priceUpper: number;
+  tickLower: number;
+  tickUpper: number;
+};
+
+function formatBandPrice(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  const digits = Math.abs(value) >= 100 ? 2 : 4;
+  return value.toFixed(digits);
+}
+
 const BAND = "text-[10px] tabular-nums text-smoke";
 const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream/70";
 // Every range button is 48px tall; the ones that share a row split it into equal columns.
@@ -115,7 +128,7 @@ function Headline({ apr, sized, preview, selection, best, others }: {
 export function RangePresetPicker({
   presets, selected, onSelect, minPrice, maxPrice, onMinPrice, onMaxPrice, apr, quotedRange, capitalUsd,
   showCustom = true, unavailable = {}, sameAssetContext, sameAssetStrategy: controlledStrategy, applyStrategy,
-  historyWindow, onHistoryWindow, windowReady, coverageByWidth,
+  historyWindow, onHistoryWindow, windowReady, coverageByWidth, displayBands, strategyRange,
 }: {
   presets: readonly OpenRangeUiPreset[];
   selected: OpenRangePreset;
@@ -142,6 +155,10 @@ export function RangePresetPicker({
   onHistoryWindow?: (window: HistoryWindow) => void;
   windowReady?: { "7d": boolean; "30d": boolean };
   coverageByWidth?: Partial<Record<(typeof COVERAGE_WIDTHS)[number], number>> | null;
+  /** Snapped historical band per width. Sublabels, the same-band note and the outside warning use these. */
+  displayBands?: Partial<Record<(typeof COVERAGE_WIDTHS)[number], HistoricalDisplayBand>> | null;
+  /** Ticks of the selected strategy, used for the APR headline before a live quote exists. */
+  strategyRange?: TickRange | null;
 }) {
   const locale = useLocale();
   const copy = OPEN_COPY[locale].picker;
@@ -159,7 +176,9 @@ export function RangePresetPicker({
   }, [served, capitalUsd, unavailable]);
   const sized = data;
   const preview = !(typeof capitalUsd === "number" && Number.isFinite(capitalUsd) && capitalUsd > 0);
-  const selection = data ? estimateForSelection(data, { preset: selected, minPrice, maxPrice }, quotedRange) : null;
+  // A payload without the bin model cannot re-price a strategy band; keep the preset estimate.
+  const selectionRange = quotedRange ?? (data?.model?.bins ? strategyRange : null);
+  const selection = data ? estimateForSelection(data, { preset: selected, minPrice, maxPrice }, selectionRange) : null;
   // While loading / on error `data` is null, so this is the plain row without "Best" (and no highlight on it).
   const list = buildPresetList(presets, data);
   const best = list.best;
@@ -171,13 +190,38 @@ export function RangePresetPicker({
   useEffect(() => {
     if (hiddenSelection && bestId) onSelect(bestId);
   }, [hiddenSelection, bestId, onSelect]);
+  // The parent owns the strategy when it passes applyStrategy (one highlight, one request).
+  // Otherwise this picker applies the default on mount, including a premium that arrives later.
+  const owned = useSameAssetStrategy(applyStrategy ? null : sameAssetContext as Parameters<typeof useSameAssetStrategy>[0], selected, onMinPrice, onMaxPrice);
+  const sameAssetStrategy = controlledStrategy ?? owned.sameAssetStrategy;
+  const handleStrategyChange = applyStrategy ?? owned.applyStrategy;
   const preset = (id: OpenRangeUiPreset["id"]) => presets.find((item) => item.id === id);
   // Micro is defined in tick-spacing steps; with the pool known it is shown as a percent like the others.
   const band = (id: OpenRangeUiPreset["id"]) => {
+    const historical = sameAssetStrategy === "historical-average" ? displayBands?.[id] : undefined;
+    if (historical) return `${formatBandPrice(historical.priceLower)}–${formatBandPrice(historical.priceUpper)}`;
     if (id === MICRO_PRESET_ID && data) return microBandLabel(data.pool.tickSpacing);
     const text = preset(id)?.band;
     return text === undefined ? text : copy.band(text);
   };
+  const sameBandNote = (() => {
+    if (sameAssetStrategy !== "historical-average" || !displayBands) return null;
+    const groups = new Map<string, string[]>();
+    for (const id of COVERAGE_WIDTHS) {
+      if (unavailable[id]) continue;
+      const shown = displayBands[id];
+      if (!shown) continue;
+      const key = `${shown.tickLower}:${shown.tickUpper}`;
+      groups.set(key, [...(groups.get(key) ?? []), preset(id)?.shortLabel ?? id]);
+    }
+    const names = [...groups.values()].filter((group) => group.length > 1).map((group) => group.join(", "));
+    return names.length ? historyCopy.sameBand(names.join("; ")) : null;
+  })();
+  const selectedHistorical = (selected === "micro" || selected === "tight" || selected === "standard" || selected === "wide")
+    ? displayBands?.[selected]
+    : undefined;
+  const marketOutside = sameAssetStrategy === "historical-average" && selectedHistorical !== undefined && sameAssetContext !== undefined && sameAssetContext !== null
+    && (sameAssetContext.marketPriceBPerA < selectedHistorical.priceLower || sameAssetContext.marketPriceBPerA > selectedHistorical.priceUpper);
   // The estimates live in one place, the APR card: its headline is the selection, and the rest are listed under it.
   const candidates = [
     ...(best ? [{ id: best.id, name: best.resolvedLabel, estimate: best.estimate }] : []),
@@ -191,12 +235,6 @@ export function RangePresetPicker({
     ...(best ? [{ key: "best", label: copy.about(copy.best), text: copy.bestHelp }] : []),
     ...presets.filter((item) => item.help).map((item) => ({ key: item.id, label: copy.about(item.shortLabel), text: copy.presetHelp(item.help!) })),
   ];
-
-  // The parent owns the strategy when it passes applyStrategy (one highlight, one request).
-  // Otherwise this picker applies the default on mount, including a premium that arrives later.
-  const owned = useSameAssetStrategy(applyStrategy ? null : sameAssetContext as Parameters<typeof useSameAssetStrategy>[0], selected, onMinPrice, onMaxPrice);
-  const sameAssetStrategy = controlledStrategy ?? owned.sameAssetStrategy;
-  const handleStrategyChange = applyStrategy ?? owned.applyStrategy;
 
   return (
     <>
@@ -231,7 +269,7 @@ export function RangePresetPicker({
                   title={explain}
                   data-testid={`same-asset-strategy-${strategy}`}
                 >
-                  <div className="whitespace-nowrap font-medium">{label}</div>
+                  <div className="whitespace-normal font-medium">{label}</div>
                   <div className="mt-0.5 text-[10px] opacity-80">{explain}</div>
                 </button>
               );
@@ -321,6 +359,7 @@ export function RangePresetPicker({
         {sameAssetStrategy === "historical-average" && coverageByWidth ? (
           <div className="space-y-0.5" data-testid="historical-coverage">
             {COVERAGE_WIDTHS.map((id) => {
+              if (unavailable[id]) return null;
               const share = coverageByWidth[id];
               if (share === undefined) return null;
               const days = (historyWindow ?? "7d") === "30d" ? "30" : "7";
@@ -330,6 +369,8 @@ export function RangePresetPicker({
                 </p>
               );
             })}
+            {sameBandNote ? <p className="text-[11px] leading-4 text-cream/80" data-testid="historical-same-band">{sameBandNote}</p> : null}
+            {marketOutside ? <p className="text-[11px] leading-4 text-cream/80" data-testid="historical-outside">{historyCopy.outsideBand}</p> : null}
           </div>
         ) : null}
         {Object.entries(unavailable).map(([id, reason]) => reason

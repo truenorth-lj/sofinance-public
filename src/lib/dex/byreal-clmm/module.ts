@@ -13,6 +13,7 @@ export const BYREAL_MONEY_OPS: ReadonlySet<string> = new Set([
 
 export const byrealClmmModule: DexModule = Object.freeze({
   descriptor: byrealClmmDescriptor,
+  knownPool: async (poolId: string) => (await import("./range-apr.server")).isAllowlistedByrealPool(poolId),
   publicPoolReads: Object.freeze({
     snapshotBacked: false,
     rangeAprUnavailableMessage: "Byreal range APR is not available for this pool.",

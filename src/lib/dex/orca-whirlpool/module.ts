@@ -58,5 +58,6 @@ export const orcaWhirlpoolModule: DexModule = Object.freeze({
   adapter: async () => (await import("./adapter.server")).createOrcaWhirlpoolAdapter(),
   // Orca position NFT mint → its position PDA (derived, no RPC): the first account each Portfolio read fetches.
   portfolioAccountKeys: async (ids) => (await import("./position-reads.server")).orcaPortfolioAccountKeys(ids),
+  knownPool: async (poolId: string) => (await import("@/lib/orca-range-apr")).isAllowlistedOrcaPool(poolId),
   enabled: (op: string) => ORCA_READ_OPS.has(op) || (ORCA_MONEY_OPS.has(op) && isOrcaMoneyOpsEnabled()),
 });

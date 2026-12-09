@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OpenRangePreset } from "@sofinance/engine/open-range-presets";
 import {
-  closesInWindow, hasEnoughHistory, type HistoryWindow, type HourlyClose,
+  closesInWindow, hasEnoughHistory, seriesIsFresh, type HistoryWindow, type HourlyClose,
 } from "./historical-coverage";
 import {
   defaultSameAssetStrategy, historicalPresetBands, sameAssetRangeFor,
@@ -20,7 +20,9 @@ function isWidth(value: string): value is SameAssetWidth {
  * The highlight is the user's pick, or the default until they pick. The default is historical
  * average (7d) once three days of hourly closes are in hand, otherwise the premium rule.
  * A premium or a candle payload that arrives after the first render updates that default.
- * The matching band is pushed to the price fields, and the fair-price checkbox is on only for 1:1-centred.
+ * The matching band is pushed to the price fields. The open request sends ticks, not those prices.
+ * The fair-price checkbox is on only for 1:1-centred.
+ * The window ends at now. A series whose newest close is too old is missing data.
  */
 export function useSameAssetStrategy(
   sameAssetContext: SameAssetPairContext | null | undefined,
@@ -33,13 +35,16 @@ export function useSameAssetStrategy(
   const [chosen, setChosen] = useState<SameAssetPresetStrategy | null>(null);
   const [historyWindow, setWindow] = useState<HistoryWindow>("7d");
   const candles = hourlyCloses ?? NO_CLOSES;
-  const endSeconds = candles.reduce((max, candle) => Math.max(max, candle.time), 0);
+  // The window ends at wall-clock now. Reading it during render keeps the first paint on the right band.
+  // eslint-disable-next-line react-hooks/purity -- this clock is the window end, not derived state
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const fresh = seriesIsFresh(candles, nowSeconds);
   const windowCloses = useMemo(
-    () => (endSeconds > 0 ? closesInWindow(candles, historyWindow, endSeconds) : []),
-    [candles, historyWindow, endSeconds],
+    () => (fresh ? closesInWindow(candles, historyWindow, nowSeconds) : []),
+    [candles, historyWindow, fresh, nowSeconds],
   );
-  const weekCount = endSeconds > 0 ? closesInWindow(candles, "7d", endSeconds).length : 0;
-  const monthCount = endSeconds > 0 ? closesInWindow(candles, "30d", endSeconds).length : 0;
+  const weekCount = fresh ? closesInWindow(candles, "7d", nowSeconds).length : 0;
+  const monthCount = fresh ? closesInWindow(candles, "30d", nowSeconds).length : 0;
   const strategy: SameAssetPresetStrategy = chosen
     ?? (sameAssetContext ? defaultSameAssetStrategy(sameAssetContext.premiumBps, weekCount) : "cover-both");
   const historical = useMemo(
@@ -64,7 +69,11 @@ export function useSameAssetStrategy(
 
   const applied = useRef("");
   useEffect(() => {
-    if (!range) return;
+    // Custom has no strategy band. Forget the last key so the next preset writes its own band again.
+    if (!range) {
+      applied.current = "";
+      return;
+    }
     const key = `${strategy}|${historyWindow}|${selected}|${range.tickLower}|${range.tickUpper}|${range.priceLower}|${range.priceUpper}`;
     if (applied.current === key) return;
     applied.current = key;

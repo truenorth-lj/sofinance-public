@@ -6,6 +6,7 @@ import { createEphemeralMint } from "@/lib/ephemeral-mint";
 import { addMintSignature, missingRequiredSignatures } from "@/lib/open-signatures";
 import { postWithJupiterRelay, type JupiterRelayStore } from "@/lib/jupiter/browser-relay";
 import { TxNotSentError, type PreparedTx, type TxAdapter } from "@/lib/tx-pipeline";
+import { openRangeRequestFields } from "@/lib/open-range-request";
 import { decodePreparedTransaction } from "./shared";
 
 /** Hard cap so prepare cannot spin past a Jupiter 429 wait with no UI error. */
@@ -15,6 +16,8 @@ export type OpenInput = {
   poolId: string; inputMint: string; inputKind: "native" | "token"; amount: string; requested: string;
   rangePreset: OpenRangePreset; minPrice: string; maxPrice: string; relayStore: JupiterRelayStore;
   centerOnParity?: boolean;
+  tickLower?: number | null;
+  tickUpper?: number | null;
   /** Step 2/2 of a SOL deposit: the landed step-1 swap whose delivered tokens this open spends. */
   solSwapSignature?: string;
   /** Last-moment gate (e.g. a pending SOL swap appeared in another tab). Throw to stop before the wallet. */
@@ -38,7 +41,7 @@ export const openPositionAdapter: TxAdapter<OpenInput, OpenPrepared> = {
       const nftMint = mint.publicKey.toBase58();
       const response = await postWithJupiterRelay("/api/open-prepare", {
         wallet, poolId: input.poolId, inputMint: input.inputMint, inputKind: input.inputKind, amount: input.amount,
-        rangePreset: input.rangePreset, centerOnParity: input.centerOnParity, minPrice: input.minPrice, maxPrice: input.maxPrice, nftMint,
+        ...openRangeRequestFields(input), nftMint,
         ...(input.solSwapSignature ? { solSwapSignature: input.solSwapSignature } : {}),
       }, { store: input.relayStore, signal: AbortSignal.timeout(OPEN_PREPARE_TIMEOUT_MS) });
       const data = await response.json() as { unsignedTransaction?: string; sendPermit?: string; landedPermit?: string; summary?: OpenPositionSummary; error?: string; code?: string };

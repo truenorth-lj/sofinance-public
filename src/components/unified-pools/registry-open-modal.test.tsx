@@ -208,9 +208,9 @@ describe("RegistryOpenModal", () => {
       marketPriceBPerA: market, fairPriceBPerA: 1, premiumBps: 7.5, tickSpacing: 10,
       decimalsA: 8, decimalsB: 6, tickCurrent: 0, sqrtPriceX64: "1", wrappedSide: "B", plainSymbol: "SPCX", wrappedSymbol: "SPCXx",
     };
-    const now = 1_700_000_000;
+    const now = Math.floor(Date.now() / 1000);
     hourlyFixture = Array.from({ length: 100 }, (_, index) => ({ time: now - (index + 1) * 3_600, close: index % 5 === 0 ? 1.02 : 1 }));
-    const historical = historicalPresetBands(context, closesInWindow(hourlyFixture, "7d"))!.standard;
+    const historical = historicalPresetBands(context, closesInWindow(hourlyFixture, "7d", now))!.standard;
     const historicalBins = meteoraSameAssetBins({
       strategy: "historical-average", width: "standard", marketPrice: market, fairPrice: 1, step: 10,
       decimalsA: 8, decimalsB: 6, priceLower: historical.rawLower, priceUpper: historical.rawUpper, centerPrice: historical.center,

@@ -4,6 +4,7 @@ import { uiPriceBPerAFromTick } from "./position-performance-math";
 import {
   alignTickDown, alignTickUp, rangeInputFromFields, resolveOpenRange, ticksFromUiPriceBand,
 } from "./open-range";
+import type { OpenRangeInput } from "./open-range-input";
 
 describe("open-position range / tick math", () => {
   it.each(["micro", "tight", "standard", "wide"] as const)("centers %s on decimal-adjusted parity when the current tick stays in that band", preset => {
@@ -93,20 +94,37 @@ describe("open-position range / tick math", () => {
     expect(resolved.warning).toMatch(/out of range/i);
   });
 
-  it("uses a named preset's prices as the band and does not slide them onto fair", () => {
-    const explicit = resolveOpenRange({
-      range: { preset: "standard", centerOnParity: true, minPrice: "0.99", maxPrice: "1.01" },
-      currentPrice: 1.05,
+  it("ignores prices on a named preset, including micro, and uses explicit ticks verbatim", () => {
+    const pool = {
+      currentPrice: 1,
       tickCurrent: 0,
       sqrtPriceX64: TickUtil.getSqrtPriceAtTick(0).toString(),
       decimalsA: 6,
       decimalsB: 6,
-      tickSpacing: 1,
+      tickSpacing: 10,
+    };
+    const plain = resolveOpenRange({ ...pool, range: { preset: "micro" } });
+    const priced = resolveOpenRange({
+      ...pool,
+      range: { preset: "micro", minPrice: "0.5", maxPrice: "0.6" } as OpenRangeInput,
     });
-    const fromPrices = ticksFromUiPriceBand(0.99, 1.01, 6, 6, 1);
-    expect(explicit.tickLower).toBe(fromPrices.tickLower);
-    expect(explicit.tickUpper).toBe(fromPrices.tickUpper);
-    expect(rangeInputFromFields("micro", "0.999", "1.001")).toEqual({ preset: "micro", minPrice: "0.999", maxPrice: "1.001" });
+    expect(priced.tickLower).toBe(plain.tickLower);
+    expect(priced.tickUpper).toBe(plain.tickUpper);
+    const standard = resolveOpenRange({ ...pool, range: { preset: "standard", centerOnParity: true } });
+    const standardPriced = resolveOpenRange({
+      ...pool,
+      range: { preset: "standard", centerOnParity: true, minPrice: "0.5", maxPrice: "2" } as OpenRangeInput,
+    });
+    expect(standardPriced.tickLower).toBe(standard.tickLower);
+    expect(standardPriced.tickUpper).toBe(standard.tickUpper);
+    const ticks = resolveOpenRange({
+      ...pool,
+      range: { preset: "tight", centerOnParity: true, tickLower: -40, tickUpper: -20 },
+    });
+    expect(ticks.tickLower).toBe(-40);
+    expect(ticks.tickUpper).toBe(-20);
+    expect(rangeInputFromFields("micro", "0.999", "1.001")).toEqual({ preset: "micro" });
+    expect(rangeInputFromFields("standard", "0.99", "1.01")).toEqual({ preset: "standard" });
   });
 
   it("requires custom min/max prices", () => {

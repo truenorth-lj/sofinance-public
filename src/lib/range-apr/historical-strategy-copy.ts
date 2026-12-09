@@ -1,10 +1,9 @@
 /**
- * Copy for the historical-average strategy. English, Simplified Chinese and Traditional Chinese.
- * The site routes en and zh-Hans; zh-Hant is the same table so a Traditional surface can use it.
+ * Copy for the historical-average strategy. The site routes en and zh-Hans only.
  * None of these strings use backtest, earn, yield, APY or guaranteed.
  */
 
-export type HistoricalCopyLocale = "en" | "zh-hans" | "zh-hant";
+export type HistoricalCopyLocale = "en" | "zh-hans";
 
 export type HistoricalStrategyCopy = {
   label: string;
@@ -13,6 +12,9 @@ export type HistoricalStrategyCopy = {
   /** "In range 82% of the past 7 days" */
   inRangeShare: (pct: string, days: string) => string;
   unavailable: string;
+  /** "Tight, Standard use the same band." */
+  sameBand: (names: string) => string;
+  outsideBand: string;
 };
 
 const EN: HistoricalStrategyCopy = {
@@ -21,6 +23,8 @@ const EN: HistoricalStrategyCopy = {
   windowLabel: (days) => `${days} days`,
   inRangeShare: (pct, days) => `In range ${pct}% of the past ${days} days`,
   unavailable: "Hourly prices are not available for this window yet",
+  sameBand: (names) => `${names} use the same band.`,
+  outsideBand: "The market price is outside this band.",
 };
 
 const ZH_HANS: HistoricalStrategyCopy = {
@@ -29,26 +33,18 @@ const ZH_HANS: HistoricalStrategyCopy = {
   windowLabel: (days) => `${days} 天`,
   inRangeShare: (pct, days) => `过去 ${days} 天里，价格有 ${pct}% 的时间在此区间内`,
   unavailable: "这个窗口还没有每小时价格",
-};
-
-const ZH_HANT: HistoricalStrategyCopy = {
-  label: "歷史平均",
-  explain: "以每小時收盤價的平均值為中心",
-  windowLabel: (days) => `${days} 天`,
-  inRangeShare: (pct, days) => `過去 ${days} 天裡，價格有 ${pct}% 的時間在此區間內`,
-  unavailable: "這個窗口還沒有每小時價格",
+  sameBand: (names) => `${names}是同一区间。`,
+  outsideBand: "市价在这个区间之外。",
 };
 
 const TABLES: Record<HistoricalCopyLocale, HistoricalStrategyCopy> = {
   en: EN,
   "zh-hans": ZH_HANS,
-  "zh-hant": ZH_HANT,
 };
 
 export function historicalStrategyCopy(locale: string): HistoricalStrategyCopy {
-  if (locale === "zh-hant" || locale === "zh-Hant") return TABLES["zh-hant"];
   if (locale === "zh-hans" || locale === "zh-Hans") return TABLES["zh-hans"];
   return TABLES.en;
 }
 
-export const HISTORICAL_STRATEGY_LOCALES = ["en", "zh-hans", "zh-hant"] as const;
+export const HISTORICAL_STRATEGY_LOCALES = ["en", "zh-hans"] as const;

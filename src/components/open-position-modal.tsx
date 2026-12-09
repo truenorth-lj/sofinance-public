@@ -1,7 +1,7 @@
 "use client";
 import "@/lib/engine-host";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useSameAssetStrategy } from "@/lib/range-apr/use-same-asset-strategy";
 import { formatSolCost } from "@/lib/sol-cost";
 import { useSolUsdcPrice } from "./use-sol-usdc-price";
@@ -120,6 +120,23 @@ export function OpenPositionModal({
   const sameAssetPair = matchWrapPairShape(pair.symbolA, pair.symbolB).matched;
   const hourlyCloses = useHourlyCloses(sameAssetPair ? pair.poolAddress : null, pair.mintA, pair.mintB, sameAssetPair);
   const strategy = useSameAssetStrategy(sameAssetContext, c.rangePreset, c.setMinPrice, c.setMaxPrice, c.changeCenterOnParity, hourlyCloses);
+  const { rangePreset, setBandTicks } = c;
+  useEffect(() => {
+    if (rangePreset === "custom" || !strategy.range) {
+      setBandTicks(null);
+      return;
+    }
+    setBandTicks({ tickLower: strategy.range.tickLower, tickUpper: strategy.range.tickUpper });
+  }, [rangePreset, setBandTicks, strategy.range]);
+  const displayBands = strategy.historicalBands
+    ? Object.fromEntries((["micro", "tight", "standard", "wide"] as const).map((width) => {
+      const band = strategy.historicalBands![width];
+      return [width, { priceLower: band.priceLower, priceUpper: band.priceUpper, tickLower: band.tickLower, tickUpper: band.tickUpper }];
+    }))
+    : null;
+  const strategyRange = strategy.range && c.rangePreset !== "custom"
+    ? { tickLower: strategy.range.tickLower, tickUpper: strategy.range.tickUpper }
+    : null;
   // Rank ranges for the amount being typed. Re-pricing is local (the payload carries the model), and the
   // value is debounced so the Best button does not flicker on every keystroke.
   const typedAmount = Number(c.amount);
@@ -329,6 +346,8 @@ export function OpenPositionModal({
         onHistoryWindow: strategy.setHistoryWindow,
         windowReady: strategy.windowReady,
         coverageByWidth: strategy.coverageByWidth,
+        displayBands,
+        strategyRange,
       }}
       parityCenter={{
         checked: sameAssetContext ? strategy.centerOnFair : c.centerOnParity,

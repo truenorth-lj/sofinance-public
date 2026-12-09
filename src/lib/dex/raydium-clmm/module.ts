@@ -39,6 +39,7 @@ export const raydiumClmmModule: DexModule = Object.freeze({
   confirmCompound: async (command, connection) => (await import("./confirm-compound.server")).confirmRaydiumCompound(command, connection),
   importCompoundReceipt: async (command, connection) => (await import("./import-compound.server")).importRaydiumCompoundReceipt(command, connection),
   readWithdrawalStatus: async command => (await import("./withdraw-status.server")).readRaydiumWithdrawalStatus(command),
+  knownPool: async (poolId: string) => (await import("@/lib/rwa-allowlist")).isAllowlistedPoolId(poolId),
   enabled: () => false,
   portfolioAccountKeys: async (ids) => (await import("./portfolio-keys.server")).raydiumPortfolioAccountKeys(ids),
   preparePortfolio: async (input, signal, accounts) => (await import("./portfolio.server")).prepareRaydiumPortfolio(input, signal, accounts),

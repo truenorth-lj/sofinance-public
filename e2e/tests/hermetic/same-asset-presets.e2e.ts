@@ -114,6 +114,14 @@ for (const width of [1280, 390]) {
       const checkbox = dialog.getByTestId("center-on-fair-price");
       await expect(historical, `${venue.protocol}: historical average (7d) is the default`).toHaveClass(/bg-lemon/);
       await expect(dialog.getByTestId("historical-coverage")).toContainText(/In range \d+% of the past 7 days/);
+      await expect(dialog.getByTestId("same-asset-strategy-historical-average")).toContainText("Historical average");
+      await expect(dialog.getByTestId("preset-best")).not.toContainText("±");
+      if (venue.id === "meteora") {
+        await expect(dialog.getByTestId("historical-coverage-standard")).toHaveCount(0);
+        await expect(dialog.getByTestId("historical-coverage-wide")).toHaveCount(0);
+      } else {
+        await expect(dialog.getByTestId("historical-outside")).toBeVisible();
+      }
       await expect(checkbox, `${venue.protocol}: historical average leaves the fair-price box unchecked`).toBeVisible();
       await expect(checkbox).not.toBeChecked();
       // Keep the strategy row, the coverage line and the unchecked fair-price box in the same frame.
@@ -137,12 +145,12 @@ for (const width of [1280, 390]) {
           : `${widthId}|${units.lower}|${units.upper}`;
         if (key === previousKey) return;
         previousKey = key;
-        const near = (actual: unknown, expected: string) => typeof actual === "string" && Math.abs(Number(actual) - Number(expected)) < 1e-12;
         await expect.poll(() => {
           const hit = quotes.slice(start).find((captured) => {
             if (venue.id === "raydium") {
               return captured.body.rangePreset === widthId && captured.body.centerOnParity === prices.center
-                && near(captured.body.minPrice, prices.min) && near(captured.body.maxPrice, prices.max);
+                && captured.body.tickLower === units.lower && captured.body.tickUpper === units.upper
+                && !("minPrice" in captured.body) && !("maxPrice" in captured.body);
             }
             const request = captured.body.request as { range?: { kind?: string; lower?: number; upper?: number } } | undefined;
             return captured.url.includes(`/api/dex/${dexId[venue.id]}/quote-open`)
