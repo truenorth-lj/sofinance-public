@@ -63,6 +63,16 @@ describe.skipIf(!url)("Position PostgreSQL persistence and fencing", () => {
     expect(rwa!.summary).toEqual({ retained: true });
   });
 
+  it("does not lease a row once closed_at is set", async () => {
+    const c = context("P".repeat(32));
+    const first = await claim(c);
+    await store!.request({ op: "release", lease: first.lease! });
+    await db!`UPDATE position_history_state SET closed_at = now(), wallet = ${"9".repeat(32)}, venue = 'raydium-clmm' WHERE position_mint = ${c.positionMint}`;
+    const again = await claim(c);
+    expect(again.lease).toBeNull();
+    expect(again.state.revision).toBe(first.state.revision);
+  });
+
   it("reads a warm complete ledger within six SQL round trips, including transaction boundaries", async () => {
     const c = context("M".repeat(32)), first = await claim(c), transaction = opening(c, "q");
     await store!.request({ op: "commit", lease: first.lease!, state: { ...first.state,

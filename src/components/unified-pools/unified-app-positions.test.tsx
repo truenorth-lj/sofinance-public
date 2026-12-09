@@ -23,6 +23,7 @@ vi.mock("../transaction-status-dialog", () => ({ TransactionStatusDialog: () => 
 vi.mock("../wallet-connection", async (importOriginal) => ({ ...await importOriginal<typeof import("../wallet-connection")>(),
   useWalletConnection: () => ({ address: state.solWallet, connected: Boolean(state.solWallet), connect: vi.fn(), disconnect: vi.fn(),
     isMobile: false, walletsCount: 1, connectionError: "", signTransaction: vi.fn() }) }));
+vi.mock("@/i18n/client", () => ({ useT: (namespace: string) => (key: string) => `${namespace}.${key}`, I18nProvider: ({ children }: { children: React.ReactNode }) => children }));
 
 const provider = { request: async ({ method }: { method: string }) =>
   (method === "eth_accounts" ? [EVM_WALLET] : method === "eth_chainId" ? "0x1237" : null) };

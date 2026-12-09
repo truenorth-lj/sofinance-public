@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { captureTxClientFailure, type TxReportContext } from "@/lib/sentry/client-tx";
 import { notifyPositionHistoryChange } from "@/lib/position-history-refresh";
+import { reportPositionClosed } from "@/lib/portfolio/report-position-closed";
 import { clearTxAttempt } from "./attempts";
 import { pollSignature, type TxChainStatus } from "./confirm";
 import { canRetry, COULDNT_SEND_TITLE, FLOW_LABEL, isCouldntSend, plainTxError, withoutCouldntSendPrefix, txFailureKind, TxLandedUnknownError, TxSendUnknownError, TxWalletCancelledError, type TxFailureKind, type TxFlow } from "./errors";
@@ -22,7 +23,7 @@ export type TxNotice = {
   /** One-tap retry for failures we know left nothing on-chain. Only set while the flow is mounted. */
   retry?: () => void;
   /** Set on a sent transaction: the host polls it until it settles. */
-  watch?: { lastValidBlockHeight: number; successTitle: string; wallet: string; positionMint?: string };
+  watch?: { lastValidBlockHeight: number; successTitle: string; wallet: string; positionMint?: string; closesPosition?: boolean };
 };
 
 export const BALANCES_REFRESH_EVENT = "sofinance:balances-refresh";
@@ -132,11 +133,11 @@ export function reportTxFailure(input: { flow: TxFlow; error: unknown; id?: stri
 /** Sent: show loading and hand the signature to the host for confirmation. */
 export function trackTxSignature(input: {
   flow: TxFlow; signature: string; lastValidBlockHeight: number; wallet: string; successTitle: string;
-  positionMint?: string; retry?: () => void;
+  positionMint?: string; closesPosition?: boolean; retry?: () => void;
 }) {
   return showTxNotice({ id: noticeIdFor(input.signature), flow: input.flow, state: "loading", title: "Confirming on Solana…",
     detail: "Sent. Waiting for Solana to confirm it; you can close this window.", signature: input.signature, retry: input.retry,
-    watch: { lastValidBlockHeight: input.lastValidBlockHeight, successTitle: input.successTitle, wallet: input.wallet, positionMint: input.positionMint } });
+    watch: { lastValidBlockHeight: input.lastValidBlockHeight, successTitle: input.successTitle, wallet: input.wallet, positionMint: input.positionMint, closesPosition: input.closesPosition } });
 }
 
 /** Apply a settled chain status: success or failure toast, attempt cleanup, balances refresh. */
@@ -153,6 +154,7 @@ export function settleTxNotice(id: string, status: TxChainStatus, storage?: Pick
   if (status === "confirmed") {
     showTxNotice({ id, flow, state: "success", kind: "landed", title: watch.successTitle, detail: "Confirmed on Solana. Balances refreshed.", signature });
     if (watch.positionMint) notifyPositionHistoryChange(watch.positionMint, signature);
+    if (watch.closesPosition && watch.positionMint) reportPositionClosed(watch.positionMint, watch.wallet, signature);
   } else if (status === "failed") {
     captureTxClientFailure(flow, "failed", "Transaction landed with an on-chain error");
     showTxNotice({ id, flow, state: "failure", kind: "failed", signature, retry: notice.retry,

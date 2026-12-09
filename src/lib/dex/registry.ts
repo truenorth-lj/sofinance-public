@@ -546,7 +546,9 @@ export function createDexRegistry(modules: readonly DexModule[]): DexRegistry {
           AbortSignal.any([signal, AbortSignal.timeout(PORTFOLIO_POSITION_DEADLINE_MS)])).catch(() => {});
       }
       return async (position, readSignal) => {
-        const result = await adapter.performance(position.key as PositionKey, { signal: readSignal, ...(accounts ? { accountReads: accounts } : {}) });
+        const result = await adapter.performance(position.key as PositionKey, {
+          signal: readSignal, wallet: input.wallet, ...(accounts ? { accountReads: accounts } : {}),
+        });
         const figures = positionFigures(result.report);
         if (result.partial) figures.cumulativeFeesUsd = null;
         return { figures, evaluatedAt: result.report?.evaluatedAtIso ?? null, historyComplete: !result.partial,

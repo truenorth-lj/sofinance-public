@@ -12,6 +12,8 @@ vi.mock("@sofinance/engine/protocols/meteora/constants", async (importOriginal) 
   const real = await importOriginal<typeof import("@sofinance/engine/protocols/meteora/constants")>();
   return { ...real, get METEORA_ALLOWLISTED_POOLS() { return allowlistState.hideAllowlist ? [] : real.METEORA_ALLOWLISTED_POOLS; } };
 });
+const track = vi.hoisted(() => vi.fn());
+vi.mock("./portfolio/schedule-venue-tracking", () => ({ scheduleVenueTracking: track }));
 vi.mock("./position-performance-history", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./position-performance-history")>()),
   fetchPositionHistoryTransactions: vi.fn(),
@@ -190,6 +192,10 @@ describe("getMeteoraPositionPerformance", () => {
     expect(result.assumptions).toMatch(/Meteora DLMM/);
     expect(result.assumptions).not.toMatch(/incomplete/);
     expect(result.metrics.holdingDays).toBeGreaterThan(0);
+    expect(track).toHaveBeenCalledWith(expect.objectContaining({
+      venue: "meteora-dlmm", wallet: expected[EMPTY]!.owner, context: expect.objectContaining({ positionMint: EMPTY }),
+    }));
+    expect(track.mock.calls.some((call) => "closedAt" in (call[0] as object))).toBe(false);
 
     vi.mocked(fetchPositionHistoryTransactions).mockResolvedValue({ items: items.slice(1), truncated: true, signatureCount: 500, metric: { elapsedMs: 1 } as never });
     const partial = (await getMeteoraPositionPerformance(EMPTY, { connection, skipPricing: true, nowSeconds: 1_800_000_000,

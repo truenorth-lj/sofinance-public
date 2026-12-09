@@ -103,10 +103,18 @@ const card = "rounded-2xl border border-white/12 bg-char p-4 sm:p-5";
  * unclaimed) and unclaimed fees, with "Compound all". Phones get one card: LP value, the two fee totals on one
  * line, then "Compound all".
  */
-export function PortfolioSummary({ totals, cumulativeFeesUpdating = false, cumulativeFeesUnavailable = false, compoundAll }: { totals: PortfolioTotals; cumulativeFeesUpdating?: boolean; cumulativeFeesUnavailable?: boolean; compoundAll?: CompoundAllEntry }) {
+export function PortfolioSummary({ totals, cumulativeFeesUpdating = false, cumulativeFeesUnavailable = false, compoundAll, cumulativeFeesSubtext }: { 
+  totals: PortfolioTotals; 
+  cumulativeFeesUpdating?: boolean; 
+  cumulativeFeesUnavailable?: boolean; 
+  compoundAll?: CompoundAllEntry;
+  /** Optional subtext for cumulative fees card (e.g. "6 open + 1 closed"). When omitted, shows position count. */
+  cumulativeFeesSubtext?: string;
+}) {
   const fees = (value: number | null) => formatUsd(value);
   const updating = cumulativeFeesUnavailable ? <span data-testid="cumulative-fees-unavailable" className="text-smoke"> temporarily unavailable</span>
     : cumulativeFeesUpdating ? <span data-testid="cumulative-fees-updating" className="text-smoke"> Updating</span> : null;
+  const feesSubtext = cumulativeFeesSubtext ?? `${count(totals.positions)} · includes unclaimed fees`;
   return <section aria-label="Portfolio totals" data-testid="portfolio-summary" className="mt-3 grid gap-3 sm:grid-cols-3">
     <div className={card} data-testid="portfolio-total-value">
       <h2 className="text-xs font-semibold text-smoke">Total LP value</h2>
@@ -121,6 +129,7 @@ export function PortfolioSummary({ totals, cumulativeFeesUpdating = false, cumul
       <h2 className="text-xs font-semibold text-smoke">Cumulative fees</h2>
       <Total value={totals.cumulativeFeesUsd} totals={totals} />
       <p className="mt-1 text-xs text-smoke">Collected + unclaimed{updating}</p>
+      <p className="mt-1 text-xs text-smoke" data-testid="cumulative-fees-subtext">{feesSubtext}</p>
       <ExcludeNote totals={totals} />
     </div>
     <div className={cn(card, "hidden border-white/20 sm:block")} data-testid="portfolio-unclaimed-fees">

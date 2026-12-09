@@ -65,7 +65,7 @@ export const rwaPoolLatest = pgTable("rwa_pool_latest", {
 	check("rwa_pool_latest_mint_a_check", sql`(chain = 'solana' AND mint_a ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$') OR (chain = 'robinhood' AND mint_a ~ '^0x[0-9a-f]{40}$')`),
 	check("rwa_pool_latest_mint_b_check", sql`(chain = 'solana' AND mint_b ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$') OR (chain = 'robinhood' AND mint_b ~ '^0x[0-9a-f]{40}$')`),
 	check("rwa_pool_latest_pool_address_check", sql`(chain = 'solana' AND pool_address ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$') OR (chain = 'robinhood' AND pool_address ~ '^0x[0-9a-f]{64}$')`),
-	check("rwa_pool_latest_chain_protocol_check", sql`(chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc')`),
+	check("rwa_pool_latest_chain_protocol_check", sql`(chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm', 'byreal-clmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc')`),
 	check("rwa_pool_latest_pool_fee_apr_pct_check", sql`(pool_fee_apr_pct >= (0)::numeric) AND (pool_fee_apr_pct < 'Infinity'::numeric)`),
 	check("rwa_pool_latest_source_page_check", sql`(source_page >= 1) AND (source_page <= 30)`),
 	check("rwa_pool_latest_symbol_a_check", sql`length(btrim(symbol_a)) > 0`),
@@ -98,7 +98,7 @@ export const rwaAprLatest = pgTable("rwa_apr_latest", {
 			name: "rwa_apr_latest_pool_address_fkey"
 		}).onDelete("restrict"),
 	check("rwa_apr_latest_pool_address_check", sql`(chain = 'solana' AND pool_address ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$') OR (chain = 'robinhood' AND pool_address ~ '^0x[0-9a-f]{64}$')`),
-	check("rwa_apr_latest_chain_protocol_check", sql`(chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc')`),
+	check("rwa_apr_latest_chain_protocol_check", sql`(chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm', 'byreal-clmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc')`),
 	check("rwa_apr_latest_algorithm_version_check", sql`length(btrim(algorithm_version)) > 0`),
 	check("rwa_apr_latest_check", sql`(payload IS NULL) = (payload_snapshot_at IS NULL)`),
 	check("rwa_apr_latest_check1", sql`(payload IS NULL) OR ((payload ? 'poolId'::text) AND ((payload ->> 'poolId'::text) = pool_address))`),
@@ -182,7 +182,7 @@ export const rwaAprDaily = pgTable("rwa_apr_daily", {
 		}).onDelete("restrict"),
 	primaryKey({ columns: [table.poolAddress, table.snapshotDate], name: "rwa_apr_daily_pkey"}),
 	check("rwa_apr_daily_pool_address_check", sql`(chain = 'solana' AND pool_address ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$') OR (chain = 'robinhood' AND pool_address ~ '^0x[0-9a-f]{64}$')`),
-	check("rwa_apr_daily_chain_protocol_check", sql`(chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc')`),
+	check("rwa_apr_daily_chain_protocol_check", sql`(chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm', 'byreal-clmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc')`),
 	check("rwa_apr_daily_algorithm_version_check", sql`length(btrim(algorithm_version)) > 0`),
 	check("rwa_apr_daily_check", sql`snapshot_date = ((scheduled_for AT TIME ZONE 'Asia/Taipei'::text))::date`),
 	check("rwa_apr_daily_check1", sql`(tick_lower IS NULL) = (tick_upper IS NULL)`),
@@ -213,8 +213,8 @@ export const rwaAprDaily = pgTable("rwa_apr_daily", {
 	check("rwa_apr_daily_volume_24h_usd_check", sql`(volume_24h_usd >= (0)::numeric) AND (volume_24h_usd < 'Infinity'::numeric)`),
 ]);
 
-// This app observes only mainnet Raydium CLMM; fixed fields prevent accidental reuse
-// of a position mint's checkpoint with a different chain or program.
+// Mainnet position history. `program_id` must match `venue` for a registry venue
+// (Raydium, Meteora, Orca, Byreal). Wallet and close time stay null until observed.
 export const positionHistoryState = pgTable("position_history_state", {
   positionMint: text("position_mint").primaryKey().notNull(),
   network: text("network").default("mainnet-beta").notNull(),
@@ -231,12 +231,21 @@ export const positionHistoryState = pgTable("position_history_state", {
   leaseEpoch: bigint("lease_epoch", { mode: "number" }).default(0).notNull(),
   leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true, mode: "string" }),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  wallet: text("wallet"),
+  venue: text("venue"),
+  openedAt: timestamp("opened_at", { withTimezone: true, mode: "string" }),
+  closedAt: timestamp("closed_at", { withTimezone: true, mode: "string" }),
 }, () => [
-  check("position_history_state_identity_check", sql`network = 'mainnet-beta' AND program_id = 'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK' AND position_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'`),
+  check("position_history_state_identity_check", sql`network = 'mainnet-beta' AND position_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'`),
+  check("position_history_state_program_check", sql`program_id ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' AND (venue IS NULL OR (venue = 'raydium-clmm' AND program_id = 'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK') OR (venue = 'meteora-dlmm' AND program_id = 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo') OR (venue = 'orca-whirlpool' AND program_id = 'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc') OR (venue = 'byreal-clmm' AND program_id = 'REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2'))`),
   check("position_history_state_context_check", sql`jsonb_typeof(context) = 'object' AND context->>'positionMint' = position_mint`),
   check("position_history_state_cursor_check", sql`(head_signature IS NULL OR head_signature ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$') AND (backfill_before IS NULL OR backfill_before ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$') AND (delta_before IS NULL OR delta_before ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$') AND (delta_head IS NULL OR delta_head ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$')`),
   check("position_history_state_versions_check", sql`parser_version > 0 AND revision BETWEEN 0 AND 9007199254740991 AND lease_epoch BETWEEN 0 AND 9007199254740991`),
   check("position_history_state_lease_check", sql`(lease_owner IS NULL) = (lease_expires_at IS NULL)`),
+  check("position_history_state_wallet_check", sql`wallet IS NULL OR wallet ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'`),
+  check("position_history_state_venue_check", sql`venue IS NULL OR venue IN ('raydium-clmm', 'meteora-dlmm', 'orca-whirlpool', 'byreal-clmm')`),
+  check("position_history_state_dates_check", sql`opened_at IS NULL OR closed_at IS NULL OR closed_at >= opened_at`),
+  index("position_history_state_wallet_closed_idx").on(sql`wallet`, sql`closed_at`),
 ]);
 
 export const positionHistoryTransactions = pgTable("position_history_transactions", {

@@ -45,6 +45,11 @@ export async function loadPerformanceHistory(options: FetchPositionHistoryOption
     const connections = options.connectionsForSignal?.(syncOptions.signal!) ?? {
       connection: syncOptions.connection, fallbackConnection: syncOptions.fallbackConnection };
     const result = await checkRefresh(await syncPositionHistory({ ...syncOptions, ...connections }), connections.connection);
+    if (result.openedAtMs || result.closedAtMs) {
+      const tracking = await import("@/lib/portfolio/update-position-tracking");
+      if (result.openedAtMs) tracking.rememberPositionOpened(options.context.positionMint, new Date(result.openedAtMs));
+      if (result.closedAtMs) tracking.markPositionClosed(options.context.positionMint, new Date(result.closedAtMs));
+    }
     // A transaction refresh can issue a final status read after synchronization.
     // Snapshot after that check so physical-attempt totals include it as well.
     if (connections.rpcMetrics) result.metric.rpc = connections.rpcMetrics();

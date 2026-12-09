@@ -43,5 +43,18 @@
     "pagination": "文档翻页",
     "previous": "上一页",
     "next": "下一页"
+  },
+  "portfolio": {
+    "closedPositions": "已关闭仓位",
+    "includeInStats": "包含在统计中",
+    "pair": "交易对",
+    "venue": "交易所",
+    "positionId": "仓位 ID",
+    "opened": "开仓时间",
+    "closed": "关闭时间",
+    "finalValue": "最终价值",
+    "feesCollected": "已领取手续费",
+    "noClosedPositions": "没有已关闭的仓位",
+    "closedPositionsNote": "已关闭的仓位不再活跃。勾选「包含在统计中」可将其已领取手续费添加到上方的累计手续费总额。"
   }
 }

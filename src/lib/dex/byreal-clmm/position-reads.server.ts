@@ -13,6 +13,7 @@ import { mintAccountHint } from "@sofinance/engine/valuation/multiplier-sources/
 import { capitalTimelineFromHistory } from "@/lib/position-capital-flows";
 import { aggregateCashflowsForPosition, type PositionEventContext } from "@/lib/position-performance-events";
 import { fetchPositionHistoryTransactions, toChronological, type HistoryConnection } from "@/lib/position-performance-history";
+import { scheduleVenueTracking } from "@/lib/portfolio/schedule-venue-tracking";
 import type { PositionHistoryEvent, PositionPerformanceResult } from "@/lib/position-performance";
 import { assemblePerformanceResult, capMaxSignatures, PERFORMANCE_READ_TIMEOUT_MS, priceAndLabel, resolveSymbols } from "@/lib/position-performance-assemble";
 import type { PositionRangeFacts } from "@/lib/position-range-onchain";
@@ -213,6 +214,12 @@ export async function getByrealPositionPerformance(positionMint: string, options
   });
 
   const incomplete = fetched.truncated || !opened;
+  scheduleVenueTracking({
+    venue: "byreal-clmm",
+    wallet: options.wallet ?? null,
+    context,
+    openedAt: openedAt && openedAt > 0 ? new Date(openedAt * 1000) : null,
+  });
   return assemblePerformanceResult({
     identity: {
       wallet: options.wallet ?? null, ownsNft, positionMint, positionAccount: snapshot.positionAccount, poolId: snapshot.poolId,

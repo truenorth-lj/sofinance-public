@@ -172,6 +172,7 @@ export class PostgresPositionHistoryStore implements PositionHistoryStore {
         target: state.positionMint,
         set: { leaseOwner: owner, leaseEpoch: sql`${state.leaseEpoch}+1`, leaseExpiresAt: expiresAt },
         setWhere: and(sql`${state.context} @> ${JSON.stringify(context)}::jsonb`,
+          sql`${state.closedAt} IS NULL`,
           sql`(${state.leaseOwner} IS NULL OR ${state.leaseExpiresAt}<=${now})`),
       }).returning();
       // A busy lease or context mismatch returns no row. A new statement sees a

@@ -191,7 +191,7 @@ export interface DexFeeStrategy {
 }
 
 /** Options for one performance read. `accountReads` is a request-local account batch shared across rows and DEXes. */
-export type PerformanceReadOptions = { signal?: AbortSignal; accountReads?: Connection };
+export type PerformanceReadOptions = { signal?: AbortSignal; accountReads?: Connection; wallet?: string };
 
 export interface DexAdapter<N = unknown> {
   readonly descriptor: DexDescriptor<N>;

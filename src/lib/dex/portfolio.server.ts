@@ -6,6 +6,7 @@ import { batchAccountReads } from "@/lib/portfolio/account-batch";
 import { positionFigures, portfolioTotals } from "@/lib/portfolio/figures";
 import type { PortfolioPosition, PortfolioReader, PortfolioInput, PortfolioResponse } from "@/lib/portfolio/model";
 import { mapPortfolioPositions, portfolioAbortable, PORTFOLIO_POSITION_DEADLINE_MS } from "./portfolio-workers";
+import { updatePositionTracking } from "@/lib/portfolio/update-position-tracking";
 
 export async function readPortfolio(input: PortfolioInput, signal: AbortSignal): Promise<PortfolioResponse> {
   const started = Date.now();
@@ -50,6 +51,15 @@ export async function readPortfolio(input: PortfolioInput, signal: AbortSignal):
       rowController.abort();
     }
   });
+  // Best-effort tracking: record wallet+venue for each discovered position
+  for (const result of results) {
+    if (result.status !== "failed") {
+      const [venue, positionMint] = result.key.split(":");
+      if (venue && positionMint) {
+        updatePositionTracking(positionMint, input.wallet, venue);
+      }
+    }
+  }
   return { wallet: input.wallet, positions: results, totals: portfolioTotals(results.map((result) => result.status === "failed"
     ? { status: "failed" } : { status: "ready", figures: result.figures, historyStatus: result.historyStatus })), timings: { totalMs: Date.now() - started, positions: timings } };
 }

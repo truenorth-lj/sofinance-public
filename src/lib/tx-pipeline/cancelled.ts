@@ -13,7 +13,7 @@ import { cancelNoticeIdFor, dismissTxNotice, findTxNotice, noticeIdFor, requestB
  */
 export function watchCancelledSend(error: TxWalletCancelledError, track: {
   flow: TxFlow; successTitle: string; wallet: string; lastValidBlockHeight: number;
-  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">; positionMint?: string; retry?: () => void;
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">; positionMint?: string; closesPosition?: boolean; retry?: () => void;
   context?: TxReportContext;
   /**
    * Called once with the landed (or landed-but-failed) signature, also when another attempt already tracks it:
@@ -31,7 +31,7 @@ export function watchCancelledSend(error: TxWalletCancelledError, track: {
     if (findTxNotice(noticeIdFor(signature))) { bookkeeping(); return; }
     const attempt = { version: 1 as const, flow: track.flow, wallet: track.wallet, signature,
       lastValidBlockHeight: track.lastValidBlockHeight, createdAt: Date.now(), successTitle: track.successTitle,
-      positionMint: track.positionMint };
+      positionMint: track.positionMint, closesPosition: track.closesPosition };
     if (track.storage) saveTxAttempt(track.storage, attempt);
     trackTxSignature({ ...attempt, retry: track.retry });
     // Funds moved after the user saw "cancelled": refresh now (confirmation refreshes again).

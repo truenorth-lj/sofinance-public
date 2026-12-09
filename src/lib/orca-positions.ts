@@ -19,6 +19,7 @@ import { parseOrcaPositionCashflowEvents } from "./orca-position-events";
 import { aggregateCashflowsForPosition, type PositionEventContext } from "./position-performance-events";
 import { capitalTimelineFromHistory } from "./position-capital-flows";
 import { fetchPositionHistoryTransactions, toChronological, type HistoryConnection } from "./position-performance-history";
+import { scheduleVenueTracking } from "./portfolio/schedule-venue-tracking";
 import { type PositionHistoryEvent, type PositionPerformanceResult } from "./position-performance";
 import {
   assemblePerformanceResult, capMaxSignatures, PERFORMANCE_READ_TIMEOUT_MS,
@@ -338,6 +339,12 @@ export async function getOrcaPositionPerformance(positionMint: string, options: 
   });
 
   const incomplete = fetched.truncated || !opened;
+  scheduleVenueTracking({
+    venue: "orca-whirlpool",
+    wallet: options.wallet ?? null,
+    context,
+    openedAt: openedAt && openedAt > 0 ? new Date(openedAt * 1000) : null,
+  });
   return assemblePerformanceResult({
     identity: {
       wallet: options.wallet ?? null,

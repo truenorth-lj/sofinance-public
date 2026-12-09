@@ -4,7 +4,13 @@ import { createByrealFakeChain, HELD_MINT, HELD_RANGE, OWNER, POOL, POOL_SQRT_X6
 import { isByrealPositionsEnabled } from "@/lib/protocol-flags";
 import { byrealClmmModule } from "./module";
 
+const track = vi.hoisted(() => vi.fn());
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/portfolio/schedule-venue-tracking", () => ({ scheduleVenueTracking: track }));
+vi.mock("@/lib/position-performance-history", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/position-performance-history")>()),
+  fetchPositionHistoryTransactions: vi.fn(async () => ({ items: [], truncated: false, signatureCount: 0, metric: {} })),
+}));
 
 import { getByrealPositionPerformance, listByrealWalletPositions, positionMintLooksLikeByreal, readByrealRangeFacts } from "./position-reads.server";
 
@@ -37,6 +43,15 @@ describe("Byreal position reads (MCP list / range / matches)", () => {
 
   it("performance is null for a mint that is not a Byreal position", async () => {
     expect(await getByrealPositionPerformance(PublicKey.unique().toBase58(), { connection: connection() })).toBeNull();
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it("records an open Byreal position on the shared history row", async () => {
+    const result = await getByrealPositionPerformance(HELD_MINT, { connection: connection(), wallet: OWNER, skipPricing: true });
+    expect(result?.positionMint).toBe(HELD_MINT);
+    expect(track).toHaveBeenCalledWith(expect.objectContaining({
+      venue: "byreal-clmm", wallet: OWNER, context: expect.objectContaining({ positionMint: HELD_MINT }),
+    }));
   });
 
   it("is registered as a native position reader behind the module, after Orca and Meteora", () => {

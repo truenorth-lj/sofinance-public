@@ -7,7 +7,7 @@ import type { TxFlow } from "./errors";
  */
 export type TxAttempt = {
   version: 1; flow: TxFlow; wallet: string; signature: string; lastValidBlockHeight: number;
-  createdAt: number; successTitle: string; positionMint?: string;
+  createdAt: number; successTitle: string; positionMint?: string; closesPosition?: boolean;
 };
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 

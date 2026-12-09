@@ -53,8 +53,15 @@ import { compoundAllRows, unclaimedFeesRawFor } from "@/lib/compound-all/eligibl
 import { addPositionRefLabel, depositInputTokens, dexDescriptors } from "@/lib/dex/client";
 import { PortfolioPositionList, rowActions, type PortfolioRow, type RowTool } from "./portfolio/portfolio-rows";
 import { usePortfolioFigures } from "./portfolio/use-portfolio-figures";
-import { cumulativeFeesUpdating as cumulativeFeesUpdatingOf, portfolioTotals, type FiguresState, type PositionFigures } from "@/lib/portfolio/figures";
+import { cumulativeFeesUpdating as cumulativeFeesUpdatingOf, type FiguresState, type PositionFigures } from "@/lib/portfolio/figures";
+import { ClosedPositionsSection, closedRowFromStored, extractClosedPositionData, formatClosedDate, type ClosedPositionRow } from "./portfolio/closed-positions-section";
+import { loadIncludedClosedPositions, toggleClosedPositionInclusion } from "@/lib/portfolio/closed-positions-storage";
+import { portfolioTotalsWithClosedPositions, cumulativeFeesSubtext } from "@/lib/portfolio/closed-positions-aggregation";
+import type { ClosedPositionFigures } from "@/lib/portfolio/closed-positions-aggregation";
+import { useClosedPositionsApi } from "./portfolio/use-closed-positions-api";
 
+const feeFigures = (usd: number | null): PositionFigures | null => usd === null ? null
+  : { stock: null, shares: null, valueUsd: null, unclaimedFeesUsd: null, cumulativeFeesUsd: usd };
 const short = shortAddress;
 const money = (value: string, decimals: number, digits = 6) => formatAmount(value, decimals, digits);
 const tokenLabel = (mint: string, kind?: "native" | "token") =>
@@ -99,8 +106,11 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   const [registryRefresh, setRegistryRefresh] = useState(0);
   // A confirmed operation or Refresh re-reads one aggregate of all Portfolio numbers.
   const [reportsRefresh, setReportsRefresh] = useState(0);
+  const [includedRevision, setIncludedRevision] = useState(0);
   const refreshReports = () => setReportsRefresh((value) => value + 1);
   const registry = useRegistryPositions({ owner: connected ? wallet || null : null, signer: "solana-wallet", exclude: [positionSource.id], refresh: registryRefresh });
+  // Closed positions from position_history_state (truly closed, not just emptied)
+  const closedPositionsApi = useClosedPositionsApi(connected && wallet ? wallet : null);
   const addDescriptor = dexDescriptors.descriptorFor(positionSource.id);
   const addUi = addDescriptor?.meta.addUi ?? null;
   const totalCostPercent = quote && typeof quote.roundtripCostInput === "string" && BigInt(quote.requested) > 0n
@@ -212,9 +222,14 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   const positionOptions = solanaPositions.map((position) => position.native);
   // One entry for every chain (unified positions). Tools and header come from the selected position's source.
   // "Other" positions are everything not read by the inline scan: registry DEXes on Solana and the other chain's binding.
-  const externalPositions = external?.positions ?? [];
-  const otherPositions: UnifiedPosition[] = [...(connected ? registry.positions : []), ...externalPositions];
-  const allPositions: UnifiedPosition[] = [...(connected ? solanaPositions : []), ...otherPositions];
+  const otherPositions: UnifiedPosition[] = useMemo(
+    () => [...(connected ? registry.positions : []), ...(external?.positions ?? [])],
+    [connected, registry.positions, external?.positions]
+  );
+  const allPositions: UnifiedPosition[] = useMemo(
+    () => [...(connected ? solanaPositions : []), ...otherPositions],
+    [connected, solanaPositions, otherPositions]
+  );
   // A registry DEX only names the sources ("Raydium CLMM · …") once it returned a position: with none, the Solana
   // options read exactly as on a Raydium-only page.
   const registryListed = registry.sourceIds.filter((id) => registry.positions.some((item) => item.source === id));
@@ -288,26 +303,85 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
         ? formatSmallLegMovesPriceMessage({ minority: poolLabel(quoteErrorOutputMint),
           majority: poolLabel(quoteErrorOutputMint === state.mintA ? state.mintB : state.mintA) })
         : error;
-  const figureKeys = !connected || !wallet ? [] : [
+  const figureKeys = useMemo(() => !connected || !wallet ? [] : [
     ...solanaPositions.filter((item) => !isClosed(item)).map((item) => item.key),
     ...registry.positions.filter((item) => !isClosed(item) && registry.capabilities(item)?.performance.supported).map((item) => item.key),
-  ];
+  ], [connected, wallet, solanaPositions, registry]);
   const figures = usePortfolioFigures(connected ? wallet || null : null, figureKeys, {
     refresh: reportsRefresh, paused: loadingDiscovery || (!discovery && !stateError && !discoveryError) || Boolean(registry.loading),
   });
-  const reportedKeys = new Set(figureKeys);
+  const reportedKeys = useMemo(() => new Set(figureKeys), [figureKeys]);
   const capabilitiesOf = (item: UnifiedPosition): SourceCapabilities => item.source === positionSource.id ? capabilitiesFor(positionSource, item)
     : registry.owns(item) ? registry.capabilities(item)! : capabilitiesFor(external!.source, item);
-  const figuresOf = (item: UnifiedPosition): PositionFigures | null => {
+  const figuresOf = useCallback((item: UnifiedPosition): PositionFigures | null => {
     if (!reportedKeys.has(item.key)) return external && item.chain === external.chain ? external.figures?.(item) ?? null : null;
     const loaded = figures[item.key];
     return loaded && loaded.status !== "failed" ? loaded.figures : null;
-  };
+  }, [reportedKeys, external, figures]);
   const figuresState = (item: UnifiedPosition): FiguresState => {
     const loaded = figures[item.key];
     return !loaded ? { status: "loading" } : loaded.status === "failed" ? { status: "failed" } : { status: "ready", figures: loaded.figures, historyStatus: loaded.historyStatus, retained: loaded.retained };
   };
-  const portfolio = portfolioTotals(allPositions.filter((item) => !isClosed(item) && reportedKeys.has(item.key)).map(figuresState), allPositions.filter((item) => !isClosed(item) && !reportedKeys.has(item.key)).map((item) => figuresOf(item)?.valueUsd ?? null));
+  const storedClosed = useMemo(() => closedPositionsApi.data ?? [], [closedPositionsApi.data]);
+  // Emptied accounts (liquidity 0) plus burned positions stored with closed_at. One key is counted once.
+  const closedPositions = useMemo((): ClosedPositionFigures[] => {
+    const openKeys = new Set<string>(allPositions.filter((item) => !isClosed(item)).map((item) => item.key));
+    const discoveredClosed = allPositions.filter((item) => isClosed(item)).map((item) => ({
+      key: item.key,
+      figures: figuresOf(item),
+      historyStatus: figures[item.key]?.historyStatus,
+    }));
+    const discoveredKeys = new Set<string>(discoveredClosed.map((item) => item.key));
+    const apiClosed = storedClosed.flatMap((item) => {
+      const key = `${item.venue}:${item.positionMint}`;
+      if (openKeys.has(key) || discoveredKeys.has(key)) return [];
+      return [{ key, figures: feeFigures(item.lifetimeFeesUsd) }];
+    });
+    return [...discoveredClosed, ...apiClosed];
+  }, [allPositions, figures, figuresOf, storedClosed]);
+  const includedClosedKeys = useMemo<Set<string>>(() => {
+    // includedRevision changes after each toggle so this re-reads storage.
+    if (typeof window === "undefined" || !wallet || includedRevision < 0) return new Set();
+    return loadIncludedClosedPositions(safeLocalStorage(), wallet);
+  }, [wallet, includedRevision]);
+  const handleToggleClosedPosition = (key: string) => {
+    if (!wallet) return;
+    toggleClosedPositionInclusion(safeLocalStorage(), wallet, key);
+    setIncludedRevision((value) => value + 1);
+  };
+  // Calculate portfolio totals with included closed positions
+  const openPositionsStates = allPositions.filter((item) => !isClosed(item) && reportedKeys.has(item.key)).map(figuresState);
+  const openPositionsExtraValue = allPositions.filter((item) => !isClosed(item) && !reportedKeys.has(item.key)).map((item) => figuresOf(item)?.valueUsd ?? null);
+  const portfolioWithClosed = portfolioTotalsWithClosedPositions(openPositionsStates, closedPositions, includedClosedKeys, openPositionsExtraValue);
+  const portfolio = {
+    positions: portfolioWithClosed.positions,
+    valueUsd: portfolioWithClosed.valueUsd,
+    unclaimedFeesUsd: portfolioWithClosed.unclaimedFeesUsd,
+    cumulativeFeesUsd: portfolioWithClosed.cumulativeFeesUsd,
+    pending: portfolioWithClosed.pending,
+    missing: portfolioWithClosed.missing,
+    cumulativePending: portfolioWithClosed.cumulativePending,
+  };
+  // Build closed position rows for the UI
+  const closedPositionRows: ClosedPositionRow[] = useMemo(() => {
+    const positionMap = new Map(allPositions.map((item) => [item.key as string, item]));
+    const storedByKey = new Map(storedClosed.map((item) => [`${item.venue}:${item.positionMint}`, item]));
+    return closedPositions.flatMap((item) => {
+      const stored = storedByKey.get(item.key);
+      const position = positionMap.get(item.key);
+      if (position) {
+        const row = extractClosedPositionData(position, item.figures?.cumulativeFeesUsd ?? stored?.lifetimeFeesUsd ?? null);
+        return [{ ...row, opened: row.opened ?? (stored ? formatClosedDate(stored.openedAt) : null), closed: row.closed ?? (stored ? formatClosedDate(stored.closedAt) : null) }];
+      }
+      if (!stored) return [];
+      return [closedRowFromStored({
+        key: item.key, venueLabel: dexDescriptors.descriptorFor(stored.venue)?.displayName ?? stored.venue,
+        positionMint: stored.positionMint, symbolA: stored.symbolA, symbolB: stored.symbolB,
+        mintA: stored.mintA, mintB: stored.mintB, openedAt: stored.openedAt, closedAt: stored.closedAt,
+        lifetimeFeesUsd: stored.lifetimeFeesUsd,
+      })];
+    });
+  }, [closedPositions, allPositions, storedClosed]);
   // One "Refresh" (was "Rescan wallet" + "Reload fees"): the Solana scan, the selected position's on-chain state and fees, the
   // registry DEXes and, on /app, the Robinhood Chain scan via the parent's refresh counter.
   const refreshAll = () => {
@@ -436,7 +510,8 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
 
       {allPositions.length > 0 && <PortfolioSummary totals={portfolio} cumulativeFeesUpdating={figureKeys.some((key) => !figures[key]?.historyError && figures[key]?.retained === true)}
         cumulativeFeesUnavailable={figureKeys.some((key) => figures[key]?.historyError && figures[key]?.figures.cumulativeFeesUsd === null)}
-        compoundAll={{ count: compoundAllInputs.length, busy: !compoundAll.running && popupBusy, onOpen: () => compoundAll.openWith(compoundAllInputs) }} />}
+        compoundAll={{ count: compoundAllInputs.length, busy: !compoundAll.running && popupBusy, onOpen: () => compoundAll.openWith(compoundAllInputs) }}
+        cumulativeFeesSubtext={portfolioWithClosed.includedClosedCount > 0 ? cumulativeFeesSubtext(portfolio.positions, portfolioWithClosed.includedClosedCount) : undefined} />}
       <CompoundAllDialog open={compoundAll.open} state={compoundAll.state} labelOf={compoundAllLabel}
         dexName={(dex) => dexDescriptors.descriptorFor(dex)?.displayName ?? dex} actions={compoundAll.actions} onClose={compoundAll.close}
         skipPref={compoundAll.skipPref} onSkipPrefChange={compoundAll.setSkipPref} />
@@ -455,6 +530,11 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
         {registry.errors.map((message) => <p key={message} role="alert" className="mt-2 text-xs text-cream/80" data-testid="registry-positions-error">{message}</p>)}
         {external?.status}
       </section>
+      {connected && wallet && closedPositionRows.length > 0 && <ClosedPositionsSection
+        rows={closedPositionRows}
+        includedKeys={includedClosedKeys}
+        onToggle={handleToggleClosedPosition}
+      />}
       </div>
       </main>
       <SiteFooter variant="app" />

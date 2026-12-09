@@ -5,6 +5,8 @@ import accounts from "../../packages/engine/src/fixtures/orca-positions-cbbtc-wb
 import fixtures from "./fixtures/orca-position-history-cbbtc-wbtc.json";
 
 vi.mock("server-only", () => ({}));
+const track = vi.hoisted(() => vi.fn());
+vi.mock("./portfolio/schedule-venue-tracking", () => ({ scheduleVenueTracking: track }));
 vi.mock("./position-performance-history", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./position-performance-history")>()),
   fetchPositionHistoryTransactions: vi.fn(),
@@ -153,7 +155,7 @@ describe("Orca position reads (shown wherever they were opened)", () => {
       err: null, logMessages: tx.meta!.logMessages ?? null, parsedTransaction: tx }));
     vi.mocked(fetchPositionHistoryTransactions).mockResolvedValue({ items, truncated: false, signatureCount: items.length, metric: {} as never });
     const result = await getOrcaPositionPerformance(mintOf(BELOW), {
-      connection: fakeConnection(store), skipPricing: true,
+      connection: fakeConnection(store), skipPricing: true, wallet: OWNER,
       nowSeconds: 1_800_000_000,
     });
     expect(result).toMatchObject({
@@ -163,6 +165,9 @@ describe("Orca position reads (shown wherever they were opened)", () => {
       pricing: { source: "none" },
     });
     expect(result!.openedAt).toBe(items[0]!.blockTime);
+    expect(track).toHaveBeenCalledWith(expect.objectContaining({
+      venue: "orca-whirlpool", wallet: OWNER, context: expect.objectContaining({ positionMint: mintOf(BELOW) }),
+    }));
     expect(result!.metrics.holdingDays).toBeGreaterThan(0);
     expect(result!.assumptions).not.toMatch(/incomplete/);
 

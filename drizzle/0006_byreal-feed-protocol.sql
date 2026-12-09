@@ -1,0 +1,6 @@
+ALTER TABLE "rwa_apr_daily" DROP CONSTRAINT "rwa_apr_daily_chain_protocol_check";--> statement-breakpoint
+ALTER TABLE "rwa_apr_latest" DROP CONSTRAINT "rwa_apr_latest_chain_protocol_check";--> statement-breakpoint
+ALTER TABLE "rwa_pool_latest" DROP CONSTRAINT "rwa_pool_latest_chain_protocol_check";--> statement-breakpoint
+ALTER TABLE "rwa_apr_daily" ADD CONSTRAINT "rwa_apr_daily_chain_protocol_check" CHECK ((chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm', 'byreal-clmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc'));--> statement-breakpoint
+ALTER TABLE "rwa_apr_latest" ADD CONSTRAINT "rwa_apr_latest_chain_protocol_check" CHECK ((chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm', 'byreal-clmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc'));--> statement-breakpoint
+ALTER TABLE "rwa_pool_latest" ADD CONSTRAINT "rwa_pool_latest_chain_protocol_check" CHECK ((chain = 'solana' AND protocol IN ('raydium-clmm', 'orca-whirlpool', 'meteora-dlmm', 'byreal-clmm')) OR (chain = 'robinhood' AND protocol = 'uniswap-v4-rhc'));
