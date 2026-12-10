@@ -9,7 +9,9 @@
  * `simulateTransaction` plays ATA creates, a native-SOL wrap (system transfer, SyncNative, close),
  * a Jupiter swap (tag + in amount + min out) and the
  * Byreal instructions: open creates an empty personal position plus its Token-2022 NFT;
- * increase / decrease move the encoded liquidity and the encoded max / min amounts; close
+ * increase / decrease move the encoded liquidity and the encoded max / min amounts (with `enforcePriceSlippage`, an
+ * increase instead takes what the liquidity needs at the pool's current price and fails like the program's
+ * PriceSlippageCheck when that is above an encoded max; `setPoolSqrtPrice` moves the price between prepare and landing); close
  * removes the position, the NFT mint and the NFT account and refunds their rent. The shared
  * contract open sits above the pool price, so that deposit is token0 only and Jupiter is
  * not called. Swap deposits use `byrealJupiterReplay`.
@@ -21,6 +23,7 @@ import { Keypair, PublicKey, SystemProgram, type AccountInfo, type VersionedTran
 import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import { JUPITER_API_HOST } from "@sofinance/engine/jupiter/urls";
 import { BYREAL_ALLOWLISTED_POOLS, BYREAL_AMM_CONFIG_DISCRIMINATOR, BYREAL_CLMM_PROGRAM_ID, BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR, BYREAL_DYN_TICK_ARRAY_TICKS_AT, BYREAL_IX, BYREAL_TICK_STATE_LEN, BYREAL_PERSONAL_POSITION_LEN, BYREAL_POOL_ACCOUNT_LEN, BYREAL_POSITION_DISCRIMINATOR } from "@sofinance/engine/protocols/byreal/constants";
+import { byrealAmountsForLiquidity } from "@sofinance/engine/protocols/byreal/amounts";
 import { decodeByrealPool } from "@sofinance/engine/protocols/byreal/layout";
 import { byrealBitmapExtensionPda, byrealPersonalPositionPda, byrealTickArrayPda, byrealTickArrayStartIndex } from "@sofinance/engine/protocols/byreal/pda";
 import { JUPITER_PROGRAM_ID } from "@sofinance/engine/swap/instructions";
@@ -160,7 +163,10 @@ function installPosition(
 
 export type ByrealFakeChain = ReturnType<typeof createByrealFakeChain>;
 
-export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
+/** Byte offset of `sqrt_price_x64` in the packed pool account (discriminator, bump, 7 keys, decimals, spacing, liquidity). */
+const POOL_SQRT_PRICE_AT = 8 + 1 + 32 * 7 + 1 + 1 + 2 + 16;
+
+export function createByrealFakeChain(options: { autoLand?: boolean; enforcePriceSlippage?: boolean } = {}) {
   if (POOL_BYTES.length !== BYREAL_POOL_ACCOUNT_LEN) throw new Error("recorded Byreal pool account has the wrong length");
   const accounts = new Map<string, Account>();
   accounts.set(POOL, account(BYREAL_CLMM_PROGRAM_ID, Buffer.from(POOL_BYTES), rentFor(POOL_BYTES.length)));
@@ -279,7 +285,13 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
           next.set(position, { ...info, data: out });
           // A decrease pays the encoded minimum plus the fees the position owes (a claim is a decrease of zero liquidity).
           const paidA = info.data.readBigUInt64LE(129), paidB = info.data.readBigUInt64LE(137);
-          const [a, b] = [data.readBigUInt64LE(24) + (increase ? 0n : paidA), data.readBigUInt64LE(32) + (increase ? 0n : paidB)];
+          let [a, b] = [data.readBigUInt64LE(24) + (increase ? 0n : paidA), data.readBigUInt64LE(32) + (increase ? 0n : paidB)];
+          if (increase && options.enforcePriceSlippage) {
+            const sqrtPrice = decodeByrealPool(next.get(POOL)!.data).sqrtPriceX64;
+            const need = byrealAmountsForLiquidity(delta, sqrtPrice, info.data.readInt32LE(73), info.data.readInt32LE(77), true);
+            if (need.amount0 > a || need.amount1 > b) throw new Error(`PriceSlippageCheck: needs ${need.amount0}/${need.amount1}, max ${a}/${b}`);
+            [a, b] = [need.amount0, need.amount1];
+          }
           const tokenA = at(increase ? 7 : 9);
           const tokenB = at(increase ? 8 : 10);
           credit(next, tokenA, increase ? -a : a);
@@ -343,6 +355,13 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
     get: (address: string) => accounts.get(address) ?? null,
     set(address: string, info: Account | null) {
       if (info) accounts.set(address, info); else accounts.delete(address);
+    },
+    /** Moves the pool price (what a trade landing between prepare and send does). */
+    setPoolSqrtPrice(sqrtPriceX64: bigint) {
+      const pool = accounts.get(POOL)!;
+      const data = Buffer.from(pool.data);
+      writeU128(data, sqrtPriceX64, POOL_SQRT_PRICE_AT);
+      accounts.set(POOL, { ...pool, data });
     },
     /** An owned position in `range` (the shared contract position stays on `HELD_RANGE`). */
     installOwnedPosition(mint: string, range: { tickLower: number; tickUpper: number }, liquidity = 1_000n, fees: { a: bigint; b: bigint } = { a: 0n, b: 0n }) {

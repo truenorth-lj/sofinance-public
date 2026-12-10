@@ -3,7 +3,7 @@ import "server-only";
 
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
 import { PublicKey, type AccountInfo, type Connection, type TransactionInstruction } from "@solana/web3.js";
-import { byrealAmountsForLiquidity, byrealLiquidityForAmounts } from "@sofinance/engine/protocols/byreal/amounts";
+import { byrealAmountsForLiquidity, byrealAmountsWithinPriceBand, byrealLiquidityWithinPriceBand } from "@sofinance/engine/protocols/byreal/amounts";
 import { BYREAL_ALLOWLISTED_POOLS, BYREAL_CLMM_PROGRAM_ID, BYREAL_JUPITER_DEX, BYREAL_MAX_TICK, BYREAL_MIN_TICK, BYREAL_PERSONAL_POSITION_LEN, BYREAL_TICK_ARRAY_FIRST_LEN, type ByrealAllowlistedPool } from "@sofinance/engine/protocols/byreal/constants";
 import { byrealClosePositionInstruction, byrealIncreaseLiquidityInstruction, byrealOpenPositionInstruction, type ByrealLiquidityAccounts } from "@sofinance/engine/protocols/byreal/instructions";
 import { byrealTickStorageQuote, decodeByrealAmmConfig, decodeByrealPersonalPosition, decodeByrealPool, isByrealPersonalPosition, type ByrealPersonalPosition, type ByrealPoolState } from "@sofinance/engine/protocols/byreal/layout";
@@ -335,12 +335,23 @@ function liquidityAccounts(plan: ByrealDepositPlan, owner: PublicKey, nftMint: P
   };
 }
 
-export function byrealIncreaseFor(plan: Pick<ByrealDepositPlan, "pool" | "tickLower" | "tickUpper">, accounts: ByrealLiquidityAccounts, available0: bigint, available1: bigint) {
+/**
+ * The `increase_liquidity_v2` for what is available, sized below it by `SLIPPAGE_BPS` of liquidity. With
+ * `priceToleranceBps`, the liquidity also fits every pool price within that many bps of the current one, and each
+ * amountMax covers the most that side can need inside the band (never more than is available), so a pool price that
+ * moves between prepare and landing does not trip PriceSlippageCheck. Without it (open, add) the sizing is at the
+ * current price only, as before.
+ */
+export function byrealIncreaseFor(
+  plan: Pick<ByrealDepositPlan, "pool" | "tickLower" | "tickUpper">, accounts: ByrealLiquidityAccounts, available0: bigint, available1: bigint,
+  options: { priceToleranceBps?: number } = {},
+) {
   const { sqrtPriceX64 } = plan.pool.state;
-  const full = byrealLiquidityForAmounts(sqrtPriceX64, plan.tickLower, plan.tickUpper, available0, available1);
+  const band = options.priceToleranceBps ?? 0;
+  const full = byrealLiquidityWithinPriceBand(sqrtPriceX64, plan.tickLower, plan.tickUpper, available0, available1, band);
   const liquidity = toleranceLiquidity(full, SLIPPAGE_BPS);
   if (liquidity <= 0n) throw new DexError("INVALID_REQUEST", "This amount is too small to add any liquidity to this range. Use a larger amount.");
-  const required = byrealAmountsForLiquidity(liquidity, sqrtPriceX64, plan.tickLower, plan.tickUpper, true);
+  const required = byrealAmountsWithinPriceBand(liquidity, sqrtPriceX64, plan.tickLower, plan.tickUpper, band);
   const cap = (need: bigint, available: bigint) => (need === 0n ? 0n : padAmountMax(need, available, SLIPPAGE_BPS));
   return {
     liquidity,
