@@ -8,7 +8,7 @@ import { openRowTool } from "./test-support/portfolio-popups";
 import { RecoveryPage } from "./portfolio/recovery-page";
 import { WalletConnectionContext, type WalletConnection } from "./wallet-connection";
 import type { CompoundController } from "./use-compound-controller";
-import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixture";
+import { compoundHistoryFixture } from "@sofinance/engine/test-support/compound-history-fixture";
 import { loadCompoundReceipts, persistCompoundReceipt } from "@sofinance/engine/compound-attempt";
 import { USDC_MINT } from "@sofinance/engine/ids";
 

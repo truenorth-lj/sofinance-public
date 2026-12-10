@@ -10,7 +10,7 @@ import { useWalletConnection } from "./wallet-connection";
 import { compoundAttemptKey, compoundReceiptsKey, persistCompoundAttempt, persistCompoundReceipt, type CompoundAttempt, type CompoundReceipt } from "@sofinance/engine/compound-attempt";
 import { cleanupBatchKey } from "@/lib/compound-cleanup-batch-attempt";
 import { CLEANUP_CHAIN_FAILED, CLEANUP_EXPIRED } from "@/lib/cleanup-outcome";
-import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixture";
+import { compoundHistoryFixture } from "@sofinance/engine/test-support/compound-history-fixture";
 import { testKeypair } from "@/lib/test-support/send-fixtures";
 import type { CompoundAccount } from "@sofinance/engine/compound-types";
 const mocks = vi.hoisted(() => ({ sign: vi.fn(), signAll: vi.fn(), capture: vi.fn() }));

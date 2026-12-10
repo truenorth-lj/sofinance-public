@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Connection } from "@solana/web3.js";
 import { createDexRegistry } from "./registry";
 import { raydiumClmmModule } from "./raydium-clmm/module";
-import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixture";
+import { compoundHistoryFixture } from "@sofinance/engine/test-support/compound-history-fixture";
 import { fakeConnection } from "@/lib/test-support/send-fixtures";
 
 vi.mock("server-only", () => ({}));

@@ -6,14 +6,14 @@ export type RpcCapture = {
   entries: { key: { method: string; params: unknown }; responses: { v: { result?: unknown; error?: { code?: number; data?: unknown } }; n: number }[] }[];
 };
 
-export function stableStringify(value: unknown): string {
+function stableStringify(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
   if (value && typeof value === "object")
     return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${stableStringify((value as Record<string, unknown>)[k])}`).join(",")}}`;
   return JSON.stringify(value);
 }
 
-export class ReplayMissError extends Error {}
+class ReplayMissError extends Error {}
 
 export function replayTransport(capture: RpcCapture, misses: string[] = []): Transport {
   const queues = new Map<string, { v: { result?: unknown; error?: { code?: number; data?: unknown } }; n: number }[]>();

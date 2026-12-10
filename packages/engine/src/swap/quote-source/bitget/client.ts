@@ -2,7 +2,7 @@ import { BitgetQuoteError } from "./errors";
 import { bitgetSignature } from "./sign";
 import type { BitgetCredentials } from "../config";
 
-export const BITGET_API_ORIGIN = "https://bopenapi.bgwapi.io";
+const BITGET_API_ORIGIN = "https://bopenapi.bgwapi.io";
 /** Instruction Mode quote: price only, no transaction, no order. https://web3.bitget.com/en/docs/trading/instruction-mode */
 export const BITGET_QUOTE_PATH = "/bgw-pro/swapx/pro/quote";
 export const BITGET_SOLANA_CHAIN = "sol";
@@ -33,7 +33,7 @@ export type BitgetQuoteBody = {
   feeRate: 0;
 };
 
-export type BitgetQuoteData = { toAmount: bigint; market: string | null; estimateRevert: boolean | null };
+type BitgetQuoteData = { toAmount: bigint; market: string | null; estimateRevert: boolean | null };
 
 export type BitgetRequestOptions = {
   credentials: BitgetCredentials;

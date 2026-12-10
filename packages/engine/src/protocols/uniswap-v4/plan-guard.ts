@@ -11,7 +11,7 @@ import { assertOpenRange, OpenPlanError } from "./open-quote";
  * calldata from scratch — it does not trust the builder — and rejects anything outside the reviewed shapes.
  */
 
-export type PlanGuardCode =
+type PlanGuardCode =
   | "router-not-pinned" | "router-codehash" | "msg-value" | "not-execute" | "ur-sequence" | "permit" | "transfer-recipient"
   | "swap-actions" | "fee" | "take-recipient" | "sweep-recipient" | "posm-call" | "deprecated-mint" | "posm-actions"
   | "pool-key" | "nft-owner" | "refund-recipient" | "range" | "deadline";
@@ -26,11 +26,11 @@ export class PlanGuardError extends Error {
 const fail = (code: PlanGuardCode, message: string): never => { throw new PlanGuardError(code, message); };
 
 /** Allowed UR command sequences: A = swap + mint, B = mint only (range on the deposit side). */
-export const ALLOWED_UR_SEQUENCES: readonly (readonly number[])[] = Object.freeze([
+const ALLOWED_UR_SEQUENCES: readonly (readonly number[])[] = Object.freeze([
   [UR_COMMAND.PERMIT2_PERMIT, UR_COMMAND.PERMIT2_TRANSFER_FROM, UR_COMMAND.V4_SWAP, UR_COMMAND.SWEEP, UR_COMMAND.V4_POSITION_MANAGER_CALL],
   [UR_COMMAND.PERMIT2_PERMIT, UR_COMMAND.PERMIT2_TRANSFER_FROM, UR_COMMAND.V4_POSITION_MANAGER_CALL],
 ]);
-export const ALLOWED_POSM_ACTIONS: readonly (readonly number[])[] = Object.freeze([
+const ALLOWED_POSM_ACTIONS: readonly (readonly number[])[] = Object.freeze([
   [V4_ACTION.MINT_POSITION, V4_ACTION.SETTLE, V4_ACTION.SETTLE, V4_ACTION.SWEEP, V4_ACTION.SWEEP],
   [V4_ACTION.MINT_POSITION, V4_ACTION.SETTLE, V4_ACTION.SWEEP, V4_ACTION.SWEEP],
 ]);
@@ -51,7 +51,7 @@ export type GuardInput = {
   feeRecipient: Address;
 };
 
-export type GuardResult = { sequence: "swap" | "no-swap"; tickLower: number; tickUpper: number; liquidity: bigint; permitAmount: bigint | null };
+type GuardResult = { sequence: "swap" | "no-swap"; tickLower: number; tickUpper: number; liquidity: bigint; permitAmount: bigint | null };
 
 const same = (a: string, b: string) => isAddressEqual(a as Address, b as Address);
 const bytesOf = (hex: Hex) => [...hexToBytes(hex)];

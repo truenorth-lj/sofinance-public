@@ -20,7 +20,7 @@ const dexModuleGroup = [
   ...dexSdkGroup,
   "@sofinance/engine/protocols/**", "@sofinance/engine/open-atomic", "@sofinance/engine/compound-atomic", "@sofinance/engine/compound-state",
   "@sofinance/engine/compound-recovery-import", "@sofinance/engine/open-state", "@sofinance/engine/open-quote", "@sofinance/engine/open-range",
-  "@sofinance/engine/selected-state", "@sofinance/engine/lp-exit", "@sofinance/engine/lp-exit-data", "@sofinance/engine/wallet-discovery",
+  "@sofinance/engine/selected-state", "@sofinance/engine/lp-exit-data", "@sofinance/engine/wallet-discovery",
 ];
 const dexMessage = "Reach DEXes through the @/lib/dex registry (descriptors, capabilities, adapters), not a DEX module or SDK. See src/lib/architecture-dex-boundaries.test.ts.";
 const dexImportPattern = {

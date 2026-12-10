@@ -7,7 +7,7 @@ import { openRowTool } from "./test-support/portfolio-popups";
 import { RecoveryPage } from "./portfolio/recovery-page";
 import { useCompoundController, type CompoundConfirmation } from "./use-compound-controller";
 import { compoundAttemptKey, compoundReceiptsKey, persistCompoundAttempt } from "@sofinance/engine/compound-attempt";
-import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixture";
+import { compoundHistoryFixture } from "@sofinance/engine/test-support/compound-history-fixture";
 import { TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
 import { testKeypair } from "@/lib/test-support/send-fixtures";

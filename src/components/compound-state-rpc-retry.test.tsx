@@ -2,7 +2,7 @@
 import { act, createElement, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixture";
+import { compoundHistoryFixture } from "@sofinance/engine/test-support/compound-history-fixture";
 import { testKeypair } from "@/lib/test-support/send-fixtures";
 import { COMPOUND_STATE_RPC_RETRY_DELAYS_MS, useCompoundController } from "./use-compound-controller";
 

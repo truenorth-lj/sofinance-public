@@ -17,7 +17,7 @@ import { cacheTtlFor, policyFor } from "../rpc/methods";
 import { invokeWithRetries, type RetryConfig } from "../rpc/retry";
 import type { MethodPolicy, RpcCallMetric, RpcErrorKind, RpcFallbackReason, RpcMetricId } from "../rpc/types";
 
-export type InvokeWithPolicyInput<T> = {
+type InvokeWithPolicyInput<T> = {
   method: string;
   primary: () => Promise<T>;
   fallback?: () => Promise<T>;
@@ -29,7 +29,7 @@ export type InvokeWithPolicyInput<T> = {
   retry?: Partial<RetryConfig> | null;
 };
 
-export type InvokeWithPolicyResult<T> = {
+type InvokeWithPolicyResult<T> = {
   value: T;
   servedBy: RpcMetricId;
   fallback: boolean;
@@ -66,7 +66,7 @@ function cacheKeyOf(input: InvokeWithPolicyInput<unknown>): string | null {
  * routes at once; unbounded, their reads arrive as one burst and trip the provider's rate limit, which
  * then opens the circuit and pushes every read onto the public fallback. Waiters queue in order.
  */
-export const PRIMARY_RPC_CONCURRENCY = 6;
+const PRIMARY_RPC_CONCURRENCY = 6;
 const primarySlots = new Map<RpcMetricId, { active: number; waiting: Array<() => void> }>();
 
 async function withPrimarySlot<R>(id: RpcMetricId, signal: AbortSignal | undefined, run: () => Promise<R>): Promise<R> {
@@ -95,12 +95,6 @@ async function withPrimarySlot<R>(id: RpcMetricId, signal: AbortSignal | undefin
     if (next) next(); // Hand the slot straight to the next waiter.
     else pool.active -= 1;
   }
-}
-
-/** Test hook: current primary slot usage. */
-export function primaryRpcSlotUsage(id: RpcMetricId): { active: number; waiting: number } {
-  const slots = primarySlots.get(id);
-  return { active: slots?.active ?? 0, waiting: slots?.waiting.length ?? 0 };
 }
 
 export async function invokeWithPolicy<T>(
@@ -247,7 +241,7 @@ export async function invokeWithPolicy<T>(
   return wrapped.value;
 }
 
-export type ResilientConnectionOptions = {
+type ResilientConnectionOptions = {
   primaryId: RpcMetricId;
   fallbackId: RpcMetricId;
   signal?: AbortSignal;

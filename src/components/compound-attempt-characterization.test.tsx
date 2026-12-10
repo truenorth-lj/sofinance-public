@@ -3,7 +3,7 @@ import { Activity, act, createElement, StrictMode, useLayoutEffect } from "react
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import bs58 from "bs58";
-import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixture";
+import { compoundHistoryFixture } from "@sofinance/engine/test-support/compound-history-fixture";
 import { testKeypair } from "@/lib/test-support/send-fixtures";
 import { compoundAttemptKey, compoundReceiptsKey, persistCompoundAttempt, type CompoundAttempt } from "@sofinance/engine/compound-attempt";
 import { POSITION_HISTORY_REFRESH_EVENT, POSITION_HISTORY_REFRESH_STORAGE_KEY } from "@/lib/position-history-refresh";

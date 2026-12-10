@@ -16,11 +16,42 @@ license does not relicense this package. This move does not publish an npm packa
 Open (`open-atomic`, `open-quote`, `open-state`, `open-simulation`, `open-transaction`, `open-rent`, ...),
 compound (`compound-*`, `swap/compound`), withdraw (`withdraw/*`, `lp-exit-*`), the shared swap / fee
 layer (`swap/*`, 10 bps default to `SOFINANCE_FEE_WALLET`), Jupiter and resilient RPC clients
-(`jupiter/*`, `rpc/*`), and their tests and golden fixtures. Deep imports mirror the
-original layout: `src/lib/open-atomic.ts` → `@sofinance/engine/open-atomic`, `src/lib/rpc/index.ts` →
-`@sofinance/engine/rpc`. Source ships as TypeScript; hosts transpile it (Next `transpilePackages`).
+(`jupiter/*`, `rpc/*`), and their tests and golden fixtures. Deep imports keep the
+original layout (`src/lib/open-atomic.ts` → `@sofinance/engine/open-atomic`), but only the subpaths listed in
+`exports` are public; see [Boundary](#boundary-engine-vs-app). Source ships as TypeScript; hosts transpile it (Next `transpilePackages`).
 
 Not inside: Next routes, Postgres stores, React, permits issued by routes, the prototype's sponsor key.
+
+## Boundary: engine vs app
+
+The engine owns host-agnostic transaction assembly and the reads it needs: per-venue instruction and
+transaction builders (`protocols/<venue>/`, plus the Raydium CLMM flows still at the root), quotes and swap
+routing (`swap/*`, `jupiter/*`), fee and rent arithmetic, simulation, plans, valuation and RPC clients. It reads
+no env, serves no routes, persists nothing and renders nothing.
+
+The app (`src/`) owns everything host-specific: Next routes and API schemas, the venue adapters in
+`src/lib/dex/<venue>/` that drive engine builders, stores, permits, the sponsor guard, React and user-facing copy.
+
+Rules, each enforced by a test rather than by convention:
+
+- **Direction.** The engine never imports the app, Next, React or the MCP SDK
+  (`src/lib/architecture-boundaries.test.ts`).
+- **Surface.** The app reaches the engine only through the explicit `exports` map in `package.json`. There is no
+  wildcard: an unlisted module is internal, and TypeScript, Next and Vitest will not resolve it. Every listed
+  subpath has at least one app caller, so the map is exactly what the app depends on
+  (`src/lib/architecture-engine-api.test.ts`).
+- **Test helpers.** `test-support/*` and `*/testing/*` are exported for app tests only; shipped app code may not
+  import them (same test).
+- **No bypass.** Nothing outside the package imports engine source by relative path. App tests may read the
+  engine's recorded JSON fixtures (same test).
+- **Venues.** Venue isolation spans the boundary: app venue folders and engine protocol code are checked together
+  in `src/lib/architecture-dex-boundaries.test.ts`.
+
+To expose a module, import it from the app and add its subpath to `exports`. When the last caller goes, remove
+the entry; the guard fails until you do.
+
+Known gap: about 30 Raydium CLMM modules (`open-*`, `compound-*`, `lp-exit-*`, `selected-*`) still sit at the
+package root instead of under `protocols/raydium/`, while the other venues' open flows live in the app.
 
 ## Host injection (no ambient env reads)
 

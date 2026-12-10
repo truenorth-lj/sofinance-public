@@ -3,7 +3,7 @@ import BN from "bn.js";
 import { CLMM_PROGRAM_ID, ClmmInstrument } from "@raydium-io/raydium-sdk-v2";
 import { ComputeBudgetProgram, PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import type { CompoundPrepared } from "@sofinance/engine/compound-attempt";
-import { compoundHistoryFixture } from "./compound-history-fixture";
+import { compoundHistoryFixture } from "@sofinance/engine/test-support/compound-history-fixture";
 import { testKeypair } from "./send-fixtures";
 
 /**

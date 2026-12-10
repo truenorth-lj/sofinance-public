@@ -20,7 +20,7 @@ import { ROBINHOOD_PUBLIC_RPC_URL } from "../chains/robinhood";
 export type EvmRpcProviderId = "dedicated" | "drpc" | "publicnode" | "official";
 export type EvmRpcRoute = "state" | "logs";
 
-export type EvmRpcProviderDefinition = {
+type EvmRpcProviderDefinition = {
   id: EvmRpcProviderId;
   label: string;
   routes: readonly EvmRpcRoute[];
@@ -56,7 +56,7 @@ export function resolveEvmProviders(route: EvmRpcRoute, env: Readonly<Record<str
 
 /** Methods that use the simulation provider order instead of the catalog state order. */
 export const SIMULATION_RPC_METHODS = Object.freeze(["eth_simulateV1", "eth_estimateGas"] as const);
-export type SimulationRpcMethod = (typeof SIMULATION_RPC_METHODS)[number];
+type SimulationRpcMethod = (typeof SIMULATION_RPC_METHODS)[number];
 export const isSimulationRpcMethod = (method: string): method is SimulationRpcMethod =>
   (SIMULATION_RPC_METHODS as readonly string[]).includes(method);
 
