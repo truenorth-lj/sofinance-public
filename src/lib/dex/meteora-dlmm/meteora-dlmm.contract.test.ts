@@ -121,6 +121,7 @@ describeDexContract(meteoraDlmmModule, {
   ],
   feeWallet: FEE_WALLET,
   mintPrograms: { [TSLA]: "token-2022", [TSLAX]: "token-2022", [USDC_MINT]: "spl-token" },
+  goldens: { labels: { [TSLA_POOL]: "TSLA pool", [TSLA]: "TSLA", [TSLAX]: "TSLAx", [FEED_POSITION]: "held position", [POSITION]: "new position" } },
 });
 
 /** Rule minimum for USDC into the fixture range: X rate = 1/400.1057 × 0.974 TSLA raw per USDC raw → 29 bins need 11,913 raw on X → ceil(11,913·120/57) + 1. */

@@ -24,6 +24,7 @@ import {
   adapterContractProblems, descriptorContractProblems, forbiddenFetchProblems, positionContractProblems,
   feePolicyCharges, quoteContractProblems, stepContractProblems, thrownErrorProblems, type StepCheckOptions,
 } from "./checks";
+import { goldenLabels, stepsGolden, type GoldenOp } from "./goldens";
 
 type DexContractFixtures = {
   /** Wallet whose recorded positions the fixtures replay. */
@@ -64,6 +65,12 @@ type DexContractFixtures = {
   systemTransferRecipients?: readonly string[];
   evmAllowedTargets?: readonly string[];
   evmApproveSpender?: string;
+  /**
+   * Readable transaction goldens (Solana): every walked open / add / compound / withdraw / claim is written to
+   * `__goldens__/<op>.golden.txt` next to the DEX's contract test (see `./goldens.ts`). `labels` names the venue's own
+   * accounts (pool, vaults, mints); the owner, the fee wallet and their token accounts are labelled automatically.
+   */
+  goldens?: { labels?: Readonly<Record<string, string>> };
 };
 
 const FIRST_STEP: StepContext = Object.freeze({ step: 1, priorSignatures: [] });
@@ -142,6 +149,15 @@ export function describeDexContract(entry: DexModule, fixtures: DexContractFixtu
       throw new Error(`${descriptor.id}: no step reported done within ${MAX_WALKED_STEPS} steps`);
     }
 
+    /** Writes the readable golden of one operation's walked steps (only when the fixtures opt in). */
+    async function recordGolden(op: GoldenOp, steps: readonly StepResult[], header: readonly string[] = []) {
+      if (!fixtures.goldens || descriptor.chain !== "solana") return;
+      const labels = goldenLabels({ owner: fixtures.owner, feeWallet: fixtures.feeWallet, mintPrograms: fixtures.mintPrograms, labels: fixtures.goldens.labels });
+      const requests = [...fetched];
+      await expect(stepsGolden(descriptor.id, op, steps, { labels, lookupTables: fixtures.addressLookupTables, header, requests }))
+        .toMatchFileSnapshot(`__goldens__/${op}.golden.txt`);
+    }
+
     beforeEach(async () => {
       fetched.length = 0;
       unanswered.length = 0;
@@ -218,6 +234,13 @@ export function describeDexContract(entry: DexModule, fixtures: DexContractFixtu
       it("prepares every open step for the owner", async () => {
         const steps = await walkSteps((context) => adapter.prepareOpen(open.request, context), descriptor.meta.openSteps);
         expect(steps).toHaveLength(open.expectedSteps);
+        const requests = fetched.length;
+        const quote = await call(() => adapter.quoteOpen(open.request));
+        fetched.length = requests; // the golden lists the swap quotes the steps asked for, not this extra quote's
+        await recordGolden("open", steps, [
+          `quote: platformFeeRaw=${quote.platformFeeRaw} steps=${quote.steps}`,
+          `rent: ${JSON.stringify(quote.rent)}`,
+        ]);
       });
     }
 
@@ -238,11 +261,11 @@ export function describeDexContract(entry: DexModule, fixtures: DexContractFixtu
     if (positionKey) {
       if (caps.withdraw.supported) {
         it("prepares a full withdraw for the owner", async () => {
-          await walkSteps((context) => adapter.prepareWithdraw(positionKey, fixtures.owner, { fraction: 1, output: "pool-tokens" }, context));
+          await recordGolden("withdraw-full", await walkSteps((context) => adapter.prepareWithdraw(positionKey, fixtures.owner, { fraction: 1, output: "pool-tokens" }, context)));
         });
         if (caps.withdraw.partial) {
           it("prepares a partial withdraw for the owner", async () => {
-            await walkSteps((context) => adapter.prepareWithdraw(positionKey, fixtures.owner, { fraction: 0.5, output: "pool-tokens" }, context));
+            await recordGolden("withdraw-partial", await walkSteps((context) => adapter.prepareWithdraw(positionKey, fixtures.owner, { fraction: 0.5, output: "pool-tokens" }, context)));
           });
         }
       }
@@ -250,13 +273,13 @@ export function describeDexContract(entry: DexModule, fixtures: DexContractFixtu
       const addInput = fixtures.addInput ?? open?.request.input;
       if (caps.deposit.supported && addInput) {
         it("prepares an add for the owner", async () => {
-          await walkSteps((context) => adapter.prepareAdd(positionKey, fixtures.owner, addInput, context));
+          await recordGolden("add", await walkSteps((context) => adapter.prepareAdd(positionKey, fixtures.owner, addInput, context)));
         });
       }
 
       if (caps.claim.supported) {
         it("prepares a claim for the owner", async () => {
-          await walkSteps((context) => adapter.prepareClaim(positionKey, fixtures.owner, context));
+          await recordGolden("claim", await walkSteps((context) => adapter.prepareClaim(positionKey, fixtures.owner, context)));
         });
       }
 
@@ -277,7 +300,7 @@ export function describeDexContract(entry: DexModule, fixtures: DexContractFixtu
 
       if (caps.compound.supported) {
         it("prepares a compound for the owner", async () => {
-          await walkSteps((context) => adapter.prepareCompound(positionKey, fixtures.owner, context));
+          await recordGolden("compound", await walkSteps((context) => adapter.prepareCompound(positionKey, fixtures.owner, context)));
         });
       }
 

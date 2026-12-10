@@ -60,6 +60,7 @@ describeDexContract(byrealClmmModule, {
   feeWallet: FEE_WALLET,
   fetch: byrealJupiterReplay,
   mintPrograms: { [SPCX]: "token-2022", [SPCXX]: "token-2022", [USDC_MINT]: "spl-token" },
+  goldens: { labels: { [POOL]: "SPCX pool", [SPCX]: "SPCX", [SPCXX]: "SPCXx", [HELD_MINT]: "held position NFT", [NEW_POSITION_MINT]: "new position NFT" } },
 });
 
 const JUPITER_PROGRAM = JUPITER_PROGRAM_ID.toBase58();
