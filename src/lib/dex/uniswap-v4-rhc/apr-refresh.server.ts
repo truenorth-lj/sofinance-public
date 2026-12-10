@@ -12,7 +12,7 @@ import {
 import { hasPriceHistory, loadVolumeProfile, type VolumeProfile } from "@/lib/pool-range-apr";
 import { averageDailyVolume, dailyVolumesFromHourly } from "@/lib/range-apr/daily-volume";
 import type { ThrottleGate } from "@/lib/range-apr/throttle-gate";
-import { assembleRhcRangeApr, rhcEconomics, RHC_ECONOMICS_SOURCE, rhcLiquidityAt, rhcStateClient } from "@/lib/rhc-range-apr";
+import { assembleRhcRangeApr, rhcEconomics, RHC_ECONOMICS_SOURCE, rhcLiquidityAt, rhcStateClient } from "@/lib/dex/uniswap-v4-rhc/range-apr";
 import { volumeWindowEnd } from "@/lib/rwa-daily";
 import { sanitizePublicError } from "@/lib/public-error";
 import { ALGORITHM_VERSION, type Lease, type ProfileFetchState, type RwaStore, type StoredProfile } from "@/lib/rwa-store-types";

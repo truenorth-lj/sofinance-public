@@ -4,7 +4,7 @@ export type EvmOpenClient = typeof import("./dex/uniswap-v4-rhc/wallet/open-exec
 export type EvmExitClient = typeof import("./dex/uniswap-v4-rhc/wallet/exit-execute");
 export type EvmOpenAttemptClient = typeof import("./dex/uniswap-v4-rhc/wallet/open-attempt");
 export type EvmOpenStepsClient = typeof import("./dex/uniswap-v4-rhc/wallet/open-steps");
-export type EvmOpenRangeClient = typeof import("./rhc-open-range");
+export type EvmOpenRangeClient = typeof import("./dex/uniswap-v4-rhc/wallet/open-range");
 export type EvmPairLabel = typeof import("./dex/uniswap-v4-rhc/pool-presentation").rhcPairLabel;
 export type EvmPositionSource = typeof import("./unified-positions/sources/rhc").rhcPositionSource;
 export type { Univ4AllowlistedPool as EvmAllowedPool } from "@sofinance/engine/protocols/uniswap-v4/constants";

@@ -4,7 +4,7 @@ import "server-only";
 import { ORCA_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/orca/constants";
 import { fetchOrcaPools, type OrcaPoolSummary } from "@sofinance/engine/protocols/orca/discovery";
 import { lastCompleteUtcDayStart, SECONDS_PER_DAY, utcDate } from "@/lib/apr-series";
-import { orcaDailyAprAssumptions } from "@/lib/orca-daily-apr";
+import { orcaDailyAprAssumptions } from "@/lib/dex/orca-whirlpool/daily-apr-assumptions";
 import { geckoOhlcvUrl, geckoPoolsUrl } from "@/lib/pool-metrics/gecko";
 import { geckoJson, type PoolDailyAprResult } from "@/lib/pool-daily-apr";
 import { parseGeckoDailyVolumes, POOL_DAILY_APR_LABEL } from "@/lib/pool-daily-apr-math";

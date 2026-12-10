@@ -8,7 +8,7 @@ import { capAprAtPoolFees, CARD_APR_DEPOSIT_USD } from "@/lib/lp-plan-pool-terms
 import { MAX_POOL_AVERAGE_APR_MULTIPLE } from "@/lib/range-apr/estimate-policy";
 import { APR7D_MISSING, APR7D_OUTAGE, cardDataDays, cardWindowDays, poolLpFeesPerDayUsd, rankGroupLookup, snapshotAprState, summarizeApr7d, withSnapshotFallback } from "./apr7d";
 import type { UnifiedPool, UnifiedProtocol } from "./model";
-import { resolveRhcPresetRanges } from "@/lib/rhc-range-apr-presets";
+import { resolveRhcPresetRanges } from "@/lib/dex/uniswap-v4-rhc/range-apr-presets";
 import { estimateRangeApr } from "@/lib/range-apr/range-apr";
 import { toRangeAprInputs } from "@/lib/range-apr/selection";
 

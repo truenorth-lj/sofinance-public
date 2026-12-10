@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/orca-range-apr", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/orca-range-apr")>()),
+vi.mock("@/lib/dex/orca-whirlpool/range-apr", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/dex/orca-whirlpool/range-apr")>()),
   fetchOrcaRangeApr: vi.fn(async (poolId: string) => ({ poolId, protocol: "orca-whirlpool", readOnly: true, sample: { degraded: false }, presets: [] })),
 }));
-vi.mock("@/lib/meteora-range-apr", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/meteora-range-apr")>()),
+vi.mock("@/lib/dex/meteora-dlmm/range-apr", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/dex/meteora-dlmm/range-apr")>()),
   fetchMeteoraRangeApr: vi.fn(async (poolId: string) => ({ poolId, protocol: "meteora-dlmm", readOnly: true, estimated: true, sample: { degraded: false }, presets: [] })),
 }));
-import { fetchMeteoraRangeApr } from "@/lib/meteora-range-apr";
-import { fetchOrcaRangeApr } from "@/lib/orca-range-apr";
+import { fetchMeteoraRangeApr } from "@/lib/dex/meteora-dlmm/range-apr";
+import { fetchOrcaRangeApr } from "@/lib/dex/orca-whirlpool/range-apr";
 import { GET } from "./route";
 
 const POOL = "4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72";

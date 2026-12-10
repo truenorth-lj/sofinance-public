@@ -7,7 +7,7 @@ import {
   type VolumeProfile,
 } from "../pool-range-apr";
 import { poolSourceFor } from "../pool-sources/registry";
-import { raydiumPoolSource } from "../pool-sources/raydium";
+import { raydiumPoolSource } from "../dex/raydium-clmm/pool-source";
 import type { PoolSource } from "../pool-sources/types";
 import type { ThrottleGate } from "../range-apr/throttle-gate";
 import { getRwaConfig } from "../config/rwa-env";

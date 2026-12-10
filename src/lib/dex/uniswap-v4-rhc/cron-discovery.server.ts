@@ -3,7 +3,7 @@ import type { PublicClient } from "viem";
 import { sanitizePublicError } from "@/lib/public-error";
 import { discoverRhcRegistryPools, rhcDiscoveryFindings, type RhcDiscoveryResult } from "@/lib/pool-metrics/rhc-discovery";
 import { captureRhcDiscoveryFindings } from "@/lib/sentry/capture";
-import { rhcStateClient } from "@/lib/rhc-range-apr";
+import { rhcStateClient } from "@/lib/dex/uniswap-v4-rhc/range-apr";
 import { UNIV4_RHC_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/uniswap-v4/constants";
 import { resolveTokenIcons, rhcCronIconSources } from "@/lib/token-icons/resolve";
 import type { CronIconInput } from "../cron-discovery";

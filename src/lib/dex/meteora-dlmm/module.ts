@@ -18,14 +18,14 @@ export const meteoraDlmmModule: DexModule = Object.freeze({
     publish: async input => (await import("./cron.server")).publishMeteoraFeed(input.store, input.lease, input.seedPairs, input.fetcher, input.signal),
     refresh: async input => (await import("./cron.server")).refreshMeteoraLane({ ...input, poolTimeoutMs: input.poolTimeoutMs ?? METEORA_CRON_POLICY.poolTimeoutMs }),
   } satisfies NonNullable<DexModule["poolCron"]>),
-  poolSource: Object.freeze({ order: 1, load: async () => (await import("@/lib/pool-sources/meteora")).meteoraPoolSource }),
+  poolSource: Object.freeze({ order: 1, load: async () => (await import("@/lib/dex/meteora-dlmm/pool-source")).meteoraPoolSource }),
   publicPoolReads: Object.freeze({
     snapshotBacked: false, rangeAprUnavailableMessage: "Meteora range APR unavailable",
-    discovery: Object.freeze({ enabled: () => isMeteoraDlmmDiscoveryEnabled(), read: async () => (await import("@/lib/meteora-pairs")).discoverMeteoraPairs() }),
+    discovery: Object.freeze({ enabled: () => isMeteoraDlmmDiscoveryEnabled(), read: async () => (await import("@/lib/dex/meteora-dlmm/pairs")).discoverMeteoraPairs() }),
     rangeApr: Object.freeze({
       enabled: () => isMeteoraDlmmDiscoveryEnabled(),
       read: async (poolId: string) => {
-        const reader = await import("@/lib/meteora-range-apr");
+        const reader = await import("@/lib/dex/meteora-dlmm/range-apr");
         return reader.isAllowlistedMeteoraPool(poolId) ? reader.fetchMeteoraRangeApr(poolId) : null;
       },
     }),
@@ -45,7 +45,7 @@ export const meteoraDlmmModule: DexModule = Object.freeze({
   adapter: async () => (await import("./adapter.server")).createMeteoraDlmmAdapter(),
   // A DLMM position id is its account address.
   portfolioAccountKeys: async (ids) => [...ids],
-  prefetchPortfolioAccounts: async (ids, accounts) => (await import("@/lib/meteora-positions")).prefetchMeteoraPositionAccounts(ids, accounts),
+  prefetchPortfolioAccounts: async (ids, accounts) => (await import("@/lib/dex/meteora-dlmm/positions")).prefetchMeteoraPositionAccounts(ids, accounts),
   poolDailyApr: async (poolId) => (await import("./daily-apr.server")).meteoraPoolDailyApr(poolId),
   recordDailyTvl: async (input) => (await import("./daily-tvl.server")).recordMeteoraDailyTvl(input),
 });

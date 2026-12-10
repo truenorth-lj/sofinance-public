@@ -5,7 +5,7 @@ import type { Connection } from "@solana/web3.js";
 import { rpcConnection } from "@sofinance/engine/rpc";
 import { byrealAllowlistedPool } from "@sofinance/engine/protocols/byreal/constants";
 import { lastCompleteUtcDayStart, SECONDS_PER_DAY, utcDate } from "@/lib/apr-series";
-import { buildByrealDailyAprPoints, byrealDailyAprAssumptions } from "@/lib/byreal-daily-apr";
+import { buildByrealDailyAprPoints, byrealDailyAprAssumptions } from "@/lib/dex/byreal-clmm/daily-apr-assumptions";
 import { geckoOhlcvUrl, geckoPoolsUrl } from "@/lib/pool-metrics/gecko";
 import { geckoJson, type PoolDailyAprResult } from "@/lib/pool-daily-apr";
 import { parseGeckoDailyVolumes, POOL_DAILY_APR_LABEL } from "@/lib/pool-daily-apr-math";

@@ -1,7 +1,7 @@
 import { SPL_TOKEN_PROGRAM_ID } from "@sofinance/engine/protocols/meteora/constants";
 import { scaledUiTvlUsd, type ScaledUiTvl } from "@sofinance/engine/valuation/pool-tvl";
 import type { ScaledUiMultiplierConfig } from "@sofinance/engine/valuation/types";
-import type { MeteoraPoolSnapshot } from "@/lib/meteora-daily-apr";
+import type { MeteoraPoolSnapshot } from "@/lib/dex/meteora-dlmm/daily-apr-series";
 import { knownMultiplier, tvlLeavesOutScaledUi } from "@/lib/pool-tvl-scaled-ui";
 import { FEED_KEY_METEORA, SOLANA_FEED_PROTOCOL } from "@/lib/rwa-store-types";
 

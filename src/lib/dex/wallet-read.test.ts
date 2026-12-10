@@ -14,8 +14,8 @@ vi.mock("@/lib/dex/byreal-clmm/position-reads.server", () => ({
   readByrealRangeFacts: vi.fn(async () => null),
   getByrealPositionPerformance: vi.fn(async () => null),
 }));
-vi.mock("@/lib/orca-positions", () => ({ listOrcaPositions: backend.orca }));
-vi.mock("@/lib/meteora-positions", () => ({ listMeteoraPositions: backend.meteora }));
+vi.mock("@/lib/dex/orca-whirlpool/positions", () => ({ listOrcaPositions: backend.orca }));
+vi.mock("@/lib/dex/meteora-dlmm/positions", () => ({ listMeteoraPositions: backend.meteora }));
 
 const row = { positionMint: "ray-position", positionAccount: "ray-account", poolId: "pool", mintA: "A", mintB: "B",
   tickLower: -10, tickUpper: 10, tickCurrent: 0, rangeSide: "inside", liquidity: "9007199254740993" };

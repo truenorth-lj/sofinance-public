@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { evmPositionReadPolicyFor, readEvmPositions, readEvmPositionValues } from "./index";
 import { isRhcUniv4TradingEnabled } from "@/lib/protocol-flags";
-import { REQUESTS_PER_IP_PER_MINUTE, resetRhcScanRateLimit } from "@/lib/rhc-scan-rate-limit";
+import { REQUESTS_PER_IP_PER_MINUTE, resetRhcScanRateLimit } from "@/lib/dex/uniswap-v4-rhc/scan-rate-limit";
 import { GET as positionsGet } from "@/app/api/rhc-univ4-positions/route";
 import { GET as valuesGet } from "@/app/api/rhc-univ4-position-values/route";
 import { POST as genericPost } from "@/app/api/dex/[dex]/[op]/route";

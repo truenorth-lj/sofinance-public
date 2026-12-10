@@ -114,8 +114,8 @@ describe("Raydium and Orca are untouched by Robinhood Chain", () => {
   it("existing feeds and readers never import Robinhood Chain / Uniswap v4 / EVM code", () => {
     for (const file of [
       "src/lib/rwa-pairs.ts", "src/lib/rwa-store.ts", "src/app/api/rwa-pairs/route.ts",
-      "src/lib/pool-range-apr.ts", "src/app/api/pool-range-apr/route.ts", "src/lib/orca-pairs.ts", "src/lib/orca-range-apr.ts",
-      "src/lib/orca-positions.ts", "src/mcp/tools.ts",
+      "src/lib/pool-range-apr.ts", "src/app/api/pool-range-apr/route.ts", "src/lib/dex/orca-whirlpool/pairs.ts", "src/lib/dex/orca-whirlpool/range-apr.ts",
+      "src/lib/dex/orca-whirlpool/positions.ts", "src/mcp/tools.ts",
       "src/mcp/tools/positions.ts", "src/mcp/tools/quotes.ts", "src/mcp/tools/open.ts",
       "src/mcp/tools/compound.ts", "src/mcp/tools/withdraw.ts", "src/mcp/tools/rwa.ts",
     ]) {
@@ -130,8 +130,8 @@ describe("Raydium, Orca and Robinhood Chain are untouched by Meteora", () => {
   it("existing feeds and readers never import Meteora code", () => {
     for (const file of [
       "src/lib/rwa-pairs.ts", "src/lib/rwa-store.ts", "src/app/api/rwa-pairs/route.ts",
-      "src/lib/pool-range-apr.ts", "src/app/api/pool-range-apr/route.ts", "src/lib/orca-pairs.ts", "src/lib/orca-range-apr.ts",
-      "src/lib/orca-positions.ts", "src/lib/rhc-univ4-pools.ts",
+      "src/lib/pool-range-apr.ts", "src/app/api/pool-range-apr/route.ts", "src/lib/dex/orca-whirlpool/pairs.ts", "src/lib/dex/orca-whirlpool/range-apr.ts",
+      "src/lib/dex/orca-whirlpool/positions.ts", "src/lib/dex/uniswap-v4-rhc/pools.ts",
     ]) {
       const source = readFileSync(join(process.cwd(), file), "utf8");
       expect(source, file).not.toMatch(/meteora|dlmm/i);

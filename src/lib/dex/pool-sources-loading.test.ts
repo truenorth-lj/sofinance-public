@@ -2,15 +2,15 @@ import { expect, it, vi } from "vitest";
 import { dexRegistry } from "./index";
 vi.mock("server-only", () => ({}));
 const loaded = vi.hoisted(() => ({ raydium: false, meteora: false, orca: false }));
-vi.mock("@/lib/pool-sources/raydium", () => {
+vi.mock("@/lib/dex/raydium-clmm/pool-source", () => {
   loaded.raydium = true;
   return { raydiumPoolSource: { id: "raydium-clmm" } };
 });
-vi.mock("@/lib/pool-sources/meteora", () => {
+vi.mock("@/lib/dex/meteora-dlmm/pool-source", () => {
   loaded.meteora = true;
   return { meteoraPoolSource: { id: "meteora-dlmm" } };
 });
-vi.mock("@/lib/pool-sources/orca", () => {
+vi.mock("@/lib/dex/orca-whirlpool/pool-source", () => {
   loaded.orca = true;
   return { orcaPoolSource: { id: "orca-whirlpool" } };
 });

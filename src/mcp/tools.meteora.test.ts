@@ -11,14 +11,14 @@ vi.mock("../lib/dex/byreal-clmm/position-reads.server", () => ({
   readByrealRangeFacts: vi.fn(async () => null),
   getByrealPositionPerformance: vi.fn(async () => null),
 }));
-vi.mock("../lib/orca-positions", () => ({
+vi.mock("../lib/dex/orca-whirlpool/positions", () => ({
   ORCA_PROTOCOL: "orca-whirlpool",
   listOrcaPositions: vi.fn(async () => []),
   getOrcaPositionPerformance: vi.fn(async () => null),
   readOrcaPositionRangeFacts: vi.fn(async () => null),
   positionMintLooksLikeOrca: vi.fn(async (mint: string) => mint === "om"),
 }));
-vi.mock("../lib/meteora-positions", () => ({
+vi.mock("../lib/dex/meteora-dlmm/positions", () => ({
   METEORA_PROTOCOL: "meteora-dlmm",
   listMeteoraPositions: vi.fn(),
   readMeteoraPositionRangeFacts: vi.fn(),
@@ -29,8 +29,8 @@ vi.mock("../lib/meteora-positions", () => ({
 const { discoverWallet } = await import("@sofinance/engine/wallet-discovery");
 const { readPositionRangeFacts } = await import("../lib/position-range-onchain");
 const { getPositionPerformance: readRaydiumPerformance } = await import("../lib/position-performance");
-const orca = await import("../lib/orca-positions");
-const meteora = await import("../lib/meteora-positions");
+const orca = await import("../lib/dex/orca-whirlpool/positions");
+const meteora = await import("../lib/dex/meteora-dlmm/positions");
 const { getPositionPerformance, getPositionRangeStatus, listPositions } = await import("./tools");
 
 const WALLET = "7BgBvyjrZX1YKz4oh9mjb8ZScatkkwb8DzFx7LoiVkM3";

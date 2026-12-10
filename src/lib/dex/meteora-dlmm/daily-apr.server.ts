@@ -1,5 +1,5 @@
 import "server-only";
-import { fetchMeteoraPoolDailyApr } from "@/lib/meteora-daily-apr";
+import { fetchMeteoraPoolDailyApr } from "@/lib/dex/meteora-dlmm/daily-apr-series";
 import type { PoolDailyAprResult } from "@/lib/pool-daily-apr";
 import { DexError } from "../errors";
 import { listedMeteoraPool, type MeteoraPoolList } from "./pools.server";

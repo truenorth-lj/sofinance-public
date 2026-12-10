@@ -2,12 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: () => ({}) }));
 const mocks = vi.hoisted(() => ({ raydium: vi.fn(), meteora: vi.fn(), orca: vi.fn() }));
-vi.mock("./pool-sources/raydium", async (load) => {
-  const actual = await load<typeof import("./pool-sources/raydium")>();
+vi.mock("./dex/raydium-clmm/pool-source", async (load) => {
+  const actual = await load<typeof import("./dex/raydium-clmm/pool-source")>();
   return { ...actual, raydiumPoolSource: { ...actual.raydiumPoolSource, discover: mocks.raydium, iconSources: () => [] } };
 });
-vi.mock("./meteora-rwa-scan", async (load) => ({ ...await load<object>(), discoverMeteoraRwaPairs: mocks.meteora }));
-vi.mock("./orca-pairs", async (load) => ({ ...await load<object>(), discoverOrcaRwaPairs: mocks.orca }));
+vi.mock("./dex/meteora-dlmm/rwa-scan", async (load) => ({ ...await load<object>(), discoverMeteoraRwaPairs: mocks.meteora }));
+vi.mock("./dex/orca-whirlpool/pairs", async (load) => ({ ...await load<object>(), discoverOrcaRwaPairs: mocks.orca }));
 vi.mock("./pool-metrics/rhc-discovery", async (load) => ({ ...await load<object>(), discoverRhcRegistryPools: async () => { throw new Error("offline"); } }));
 vi.mock("./token-icons/resolve", async (load) => ({ ...await load<object>(), resolveTokenIcons: async () => [] }));
 

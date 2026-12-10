@@ -12,7 +12,7 @@ import { meteoraAddLiquidityByStrategy2Instruction, meteoraMaxActiveBinSlippage 
 import { SLIPPAGE_BPS } from "@sofinance/engine/ids";
 import { assertOpenTransactionSize, compileCompactOpenTransaction } from "@sofinance/engine/open-transaction";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
-import { assertMeteoraFeeRule } from "@/lib/meteora-open";
+import { assertMeteoraFeeRule } from "@/lib/dex/meteora-dlmm/fee-rule";
 import type { AddQuote, DexDepositInput, WithdrawRequest } from "../adapter";
 import { meteoraDepositMinimum, type MeteoraLegQuote, type MeteoraUsdPrices } from "./minimum.server";
 import { DexError, DexUnsupportedError } from "../errors";

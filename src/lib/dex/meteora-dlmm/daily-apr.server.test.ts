@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import type { FetchMeteoraPoolDailyAprOptions } from "@/lib/meteora-daily-apr";
+import type { FetchMeteoraPoolDailyAprOptions } from "@/lib/dex/meteora-dlmm/daily-apr-series";
 import type { PoolDailyAprResult } from "@/lib/pool-daily-apr";
 import type { MeteoraTvlMints } from "./snapshot-tvl";
 import { createDexRegistry } from "../registry";

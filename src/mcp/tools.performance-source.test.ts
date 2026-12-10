@@ -4,14 +4,14 @@ vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/wallet-discovery", () => ({ discoverWallet: vi.fn() }));
 vi.mock("../lib/position-performance", () => ({ getPositionPerformance: vi.fn() }));
 vi.mock("../lib/position-range-onchain", () => ({ readPositionRangeFacts: vi.fn() }));
-vi.mock("../lib/orca-positions", () => ({
+vi.mock("../lib/dex/orca-whirlpool/positions", () => ({
   ORCA_PROTOCOL: "orca-whirlpool",
   listOrcaPositions: vi.fn(),
   getOrcaPositionPerformance: vi.fn(),
   readOrcaPositionRangeFacts: vi.fn(),
   positionMintLooksLikeOrca: vi.fn(),
 }));
-vi.mock("../lib/meteora-positions", () => ({
+vi.mock("../lib/dex/meteora-dlmm/positions", () => ({
   METEORA_PROTOCOL: "meteora-dlmm",
   listMeteoraPositions: vi.fn(),
   readMeteoraPositionRangeFacts: vi.fn(),
@@ -20,8 +20,8 @@ vi.mock("../lib/meteora-positions", () => ({
 }));
 
 const { getPositionPerformance: readRaydiumPerformance } = await import("../lib/position-performance");
-const orca = await import("../lib/orca-positions");
-const meteora = await import("../lib/meteora-positions");
+const orca = await import("../lib/dex/orca-whirlpool/positions");
+const meteora = await import("../lib/dex/meteora-dlmm/positions");
 const { getPositionPerformance, performanceSourceFor } = await import("./tools");
 
 describe("performanceSourceFor (B6)", () => {
