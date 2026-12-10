@@ -26,6 +26,13 @@ describe("selectSwapQuote", () => {
     expect(selection.bitgetVsJupiterBps).toBe(-10);
   });
 
+  it("executes Bitget only when its quote is executable", async () => {
+    const executableBitget = { ...quote("bitget", 10_010n), executable: true };
+    const selection = await selectSwapQuote(request, { source: "best",
+      jupiter: provider("jupiter", async () => quote("jupiter", 10_000n)), bitget: provider("bitget", async () => executableBitget) });
+    expect(selection.execution).toBe(executableBitget);
+  });
+
   it.each([[10_010n, "bitget"], [10_000n, "jupiter"], [9_999n, "jupiter"]] as const)("best: Bitget %s vs Jupiter 10000 selects %s", async (bitgetOut, expected) => {
     const selection = await selectSwapQuote(request, { source: "best",
       jupiter: provider("jupiter", async () => quote("jupiter", 10_000n)), bitget: provider("bitget", async () => quote("bitget", bitgetOut)) });
@@ -108,5 +115,13 @@ describe("formatSwapQuoteSelection", () => {
       jupiter: quote("jupiter", 10_000n), bitget: { ...quote("bitget", 10_010n), market: "bgw.aggregator" }, bitgetFailure: null, bitgetVsJupiterBps: 10 }, "spot-swap-quote");
     expect(JSON.parse(line)).toEqual({ swapQuoteSource: true, context: "spot-swap-quote", source: "best", selected: "bitget", executed: "jupiter",
       inputAmount: "1000000", jupiterOut: "10000", bitgetOut: "10010", bitgetVsJupiterBps: 10, bitgetMarket: "bgw.aggregator" });
+  });
+
+  it("adds why Bitget did not execute when it quoted", () => {
+    const selection = { source: "best" as const, selected: quote("bitget", 10_010n), execution: quote("jupiter", 10_000n),
+      jupiter: quote("jupiter", 10_000n), bitget: quote("bitget", 10_010n), bitgetFailure: null, bitgetVsJupiterBps: 10 };
+    expect(JSON.parse(formatSwapQuoteSelection(selection, "x", ["fee_collection_unsupported", "router_not_allowlisted"])))
+      .toMatchObject({ executed: "jupiter", bitgetExecutionBlockers: ["fee_collection_unsupported", "router_not_allowlisted"] });
+    expect(JSON.parse(formatSwapQuoteSelection({ ...selection, bitget: null }, "x", ["fee_collection_unsupported"]))).not.toHaveProperty("bitgetExecutionBlockers");
   });
 });
