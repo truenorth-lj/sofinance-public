@@ -1,11 +1,12 @@
 import { bitgetFailureReason, type BitgetQuoteFailure } from "./bitget/errors";
+import type { BitgetExecutionBlocker } from "./bitget/execution";
 import type { SwapQuote, SwapQuoteProvider, SwapQuoteRequest, SwapQuoteSource } from "./types";
 
 export type SwapQuoteSelection = {
   source: SwapQuoteSource;
   /** The quote the configured source picks. */
   selected: SwapQuote;
-  /** The quote SoFinance would execute. Bitget is quote-only, so this is always the Jupiter quote. */
+  /** The quote SoFinance executes: the selected one when it is executable, otherwise Jupiter's. */
   execution: SwapQuote;
   jupiter: SwapQuote;
   bitget: SwapQuote | null;
@@ -41,18 +42,19 @@ export async function selectSwapQuote(request: SwapQuoteRequest, providers: {
     : source === "bitget" ? bitget
     : bitget.outAmount > jupiter.outAmount ? bitget : jupiter;
   return {
-    source, selected, execution: jupiter, jupiter, bitget, bitgetFailure: bitgetResult.failure,
+    source, selected, execution: selected.executable ? selected : jupiter, jupiter, bitget, bitgetFailure: bitgetResult.failure,
     bitgetVsJupiterBps: bitget ? outputDeltaBps(bitget.outAmount, jupiter.outAmount) : null,
   };
 }
 
 /** One log line per comparison: provider ids, amounts and bps only (no keys, no wallet). */
-export function formatSwapQuoteSelection(selection: SwapQuoteSelection, context: string): string {
+export function formatSwapQuoteSelection(selection: SwapQuoteSelection, context: string, bitgetBlockers: readonly BitgetExecutionBlocker[] = []): string {
   return JSON.stringify({
     swapQuoteSource: true, context, source: selection.source, selected: selection.selected.provider,
     executed: selection.execution.provider, inputAmount: selection.jupiter.inAmount.toString(),
     jupiterOut: selection.jupiter.outAmount.toString(), bitgetOut: selection.bitget?.outAmount.toString() ?? null,
     bitgetVsJupiterBps: selection.bitgetVsJupiterBps, bitgetMarket: selection.bitget?.market ?? null,
     ...(selection.bitgetFailure ? { bitgetFailure: selection.bitgetFailure } : {}),
+    ...(selection.bitget && bitgetBlockers.length ? { bitgetExecutionBlockers: bitgetBlockers } : {}),
   });
 }

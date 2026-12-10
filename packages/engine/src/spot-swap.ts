@@ -582,8 +582,9 @@ export async function quoteSpotSwap(outputMintAddress: string, usdcAmount: strin
     wallet: "", inputMint: USDC_MINT, outputMint: token.mint, spend: amount, feeBps: feeConfig.bps, inputFee: true, build: false,
     constraints: { maxAccounts: JUPITER_MAX_ACCOUNTS.wide }, maxPriceImpactBps: JUPITER_LAYER_IMPACT_BPS,
   });
-  // SWAP_QUOTE_SOURCE=bitget|best only: log a Bitget comparison next to this Jupiter quote. Bitget is
-  // quote-only, so the quote returned below and the route executed stay Jupiter's. No-op by default.
+  // SWAP_QUOTE_SOURCE=bitget|best only: log a Bitget comparison next to this Jupiter quote. Bitget cannot execute yet
+  // (bitgetExecutionBlockers: fee collection, router allowlist), so the quote returned below and the route built by
+  // buildAndSimulateSpotSwap stay Jupiter's. No-op by default.
   void compareSwapQuoteInBackground({
     request: { inputMint: USDC_MINT, outputMint: token.mint, amount, feeBps: feeConfig.bps },
     jupiterRoute: legPromise.then(leg => leg.route, () => null), context: "spot-swap-quote",
