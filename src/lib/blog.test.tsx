@@ -365,12 +365,122 @@ describe("blog content", () => {
     });
   });
 
+  it("publishes the Fed, Broadcom and CPI article with a self canonical, sitemap lastmod, and the approved copy rules", async () => {
+    const slug = "fed-broadcom-cpi-what-stock-token-holders-can-do";
+    const article = getBlogArticle(slug);
+    expect(article).not.toBeNull();
+    expect(articles[0]?.slug).toBe(slug);
+    expect(articles[1]?.slug).toBe("boxabl-bxbl-tokenized-stock-solana");
+    expect(article?.title).toBe(
+      "Fed, Broadcom and CPI in 18 Hours: What's Confirmed, What's Noise, What Stock-Token Holders Can Do",
+    );
+    expect(article?.description).toBe(
+      "The Fed's hike, Broadcom and Adobe results, and November CPI: what's confirmed, what's noise, and what stock-token holders can do. 10 Dec 2026.",
+    );
+    expect(article!.description.length).toBeLessThan(155);
+    expect(article?.datePublished).toBe("2026-12-10");
+    expect(article?.dateModified).toBe("2026-12-10");
+    expect(article?.faq).toEqual([]);
+    expect(article?.hero.src).toBe(`/blog/${slug}/hero.png`);
+    expect(article?.hero.alt).toMatch(/Fed hike to 4 to 4.25 percent/);
+    expect(article?.hero.alt).toMatch(/\$35\.4B/);
+    for (const text of [
+      "Three US market events land inside about 18 hours this week.",
+      "The vote was 12-0.",
+      "The median fed funds projection for end-2027 rose to 4.6%",
+      "Treasury rates slipped",
+      "fiscal Q4 revenue of $35.44B",
+      "Shares fell 6.9% to $193.70",
+      "$AVGOx: from $312.85",
+      "November CPI is due 10 Dec at 08:30 ET",
+      "a same-stock pool",
+      "Est. fee APR, Best range",
+      "24.0% on the Raydium CLMM AVGOx/AVGO pool",
+      "93.5% on the Meteora DLMM NVDA/NVDAx pool",
+      "Fees not guaranteed.",
+      "Not financial advice.",
+      "](/pools)",
+      "](/blog/xstocks-multiplier-explained)",
+      "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm",
+      "https://www.cnbc.com/2026/12/09/broadcom-avgo-q4-2026-earnings-report.html",
+      "https://www.marketbeat.com/instant-alerts/transcript-adobe-q4-earnings-call-highlights-2026-12-09/",
+      "self-custodial",
+    ]) {
+      expect(article?.body, text).toContain(text);
+    }
+    expect(article?.body).not.toMatch(/\byields?\b/i);
+    expect(article?.body).not.toMatch(/\bLJ\b/);
+    const copy = [article!.title, article!.description, article!.hero.alt, article!.body].join("\n");
+    expect(englishCopyViolations(copy)).toEqual([]);
+    expect(copy).not.toMatch(/\b(LJ|Taiwan|Taipei|Asia)\b/);
+    expect(copy).not.toMatch(/UTC\+8/);
+    expect(copy).not.toMatch(/backtest|回測|open source|auto-rebalance|re-center|auto-manage/i);
+    expect(getPublicPngSize(article!.hero.src)).toEqual({ width: 2000, height: 800 });
+    expect(publicSitemapPaths()).toContain(`/blog/${slug}`);
+    expect(buildLlmsTxt()).toContain(`[Blog: ${article!.title}](https://sofinancelab.xyz/blog/${slug}): ${article!.description}`);
+    expect(publicSitemapEntries().find((entry) => entry.path === `/blog/${slug}`)).toMatchObject({
+      lastModified: "2026-12-10",
+      changeFrequency: "monthly",
+    });
+    expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
+      lastModified: "2026-12-10",
+    });
+    const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
+    const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
+    expect(block).toBeTruthy();
+    expect(block!.indexOf("<lastmod>2026-12-10</lastmod>")).toBeGreaterThan(block!.indexOf("</loc>"));
+    expect(block!.indexOf("<changefreq>monthly</changefreq>")).toBeGreaterThan(block!.indexOf("<lastmod>"));
+    expect(block).not.toContain("xhtml:link");
+    const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
+    expect(html).toContain("<ul");
+    expect(html).toContain("<ol");
+    expect(html).toContain('href="/pools"');
+    expect(html).toContain('href="/blog/xstocks-multiplier-explained"');
+    expect(html).toContain('href="https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm"');
+    expect(html).toContain("$35.44B");
+    const index = renderToStaticMarkup(await BlogIndexPage({ params: Promise.resolve({ locale: "en" }) }));
+    expect(index).toContain(`href="/blog/${slug}"`);
+    expect(index).toContain(article!.title);
+    expect(index).toContain(article!.description);
+    const metadata = blogArticleMetadata(article!);
+    expect(metadata.alternates).toEqual({
+      canonical: `https://sofinancelab.xyz/blog/${slug}`,
+    });
+    expect(metadata.description).toBe(article!.description);
+    expect(metadata.openGraph).toMatchObject({
+      type: "article",
+      url: `https://sofinancelab.xyz/blog/${slug}`,
+      images: [
+        {
+          url: `https://sofinancelab.xyz/blog/${slug}/hero.png`,
+          alt: article!.hero.alt,
+          width: 2000,
+          height: 800,
+        },
+      ],
+    });
+    expect(blogArticleJsonLd(article!)).toMatchObject({
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          headline: article!.title,
+          datePublished: "2026-12-10",
+          dateModified: "2026-12-10",
+          author: { "@type": "Organization", name: "SoFinance" },
+          publisher: { "@type": "Organization", name: "SoFinance" },
+          mainEntityOfPage: { "@id": `https://sofinancelab.xyz/blog/${slug}` },
+        },
+        { "@type": "BreadcrumbList" },
+      ],
+    });
+  });
+
   it("publishes the BOXABL article with a self canonical, sitemap lastmod, and the approved copy rules", async () => {
     const slug = "boxabl-bxbl-tokenized-stock-solana";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
-    expect(articles[0]?.slug).toBe(slug);
-    expect(articles[1]?.slug).toBe("bitcoin-quantum-scare-what-holders-can-do");
+    expect(articles[1]?.slug).toBe(slug);
+    expect(articles[2]?.slug).toBe("bitcoin-quantum-scare-what-holders-can-do");
     expect(article?.title).toBe("BOXABL ($BXBL) lands on Solana: one share, two tokens");
     expect(article?.description).toBe(
       "Tokenized BOXABL (BXBL) is live on Solana via Sunrise, issued by Backpack Securities. With xStocks' BXBLx already onchain, one Nasdaq share now has two Solana tokens.",
