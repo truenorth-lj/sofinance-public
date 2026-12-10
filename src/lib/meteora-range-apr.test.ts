@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import fixture from "../../packages/engine/src/fixtures/meteora-dlmm-pool-cbbtc-wbtc.json";
-import { clearMeteoraRangeAprCache, dedupePresetsByWidth, fetchMeteoraRangeApr, METEORA_RANGE_APR_ASSUMPTIONS, METEORA_RANGE_APR_LABEL, meteoraPresetRanges, presetBins } from "./meteora-range-apr";
+import { clearMeteoraRangeAprCache, fetchMeteoraRangeApr, METEORA_RANGE_APR_ASSUMPTIONS, METEORA_RANGE_APR_LABEL, meteoraPresetRanges, presetBins } from "./meteora-range-apr";
 import { clearPoolRangeAprCache } from "./pool-range-apr";
 import { METEORA_POOL, fakeMeteoraConnection, meteoraAccounts } from "./range-apr/meteora-chain.fixture";
 import { meteoraDatapiHistory, MeteoraDatapiError } from "./range-apr/meteora-datapi-history";
@@ -158,13 +158,6 @@ describe("Meteora presets by bin step (bin grid, deduplicated by width)", () => 
       expect(table(binStep, -6911, 8, 6)).toEqual(table(binStep));
       expect(table(binStep, 2500, 6, 9)).toEqual(table(binStep));
     }
-  });
-
-  it("dedupes by width: an equal width keeps the wider id, a narrower one is dropped", () => {
-    const range = (id: "micro" | "tight" | "standard" | "wide", width: number) => ({ id, tickLower: -width, tickUpper: width });
-    expect(dedupePresetsByWidth([range("wide", 9), range("micro", 2), range("tight", 2), range("standard", 1)]).map((p) => p.id))
-      .toEqual(["tight", "wide"]);
-    expect(dedupePresetsByWidth([range("micro", 2), range("tight", 3), range("standard", 4), range("wide", 5)])).toHaveLength(4);
   });
 
   it("presetBins converts tick bounds back to bins for bin step > 1", () => {

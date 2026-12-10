@@ -13,6 +13,19 @@ export type PresetTickRange = {
   id: RangeAprPresetId; tickLower: number; tickUpper: number; priceLower: number; priceUpper: number;
 };
 
+/** Drops presets that do not widen the range: walking Micro to Wide, an equal width keeps the wider id and a narrower one is dropped. */
+export function dedupePresetsByWidth<T extends { id: RangeAprPresetId; tickLower: number; tickUpper: number }>(presets: readonly T[]): T[] {
+  const ordered = [...presets].sort((a, b) => RANGE_APR_PRESET_ORDER.indexOf(a.id) - RANGE_APR_PRESET_ORDER.indexOf(b.id));
+  const kept: T[] = [];
+  for (const preset of ordered) {
+    const last = kept.at(-1);
+    const width = preset.tickUpper - preset.tickLower;
+    if (!last || width > last.tickUpper - last.tickLower) kept.push(preset);
+    else if (width === last.tickUpper - last.tickLower) kept[kept.length - 1] = preset;
+  }
+  return kept;
+}
+
 /**
  * Resolves every preset with the SAME function the quote/prepare path uses (`resolveOpenRange`), so the
  * ticks priced by the estimate are exactly the ticks the position would be opened with.

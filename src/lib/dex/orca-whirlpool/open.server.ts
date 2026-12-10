@@ -20,8 +20,7 @@ import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTr
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import { padAmountMax, toleranceLiquidity } from "@sofinance/engine/quote-math";
 import { scaledUiMultiplierFromMint } from "@sofinance/engine/scaled-ui-multiplier";
-import { dedupePresetsByWidth } from "@/lib/meteora-range-apr";
-import { resolvePresetRanges } from "@/lib/range-apr/preset-ranges";
+import { dedupePresetsByWidth, resolvePresetRanges } from "@/lib/range-apr/preset-ranges";
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
 import { DexError } from "../errors";
 import { assertFeeWalletConfigured } from "../fee-wallet.server";

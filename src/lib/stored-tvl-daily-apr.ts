@@ -1,6 +1,9 @@
 import { isIncompleteUtcDay, utcDayStart, type DailyAprPoint } from "./apr-series";
 import { buildPoolDailyAprPoints, type GeckoVolumePoint } from "./pool-daily-apr-math";
 
+/** How the daily TVL of a stored-TVL series was found: stored days vs today's TVL, and why the store could not be read. */
+export type StoredTvlBasis = { storedDays: number; days: number; storeProblem?: string };
+
 /**
  * Daily fee APR points for a venue whose upstream keeps no TVL history (Byreal, Orca): GeckoTerminal volume x the pool fee
  * x the LP share over TVL. One point per complete UTC day after the pool's creation day that has GeckoTerminal volume:

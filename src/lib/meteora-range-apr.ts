@@ -10,7 +10,7 @@ import { VOLUME_WINDOW_DAYS } from "./range-apr/daily-volume";
 import { datapiFeeCrossCheck, type PoolHistorySource } from "./range-apr/meteora-datapi-history";
 import { meteoraEconomicsSource } from "./range-apr/meteora-economics";
 import { feeFraction, readMeteoraPoolLiquidity, type MeteoraPoolLiquidity } from "./range-apr/meteora-liquidity";
-import { RANGE_APR_PRESET_ORDER, resolvePresetRanges, type PresetTickRange } from "./range-apr/preset-ranges";
+import { dedupePresetsByWidth, resolvePresetRanges, type PresetTickRange } from "./range-apr/preset-ranges";
 import { RANGE_APR_REFERENCE_CAPITAL_USD } from "./range-apr/range-apr";
 import type { PoolRangeAprPayload, RangeAprPresetId } from "./range-apr/types";
 
@@ -78,18 +78,6 @@ export function clearMeteoraRangeAprCache() {
  */
 export function meteoraPresetRanges(chain: Pick<MeteoraPoolLiquidity, "tickCurrent" | "sqrtPriceX64" | "decimalsA" | "decimalsB" | "tickSpacing">): PresetTickRange[] {
   return dedupePresetsByWidth(resolvePresetRanges(chain));
-}
-
-export function dedupePresetsByWidth<T extends { id: RangeAprPresetId; tickLower: number; tickUpper: number }>(presets: readonly T[]): T[] {
-  const ordered = [...presets].sort((a, b) => RANGE_APR_PRESET_ORDER.indexOf(a.id) - RANGE_APR_PRESET_ORDER.indexOf(b.id));
-  const kept: T[] = [];
-  for (const preset of ordered) {
-    const last = kept.at(-1);
-    const width = preset.tickUpper - preset.tickLower;
-    if (!last || width > last.tickUpper - last.tickLower) kept.push(preset);
-    else if (width === last.tickUpper - last.tickLower) kept[kept.length - 1] = preset;
-  }
-  return kept;
 }
 
 export function presetBins(
