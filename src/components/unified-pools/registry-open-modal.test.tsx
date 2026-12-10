@@ -16,7 +16,8 @@ const mocks = vi.hoisted(() => ({ runSteps: vi.fn(async () => null), tx: {} as R
 vi.mock("../wallet-connection", () => ({ useWalletConnection: () => ({ address: mocks.connected ? WALLET : undefined, connected: mocks.connected, connect: vi.fn(), signTransaction: vi.fn(), signAndSendTransaction: vi.fn() }) }));
 vi.mock("../transactions/use-tx-pipeline", () => ({ useTxPipeline: () => ({ status: "idle", locked: false, closeLocked: false, runSteps: mocks.runSteps, retry: vi.fn(), interrupted: null, dismissInterrupted: vi.fn(), ...mocks.tx }) }));
 
-import { APR_UNAVAILABLE, NO_RANGE_FITS_COPY, openInputs, preferredOpenPresetId, presetOptions, RegistryOpenModal, NETWORK_FEE_COPY, SOL_REFUSED_COPY } from "./registry-open-modal";
+import { RegistryOpenModal } from "./registry-open-modal";
+import { APR_UNAVAILABLE, NO_RANGE_FITS_COPY, openInputs, preferredOpenPresetId, presetOptions, NETWORK_FEE_COPY, SOL_REFUSED_COPY } from "./registry-open/registry-open-model";
 import { meteoraSameAssetBins } from "@/lib/dex/meteora-dlmm/bin-price";
 import { orcaWhirlpoolDescriptor } from "@/lib/dex/orca-whirlpool/descriptor";
 import { byrealClmmDescriptor } from "@/lib/dex/byreal-clmm/descriptor";

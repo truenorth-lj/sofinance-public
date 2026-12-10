@@ -149,7 +149,7 @@ They are three independent UIs that never shared a shell.
 
 ### 2.1 Why Meteora's modal said "APR unavailable"
 
-`presetApr` (`registry-open-modal.tsx`) only prints a number when a snapshot
+`presetApr` (`registry-open/registry-open-model.ts`) only prints a number when a snapshot
 preset has the **same id and the same bounds** as the live open-ranges preset:
 
 ```

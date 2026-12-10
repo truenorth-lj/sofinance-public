@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NETWORK_FEE_COPY, NO_RANGE_FITS_COPY, SOL_REFUSED_COPY } from "@/components/unified-pools/registry-open-modal";
+import { NETWORK_FEE_COPY, NO_RANGE_FITS_COPY, SOL_REFUSED_COPY } from "@/components/unified-pools/registry-open/registry-open-model";
 import { feeLine } from "@/components/unified-positions/registry-tools";
 import { DEPOSIT_MINIMUM_UNAVAILABLE, OPEN_RANGES_UNAVAILABLE, SOL_NEED_UNKNOWN_COPY } from "@/lib/dex/client";
 import { OPEN_COPY } from "./open-copy";
