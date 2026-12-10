@@ -5,8 +5,8 @@ import type { AtomicStatus } from "@/lib/attempt-status";
 import type { CompoundAttempt, CompoundReceipt } from "@sofinance/engine/compound-attempt";
 import type { CompoundChainStatus } from "@sofinance/engine/compound-types";
 import type { CompoundControllerAction, CompoundStage } from "./compound-controller-state";
+import type { CompoundSubmitOutcome } from "./compound-submit";
 
-type RecoveryOutcome = "success" | "stopped";
 
 type Options = {
   wallet?: string;
@@ -17,7 +17,7 @@ type Options = {
   stage: CompoundStage;
   receipts: CompoundReceipt[];
   externalBlocked: boolean;
-  submit: (receipt?: CompoundReceipt, batch?: boolean) => Promise<RecoveryOutcome>;
+  submit: (receipt?: CompoundReceipt, batch?: boolean) => Promise<CompoundSubmitOutcome>;
   dispatch: Dispatch<CompoundControllerAction>;
   mounted: RefObject<boolean>;
   lifecycle: RefObject<number>;

@@ -13,9 +13,11 @@ import { CANCEL_CHECK_PENDING_COPY, cancelCheckKey, dismissTxNotice, isCancelChe
   type TxWallet } from "@/lib/tx-pipeline";
 import { captureTxWalletErrorLanded, type TxReportContext } from "@/lib/sentry/client-tx";
 import { postWithJupiterRelay, type JupiterRelayStore } from "@/lib/jupiter/browser-relay";
+import type { SwapStepStage } from "../tx-flow/tx-flow-stage";
 
 /** "swap-checking": the wallet threw after the sign-and-send request; looking for the swap on-chain before anything else. */
-export type SolSwapStage = "swap-preparing" | "swap-wallet" | "swap-checking" | "swap-broadcasting" | "swap-pending";
+/** Step 1/2 of a two-step SOL open runs the shared transaction-flow stages, prefixed with "swap-". */
+export type SolSwapStage = SwapStepStage;
 
 /** A landed step 1/2: the tokens are in the wallet; step 2/2 opens with exactly `delivered`. */
 export type SolSwapReceipt = {

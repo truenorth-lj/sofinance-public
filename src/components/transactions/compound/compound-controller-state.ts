@@ -1,10 +1,12 @@
 import type { AtomicStatus } from "@/lib/attempt-status";
 import type { CompoundAttempt, CompoundReceipt } from "@sofinance/engine/compound-attempt";
 import type { CompoundChainStatus, CompoundPositionState, CompoundSummary } from "@sofinance/engine/compound-types";
+import type { TxFlowStage } from "../tx-flow/tx-flow-stage";
 import type { CompoundConfirmation } from "./use-compound-attempt";
 
 export type CompoundSubmitFeedback = { phase: "submitting" | "confirming" | "success" | "failed"; signature: string; message: string };
-export type CompoundStage = "preparing" | "wallet" | "checking" | "broadcasting" | null;
+/** A compound in flight moves through the shared transaction-flow stages; null when none is. */
+export type CompoundStage = TxFlowStage | null;
 export type CompoundErrorState = { message: string; identity: string | null; signature: string | null; receiptSignature: string | null };
 export type CompoundScanState = {
   started: boolean; scanning: boolean; cursor: string | null; scanned: number; total: number; incomplete: boolean; error: string;
