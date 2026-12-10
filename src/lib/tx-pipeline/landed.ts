@@ -1,4 +1,6 @@
 import type { VersionedTransaction } from "@solana/web3.js";
+import * as z from "zod/mini";
+import { lenient, readJsonResponse } from "@/lib/api/read-json-response";
 
 /**
  * Stage 2b (after a wallet error): did the transaction land anyway? Wallets can broadcast and then throw
@@ -45,6 +47,9 @@ const toBase64 = (bytes: Uint8Array) => {
 };
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** `/api/tx-landed` answer: a verdict, or the signatures it already ruled out (sent back on the next poll). */
+const LandedResponse = z.object({ status: lenient(z.string()), signature: lenient(z.string()), checked: lenient(z.array(z.unknown())) });
+
 export async function waitForLanded(check: LandedCheck, options: {
   fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; now?: () => number;
   intervalMs?: number; deadlineMs?: number; background?: boolean; isCancelled?: () => boolean;
@@ -73,7 +78,7 @@ export async function waitForLanded(check: LandedCheck, options: {
       // Refused (bad input / permit) or the check window closed: asking again will not help.
       if (response.status === 400 || response.status === 410) return { status: "unknown" };
       if (response.ok) {
-        const body = await response.json() as { status?: string; signature?: string; checked?: unknown };
+        const body = await readJsonResponse(response, LandedResponse);
         if ((body.status === "landed" || body.status === "failed") && typeof body.signature === "string" && body.signature) {
           return { status: body.status, signature: body.signature };
         }

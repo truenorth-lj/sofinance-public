@@ -25,6 +25,8 @@ import { TX_PREFLIGHT_POLICY, TxNotSentError, type PreparedTx, type TxAdapter, t
 import type { PositionKey, WithdrawOutput } from "@/lib/unified-positions/model";
 import type { OpenRequest, StepContext, StepResult } from "./adapter";
 import type { DexDescriptor } from "./types";
+import * as z from "zod/mini";
+import { lenient, readJsonResponse } from "@/lib/api/read-json-response";
 
 /** Hard cap so a prepare cannot spin past a Jupiter 429 wait with no UI error. */
 const DEX_PREPARE_TIMEOUT_MS = 45_000;
@@ -58,6 +60,20 @@ function positionBody(op: DexStepOp, input: OnPosition & Partial<{ input: { toke
     ...(op === "withdraw" ? { fraction: input.fraction, output: input.output } : {}),
   };
 }
+/** The Solana step this adapter signs; any other `prepared` (an EVM step, a malformed one) reads as absent: a mismatch. */
+const SolanaTxStep = z.looseObject({
+  kind: z.literal("solana-tx"),
+  transaction: z.string(),
+  lastValidBlockHeight: z.number(),
+  cosignRef: lenient(z.string()),
+  sendPermit: lenient(z.string()),
+  landedPermit: lenient(z.string()),
+  positionMint: lenient(z.string()),
+});
+/** `/api/dex/[dex]/[op]` step answer, or its error body. */
+const StepResponse = z.looseObject({
+  error: lenient(z.string()), code: lenient(z.string()), step: lenient(z.number()), prepared: lenient(SolanaTxStep),
+});
 const MISMATCH = "The prepared step does not match your request. Nothing was sent; please try again.";
 
 function decode(base64: string): VersionedTransaction {
@@ -81,11 +97,13 @@ export function dexTxAdapter<Op extends DexStepOp>(op: Op): TxAdapter<DexStepInp
           : { request: { ...input.request, owner: wallet, ...(cosigner ? { cosigner: cosigner.publicKey.toBase58() } : {}) }, ...step };
         const response = await postWithJupiterRelay(`/api/dex/${encodeURIComponent(descriptor.id)}/${op}`, body,
           { store: input.relayStore, signal: AbortSignal.timeout(DEX_PREPARE_TIMEOUT_MS) });
-        const data = await response.json() as Partial<StepResult> & { error?: string; code?: string };
+        const data = await readJsonResponse(response, StepResponse);
         if (!response.ok) throw Object.assign(new TxNotSentError(data.error || "Preparation failed. Nothing was sent."), { code: data.code });
+        const { prepared } = data;
+        if (data.step !== context.step || !prepared) throw new TxNotSentError(MISMATCH);
+        // Checked above: the step number and every `solana-tx` field this adapter reads. The rest of the step (label, counts,
+        // rent notes) is passed to the UI as the route returned it.
         const result = data as StepResult;
-        const prepared = result.prepared;
-        if (result.step !== context.step || !prepared || prepared.kind !== "solana-tx") throw new TxNotSentError(MISMATCH);
         const transaction = decode(prepared.transaction);
         const signers = transaction.message.staticAccountKeys.slice(0, transaction.message.header.numRequiredSignatures).map((key) => key.toBase58());
         if (signers[0] !== wallet) throw new TxNotSentError("The prepared transaction does not match your wallet. Nothing was sent.");

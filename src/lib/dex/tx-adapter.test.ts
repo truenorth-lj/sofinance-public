@@ -69,6 +69,23 @@ describe("dexTxAdapter", () => {
     await expect(dexTxAdapter("open").prepare(input("none"), { wallet: wallet.publicKey.toBase58() })).rejects.toMatchObject({ message: "This range is not available to open yet.", code: "RANGE_UNSUPPORTED" });
   });
 
+  it("treats a malformed answer as not sent: a non-object error body, a wrong step, an EVM or incomplete Solana step", async () => {
+    const prepare = () => dexTxAdapter("open").prepare(input("none"), { wallet: wallet.publicKey.toBase58() });
+    serve(() => ({ status: 500, body: null }));
+    await expect(prepare()).rejects.toMatchObject({ message: "Preparation failed. Nothing was sent.", code: undefined });
+    serve(() => ({ status: 502, body: { error: 42, code: ["x"] } }));
+    await expect(prepare()).rejects.toMatchObject({ message: "Preparation failed. Nothing was sent.", code: undefined });
+    for (const body of [
+      null,
+      { step: 2, prepared: { kind: "solana-tx", transaction: tx(wallet.publicKey), lastValidBlockHeight: 9 } },
+      { step: 1, prepared: { kind: "evm-tx", chainId: 1, to: "0x", data: "0x", value: "0" } },
+      { step: 1, prepared: { kind: "solana-tx", transaction: tx(wallet.publicKey) } },
+    ]) {
+      serve(() => ({ body }));
+      await expect(prepare(), JSON.stringify(body)).rejects.toThrow(/does not match your request/);
+    }
+  });
+
   it("prepares a recovery step from the position key", async () => {
     const seen = serve(() => ({ body: { step: 1, of: 1, label: "Close", done: true, prepared: { kind: "solana-tx", transaction: tx(wallet.publicKey), lastValidBlockHeight: 9 } } }));
     const adapter = dexTxAdapter("recovery");

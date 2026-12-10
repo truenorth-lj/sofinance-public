@@ -25,6 +25,14 @@ import { GROWTH_EVENTS, openEventProperties } from "@/lib/analytics/events";
 import { shortAddress } from "@/lib/format/address";
 import { solscanTxUrl } from "@/lib/format/explorer";
 import { formatUtcDateTime } from "@/lib/format/datetime";
+import * as z from "zod/mini";
+import { lenient, readJsonResponse } from "@/lib/api/read-json-response";
+
+/** `/api/sign-open-prepare` answer: the re-prepared open with the browser-created mint, or its error. */
+const SignOpenPrepareResponse = z.object({
+  unsignedTransaction: lenient(z.string()), permit: lenient(z.string()), sendPermit: lenient(z.string()), error: lenient(z.string()),
+  summary: lenient(z.looseObject({ wallet: z.string(), nftMint: z.string() })),
+});
 
 type Status = "loading" | "expired" | "wallet-mismatch" | "ready" | "signing" | "checking" | "submitting" | "success" | "error";
 
@@ -149,7 +157,7 @@ export default function SignPage() {
           body: JSON.stringify({ token: signToken, nftMint: mint.publicKey.toBase58() }),
           cache: "no-store",
         });
-        const data = await response.json() as { unsignedTransaction?: string; permit?: string; sendPermit?: string; summary?: OpenPositionSummary; error?: string };
+        const data = await readJsonResponse(response, SignOpenPrepareResponse);
         if (!response.ok) throw new Error(notSentRetryMessage(data.error || "Open-position preparation failed"));
         if (identityRef.current !== identity || !data.unsignedTransaction || !data.permit || !data.summary ||
           data.summary.wallet !== wallet || data.summary.nftMint !== mint.publicKey.toBase58()) {
