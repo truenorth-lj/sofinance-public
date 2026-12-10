@@ -58,7 +58,7 @@ describe("docs routes and copy guards", () => {
   });
 
   it("links APR explanations and open confirm to docs pages", () => {
-    const picker = readFileSync(resolve("src/components/range-apr/range-preset-picker.tsx"), "utf8");
+    const picker = readFileSync(resolve("src/components/range-apr/preset-picker/range-apr-headline.tsx"), "utf8");
     const open = readFileSync(resolve("src/components/open-position/open-position-chrome.tsx"), "utf8");
     // The /app position tool dialog (split out of SelectedApp) carries the risks note.
     const selected = readFileSync(resolve("src/components/portfolio/position-tool-dialog.tsx"), "utf8");
