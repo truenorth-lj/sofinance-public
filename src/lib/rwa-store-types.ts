@@ -9,6 +9,7 @@ import type { VolumeProfile } from "./pool-range-apr";
 import type { Univ4PoolSummary } from "@sofinance/engine/protocols/uniswap-v4/discovery";
 import { trustedIcon } from "@sofinance/engine/token-metadata";
 import { DEFAULT_PROTOCOL, POOL_PROTOCOL_IDS, type PoolProtocolId } from "@sofinance/engine/protocols/types";
+import { dexDescriptors } from "@/lib/dex/descriptor-registry";
 import { iconAddress, validIconAddress, type TokenIconMap } from "./token-icons/map";
 
 export const FEED_KEY = "raydium-clmm-rwa-v1";
@@ -203,17 +204,23 @@ const aprSchema = z.object({
   "Unexpected preset count",
 ).refine(
   // A protocol, when given, matches the pool id's chain.
-  (value) => !value.protocol || (value.protocol === "uniswap-v4-rhc") === /^0x/.test(value.poolId),
+  (value) => !value.protocol || isEvmProtocol(value.protocol) === /^0x/.test(value.poolId),
   "Protocol does not match pool id",
 );
 
+/** Whether the protocol's wallet signs on an EVM chain (its pool ids are 0x… addresses), from its descriptor. */
+function isEvmProtocol(protocol: PoolProtocolId): boolean {
+  return dexDescriptors.descriptorFor(protocol)?.capabilities.signer === "evm-wallet";
+}
+
 /**
- * Raydium serves 4 presets (micro/tight/standard/wide); RHC omits Tight (below the ±10-tick minimum); Meteora DLMM
- * serves 1–4, because presets that collapse to the same bin width on a wide bin step are dropped (SCAN_DESIGN.md §5).
+ * Raydium serves 4 presets (micro/tight/standard/wide); RHC omits Tight (below the ±10-tick minimum); a bin venue
+ * (Meteora DLMM, `meta.rangeUnit === "bin"`) serves 1–4, because presets that collapse to the same bin width on a wide bin
+ * step are dropped (SCAN_DESIGN.md §5).
  */
 export function presetCountAllowed(poolId: string, protocol: PoolProtocolId | undefined, count: number): boolean {
   if (/^0x/.test(poolId)) return count === 3;
-  if (protocol === "meteora-dlmm") return count >= 1 && count <= 4;
+  if (protocol && dexDescriptors.descriptorFor(protocol)?.meta.rangeUnit === "bin") return count >= 1 && count <= 4;
   return count === 4;
 }
 
