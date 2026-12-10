@@ -12,17 +12,15 @@ const baselinedComponentFiles = dexBaselineFiles.filter((file) => file.startsWit
 const dexRegistryOnlyFiles = ["src/app/**/*.{ts,tsx}", "src/server/**/*.{ts,tsx}", "src/mcp/**/*.{ts,tsx}", "src/lib/rwa-refresh*.ts"];
 const componentFiles = ["src/components/**/*.{ts,tsx}"];
 const dexSdkGroup = ["@raydium-io/*", "@meteora-ag/*", "@orca-so/*", "@uniswap/*"];
-// Engine and lib modules that are one DEX's code. The AST guard additionally auto-classifies any lib/engine module with
-// a runtime DEX SDK or `protocols/<dex>/` import and follows `export … from` chains; ESLint cannot, so keep this in sync.
+// Packages and engine modules that are one DEX's code. First-party venue code needs no entry here: it lives in
+// src/lib/dex/<id>/, which the "@/lib/dex/*/**" pattern below already restricts. The AST guard
+// (src/lib/architecture-dex-boundaries.test.ts) additionally auto-classifies any lib/engine module with a runtime DEX SDK or
+// protocols/<dex>/ import and follows export-from chains; ESLint cannot, so keep the engine names in sync with it.
 const dexModuleGroup = [
   ...dexSdkGroup,
   "@sofinance/engine/protocols/**", "@sofinance/engine/open-atomic", "@sofinance/engine/compound-atomic", "@sofinance/engine/compound-state",
   "@sofinance/engine/compound-recovery-import", "@sofinance/engine/open-state", "@sofinance/engine/open-quote", "@sofinance/engine/open-range",
   "@sofinance/engine/selected-state", "@sofinance/engine/lp-exit", "@sofinance/engine/lp-exit-data", "@sofinance/engine/wallet-discovery",
-  "@/lib/meteora-*", "@/lib/meteora-wallet/**", "@/lib/orca-*", "@/lib/rhc-univ4-*", "@/lib/rhc-position-*",
-  "@/lib/rhc-range-apr*", "@/lib/rhc-apr-refresh", "@/lib/rhc-snapshot", "@/lib/pool-sources/*", "!@/lib/pool-sources/types",
-  "@/lib/rhc-wallet/open-execute", "@/lib/rhc-wallet/exit-execute", "@/lib/rhc-wallet/open-steps", "@/lib/rhc-wallet/open-attempt",
-  "@/lib/rhc-wallet/pool-view",
 ];
 const dexMessage = "Reach DEXes through the @/lib/dex registry (descriptors, capabilities, adapters), not a DEX module or SDK. See src/lib/architecture-dex-boundaries.test.ts.";
 const dexImportPattern = {

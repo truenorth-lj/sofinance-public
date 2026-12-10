@@ -50,16 +50,14 @@ const ENGINE_DEX_MODULES = [
   "selected-state", "lp-exit", "lp-exit-data", "wallet-discovery",
 ].join("|");
 const DEX_PACKAGE = new RegExp(`${DEX_SDK.source}|^@sofinance/engine/(?:protocols/|(?:${ENGINE_DEX_MODULES})$)`);
-/** First-party files that are one specific DEX's implementation (root-relative, forward slashes). */
+/**
+ * First-party files that are one specific DEX's implementation (root-relative, forward slashes): the engine's protocol code
+ * and everything in a venue folder src/lib/dex/<id>/. A venue file belongs in its folder; there is no name list to keep.
+ */
 const DEX_MODULE_PATH = new RegExp([
   "^packages/engine/src/protocols/",
   `^packages/engine/src/(?:${ENGINE_DEX_MODULES})\\.ts$`,
   "^src/lib/dex/(?!__contract__/)[^/]+/",
-  "^src/lib/(?:meteora-|orca-|rhc-univ4-|rhc-position-|rhc-range-apr|rhc-apr-refresh|rhc-snapshot)[^/]*\\.ts$",
-  "^src/lib/meteora-wallet/",
-  // Uniswap v4 on Robinhood Chain wallet flow (the generic EVM session / EIP-1193 helpers stay shared).
-  "^src/lib/rhc-wallet/(?:open-execute|exit-execute|open-steps|open-attempt|pool-view)\\.ts$",
-  "^src/lib/pool-sources/(?!types\\.ts$)",
 ].join("|"));
 /** One specific protocol's engine code (not the shared `protocols/types.ts`). */
 const ONE_PROTOCOL_PATH = /^packages\/engine\/src\/protocols\/[^/]+\//;
@@ -333,17 +331,18 @@ describe("DEX boundaries (shrink-only baseline)", () => {
 
   it("keeps the ESLint DEX module list in sync with this guard", () => {
     const eslintConfig = readFileSync(path.join(root, "eslint.config.mjs"), "utf8");
-    const expected = [
-      ...ENGINE_DEX_MODULES.split("|").map((name) => `"@sofinance/engine/${name}"`),
-      ...["open-execute", "exit-execute", "open-steps", "open-attempt", "pool-view"].map((name) => `"@/lib/rhc-wallet/${name}"`),
-    ];
+    const expected = ENGINE_DEX_MODULES.split("|").map((name) => `"@sofinance/engine/${name}"`);
     expect(expected.filter((specifier) => !eslintConfig.includes(specifier))).toEqual([]);
+    // First-party venue code is matched by path (src/lib/dex/<id>/**); the list holds only SDKs and engine modules.
+    const group = /const dexModuleGroup = \[([\s\S]*?)\n\];/.exec(eslintConfig)?.[1] ?? "";
+    expect(group).not.toBe("");
+    expect(group).not.toContain("@/lib/");
   });
 });
 
 // Negative controls over an in-memory tree resolved by the real TypeScript resolver.
 const PROBE_TREE: Readonly<Record<string, string>> = {
-  "src/lib/meteora-positions.ts": "export const x = 1;",
+  "src/lib/dex/meteora-dlmm/positions.ts": "export const x = 1;",
   "src/lib/dex/index.ts": "export const dexRegistry = {};",
   "src/lib/dex/evm-client.ts": "export const evmClientFor = () => ({});",
   "src/lib/dex/evm-client-module.ts": "export type NativeEvmClientModule = {};",
@@ -351,28 +350,28 @@ const PROBE_TREE: Readonly<Record<string, string>> = {
   "src/lib/dex/types.ts": "export type DexId = string;",
   "src/lib/dex/meteora-dlmm/adapter.server.ts": "export const adapter = {};",
   "src/lib/pool-sources/types.ts": "export type PoolSource = {};",
-  "src/lib/pool-sources/meteora.ts": "export const meteora = {};",
+  "src/lib/dex/meteora-dlmm/pool-source.ts": "export const meteora = {};",
   "packages/engine/src/protocols/meteora/open.ts": "export const open = 1;",
   "packages/engine/src/compound-state.ts": "export const state = 1;",
   "packages/engine/src/lp-exit-data.ts": "export const data = 1;",
   "packages/engine/src/open-range.ts": "export const range = 1;",
   "packages/engine/src/compound-recovery-import.ts": "export const recovery = 1;",
-  "src/lib/rhc-wallet/open-execute.ts": "export const run = 1;",
-  "src/lib/rhc-wallet/pool-view.ts": "export const view = 1;",
+  "src/lib/dex/uniswap-v4-rhc/wallet/open-execute.ts": "export const run = 1;",
+  "src/lib/dex/uniswap-v4-rhc/wallet/pool-view.ts": "export const view = 1;",
   "src/lib/rhc-wallet/evm-session.ts": "export const session = 1;",
   "src/lib/uses-sdk.ts": 'import { Raydium } from "@raydium-io/raydium-sdk-v2"; export const r = Raydium;',
   "src/lib/uses-protocol.ts": 'import { open } from "../../packages/engine/src/protocols/meteora/open"; export const o = open;',
-  "src/lib/barrel.ts": 'export * from "./meteora-positions";',
+  "src/lib/barrel.ts": 'export * from "./dex/meteora-dlmm/positions";',
   "src/lib/barrel-of-barrel.ts": 'export { x as y } from "./barrel";',
-  "src/lib/two-step.ts": 'import { x } from "./meteora-positions"; export { x };',
-  "src/lib/two-step-alias.ts": 'import { x as local } from "./meteora-positions"; export { local as z };',
-  "src/lib/two-step-namespace.ts": 'import * as positions from "./meteora-positions"; export { positions };',
-  "src/lib/two-step-default.ts": 'import positions from "./meteora-positions"; export default positions;',
+  "src/lib/two-step.ts": 'import { x } from "./dex/meteora-dlmm/positions"; export { x };',
+  "src/lib/two-step-alias.ts": 'import { x as local } from "./dex/meteora-dlmm/positions"; export { local as z };',
+  "src/lib/two-step-namespace.ts": 'import * as positions from "./dex/meteora-dlmm/positions"; export { positions };',
+  "src/lib/two-step-default.ts": 'import positions from "./dex/meteora-dlmm/positions"; export default positions;',
   "src/lib/two-step-of-barrel.ts": 'import { x } from "./barrel"; export { x };',
-  "src/lib/type-reexport.ts": 'import type { X } from "./meteora-positions"; export type { X };',
-  "src/lib/wraps-dex.ts": 'import { x } from "./meteora-positions"; export const wrapped = () => x;',
+  "src/lib/type-reexport.ts": 'import type { X } from "./dex/meteora-dlmm/positions"; export type { X };',
+  "src/lib/wraps-dex.ts": 'import { x } from "./dex/meteora-dlmm/positions"; export const wrapped = () => x;',
   "src/lib/unrelated.ts": "export const ok = 1;",
-  "src/lib/test-support/dex.ts": 'export * from "../meteora-positions";',
+  "src/lib/test-support/dex.ts": 'export * from "../dex/meteora-dlmm/positions";',
 };
 
 function memoryHost(extra: Readonly<Record<string, string>>): Host {
@@ -394,17 +393,17 @@ function probeDex(tree: Readonly<Record<string, string>>): string[] {
 
 describe("DEX boundary guard negative controls", () => {
   it.each([
-    ["src/components/probe.tsx", 'import { x } from "@/lib/meteora-positions";'],
-    ["src/components/probe.tsx", 'import { x } from "../lib/meteora-positions";'],
+    ["src/components/probe.tsx", 'import { x } from "@/lib/dex/meteora-dlmm/positions";'],
+    ["src/components/probe.tsx", 'import { x } from "../lib/dex/meteora-dlmm/positions";'],
     ["src/app/api/probe/route.ts", 'export * from "@/lib/dex/meteora-dlmm/adapter.server";'],
     ["src/server/transactions/probe.ts", 'const m = import("@sofinance/engine/protocols/meteora/open");'],
-    ["src/mcp/probe.ts", 'import type { X } from "@/lib/pool-sources/meteora";'],
-    ["src/lib/rwa-refresh.ts", 'type T = import("@/lib/meteora-positions").X;'],
+    ["src/mcp/probe.ts", 'import type { X } from "@/lib/dex/meteora-dlmm/pool-source";'],
+    ["src/lib/rwa-refresh.ts", 'type T = import("@/lib/dex/meteora-dlmm/positions").X;'],
     ["src/components/probe.tsx", 'import DLMM from "@meteora-ag/dlmm";'],
     ["src/components/probe.tsx", 'const sdk = require("@raydium-io/raydium-sdk-v2");'],
     // Uniswap v4 (Robinhood Chain) wallet flow modules.
-    ["src/components/probe.tsx", 'import { run } from "@/lib/rhc-wallet/open-execute";'],
-    ["src/app/probe/page.tsx", 'import { view } from "@/lib/rhc-wallet/pool-view";'],
+    ["src/components/probe.tsx", 'import { run } from "@/lib/dex/uniswap-v4-rhc/wallet/open-execute";'],
+    ["src/app/probe/page.tsx", 'import { view } from "@/lib/dex/uniswap-v4-rhc/wallet/pool-view";'],
     // Raydium engine modules, by package name and by path.
     ["src/server/transactions/probe.ts", 'import { state } from "@sofinance/engine/compound-state";'],
     ["src/server/transactions/probe.ts", 'import { data } from "@sofinance/engine/lp-exit-data";'],
@@ -424,7 +423,7 @@ describe("DEX boundary guard negative controls", () => {
     ["src/app/api/probe/route.ts", 'import { x } from "@/lib/two-step-of-barrel";'],
     // test-support/ is not a test file.
     ["src/components/probe.tsx", 'import { x } from "@/lib/test-support/dex";'],
-    ["src/components/test-support/probe.tsx", 'import { x } from "@/lib/meteora-positions";'],
+    ["src/components/test-support/probe.tsx", 'import { x } from "@/lib/dex/meteora-dlmm/positions";'],
     // Components import only the client entry point.
     ["src/components/probe.tsx", 'import { dexRegistry } from "@/lib/dex";'],
     ["src/components/probe.tsx", 'import type { DexId } from "@/lib/dex/types";'],
@@ -438,9 +437,9 @@ describe("DEX boundary guard negative controls", () => {
   });
 
   it("does not police DEX implementations, plain libraries or tests", () => {
-    expect(probe("src/lib/dex/meteora-dlmm/module.ts", 'import { x } from "@/lib/meteora-positions";')).toEqual([]);
-    expect(probe("src/lib/unrelated-two.ts", 'import { x } from "@/lib/meteora-positions";')).toEqual([]);
-    expect(probe("src/components/probe.test.tsx", 'import { x } from "@/lib/meteora-positions";')).toEqual([]);
+    expect(probe("src/lib/dex/meteora-dlmm/module.ts", 'import { x } from "@/lib/dex/meteora-dlmm/positions";')).toEqual([]);
+    expect(probe("src/lib/unrelated-two.ts", 'import { x } from "@/lib/dex/meteora-dlmm/positions";')).toEqual([]);
+    expect(probe("src/components/probe.test.tsx", 'import { x } from "@/lib/dex/meteora-dlmm/positions";')).toEqual([]);
   });
 
   it("documents the known blind spot: a DEX call wrapped in a function is not followed", () => {
