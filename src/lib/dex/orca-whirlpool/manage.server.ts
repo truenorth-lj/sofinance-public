@@ -27,9 +27,10 @@ import {
 import { feeRuleBps } from "../types";
 import { orcaWhirlpoolDescriptor } from "./descriptor";
 import {
-  assertInputBalance, assertSimulatedDeposit, checkOrcaTickArrays, compileOrcaDeposit, missingOrcaPoolTokenAccounts, orcaDepositSplit, orcaIncreaseFor, orcaModifyAccounts,
+  checkOrcaTickArrays, compileOrcaDeposit, missingOrcaPoolTokenAccounts, orcaDepositSplit, orcaIncreaseFor, orcaModifyAccounts,
   planOrcaDeposit, poolTokenAccounts, readOrcaPool, readOrcaWallet, readOwnedOrcaPosition, type OrcaOpenDeps, type OrcaPoolState,
 } from "./open.server";
+import { assertOpenInputBalance, assertSimulatedDepositSpend } from "../solana-open.server";
 
 /**
  * Orca Whirlpool add / withdraw / claim / compound behind the shared DEX contract. One wallet step each.
@@ -154,7 +155,7 @@ export async function buildOrcaAdd(deps: OrcaOpenDeps, positionMint: string, own
   const ctx = await ownedContext(deps, positionMint, owner, true);
   const plan = await planOrcaDeposit(deps, { owner, input, slippageBps: SLIPPAGE_BPS }, ctx.pool, ctx.range, "add");
   const state = await readOrcaWallet(deps.connection, plan, owner, positionMint);
-  assertInputBalance(plan, state);
+  assertOpenInputBalance(plan, state);
   const created = await missingOrcaPoolTokenAccounts(deps.connection, ctx.pool, ctx.exists);
   const allowance = await depositIntermediateRentAllowance(deps.connection) + sumRent(created);
   // The same SOL rule as Meteora's add: fees, new token accounts, temporary swap accounts and the MIN_SOL_LAMPORTS reserve.
@@ -176,7 +177,7 @@ export async function buildOrcaAdd(deps: OrcaOpenDeps, positionMint: string, own
   if (!after || !isOrcaPositionAccount(after) || decodeOrcaPosition(after).liquidity <= ctx.owned.position.liquidity) {
     throw new DexError("UPSTREAM", "The add simulation added no liquidity to the position, so nothing was sent.");
   }
-  assertSimulatedDeposit(plan, state, sim, allowance, "add");
+  assertSimulatedDepositSpend(plan, state, sim, allowance, "add");
   const final = withAtas.map((ix, index) => (index === 0 ? cuLimit(measuredComputeUnitLimit(sim.unitsConsumed ?? 0)) : ix));
   assertSwapOnlyFeeRule(final, deps.feeConfig());
   const transaction = compile(final);

@@ -1,7 +1,7 @@
 import "@/lib/engine-host";
 import "server-only";
 
-import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
+import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
 import { PublicKey, type AccountInfo, type Connection, type TransactionInstruction } from "@solana/web3.js";
 import { decodeWhirlpool, orcaTickArrayAddress, orcaTickArrayStartIndex, type WhirlpoolState } from "@sofinance/engine/protocols/orca/accounts";
 import { ORCA_ALLOWLISTED_POOLS, ORCA_WHIRLPOOL_PROGRAM_ID, ORCA_WHIRLPOOLS_CONFIG, type OrcaAllowlistedPool } from "@sofinance/engine/protocols/orca/constants";
@@ -24,13 +24,16 @@ import { dedupePresetsByWidth, resolvePresetRanges } from "@/lib/range-apr/prese
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
 import { DexError } from "../errors";
 import { assertFeeWalletConfigured } from "../fee-wallet.server";
-import { openSolNeed, type OpenSolParts } from "../sol-need";
-import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
-import { assertDepositInputBalance, assertSimulatedInputSpend, isNativeSolInput, nativeSolDepositInstructions, nativeSolSpend } from "../native-sol-input";
+import { openSolNeed } from "../sol-need";
+import { isNativeSolInput, nativeSolDepositInstructions, nativeSolSpend } from "../native-sol-input";
 import {
   OPEN_NETWORK_FEE_LAMPORTS, SIGNATURE_LAMPORTS, accountData, assertPoolMintUsable, assertSwapOnlyFeeRule, compileV0, cuLimit, depositIntermediateRentAllowance,
-  depositSwapLegs, encode, missingTokenAccountRents, publicKey, simulate, sol, sumRent, tokenAccount, type BuiltStep, type DepositSide, type NewTokenAccount,
+  depositSwapLegs, encode, publicKey, simulate, sol, sumRent, type BuiltStep, type DepositSide, type NewTokenAccount,
 } from "../solana-step.server";
+import {
+  assertDepositInput, assertOpenInputBalance, assertSimulatedDepositSpend, buildRefundingClose, createMissingPoolAtas, inputProgramFor, missingPoolTokenAccountRents, ownerPoolTokenAccountsExist,
+  poolTokenAtas, readOpenWallet, solanaOpenSolParts, type OpenWalletState, type PoolTokenAtasExist, type TwoTokenPool,
+} from "../solana-open.server";
 import { feeRuleBps } from "../types";
 import { orcaWhirlpoolDescriptor } from "./descriptor";
 
@@ -122,6 +125,14 @@ export async function readOrcaPool(deps: Pick<OrcaOpenDeps, "connection">, poolI
   };
 }
 
+/** The pool as the shared open steps see it (side A = Whirlpool token A). */
+const orcaTwoTokenPool = (pool: OrcaPoolState): TwoTokenPool => ({
+  poolId: pool.poolId, mintA: pool.whirlpool.tokenMintA, mintB: pool.whirlpool.tokenMintB, tokenProgramA: pool.tokenProgramA, tokenProgramB: pool.tokenProgramB,
+});
+
+/** Orca derives the wallet's token accounts with `allowOwnerOffCurve` on. */
+const ORCA_OWNER_OFF_CURVE = true;
+
 /** Lowest / highest initializable tick on this pool's spacing. */
 function orcaTickBounds(tickSpacing: number) {
   return { min: Math.ceil(ORCA_MIN_TICK / tickSpacing) * tickSpacing, max: Math.floor(ORCA_MAX_TICK / tickSpacing) * tickSpacing };
@@ -170,25 +181,6 @@ export async function checkOrcaTickArrays(connection: Connection, pool: OrcaPool
   return { tickArrayLower: lower, tickArrayUpper: upper };
 }
 
-function inputProgramFor(pool: OrcaPoolState, inputMint: string) {
-  if (inputMint === pool.whirlpool.tokenMintA) return pool.tokenProgramA;
-  if (inputMint === pool.whirlpool.tokenMintB) return pool.tokenProgramB;
-  return TOKEN_PROGRAM_ID.toBase58(); // USDC
-}
-
-function assertOrcaDepositInput(input: OpenRequest["input"], pool: OrcaPoolState, slippageBps: number) {
-  const { token } = input;
-  if (![pool.whirlpool.tokenMintA, pool.whirlpool.tokenMintB, ...SOLANA_DEPOSIT_EXTRA_INPUTS.map((item) => item.id)].includes(token)) {
-    throw new DexError("INPUT_TOKEN_UNSUPPORTED", "This token can't be used for this Orca position. Use SOL, USDC, USDT or one of the pool's two tokens.");
-  }
-  if (!/^\d+$/.test(input.amountRaw) || BigInt(input.amountRaw) <= 0n) {
-    throw new DexError("INVALID_REQUEST", "The deposit amount must be a whole number of the token's smallest units, above zero.");
-  }
-  if (slippageBps !== SLIPPAGE_BPS) {
-    throw new DexError("INVALID_REQUEST", `Orca deposits use a fixed ${SLIPPAGE_BPS / 100}% slippage limit; send slippageBps ${SLIPPAGE_BPS}.`);
-  }
-}
-
 /**
  * Splits `amount` over the two sides by value at the pool price: the token A the range needs per unit of liquidity,
  * valued in B at sqrtPrice², against the token B it needs. Out of range, everything goes to the one side it holds.
@@ -209,7 +201,11 @@ export async function planOrcaDeposit(
   op: "open" | "add" = "open",
 ): Promise<OrcaOpenPlan> {
   publicKey(request.owner, "wallet");
-  assertOrcaDepositInput(request.input, pool, request.slippageBps);
+  const twoTokens = orcaTwoTokenPool(pool);
+  assertDepositInput(request.input, request.slippageBps, twoTokens, {
+    unsupportedToken: "This token can't be used for this Orca position. Use SOL, USDC, USDT or one of the pool's two tokens.",
+    slippageSubject: "Orca deposits",
+  });
   const arrays = await checkOrcaTickArrays(deps.connection, pool, range.tickLower, range.tickUpper);
   const amount = BigInt(request.input.amountRaw);
   const split = orcaDepositSplit(amount, pool, range.tickLower, range.tickUpper);
@@ -222,7 +218,7 @@ export async function planOrcaDeposit(
   assertFeeWalletConfigured({ dexId: orcaWhirlpoolDescriptor.id, op, charges: legBps > 0, feeWallet: deps.feeConfig().wallet?.toBase58() ?? null });
   const platformFeeRaw = legBps ? sides.filter((s) => s.swapped).reduce((sum, s) => sum + deps.fees.feeFor(op, s.spend), 0n) : 0n;
   return {
-    pool, ...range, ...arrays, amount, inputMint: request.input.token, inputProgram: inputProgramFor(pool, request.input.token), sides, legBps, platformFeeRaw,
+    pool, ...range, ...arrays, amount, inputMint: request.input.token, inputProgram: inputProgramFor(twoTokens, request.input.token), sides, legBps, platformFeeRaw,
   };
 }
 
@@ -244,88 +240,30 @@ export async function orcaPositionRent(connection: Connection): Promise<bigint> 
 
 type OrcaOpenRent = { positionLamports: bigint; tokenAccounts: NewTokenAccount[]; tokenAccountLamports: bigint; totalLamports: bigint };
 
-export function poolTokenAccounts(pool: OrcaPoolState, owner: PublicKey) {
-  return {
-    ataA: getAssociatedTokenAddressSync(new PublicKey(pool.whirlpool.tokenMintA), owner, true, new PublicKey(pool.tokenProgramA)),
-    ataB: getAssociatedTokenAddressSync(new PublicKey(pool.whirlpool.tokenMintB), owner, true, new PublicKey(pool.tokenProgramB)),
-  };
-}
+export const poolTokenAccounts = (pool: OrcaPoolState, owner: PublicKey) => poolTokenAtas(orcaTwoTokenPool(pool), owner, ORCA_OWNER_OFF_CURVE);
 
-export async function missingOrcaPoolTokenAccounts(connection: Connection, pool: OrcaPoolState, exists: { ataAExists: boolean; ataBExists: boolean }) {
-  return missingTokenAccountRents(connection, [...(exists.ataAExists ? [] : [pool.whirlpool.tokenMintA]), ...(exists.ataBExists ? [] : [pool.whirlpool.tokenMintB])]);
-}
+export const missingOrcaPoolTokenAccounts = (connection: Connection, pool: OrcaPoolState, exists: PoolTokenAtasExist) =>
+  missingPoolTokenAccountRents(connection, orcaTwoTokenPool(pool), exists);
 
-export async function orcaOpenRent(connection: Connection, pool: OrcaPoolState, exists: { ataAExists: boolean; ataBExists: boolean }): Promise<OrcaOpenRent> {
+export async function orcaOpenRent(connection: Connection, pool: OrcaPoolState, exists: PoolTokenAtasExist): Promise<OrcaOpenRent> {
   const [positionLamports, tokenAccounts] = await Promise.all([orcaPositionRent(connection), missingOrcaPoolTokenAccounts(connection, pool, exists)]);
   const tokenAccountLamports = sumRent(tokenAccounts);
   return { positionLamports, tokenAccounts, tokenAccountLamports, totalLamports: positionLamports + tokenAccountLamports };
 }
 
 /** Whether `owner` already holds the pool's two token accounts (the quote has no position key yet). */
-export async function ownerOrcaTokenAccountsExist(connection: Connection, pool: OrcaPoolState, owner: string) {
-  const wallet = publicKey(owner, "wallet");
-  const { ataA, ataB } = poolTokenAccounts(pool, wallet);
-  const [a, b] = await connection.getMultipleAccountsInfo([ataA, ataB], "confirmed");
-  return {
-    ataAExists: tokenAccount(a ?? null, ataA, wallet, pool.whirlpool.tokenMintA, pool.tokenProgramA).exists,
-    ataBExists: tokenAccount(b ?? null, ataB, wallet, pool.whirlpool.tokenMintB, pool.tokenProgramB).exists,
-  };
-}
+export const ownerOrcaTokenAccountsExist = (connection: Connection, pool: OrcaPoolState, owner: string) =>
+  ownerPoolTokenAccountsExist(connection, orcaTwoTokenPool(pool), owner, ORCA_OWNER_OFF_CURVE);
 
-/** The SOL parts of an open; the setup check and the quote both use this. */
-export const orcaOpenSolParts = (rentLamports: bigint, swapAccountsLamports: bigint): OpenSolParts => ({
-  rentLamports, networkFeeLamports: OPEN_NETWORK_FEE_LAMPORTS, swapAccountsLamports, reserveLamports: BigInt(MIN_SOL_LAMPORTS),
-});
+/** The wallet, its pool-token and input accounts, and the Position PDA of `positionMint`. */
+export const readOrcaWallet = (connection: Connection, plan: OrcaOpenPlan, owner: string, positionMint: string): Promise<OpenWalletState> =>
+  readOpenWallet(connection, orcaTwoTokenPool(plan.pool), plan, owner, orcaPositionPda(new PublicKey(positionMint)), ORCA_OWNER_OFF_CURVE);
 
-type OrcaWalletState = {
-  walletLamports: bigint;
-  ataA: PublicKey; ataB: PublicKey; inputAta: PublicKey;
-  ataAExists: boolean; ataBExists: boolean;
-  inputBalance: bigint;
-  positionInfo: AccountInfo<Buffer> | null;
-  slot: number;
-};
-
-export async function readOrcaWallet(connection: Connection, plan: OrcaOpenPlan, owner: string, positionMint: string): Promise<OrcaWalletState> {
+function setupInstructions(plan: OrcaOpenPlan, state: OpenWalletState, owner: string, positionMint: string, units = ATOMIC_COMPUTE_UNIT_LIMIT): TransactionInstruction[] {
   const wallet = new PublicKey(owner);
-  const { whirlpool } = plan.pool;
-  const { ataA, ataB } = poolTokenAccounts(plan.pool, wallet);
-  const inputAta = getAssociatedTokenAddressSync(new PublicKey(plan.inputMint), wallet, true, new PublicKey(plan.inputProgram));
-  const position = orcaPositionPda(new PublicKey(positionMint));
-  const { context, value } = await connection.getMultipleAccountsInfoAndContext([wallet, ataA, ataB, inputAta, position], "confirmed");
-  const [walletInfo, ataAInfo, ataBInfo, inputInfo, positionInfo] = value;
-  const a = tokenAccount(ataAInfo ?? null, ataA, wallet, whirlpool.tokenMintA, plan.pool.tokenProgramA);
-  const b = tokenAccount(ataBInfo ?? null, ataB, wallet, whirlpool.tokenMintB, plan.pool.tokenProgramB);
-  const input = tokenAccount(inputInfo ?? null, inputAta, wallet, plan.inputMint, plan.inputProgram);
-  return {
-    walletLamports: BigInt(walletInfo?.lamports ?? 0), ataA, ataB, inputAta, ataAExists: a.exists, ataBExists: b.exists,
-    inputBalance: input.amount, positionInfo: positionInfo ?? null, slot: context.slot,
-  };
-}
-
-/** The input covers the amount: the token account, or for native SOL the wallet's SOL (plus `solNeedLamports`). */
-export function assertInputBalance(plan: Pick<OrcaOpenPlan, "amount" | "inputMint">, state: Pick<OrcaWalletState, "inputBalance" | "walletLamports">, solNeedLamports = 0n) {
-  assertDepositInputBalance({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: state.inputBalance, walletLamports: state.walletLamports, solNeedLamports });
-}
-
-/** After simulation: the SOL debit cap (plus the deposit itself for native SOL) and the input-account spend. */
-export function assertSimulatedDeposit(plan: Pick<OrcaOpenPlan, "amount" | "inputMint" | "inputProgram">, state: Pick<OrcaWalletState, "inputAta" | "inputBalance" | "walletLamports">,
-  sim: { accounts?: ({ lamports: number; data: string[] } | null)[] | null }, allowance: bigint, what: string) {
-  const solDebit = state.walletLamports - BigInt(sim.accounts?.[1]?.lamports ?? 0);
-  if (solDebit > allowance + nativeSolSpend(plan.inputMint, plan.amount)) throw new DexError("UPSTREAM", `The ${what} simulation spends more SOL than allowed, so nothing was sent.`);
-  const inputAfter = accountData(sim.accounts?.[2]);
-  const inputProgram = new PublicKey(plan.inputProgram);
-  const remaining = inputAfter ? unpackAccount(state.inputAta, { data: inputAfter, owner: inputProgram, lamports: 0, executable: false }, inputProgram).amount : 0n;
-  assertSimulatedInputSpend({ inputMint: plan.inputMint, amount: plan.amount, before: state.inputBalance, after: remaining, what });
-}
-
-function setupInstructions(plan: OrcaOpenPlan, state: OrcaWalletState, owner: string, positionMint: string, units = ATOMIC_COMPUTE_UNIT_LIMIT): TransactionInstruction[] {
-  const wallet = new PublicKey(owner);
-  const { whirlpool, tokenProgramA, tokenProgramB } = plan.pool;
   return [
     cuLimit(units),
-    ...(state.ataAExists ? [] : [createAssociatedTokenAccountIdempotentInstruction(wallet, state.ataA, wallet, new PublicKey(whirlpool.tokenMintA), new PublicKey(tokenProgramA))]),
-    ...(state.ataBExists ? [] : [createAssociatedTokenAccountIdempotentInstruction(wallet, state.ataB, wallet, new PublicKey(whirlpool.tokenMintB), new PublicKey(tokenProgramB))]),
+    ...createMissingPoolAtas(wallet, orcaTwoTokenPool(plan.pool), state),
     orcaOpenPositionWithTokenExtensionsInstruction({
       funder: wallet, owner: wallet, positionMint: new PublicKey(positionMint), whirlpool: new PublicKey(plan.pool.poolId),
       tickLowerIndex: plan.tickLower, tickUpperIndex: plan.tickUpper,
@@ -400,7 +338,7 @@ export async function buildOrcaSetup(deps: OrcaOpenDeps, plan: OrcaOpenPlan, own
   const { connection } = deps;
   const state = await readOrcaWallet(connection, plan, owner, positionMint);
   if (state.positionInfo) throw new DexError("INVALID_REQUEST", "That position key is already in use on chain. Start the open again so a fresh one is created.");
-  assertInputBalance(plan, state);
+  assertOpenInputBalance(plan, state);
   const wallet = new PublicKey(owner);
   const mint = new PublicKey(positionMint);
   const [rent, allowance, latest] = await Promise.all([orcaOpenRent(connection, plan.pool, state), depositIntermediateRentAllowance(connection), connection.getLatestBlockhash("confirmed")]);
@@ -408,7 +346,7 @@ export async function buildOrcaSetup(deps: OrcaOpenDeps, plan: OrcaOpenPlan, own
   const draftAccounts = orcaModifyAccounts(plan.pool, wallet, mint, orcaPositionTokenAccount(mint, wallet), plan, state);
   await compileOrcaDeposit(deps, plan, owner, draftAccounts, latest.blockhash, false, undefined, state.inputBalance);
   const deposited = nativeSolSpend(plan.inputMint, plan.amount);
-  const required = openSolNeed(orcaOpenSolParts(rent.totalLamports, allowance)) + deposited;
+  const required = openSolNeed(solanaOpenSolParts(rent.totalLamports, allowance)) + deposited;
   if (state.walletLamports < required) {
     throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL: this open needs about ${sol(required)} SOL (${deposited ? `the ${sol(deposited)} SOL you deposit, ` : ""}position rent ${sol(rent.positionLamports)} SOL, refunded when you fully withdraw, plus ${sol(rent.tokenAccountLamports)} SOL for new token accounts, ${sol(allowance)} SOL for temporary swap accounts, network fees and a ${sol(BigInt(MIN_SOL_LAMPORTS))} SOL reserve), and your wallet has ${sol(state.walletLamports)} SOL. Add about ${sol(required - state.walletLamports)} SOL to open. Your wallet may also add a priority fee to each step, which must fit in your SOL.`);
   }
@@ -471,7 +409,7 @@ export async function buildOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, o
   const owned = await readOwnedOrcaPosition(connection, positionMint, owner, plan.pool.poolId);
   assertEmptyOrcaPosition(owned.position);
   const state = await readOrcaWallet(connection, plan, owner, positionMint);
-  assertInputBalance(plan, state);
+  assertOpenInputBalance(plan, state);
   if (!state.ataAExists || !state.ataBExists) throw new DexError("POSITION_NOT_FOUND", "Your pool token accounts from step 1 of 2 are missing. Wait for step 1 to confirm and try again.");
   const allowance = await depositIntermediateRentAllowance(connection);
   const depositNeed = allowance + SIGNATURE_LAMPORTS + nativeSolSpend(plan.inputMint, plan.amount);
@@ -494,7 +432,7 @@ export async function buildOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, o
   if (!after || !isOrcaPositionAccount(after) || decodeOrcaPosition(after).liquidity <= 0n) {
     throw new DexError("UPSTREAM", "The deposit simulation added no liquidity to the position, so nothing was sent.");
   }
-  assertSimulatedDeposit(plan, state, sim, allowance, "deposit");
+  assertSimulatedDepositSpend(plan, state, sim, allowance, "deposit");
   const instructions = built.instructions.map((ix, index) => (index === 0 ? cuLimit(measuredComputeUnitLimit(sim.unitsConsumed ?? 0)) : ix));
   assertSwapOnlyFeeRule(instructions, deps.feeConfig());
   const transaction = compileCompactOpenTransaction({ payerKey: wallet, recentBlockhash: latest.blockhash, instructions }, built.tables).transaction;
@@ -517,16 +455,11 @@ export async function buildOrcaCloseRefund(deps: Pick<OrcaOpenDeps, "connection"
     throw new DexError("UNSUPPORTED", "This Orca position was opened elsewhere with an older NFT type; close it on Orca.");
   }
   const wallet = new PublicKey(owner);
-  const walletInfo = await connection.getAccountInfo(wallet, "confirmed");
-  const latest = await connection.getLatestBlockhash("confirmed");
-  const close = (units: number) => [cuLimit(units), orcaClosePositionWithTokenExtensionsInstruction({ positionAuthority: wallet, receiver: wallet, positionMint: new PublicKey(positionMint) })];
-  assertSwapOnlyFeeRule(close(200_000), deps.feeConfig());
-  const sim = await simulate(connection, compileV0(wallet, latest.blockhash, close(200_000)), [owned.positionAddress, wallet], owned.slot, "close");
-  const refund = BigInt(sim.accounts?.[1]?.lamports ?? 0) - BigInt(walletInfo?.lamports ?? 0);
-  if (refund <= 0n) throw new DexError("UPSTREAM", "The close simulation did not return the position rent, so nothing was sent.");
-  const transaction = compileV0(wallet, latest.blockhash, close(measuredComputeUnitLimit(sim.unitsConsumed ?? 0)));
-  assertOpenTransactionSize(transaction);
-  return { transaction: encode(transaction), lastValidBlockHeight: latest.lastValidBlockHeight, refundLamports: refund };
+  return buildRefundingClose({
+    connection, wallet, position: owned.positionAddress, slot: owned.slot,
+    closeInstruction: orcaClosePositionWithTokenExtensionsInstruction({ positionAuthority: wallet, receiver: wallet, positionMint: new PublicKey(positionMint) }),
+    assertFeeRule: (instructions) => assertSwapOnlyFeeRule(instructions, deps.feeConfig()),
+  });
 }
 
 /** Quoted range in UI prices (B per A) and the side the current price sits on. */

@@ -19,9 +19,10 @@ import { DexError, DexUnsupportedError } from "../errors";
 import { assertAddSolBudget } from "../add-sol-need.server";
 import { assertSimulatedInputSpend, nativeSolSpend } from "../native-sol-input";
 import {
-  accountData, assertInputBalance, compileDeposit, compileV0, cuLimit, depositIntermediateRentAllowance, encode, missingPoolTokenAccounts, planMeteoraOpen, publicKey,
+  accountData, compileDeposit, compileV0, cuLimit, depositIntermediateRentAllowance, encode, missingPoolTokenAccounts, planMeteoraOpen, publicKey,
   readMeteoraPool, readWallet, simulate, sol, SIGNATURE_LAMPORTS, sumRent, tokenAccount, type BuiltStep, type MeteoraOpenDeps, type MeteoraPoolState,
 } from "./open.server";
+import { assertOpenInputBalance } from "../solana-open.server";
 
 /**
  * Meteora DLMM add / withdraw / claim behind the shared DEX contract (DESIGN.md §3 PR6). One wallet step each.
@@ -254,7 +255,7 @@ export async function quoteMeteoraAdd(deps: MeteoraOpenDeps, position: string, o
 export async function buildMeteoraAdd(deps: MeteoraOpenDeps, position: string, owner: string, input: DexDepositInput): Promise<BuiltStep> {
   const { owned, pool, plan } = await planMeteoraAdd(deps, position, owner, input);
   const state = await readWallet(deps.connection, plan, owner, position);
-  assertInputBalance(plan, state);
+  assertOpenInputBalance(plan, state);
   const tokens = await readOwnerTokens(deps, pool, owner);
   const creates = ataCreates(pool, tokens);
   const { lamports: ataRent } = await tokenAccountRent(deps, pool, tokens);

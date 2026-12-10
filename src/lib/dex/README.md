@@ -39,6 +39,11 @@ A venue's own code (positions, pairs, range APR, daily APR, pool source, wallet 
 src/lib root. Both the architecture guard and ESLint recognize venue code by that path, so a new venue needs no list to update; only a shared
 helper two venues use goes in src/lib/dex/*.ts or a domain folder such as src/lib/range-apr/.
 
+Steps every two-token Solana open runs the same way (input checks, pool-token accounts and their rent, the wallet
+read, the simulated spend checks, the SOL parts, the refunding recovery close) live in solana-open.server.ts. A venue maps
+its pool to `TwoTokenPool` and keeps its range, split, position rent, instructions, position reads and fee-rule check
+in its own open.server.ts.
+
 ## Adding a DEX
 
 1. L0 builders under `packages/engine/src/protocols/<id>/`.
