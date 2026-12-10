@@ -9,7 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const flags = vi.hoisted(() => ({ signing: false }));
 vi.mock("@/lib/protocol-flags", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/protocol-flags")>(), isRhcUniv4WalletSigningEnabled: () => flags.signing }));
 
-import { OpenPreview, type RhcPoolView, RhcUniv4OpenPanel, StepList } from "./rhc-univ4-open-panel";
+import { type RhcPoolView, RhcUniv4OpenPanel } from "./rhc-univ4-open-panel";
+import { OpenPreview } from "./rhc-open/rhc-open-preview";
+import { StepList } from "./rhc-open/rhc-open-step-list";
 import { LocaleProvider } from "@/i18n/locale-context";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
