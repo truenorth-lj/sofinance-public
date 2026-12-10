@@ -13,10 +13,12 @@ import { getTxNotices, resetCancelChecks, resetTxNotices, runTx, sendAndTrack, t
 
 /**
  * A normal send must never ask the wallet to sign a message. The only signMessage in the app is the explicit
- * "Sign" button on the /ai MCP card (plus the wallet-provider plumbing that exposes the capability).
+ * "Sign" button on the /ai MCP card, held by its state hook and token client (plus the wallet-provider plumbing that
+ * exposes the capability).
  */
 const ALLOWED = new Set([
-  "src/components/mcp-connection-card.tsx",
+  "src/components/mcp-connection/use-mcp-connection.ts",
+  "src/components/mcp-connection/mcp-token-client.ts",
   "src/components/providers.tsx",
   "src/components/mobile-wallet-provider.tsx",
   "src/components/wallet-connection.tsx",
