@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
+import { byrealSqrtPriceBand } from "@sofinance/engine/protocols/byreal/amounts";
 import { decodeByrealPool } from "@sofinance/engine/protocols/byreal/layout";
 import { BYREAL_CLMM_PROGRAM_ID, BYREAL_IX } from "@sofinance/engine/protocols/byreal/constants";
 import { swapFeeRecipientAta } from "@sofinance/engine/swap/fee";
@@ -8,7 +9,7 @@ import { JUPITER_PROGRAM_ID } from "@sofinance/engine/swap/instructions";
 import { setFetchReplay } from "@/lib/test-support/offline-fetch";
 import { DexError } from "../errors";
 import {
-  byrealJupiterReplay, createByrealFakeChain, FEE_WALLET, HELD_MINT, HELD_FEES, HELD_RANGE, INSIDE_RANGE, OWNER, POOL, POOL_SQRT_X64, SPCX, SPCXX, STRANGER, type ByrealFakeChain,
+  byrealJupiterReplay, createByrealFakeChain, FEE_WALLET, HELD_MINT, HELD_FEES, HELD_RANGE, INSIDE_RANGE, OWNER, POOL, POOL_SQRT_X64, POOL_TICK, SPCX, SPCXX, STRANGER, type ByrealFakeChain,
 } from "./byreal-clmm.money.fixtures";
 import { byrealCompoundSwap } from "./harvest.server";
 import { byrealClmmModule } from "./module";
@@ -188,5 +189,52 @@ describe("Byreal claim and compound", () => {
     data[offset] = 2;
     chain.current!.set(POOL, { ...pool, data });
     await expect(adapter.prepareClaim(KEY, OWNER, STEP)).rejects.toMatchObject({ code: "UNSUPPORTED" });
+  });
+});
+
+describe("Byreal compound on a range a few ticks wide (Compound all, 2026-12-10)", () => {
+  // LJ's SPCX/SPCXx position: 10 ticks wide around the price, so a move far under one tick shifts the token mix by percent.
+  const NARROW = { tickLower: POOL_TICK - 3, tickUpper: POOL_TICK + 7 };
+  const create = byrealClmmModule.adapter!;
+
+  beforeEach(() => {
+    chain.current = createByrealFakeChain({ autoLand: false, enforcePriceSlippage: true });
+    vi.stubEnv("SOFINANCE_FEE_WALLET", FEE_WALLET);
+    vi.stubEnv("SOFINANCE_FEE_BPS", "10");
+    vi.stubEnv("JUPITER_API_KEY", "fixture-key");
+    return () => vi.unstubAllEnvs();
+  });
+
+  async function prepareNarrowCompound() {
+    const mint = PublicKey.unique().toBase58();
+    chain.current!.installOwnedPosition(mint, NARROW, 976_538_146_490n, { a: 20_000n, b: 900_000n });
+    const { restore } = recordSwaps();
+    try {
+      const step = await (await create()).prepareCompound(keyOf(mint), OWNER, STEP);
+      if (step.prepared.kind !== "solana-tx" || !step.prepared.transaction) throw new Error("expected a Solana step");
+      return VersionedTransaction.deserialize(Buffer.from(step.prepared.transaction, "base64"));
+    } finally { restore(); }
+  }
+  const lands = async (transaction: VersionedTransaction) => (await chain.current!.connection.simulateTransaction(transaction)).value;
+
+  it("still lands when the pool price moves by up to 1 bp between prepare and landing, either way", async () => {
+    const transaction = await prepareNarrowCompound();
+    const { low, high } = byrealSqrtPriceBand(POOL_SQRT_X64, 1);
+    // What tripped PriceSlippageCheck on 12-09 and 12-10: a price move of about 0.02 bp (1/50 of the band).
+    const tiny = (high - POOL_SQRT_X64) / 50n;
+    for (const moved of [POOL_SQRT_X64, POOL_SQRT_X64 + tiny, POOL_SQRT_X64 - tiny, low, high]) {
+      chain.current!.setPoolSqrtPrice(moved);
+      const result = await lands(transaction);
+      expect(result.logs.join(" ")).not.toMatch(/PriceSlippageCheck/);
+      expect(result.err).toBeNull();
+    }
+  });
+
+  it("a move beyond the band is refused on-chain by PriceSlippageCheck, never filled from the wallet's own tokens", async () => {
+    const transaction = await prepareNarrowCompound();
+    chain.current!.setPoolSqrtPrice(byrealSqrtPriceBand(POOL_SQRT_X64, 20).high);
+    const result = await lands(transaction);
+    expect(result.err).not.toBeNull();
+    expect(result.logs.join(" ")).toMatch(/PriceSlippageCheck/);
   });
 });

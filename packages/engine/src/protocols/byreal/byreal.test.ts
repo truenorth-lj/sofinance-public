@@ -6,7 +6,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { getPdaExBitmapAccount, getPdaPersonalPositionAddress, getPdaProtocolPositionAddress, getPdaTickArrayAddress } from "@raydium-io/raydium-sdk-v2";
 import { describe, expect, it } from "vitest";
 import { BYREAL_ALLOWLISTED_POOLS, BYREAL_CLMM_PROGRAM_ID, BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR, BYREAL_DYN_TICK_OFFSET_AT, BYREAL_FIXED_TICK_ARRAY_DISCRIMINATOR, BYREAL_IX, BYREAL_MAX_TICK, BYREAL_MIN_TICK, BYREAL_PERSONAL_POSITION_LEN, BYREAL_POSITION_DISCRIMINATOR, BYREAL_TICK_STATE_LEN } from "./constants";
-import { byrealAmountsForLiquidity, byrealLiquidityForAmounts, byrealRangeSide, byrealSqrtPriceAtTick } from "./amounts";
+import { byrealAmountsForLiquidity, byrealAmountsWithinPriceBand, byrealLiquidityForAmounts, byrealLiquidityWithinPriceBand, byrealRangeSide, byrealSqrtPriceAtTick, byrealSqrtPriceBand } from "./amounts";
 import {
   byrealClosePositionInstruction, byrealDecreaseLiquidityInstruction, byrealIncreaseLiquidityInstruction, byrealOpenPositionInstruction,
 } from "./instructions";
@@ -157,6 +157,57 @@ describe("Byreal amount math", () => {
     const rounded = byrealAmountsForLiquidity(liquidity, sqrt, 60, 180, false);
     expect(rounded.amount0 > 0n && rounded.amount1 > 0n).toBe(true);
     expect(rounded.amount0 <= 5_000_000n && rounded.amount1 <= 5_000_000n).toBe(true);
+  });
+});
+
+describe("Byreal deposit sizing within a price band", () => {
+  // A 10-tick range around the price (SPCX/SPCXx, 2026-12-10): a sub-tick move changes the token mix by percent.
+  const sqrt = byrealSqrtPriceAtTick(46_055) + 123_456_789n;
+  const [lower, upper] = [46_052, 46_062];
+  const amounts = { a: 18_652n, b: 769_328n };
+
+  it("the band is P × (1 ± t) in price, never narrower, and 0 bps is the price itself", () => {
+    expect(byrealSqrtPriceBand(sqrt, 0)).toEqual({ low: sqrt, high: sqrt });
+    const { low, high } = byrealSqrtPriceBand(sqrt, 1);
+    expect(low * low * 10_000n <= sqrt * sqrt * 9_999n).toBe(true);
+    expect(high * high * 10_000n >= sqrt * sqrt * 10_001n).toBe(true);
+    expect(() => byrealSqrtPriceBand(sqrt, -1)).toThrow();
+    expect(() => byrealSqrtPriceBand(sqrt, 0.5)).toThrow();
+  });
+
+  it("0 bps sizes exactly like the current-price math (open and add are unchanged)", () => {
+    expect(byrealLiquidityWithinPriceBand(sqrt, lower, upper, amounts.a, amounts.b, 0)).toBe(byrealLiquidityForAmounts(sqrt, lower, upper, amounts.a, amounts.b));
+    const liquidity = byrealLiquidityForAmounts(sqrt, lower, upper, amounts.a, amounts.b);
+    expect(byrealAmountsWithinPriceBand(liquidity, sqrt, lower, upper, 0)).toEqual(byrealAmountsForLiquidity(liquidity, sqrt, lower, upper, true));
+  });
+
+  it("the band's liquidity fits the amounts at every price inside the band, and the band ends bound every price", () => {
+    const liquidity = byrealLiquidityWithinPriceBand(sqrt, lower, upper, amounts.a, amounts.b, 1);
+    expect(liquidity > 0n).toBe(true);
+    const { low, high } = byrealSqrtPriceBand(sqrt, 1);
+    const worst = byrealAmountsWithinPriceBand(liquidity, sqrt, lower, upper, 1);
+    expect(worst.amount0 <= amounts.a && worst.amount1 <= amounts.b).toBe(true);
+    for (let step = 0n; step <= 20n; step++) {
+      const at = low + ((high - low) * step) / 20n;
+      const need = byrealAmountsForLiquidity(liquidity, at, lower, upper, true);
+      expect(need.amount0 <= worst.amount0 && need.amount1 <= worst.amount1).toBe(true);
+    }
+  });
+
+  it("current-price sizing breaks on a far smaller move than the band absorbs; a wider band funds less", () => {
+    const atPrice = byrealLiquidityForAmounts(sqrt, lower, upper, amounts.a, amounts.b);
+    const nudged = byrealSqrtPriceBand(sqrt, 1).high - (byrealSqrtPriceBand(sqrt, 1).high - sqrt) * 49n / 50n; // ~0.02 bp up
+    const need = byrealAmountsForLiquidity(atPrice, nudged, lower, upper, true);
+    expect(need.amount0 > amounts.a || need.amount1 > amounts.b).toBe(true);
+    const one = byrealLiquidityWithinPriceBand(sqrt, lower, upper, amounts.a, amounts.b, 1);
+    const five = byrealLiquidityWithinPriceBand(sqrt, lower, upper, amounts.a, amounts.b, 5);
+    expect(one < atPrice && five <= one).toBe(true);
+  });
+
+  it("a band that reaches past a range edge needs only the one token there", () => {
+    const below = byrealSqrtPriceAtTick(46_040);
+    // The whole band sits below the range: token0 only, so token1 does not limit the liquidity.
+    expect(byrealLiquidityWithinPriceBand(below, lower, upper, 1_000_000n, 0n, 1)).toBe(byrealLiquidityForAmounts(below, lower, upper, 1_000_000n, 0n));
   });
 });
 

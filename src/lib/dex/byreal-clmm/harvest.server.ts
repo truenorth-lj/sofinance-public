@@ -30,7 +30,8 @@ import { byrealDepositSplit, byrealIncreaseFor, poolTokenAccounts, readByrealPoo
  *   claim     `decrease_liquidity_v2` for 0 liquidity (no fee).
  *   compound  claim, then (when the claimed fees are lopsided for the range) one Jupiter leg that swaps the excess side into
  *             the other (the descriptor's `compound` rule: 10 bps on the swapped leg only, inside the swap), then
- *             `increase_liquidity_v2` capped at exactly the claimed amounts, one transaction. The simulation must show none of
+ *             `increase_liquidity_v2` capped at exactly the claimed amounts and sized to fit a small pool-price move
+ *             (`BYREAL_COMPOUND_PRICE_TOLERANCE_BPS`), one transaction. The simulation must show none of
  *             the wallet's own pool tokens spent.
  * Every op reads the position fresh (the owner's NFT account must hold its NFT, else POSITION_NOT_FOUND before anything is
  * built), refuses a pool that has withdrawals switched off, never creates a tick array, runs `assertSwapOnlyFeeRule`, and is
@@ -40,6 +41,14 @@ import { byrealDepositSplit, byrealIncreaseFor, poolTokenAccounts, readByrealPoo
 const BPS = 10_000n;
 /** Skip the compound swap when the lopsided part is under this share of the claimed value (it would cost more than it adds). */
 const COMPOUND_MIN_SWAP_BPS = 100n;
+/**
+ * The pool price move, in bps of price, a compound's deposit must still fit between prepare and landing. Byreal ranges
+ * can be a few ticks wide, where a move far under one tick shifts the token mix by percent: sized at the current price
+ * alone (with only an amount buffer) the deposit failed PriceSlippageCheck whenever SPCX/SPCXx traded in the seconds
+ * before the wallet approved (2026-12-09 22:37 on-chain 6021; 2026-12-10 23:41 the wallet refused to send). What the band
+ * leaves out of the deposit stays in the wallet's pool-token accounts; nothing extra is charged.
+ */
+const BYREAL_COMPOUND_PRICE_TOLERANCE_BPS = 1;
 
 async function ownedContext(deps: ByrealOpenDeps, positionMint: string, owner: string) {
   const owned = await readOwnedByrealPosition(deps.connection, positionMint, owner, null);
@@ -165,7 +174,7 @@ export async function buildByrealCompound(deps: ByrealOpenDeps, positionMint: st
       route = leg.route as BuildRoute;
       if (swap.from === "a") { availA -= swap.amount; availB += leg.minOut; } else { availB -= swap.amount; availA += leg.minOut; }
     }
-    const increase = byrealIncreaseFor({ pool: ctx.pool, ...ctx.range }, ctx.accounts, availA, availB);
+    const increase = byrealIncreaseFor({ pool: ctx.pool, ...ctx.range }, ctx.accounts, availA, availB, { priceToleranceBps: BYREAL_COMPOUND_PRICE_TOLERANCE_BPS });
     const body = [...createMissingAtas(ctx), ...claimInstructions(ctx), ...(route ? swapRouteInstructions([route], ctx.wallet) : []), increase.instruction];
     const instructions = await compactAtaInstructions(connection, [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body]);
     assertSwapOnlyFeeRule(instructions, deps.feeConfig());
