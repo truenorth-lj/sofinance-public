@@ -4,6 +4,10 @@ import { describe, expect, it } from "vitest";
 
 const quotedFiles = [
   "src/components/selected-app.tsx",
+  "src/components/portfolio/all-positions-section.tsx",
+  "src/components/portfolio/position-tool-dialog.tsx",
+  "src/components/portfolio/raydium-add-tool.tsx",
+  "src/components/portfolio/position-detail-dialog.tsx",
   "src/components/compound-panel.tsx",
   "src/components/add-liquidity-section.tsx",
 ];
@@ -19,7 +23,9 @@ describe("JSX quote entities", () => {
   });
 
   it("uses the one positions empty state without setup or extension warnings", () => {
-    const src = readFileSync(resolve("src/components/selected-app.tsx"), "utf8");
+    const src = ["src/components/selected-app.tsx", "src/components/portfolio/all-positions-section.tsx"]
+      .map((file) => readFileSync(resolve(file), "utf8"))
+      .join("\n");
     expect(src).toContain("PositionsEmptyState");
     expect(src).not.toContain("Reown Project ID");
     expect(src).not.toContain("Wallet extensions not detected");

@@ -1,13 +1,10 @@
 "use client";
 import "@/lib/engine-host";
 import { notEnoughBalanceMessage } from "@sofinance/engine/balance-message";
-import { safeLocalStorage } from "@/lib/safe-storage";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { assetMetadata, assetSymbol } from "./token-picker";
-import { formatAmount } from "@sofinance/engine/amount";
-import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
 import { resolveNftAccountLookup } from "@/lib/exit-account-lookup";
 import { useTokenMetadata } from "./use-token-metadata";
 import { useSelectedController } from "./use-selected-controller";
@@ -16,54 +13,46 @@ import { TransactionStatusDialog } from "./transaction-status-dialog";
 import { useCompoundController } from "./use-compound-controller";
 import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
-import { AddLiquiditySection, addAvailableText } from "./add-liquidity-section";
-import { raydiumAddPreview } from "./add-liquidity-preview";
-import { addWalletPreviewSplit } from "@/lib/add-wallet-preview";
-import { PositionPerformancePanel } from "./position-performance-panel";
-import { PositionExitEstimate } from "./position-exit-estimate";
-import { WithdrawPanel } from "./withdraw-panel";
 import { UnavailableTool } from "./unified-positions/unavailable-tool";
-import { ActionDialog } from "./portfolio/action-dialog";
 import { ActivityList } from "./portfolio/activity-list";
-import { recordActivity } from "@/lib/portfolio/session-activity";
 import { usePositionOpLock } from "./unified-positions/position-op-lock";
 import { useInlinePositionSelection } from "./use-inline-position-selection";
-import { APP_ROUTES, DOCS_ROUTES } from "@/lib/public-urls";
-import Link from "next/link";
-import { formatSelectedNoRouteMessage, JUPITER_NO_ROUTE_CODE } from "@/lib/selected-no-route";
-import { AMOUNT_TOO_SMALL_CODE, formatAmountTooSmallMessage, formatSmallLegMovesPriceMessage, SMALL_LEG_MOVES_PRICE_CODE } from "@/lib/selected-amount-error";
-import { captureGrowthEvent } from "@/lib/analytics/client";
-import { GROWTH_EVENTS } from "@/lib/analytics/events";
 import { raydiumPositionSource as positionSource } from "@/lib/unified-positions/sources/raydium";
 import type { PortfolioView } from "@/lib/unified-positions/url";
-import { capabilitiesFor, canonicalPositionLookupKey, parsePositionKey, positionKey, positionKeysEqual, toolUnavailableReason, type SourceCapabilities, type ToolId, type UnifiedPosition } from "@/lib/unified-positions/model";
-import { CLOSED_LABEL, groupPositions, isClosed } from "@/lib/unified-positions/rows";
+import { capabilitiesFor, parsePositionKey, positionKey, positionKeysEqual, toolUnavailableReason, type SourceCapabilities, type ToolId, type UnifiedPosition } from "@/lib/unified-positions/model";
+import { groupPositions, isClosed } from "@/lib/unified-positions/rows";
 import type { ExternalPositions } from "./unified-positions/external-positions";
 import { useRegistryPositions } from "./unified-positions/registry-positions";
 import { RegistryPositionTool, RegistryRowCompound, type ToolBalance } from "./unified-positions/registry-tools";
-import { RegistryPerformancePanel } from "./unified-positions/registry-performance";
 import { RaydiumActivityRecords, RaydiumRowCompound } from "./compound-panel";
-import { balanceSymbol, sentenceBalanceLabel, tokenSymbol } from "@/lib/position-label";
-import { shortAddress } from "@/lib/format/address";
+import { sentenceBalanceLabel, tokenSymbol } from "@/lib/position-label";
+import { shortAddress as short } from "@/lib/format/address";
 import { PortfolioSummary, PortfolioHistoryStatus } from "./portfolio/portfolio-summary";
 import { CompoundAllDialog } from "./compound-all/compound-all-dialog";
-import { cleanupThroughHost, useCompoundAll } from "./compound-all/use-compound-all";
-import { createCompoundAllExecutors } from "./transactions/compound-all/compound-all-executors";
 import { compoundAllRows, unclaimedFeesRawFor } from "@/lib/compound-all/eligible-rows";
-import { addPositionRefLabel, depositInputTokens, dexDescriptors } from "@/lib/dex/client";
+import { dexDescriptors } from "@/lib/dex/client";
 import { PortfolioPositionList, rowActions, type PortfolioRow, type RowTool } from "./portfolio/portfolio-rows";
 import { usePortfolioFigures } from "./portfolio/use-portfolio-figures";
-import { cumulativeFeesUpdating as cumulativeFeesUpdatingOf, portfolioTotals, type FiguresState, type PositionFigures } from "@/lib/portfolio/figures";
+import { cumulativeFeesUpdating as cumulativeFeesUpdatingOf, portfolioTotals, type PositionFigures } from "@/lib/portfolio/figures";
 import { usePoolMetrics } from "@/lib/position-health/use-pool-metrics";
 import { getPositionHealthHint } from "@/lib/position-health/portfolio-integration";
 import { suggestionPoolAddress, useRangeSuggestionData } from "@/lib/position-health/use-range-suggestion-data";
+import { AllPositionsSection } from "./portfolio/all-positions-section";
+import { PositionDetailDialog } from "./portfolio/position-detail-dialog";
+import { PositionToolDialog, RaydiumWithdrawTool } from "./portfolio/position-tool-dialog";
+import { RaydiumAddTool } from "./portfolio/raydium-add-tool";
+import { addErrorMessage, addUnsupportedMints, compoundAllChecklistLabel, figuresStateOf, indexPortfolioRows, inlineTokenLabel, positionNumber,
+  positionUrl, raydiumSavedSignatures, roundtripCostPercent, toolPopupTitle } from "./portfolio/selected-app-model";
+import { useLinkedInlinePosition, usePerformanceViewEvent, useSelectedCompoundAll, useSessionActivityRecords, useStatusDialog,
+  useWithdrawPin } from "./portfolio/use-selected-app-state";
 
-const short = shortAddress;
-const money = (value: string, decimals: number, digits = 6) => formatAmount(value, decimals, digits);
-const tokenLabel = (mint: string, kind?: "native" | "token") =>
-  kind ? balanceSymbol(mint, kind, mint === USDC_MINT ? "USDC" : short(mint))
-    : mint === NATIVE_SOL_MINT ? "SOL" : mint === USDC_MINT ? "USDC" : short(mint);
-
+/**
+ * The Portfolio page (/app): every chain's positions in one list, with each row's tools in a popup and its Performance
+ * detail. This component composes; the pieces live in ./portfolio: `selected-app-model` (pure labels, copy, URL,
+ * Activity records), `use-selected-app-state` (Withdraw pin, deep link, status dialog, Activity, Compound all) and the
+ * view pieces (`AllPositionsSection`, `PositionToolDialog`, `RaydiumAddTool`, `RaydiumWithdrawTool`,
+ * `PositionDetailDialog`).
+ */
 export function SelectedApp({ initialView = "portfolio", initialMint: initialMintProp = "", initialWallet = "", previewPoolId = "", initialPositionKey: initialKeyProp = "", external, onRescan }: {
   /** `performance`: a Performance link (`?view=performance`, /app/position-performance) opens its position's detail. */
   initialView?: PortfolioView | "compound" | "deposit" | "withdraw";
@@ -87,17 +76,12 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   // A position's Performance detail (the row click). Separate from the tool popup: it reads only, so it never moves the
   // selection or replaces a tool popup whose transaction is still running. `""`: a pool-only link (`?pool=`).
   const [detail, setDetail] = useState<string | null>(null);
-  const [withdrawBusy,setWithdrawBusy]=useState(false);
   const controller = useSelectedController();
   const walletConnection = useWalletConnection();
   const { restoring, restoreStalled } = walletConnection;
-  const { wallet, connected, connect, disconnect, connectionError,
-    discovery, selection, state, amount, tolerancePercent, result, attempt, attemptStatus,
-    error, reprepare, quoteError, quoteErrorCode, quoteErrorOutputMint, quoteErrorAmount, showQuoteRecalculate,
-    busy: addBusy, retryAdd, calculating, now, quote, fresh, status, insufficientInput,
-    actionLabel, actionDisabled: addDisabled, primaryAction: addAction, changeAmount, changeTolerance, fillMax,
-    choosePosition, chooseAsset, refreshDiscovery, refreshState, retryCalculation,
-    loadingDiscovery, loadingState, stateError, discoveryError } = controller;
+  const { wallet, connected, connect, disconnect, discovery, selection, state, attempt, attemptStatus, error,
+    busy: addBusy, retryAdd, calculating, quote, status, insufficientInput, actionLabel, actionDisabled: addDisabled, primaryAction: addAction,
+    choosePosition, refreshDiscovery, refreshState, loadingDiscovery, loadingState, stateError, discoveryError } = controller;
   // My positions from DEXes served through the registry (PR5): every Solana-wallet DEX except the inline source above.
   const [registryRefresh, setRegistryRefresh] = useState(0);
   // A confirmed operation or Refresh re-reads one aggregate of all Portfolio numbers.
@@ -108,15 +92,14 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   const addUi = addDescriptor?.meta.addUi ?? null;
   // Pool metrics for health checks (from /api/rwa-pairs)
   const poolMetrics = usePoolMetrics();
-  const totalCostPercent = quote && typeof quote.roundtripCostInput === "string" && BigInt(quote.requested) > 0n
-    ? (Number(quote.roundtripCostInput) / Number(quote.requested) * 100).toFixed(2)
-    : null;
+  const totalCostPercent = roundtripCostPercent(quote);
   // Read-only picks survive missing Add inputs, but never survive a wallet commit or removal.
   // Reconcile the controller before exposing any operation target, including the render before effects run.
   const { ownedPick, inlineMint, selectionAligned, setInlinePick } = useInlinePositionSelection({
     wallet, connected, discovery, selection, initialMint,
   });
   const pickPosition = (positionMint: string) => { setInlinePick({ wallet: wallet || "", mint: positionMint }); choosePosition(positionMint); };
+  const { withdrawBusy, onWithdrawBusy, liveWithdraw, shownWithdraw } = useWithdrawPin({ selectionAligned, state, wallet, selectedPositionMint: selection?.positionMint });
   const compound = useCompoundController({ wallet: wallet || undefined, positionMint: selectionAligned ? selection?.positionMint : undefined,
     // Selection alignment gates positionMint above, not wallet-wide leftover recovery.
     externalBlocked: addBusy || withdrawBusy,
@@ -125,28 +108,8 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
       void refreshState();
       refreshReports();
     } });
-  // Compound all (SD-20) shares the selected-position controller's cleanup batch and records; read through a ref so a
-  // run that started renders ago always talks to the current controller.
-  const compoundRef = useRef(compound);
-  useLayoutEffect(() => { compoundRef.current = compound; });
-  const compoundAll = useCompoundAll({ wallet: connected ? wallet || null : null,
-    createDeps: () => {
-      if (!wallet || !connected || walletConnection.address !== wallet) return null;
-      return createCompoundAllExecutors({
-        wallet: { address: wallet, signTransaction: walletConnection.signTransaction, signAndSendTransaction: walletConnection.signAndSendTransaction },
-        storage: safeLocalStorage(),
-        descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
-        cleanupBatch: cleanupThroughHost({
-          reloadSaved: () => compoundRef.current.reloadSaved(),
-          cleanupAdmission: () => compoundRef.current.cleanupAdmission(),
-          startCleanupBatch: (receipts, onStage) => compoundRef.current.startCleanupBatch(receipts, onStage),
-        }),
-        // The selected position's Compound screen shows this run's attempt and harvest receipts without a reload.
-        onRaydiumSettled: () => compoundRef.current.reloadSaved(),
-      });
-    },
-    onEnded: () => { setRegistryRefresh((value) => value + 1); void refreshDiscovery(); refreshReports(); void compoundRef.current.refreshState(); },
-  });
+  const compoundAll = useSelectedCompoundAll({ wallet, connected, walletConnection, compound,
+    onEnded: () => { setRegistryRefresh((value) => value + 1); void refreshDiscovery(); refreshReports(); } });
   const busy = addBusy || compound.busy || withdrawBusy || compoundAll.running;
   useLayoutEffect(() => {
     if (!busy && ownedPick && selection && selection.positionMint !== ownedPick.mint) choosePosition(ownedPick.mint);
@@ -155,7 +118,6 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   const actionLoading = connected && (busy || calculating);
   const buttonLabel = !connected ? "Connect wallet" : compound.busy ? "Another operation in progress…" :
     calculating ? "Estimating liquidity…" : actionLabel;
-  const buttonClass = `inline-flex w-full items-center justify-center gap-2 rounded-full bg-lemon px-5 py-4 text-sm font-semibold text-ink transition-colors hover:bg-[#fff27f] ${actionLoading ? "cursor-wait disabled:opacity-100" : "disabled:cursor-not-allowed disabled:opacity-40"}`;
   const primaryAction = () => { if (!connected) { connect(); return; } if (selectionAligned && !busy) addAction(); };
   const metadataMints = [
     ...(discovery?.assets.map((asset) => asset.mint) || []),
@@ -165,37 +127,10 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   ];
   const metadata = useTokenMetadata(metadataMints);
   const walletBalances: Record<string, ToolBalance> = Object.fromEntries((discovery?.assets ?? []).map((asset) => [asset.mint, { balance: asset.balance, decimals: asset.decimals }]));
-  const [statusDialogOpen, setStatusDialogOpen] = useState(false);
+  const [statusDialogOpen, setStatusDialogOpen] = useStatusDialog(wallet);
   // Old operation links land on Portfolio without starting anything. A Performance deep link opens its position detail.
   const activeView: ToolId = popup && popup.view !== "activity" ? popup.view : "deposit";
-  // Step 1 of a 100% withdrawal closes the position, and its confirmation's balances refresh then reads no
-  // position (`state` becomes null). Unmounting the Withdraw panel then aborted its run before step 2 (convert)
-  // was prepared. So while a withdrawal is running or partly done (busy, or a checkpoint/Resume is pending),
-  // the panel stays pinned to its position, but only while that position is still the one selected.
-  const liveWithdraw = selectionAligned && state && wallet && state.positionMint === selection?.positionMint ? { wallet, positionMint: state.positionMint, mintA: state.mintA, mintB: state.mintB } : null;
-  const liveWithdrawRef = useRef(liveWithdraw);
-  useLayoutEffect(() => { liveWithdrawRef.current = liveWithdraw; });
-  const [withdrawTarget, setWithdrawTarget] = useState<typeof liveWithdraw>(null);
-  // Stable: the panel re-reports busy whenever its own state changes; the pin only moves to a live position.
-  const onWithdrawBusy = useCallback((next: boolean) => {
-    setWithdrawBusy(next);
-    if (next && liveWithdrawRef.current) setWithdrawTarget(liveWithdrawRef.current);
-  }, []);
-  const pinnedWithdraw = withdrawBusy && withdrawTarget && withdrawTarget.wallet === wallet
-    && withdrawTarget.positionMint === selection?.positionMint ? withdrawTarget : null;
-  const shownWithdraw = selectionAligned ? liveWithdraw ?? pinnedWithdraw : null;
-  // A deep link (?mint=) wins over the wallet's default selection until the user picks a position themselves. It is applied
-  // once per wallet (the controller resets the selection whenever the wallet changes).
-  const linkedPositionWallet = useRef("");
-  useEffect(() => {
-    if (!wallet || linkedPositionWallet.current === wallet || !initialMint || !discovery) return;
-    if (discovery.positions.some((position) => position.positionMint === initialMint)) {
-      linkedPositionWallet.current = wallet;
-      // Already selected (the wallet's default, or a reload of the ?position= a popup wrote): re-choosing would clear
-      // the amount and start a second state read.
-      if (selection?.positionMint !== initialMint) choosePosition(initialMint);
-    }
-  }, [initialMint, discovery, wallet, selection, choosePosition]);
+  useLinkedInlinePosition({ wallet, initialMint, discovery, selection, choosePosition });
   // The exit estimate lives in the Withdraw tool: it reads the selected (held) position, not the Performance deep link.
   const exitTargetMint = !withdrawBusy && liveWithdraw ? liveWithdraw.positionMint : "";
   const nftAccountLookup = resolveNftAccountLookup({ connected, targetMint: exitTargetMint, discovery, state,
@@ -203,10 +138,6 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   const exitEstimate = exitTargetMint && liveWithdraw ? { positionMint: exitTargetMint, nftAccount: nftAccountLookup.account,
     pending: nftAccountLookup.pending, poolMints: [liveWithdraw.mintA, liveWithdraw.mintB] as const } : null;
   const visibleAttempt = attempt?.wallet === wallet ? attempt : null;
-  useEffect(() => {
-    const timer = window.setTimeout(() => setStatusDialogOpen(false), 0);
-    return () => window.clearTimeout(timer);
-  }, [wallet]);
   const selectedAsset = discovery?.assets.find((asset) => asset.kind === selection?.inputKind && asset.mint === selection?.inputMint);
   const inputLabel = selectedAsset ? assetSymbol(selectedAsset, assetMetadata(selectedAsset, metadata)) : "Input asset";
   const inputInSentence = sentenceBalanceLabel(inputLabel);
@@ -247,11 +178,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   // Keep selection in the URL; only Performance deep-links auto-open a popup on reload. No operation runs from a URL.
   const writeUrl = (key: string, view?: "performance") => {
     if (!key || typeof window === "undefined") return;
-    const url = new URL(window.location.href);
-    url.searchParams.delete("mint"); url.searchParams.delete("positionMint");
-    url.searchParams.set("position", key);
-    if (view) url.searchParams.set("view", view); else url.searchParams.delete("view");
-    window.history.replaceState(window.history.state, "", url);
+    window.history.replaceState(window.history.state, "", positionUrl(window.location.href, key, view));
   };
   // Opening a popup on the position already selected keeps its Add inputs and quote.
   const selectItem = (item: UnifiedPosition) => {
@@ -268,31 +195,13 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   };
   const anyBusy = busy || Boolean(external?.busy);
   const assetOptions = discovery?.assets || [];
-  // Same closed set as Meteora, Orca and Byreal: the pool's two tokens, SOL, USDC and USDT.
   const walletAssets = discovery?.assets;
-  const addUnsupportedMints = useMemo(() => {
-    const descriptor = dexDescriptors.descriptorFor("raydium-clmm");
-    const allowed = new Set(depositInputTokens(descriptor?.meta.depositInputs ?? { poolTokens: true, extra: [] }, state
-      ? { tokenA: { id: state.mintA, symbol: "", decimals: state.decimalsA }, tokenB: { id: state.mintB, symbol: "", decimals: state.decimalsB } }
-      : { tokenA: { id: "", symbol: "", decimals: 0 }, tokenB: { id: "", symbol: "", decimals: 0 } }).map((token) => token.id));
-    allowed.delete("");
-    return new Set((walletAssets ?? []).filter((asset) => !allowed.has(asset.mint)).map((asset) => asset.mint));
-  }, [state, walletAssets]);
+  const addUnsupported = useMemo(() => addUnsupportedMints(state, walletAssets), [state, walletAssets]);
   const poolLabel = (mint: string) => {
     const asset = assetOptions.find((item) => item.mint === mint);
-    return asset ? assetSymbol(asset, assetMetadata(asset, metadata)) : metadata[mint]?.symbol || tokenLabel(mint);
+    return asset ? assetSymbol(asset, assetMetadata(asset, metadata)) : metadata[mint]?.symbol || inlineTokenLabel(mint);
   };
-  const noRouteOutput = quoteErrorOutputMint || state?.mintA || "";
-  const displayError = quoteErrorCode === JUPITER_NO_ROUTE_CODE && noRouteOutput
-    ? formatSelectedNoRouteMessage(inputInSentence, poolLabel(noRouteOutput))
-    : quoteErrorCode === AMOUNT_TOO_SMALL_CODE && quoteErrorAmount && quoteErrorOutputMint && state && error === quoteError
-      ? formatAmountTooSmallMessage({ input: inputInSentence, minority: poolLabel(quoteErrorOutputMint),
-        majority: quoteErrorAmount.majorityMint ? poolLabel(quoteErrorAmount.majorityMint) : undefined,
-        minimum: money(quoteErrorAmount.minimumInput, state.inputDecimals, state.inputDecimals) })
-      : quoteErrorCode === SMALL_LEG_MOVES_PRICE_CODE && quoteErrorOutputMint && state && error === quoteError
-        ? formatSmallLegMovesPriceMessage({ minority: poolLabel(quoteErrorOutputMint),
-          majority: poolLabel(quoteErrorOutputMint === state.mintA ? state.mintB : state.mintA) })
-        : error;
+  const displayError = addErrorMessage({ controller, inputInSentence, poolLabel });
   const figureKeys = !connected || !wallet ? [] : [
     ...solanaPositions.filter((item) => !isClosed(item)).map((item) => item.key),
     ...registry.positions.filter((item) => !isClosed(item) && registry.capabilities(item)?.performance.supported).map((item) => item.key),
@@ -308,10 +217,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
     const loaded = figures[item.key];
     return loaded && loaded.status !== "failed" ? loaded.figures : null;
   };
-  const figuresState = (item: UnifiedPosition): FiguresState => {
-    const loaded = figures[item.key];
-    return !loaded ? { status: "loading" } : loaded.status === "failed" ? { status: "failed" } : { status: "ready", figures: loaded.figures, historyStatus: loaded.historyStatus, retained: loaded.retained };
-  };
+  const figuresState = (item: UnifiedPosition) => figuresStateOf(figures[item.key]);
   const portfolio = portfolioTotals(allPositions.filter((item) => !isClosed(item) && reportedKeys.has(item.key)).map(figuresState), allPositions.filter((item) => !isClosed(item) && !reportedKeys.has(item.key)).map((item) => figuresOf(item)?.valueUsd ?? null));
   // One "Refresh" (was "Rescan wallet" + "Reload fees"): the Solana scan, the selected position's on-chain state and fees, the
   // registry DEXes and, on /app, the Robinhood Chain scan via the parent's refresh counter.
@@ -347,10 +253,9 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   };
   // 30-day closes and the saved range-APR payload for each out-of-range pool: they make the suggested range history-based.
   const suggestionData = useRangeSuggestionData(allPositions, poolMetrics);
-  const portfolioRowEntries = groups.flatMap((group) => group.positions.map((item): [string, PortfolioRow] => {
+  const portfolioRows = indexPortfolioRows(groups.flatMap((group) => group.positions.map((item): [string, PortfolioRow] => {
     const rowFigures = figuresOf(item);
-    // Position number tells apart two positions in the same pair (an NFT mint shortened, an EVM token id as-is).
-    const id = `#${String(item.nativeId).length > 12 ? short(String(item.nativeId)) : String(item.nativeId)}`;
+    const id = positionNumber(item.nativeId);
     const pair = item.tokenA.id || item.tokenB.id ? pairOf(item) : "";
     const title = rowFigures?.stock ?? (pair || `Position ${id}`);
     // A store outage is "temporarily unavailable", even if a last complete cumulative fee is still shown: never "Updating".
@@ -364,31 +269,11 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
       actions: rowActions(capabilitiesOf(item), isClosed(item), { activity: item.source === positionSource.id || registry.owns(item) }), compound: rowCompound(item),
       busy: selectedKey === item.key ? addBusy ? { tool: "deposit", label: "Adding…" } : withdrawBusy ? { tool: "withdraw", label: "Withdrawing…" } : undefined : undefined,
       cumulativeFeesUpdating, cumulativeFeesUnavailable, healthHint }];
-  }));
-  // Index each row under its own key and under the shared canonical key, so Compound all finds Orca/Byreal rows
-  // even when those venues' checklist keys are spelled differently from the Portfolio row key.
-  const portfolioRows = new Map<string, PortfolioRow>();
-  for (const [key, row] of portfolioRowEntries) {
-    portfolioRows.set(key, row);
-    portfolioRows.set(canonicalPositionLookupKey(key, row.item), row);
-  }
+  })));
   // Compound all lists the positions that still have fees, as of when it opens (PM review of #535).
   const compoundAllInputs = compoundAllRows(allPositions.map((item) => ({ position: item, compoundSupported: capabilitiesOf(item).compound.supported,
     unclaimedFeesUsd: figuresOf(item)?.unclaimedFeesUsd ?? null, unclaimedFeesRaw: unclaimedFeesRawFor(item.holdings, figures[item.key]?.unclaimedFeesRaw) })),
   (dex) => dexDescriptors.descriptorFor(dex));
-  // Checklist title is the pair ("SPCX / SPCXx"), not the row's stock ticker and never the raw key. Lookup uses the shared key.
-  const compoundAllLabel = (key: string) => {
-    const lookup = canonicalPositionLookupKey(key);
-    const row = portfolioRows.get(lookup) ?? portfolioRows.get(key)
-      ?? [...new Set(portfolioRows.values())].find((candidate) => canonicalPositionLookupKey(candidate.item.key, candidate.item) === lookup
-        || (!key.includes(":") && candidate.item.nativeId === key));
-    const item = row?.item ?? allPositions.find((candidate) => canonicalPositionLookupKey(candidate.key, candidate) === lookup
-      || (!key.includes(":") && candidate.nativeId === key));
-    if (!item) return { title: key };
-    const pair = item.tokenA.id || item.tokenB.id ? pairOf(item) : "";
-    const id = `#${String(item.nativeId).length > 12 ? short(String(item.nativeId)) : String(item.nativeId)}`;
-    return { title: pair || row?.title || key, subtitle: id };
-  };
   const openTool = (key: string, view: RowTool) => {
     const found = allPositions.find((item) => item.key === key || positionKeysEqual(item.key, key));
     if (!found) return;
@@ -407,32 +292,8 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
       : initialMint ? positionKey(positionSource.id, initialMint) : previewPoolId ? "" : undefined;
     if (linked !== undefined) { setAutoOpened(true); setDetail(linked); }
   }
-  // Performance has no tab or page of its own, so $pageview cannot see it: counted each time a position's detail opens.
-  useEffect(() => {
-    if (detail !== null) captureGrowthEvent(GROWTH_EVENTS.performanceView);
-  }, [detail]);
-  // Session-only Activity: signed Add results and cleanup transactions (Compound records are also retained by its controller).
-  useEffect(() => {
-    if (!visibleAttempt) return;
-    const status = attemptStatus === "success" ? "success" : attemptStatus === "failed" || attemptStatus === "expired" ? "failed" : "pending";
-    recordActivity({ id: `add:${visibleAttempt.signature}`, positionKey: positionKey(positionSource.id, visibleAttempt.positionMint), signature: visibleAttempt.signature,
-      status, title: status === "success" ? "Liquidity added" : status === "failed" ? "Add did not complete" : "Add confirming", detail: status === "failed" ? error || undefined : undefined });
-  }, [visibleAttempt, attemptStatus, error]);
-  useEffect(() => {
-    if (!compound.cleanupBatch) return;
-    for (const tx of compound.cleanupBatch.transactions) {
-      if (tx.unsent || !tx.signature) continue;
-      const status = tx.status === "success" ? "success" : tx.status === "pending" ? "pending" : "failed";
-      recordActivity({ id: `cleanup:${tx.signature}`, positionKey: positionKey(positionSource.id, compound.positionMint || ""), signature: tx.signature,
-        status, title: status === "success" ? "Harvest accounts cleaned" : status === "pending" ? "Cleanup confirming" : "Cleanup did not complete" });
-    }
-  }, [compound.cleanupBatch, compound.positionMint]);
-  const renderPositionRows = () => <PortfolioPositionList groups={groups} rows={portfolioRows} disabled={popupBusy}
-    popup={popup ? { key: popup.key, tool: popup.view, open: popup.open } : null}
-    onOpenDetail={openDetail} onAction={openTool} onClosePopup={closePopup} />;
-  const popupTitle = popup?.view === "deposit" ? "Add to position"
-    : popup?.view === "withdraw" ? portfolioRows.get(popup.key)?.actions.some((action) => action.tool === "withdraw" && action.label === "Close") ? "Close position" : "Withdraw"
-      : "Activity";
+  usePerformanceViewEvent(detail);
+  useSessionActivityRecords({ source: positionSource.id, visibleAttempt, attemptStatus, error, compound });
   const popupIsPanel = popup && popup.view !== "compound";
   const detailItem = detail ? allPositions.find((item) => item.key === detail || positionKeysEqual(item.key, detail)) ?? null : null;
   const detailParsed = detail ? parsePositionKey(detail) : null;
@@ -448,6 +309,18 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   // closes instead of falling back to another row's "Loading position…" (Orca live test 12/01).
   const popupGone = Boolean(popup?.open && !popupTarget && !loadingPositions && !registry.loading && !popupBusy && !withdrawBusy);
   const popupOpen = Boolean(popupIsPanel && popup.open && !popupGone);
+  const renderTool = (view: RowTool) => view === "activity" ? <ActivityList positionKey={popup!.key}
+      savedSignatures={popupTarget?.source === positionSource.id && compound.positionMint === popupTarget.nativeId ? raydiumSavedSignatures(compound) : []}
+      records={popupTarget?.source === positionSource.id ? <RaydiumActivityRecords controller={compound} positionMint={popupTarget.nativeId} tokenLabel={poolLabel} /> : undefined} />
+    : unavailableReason ? <UnavailableTool id={`${activeView}-view`} reason={unavailableReason} />
+    : otherSelected && otherBinding ? <div id={`${activeView}-view`}>{otherBinding.tool(otherSelected, activeView)}</div>
+    : view === "withdraw" ? <RaydiumWithdrawTool target={shownWithdraw} exitEstimate={exitEstimate} label={poolLabel} outputs={capabilities.withdrawOutputs}
+      onClose={closePopup} onBusyChange={onWithdrawBusy} onConfirmed={() => { void refreshState(); void refreshDiscovery(); refreshReports(); }} />
+    : <RaydiumAddTool controller={controller} addUi={addUi} positionCosigner={addDescriptor?.meta.positionCosigner ?? "nft-mint"}
+      assetOptions={assetOptions} unsupportedMints={addUnsupported} selectedAsset={selectedAsset} metadata={metadata} busy={busy} inputLabel={inputLabel}
+      actionDisabled={actionDisabled} actionLoading={actionLoading} buttonLabel={buttonLabel} onPrimaryAction={primaryAction}
+      addStatus={addStatus} displayError={displayError} totalCostPercent={totalCostPercent} poolLabel={poolLabel}
+      visibleAttempt={visibleAttempt} onOpenStatus={() => setStatusDialogOpen(true)} />;
   return <div className="min-h-screen bg-canvas text-cream">
     <div className="relative mx-auto max-w-[1280px] px-3 pb-32 pt-3 max-sm:pb-[max(8rem,calc(var(--tx-notice-bottom-offset,0px)+2rem))] sm:px-5 sm:pt-5">
       <SiteHeader wallet={wallet} connected={connected} restoring={restoring} restoreStalled={restoreStalled} onConnect={connect} onDisconnect={disconnect} />
@@ -465,129 +338,29 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
       {allPositions.length > 0 && <PortfolioSummary totals={portfolio} cumulativeFeesUpdating={figureKeys.some((key) => !figures[key]?.historyError && figures[key]?.retained === true)}
         cumulativeFeesUnavailable={figureKeys.some((key) => figures[key]?.historyError && figures[key]?.figures.cumulativeFeesUsd === null)}
         compoundAll={{ count: compoundAllInputs.length, busy: !compoundAll.running && popupBusy, onOpen: () => compoundAll.openWith(compoundAllInputs) }} />}
-      <CompoundAllDialog open={compoundAll.open} state={compoundAll.state} labelOf={compoundAllLabel}
+      <CompoundAllDialog open={compoundAll.open} state={compoundAll.state} labelOf={(key) => compoundAllChecklistLabel(key, portfolioRows, allPositions, pairOf)}
         dexName={(dex) => dexDescriptors.descriptorFor(dex)?.displayName ?? dex} actions={compoundAll.actions} onClose={compoundAll.close}
         skipPref={compoundAll.skipPref} onSkipPrefChange={compoundAll.setSkipPref} />
       {allPositions.length > 0 && <PortfolioHistoryStatus rows={figureKeys.flatMap((key) => figures[key] ? [figures[key]!] : [])} />}
 
-      <section aria-labelledby="all-positions-heading" className="mt-3 rounded-[28px] border border-white/12 bg-char p-5 sm:p-7">
-        <h2 id="all-positions-heading" className="mb-5 text-base font-semibold text-cream">All positions</h2>
-        {showEmpty ? <PositionsEmptyState connected={connected} restoring={restoring} onConnect={connect} />
-          : allPositions.length ? <div>{renderPositionRows()}</div>
-          : discoveryError ? null
-          : <p role="status" className="text-sm text-smoke">Loading positions…</p>}
-        {discoveryError ? <p role="alert" data-testid="raydium-positions-error" className="mt-2 text-xs text-cream/80">{discovery
-          ? "Couldn't refresh positions. Showing the last list."
-          : "Couldn't load positions. Refresh to retry."}</p> : null}
-        {registry.loadingNames.length ? <p role="status" className="mt-2 text-xs text-smoke" data-testid="registry-positions-loading">Loading {registry.loadingNames.join(", ")} positions…</p> : null}
-        {registry.errors.map((message) => <p key={message} role="alert" className="mt-2 text-xs text-cream/80" data-testid="registry-positions-error">{message}</p>)}
-        {external?.status}
-      </section>
+      <AllPositionsSection showEmpty={showEmpty} connected={connected} restoring={restoring} onConnect={connect}
+        rows={allPositions.length ? <PortfolioPositionList groups={groups} rows={portfolioRows} disabled={popupBusy}
+          popup={popup ? { key: popup.key, tool: popup.view, open: popup.open } : null}
+          onOpenDetail={openDetail} onAction={openTool} onClosePopup={closePopup} /> : null}
+        discoveryFailed={Boolean(discoveryError)} hasLastList={Boolean(discovery)}
+        registryLoadingNames={registry.loadingNames} registryErrors={registry.errors} externalStatus={external?.status} />
       </div>
       </main>
       <SiteFooter variant="app" />
     </div>
-    {popupIsPanel && <ActionDialog open={popupOpen} onClose={closePopup} title={popupTitle} testId={`${popup.view}-popup`}
-      size={popup.view === "activity" ? "md" : "lg"}>
-      <p className="mt-1 text-xs text-smoke" data-testid="popup-target" data-selected-key={selectedKey}>
-        {selectedItem ? `${pairOf(selectedItem)} · #${short(selectedItem.nativeId)}` : null}</p>
-      {!popupAligned ? <p role="status" className="mt-4 text-sm text-smoke">Loading position…</p>
-        : popup.view === "activity" ? <ActivityList positionKey={popup.key} savedSignatures={popupTarget?.source === positionSource.id && compound.positionMint === popupTarget.nativeId
-          ? [...(compound.attempt ? [compound.attempt.signature] : []), ...(compound.cleanup?.compoundSignature ? [compound.cleanup.compoundSignature] : []),
-            ...(compound.cleanupBatch?.transactions.filter((tx) => !tx.unsent && tx.signature).map((tx) => tx.signature) ?? [])] : []} records={popupTarget?.source === positionSource.id
-          ? <RaydiumActivityRecords controller={compound} positionMint={popupTarget.nativeId} tokenLabel={poolLabel} /> : undefined} />
-        : unavailableReason ? <UnavailableTool id={`${activeView}-view`} reason={unavailableReason} />
-        : otherSelected && otherBinding ? <div id={`${activeView}-view`}>{otherBinding.tool(otherSelected, activeView)}</div>
-        : popup.view === "withdraw" ? <div id="withdraw-view">{shownWithdraw ? <WithdrawPanel key={`${shownWithdraw.wallet}:${shownWithdraw.positionMint}`}
-            wallet={shownWithdraw.wallet} positionMint={shownWithdraw.positionMint} mintA={shownWithdraw.mintA} mintB={shownWithdraw.mintB}
-            label={poolLabel} outputs={capabilities.withdrawOutputs} onClose={closePopup} onBusyChange={onWithdrawBusy}
-            onConfirmed={() => { void refreshState(); void refreshDiscovery(); refreshReports(); }} />
-          : <p className="mt-4 text-sm text-smoke">Connect your wallet and choose a position to withdraw.</p>}
-          {shownWithdraw && exitEstimate && exitEstimate.positionMint === shownWithdraw.positionMint && <div data-testid="withdraw-exit-estimate" className="mt-3 rounded-[28px] border border-white/12 bg-char p-5 sm:p-7">
-            <PositionExitEstimate key={exitEstimate.positionMint} positionId={exitEstimate.positionMint} nftAccount={exitEstimate.nftAccount}
-              nftAccountPending={exitEstimate.pending} autoExit poolMints={exitEstimate.poolMints} className="border-t-0! pt-0!" />
-          </div>}
-        </div>
-        : <AddLiquiditySection
-          hidden={false}
-          description={<>Choose an asset from your wallet. We swap it into the pool tokens as needed, then add liquidity to the existing LP position selected above in one transaction. Your position keeps its current price range.</>}
-          assetOptions={assetOptions}
-          unsupportedMints={addUnsupportedMints}
-          selectedAsset={selectedAsset}
-          metadata={metadata}
-          busy={busy}
-          onSelectAsset={chooseAsset}
-          inputUsdPerRawUnit={state?.displayPricing?.usdPerRawUnitInput}
-          amount={amount}
-          onChangeAmount={changeAmount}
-          onFillMax={fillMax}
-          inputLabel={inputLabel}
-          amountDisabled={busy || !state}
-          availableText={state ? addAvailableText(state.inputBalance, state.inputDecimals) : null}
-          priceTolerance={addUi?.priceTolerance ? { ...addUi.priceTolerance, percent: tolerancePercent, onChange: changeTolerance } : null}
-          fixedSlippage={addUi?.fixedSwapSlippage ?? null}
-          walletSplit={!quote || !fresh || calculating || quote.requiredA === undefined || quote.requiredB === undefined || quote.dustA === undefined || quote.dustB === undefined
-            ? null
-            : addWalletPreviewSplit({ requiredA: quote.requiredA, requiredB: quote.requiredB, dustA: quote.dustA, dustB: quote.dustB, decimalsA: quote.decimalsA, decimalsB: quote.decimalsB }, state?.displayPricing)}
-          actionDisabled={actionDisabled}
-          actionLoading={actionLoading}
-          buttonClass={buttonClass}
-          buttonLabel={buttonLabel}
-          onPrimaryAction={primaryAction}
-          addStatus={addStatus}
-          connected={connected}
-          connectionError={connectionError || ""}
-          displayError={displayError}
-          showQuoteRecalculate={showQuoteRecalculate}
-          onRetryCalculation={retryCalculation}
-          reprepare={Boolean(reprepare)}
-          preview={raydiumAddPreview({
-            calculating, quote, fresh, now, result, totalCostPercent, inputLabel,
-            poolA: state ? poolLabel(state.mintA) : "Pool A",
-            poolB: state ? poolLabel(state.mintB) : "Pool B",
-            slippage: addUi?.fixedSwapSlippage,
-          })}
-          showTransactionCard={Boolean(attempt || result?.simulated)}
-          attempt={attempt}
-          positionRefLabel={addPositionRefLabel(addDescriptor?.meta.positionCosigner ?? "nft-mint")}
-          visibleAttempt={visibleAttempt}
-          attemptStatus={attemptStatus || ""}
-          onOpenStatus={() => setStatusDialogOpen(true)}
-        />}
-      {popup.view === "deposit" && <p className="mt-4 text-xs leading-5 text-smoke">Different tokens may have issuer, transfer restriction or routing liquidity risks.{" "}
-        <Link href={DOCS_ROUTES.risks} className="text-lemon underline underline-offset-2 hover:text-[#fff27f]">Read the Risks docs</Link> before adding liquidity.</p>}
-    </ActionDialog>}
-    {detail !== null && <ActionDialog open onClose={closeDetail} title={detailRow?.title ?? "Position performance"} testId="performance-popup" size="lg">
-      {detailRow?.subtitle ? <p className="mt-1 text-xs text-smoke">{detailRow.subtitle}</p> : null}
-      {detailItem && isClosed(detailItem) && <p className="mt-3 w-fit rounded-full border border-white/20 px-2.5 py-1 text-xs font-semibold text-smoke" data-testid="position-closed">{CLOSED_LABEL}: no liquidity left</p>}
-      {/* A row with no operation buttons says why here (it was a greyed tab before LJ 11/14). */}
-      {detailNoActionReason && <UnavailableTool id="detail-unavailable" reason={detailNoActionReason} />}
-      <div id="performance-view" className="mt-3 space-y-3">
-        {detailForeign && <p role="status" className="rounded-2xl border border-white/15 bg-white/[0.04] px-4 py-3 text-xs leading-5 text-smoke">
-          Showing the linked position {short(detailMint!)}. It is not held by the connected wallet, so only public data is shown.
-        </p>}
-        {detailMint !== null ? <PositionPerformancePanel key={detailMint} embedded selectedMint={detailMint} initialWallet={initialWallet} previewPoolId={previewPoolId} />
-          : detailItem && detailRegistry ? detailRegistry.capabilities.performance.supported
-            ? <RegistryPerformancePanel key={detailItem.key} position={detailItem} descriptor={detailRegistry.descriptor} />
-            : <UnavailableTool id="performance-unavailable" reason={detailRegistry.capabilities.performance.reason} />
-          : detailItem && external && detailItem.chain === external.chain ? <>{external.header(detailItem)}<div className="mt-3 space-y-1 text-xs text-smoke">{external.details(detailItem)}</div></>
-          : <p role="status" className="text-sm text-smoke">Loading position…</p>}
-      </div>
-    </ActionDialog>}
+    {popupIsPanel && <PositionToolDialog view={popup.view} open={popupOpen} onClose={closePopup} title={toolPopupTitle(popup.view, portfolioRows.get(popup.key))}
+      selectedKey={selectedKey} targetLabel={selectedItem ? `${pairOf(selectedItem)} · #${short(selectedItem.nativeId)}` : null}
+      aligned={popupAligned} renderTool={() => renderTool(popup.view)} />}
+    {detail !== null && <PositionDetailDialog onClose={closeDetail} row={detailRow} item={detailItem} noActionReason={detailNoActionReason}
+      detailMint={detailMint} foreign={detailForeign} registry={detailRegistry} external={external} initialWallet={initialWallet} previewPoolId={previewPoolId} />}
     <TransactionStatusDialog attempt={visibleAttempt} status={attemptStatus} error={error} open={statusDialogOpen}
       onOpenChange={setStatusDialogOpen}
       onRetry={selectionAligned && !busy && retryAdd ? () => { if (!selectionAligned || busy) return; setStatusDialogOpen(false); retryAdd(); } : undefined} />
 
-  </div>;
-}
-
-/** The one empty state of All positions: one sentence and the way to Pools (plus Connect while no wallet is connected). */
-function PositionsEmptyState({ connected, restoring, onConnect }: { connected: boolean; restoring?: boolean; onConnect: () => void }) {
-  return <div data-testid="positions-empty-state" className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 sm:p-5">
-    <p className="text-sm leading-6 text-cream/80">{connected ? "No positions in this wallet yet." : "Connect your wallet to see your positions."}</p>
-    <div className="mt-3 flex flex-wrap gap-2">
-      {!connected && <button type="button" onClick={onConnect} disabled={restoring} aria-busy={restoring || undefined} className="rounded-full bg-lemon px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-[#fff27f] disabled:cursor-wait disabled:opacity-60">{restoring ? "Connecting…" : "Connect wallet"}</button>}
-      <a href={APP_ROUTES.rwaPairs} className="rounded-full border border-white/25 px-4 py-2 text-sm font-semibold text-cream transition-colors hover:border-white/50 hover:bg-white/[0.04]">Go to Pools</a>
-    </div>
   </div>;
 }
