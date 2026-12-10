@@ -5,6 +5,8 @@ import { apiError } from "@/lib/api-response";
 import { verifySignToken } from "@/lib/pending-sign-token";
 import { prepareOpen, MCP_OPEN_PREPARE } from "@/lib/dex";
 import { sendPermitFor } from "@/lib/tx-send/permit";
+import { parseJsonBody } from "@/lib/api/parse-input";
+import { signOpenPrepareBody } from "@/lib/api/transaction-request-schemas";
 
 /**
  * `/app/sign/<token>` for an MCP open created without `nftMint`: the browser sends
@@ -15,8 +17,7 @@ import { sendPermitFor } from "@/lib/tx-send/permit";
  */
 export async function POST(request: Request) {
   try {
-    const body = await request.json() as { token?: unknown; nftMint?: unknown };
-    if (typeof body.token !== "string" || typeof body.nftMint !== "string") throw new Error("Invalid request");
+    const body = await parseJsonBody(request, signOpenPrepareBody, "Invalid request");
     const nftMint = new PublicKey(body.nftMint).toBase58();
     const [secret, previousSecret] = getSigningSecrets();
     const payload = secret ? await verifySignToken(body.token, secret, previousSecret) : null;

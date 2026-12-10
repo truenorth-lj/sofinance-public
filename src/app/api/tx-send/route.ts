@@ -2,6 +2,8 @@ import "@/lib/engine-host";
 import { VersionedTransaction } from "@solana/web3.js";
 import nacl from "tweetnacl";
 import { apiError } from "@/lib/api-response";
+import { parseInput, parseJsonBody } from "@/lib/api/parse-input";
+import { base64Tx, txSendBody } from "@/lib/api/transaction-request-schemas";
 import { getSigningSecrets } from "@sofinance/engine/config/server-env";
 import { rpcConnection } from "@sofinance/engine/rpc";
 import { exceedsTxSizeLimit, isZeroSignature } from "@sofinance/engine/transaction-limits";
@@ -13,13 +15,12 @@ import { assertStrictRelayMatch, rpcLookupResolver } from "@/lib/tx-send/strict-
 import { broadcastSignedTransaction } from "@/lib/broadcast-signed-transaction";
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
-const MAX_BASE64 = 2_500;
 
+/** One base64 transaction field: refused with "Invalid <label>" when missing, too long or over the size limit. */
 function decode(value: unknown, label: string) {
-  if (typeof value !== "string" || !value || value.length > MAX_BASE64) throw new Error(`Invalid ${label}`);
-  const bytes = Buffer.from(value, "base64");
+  const bytes = Buffer.from(parseInput(base64Tx, value, `Invalid ${label}`), "base64");
   if (exceedsTxSizeLimit(bytes.length)) throw new Error(`Invalid ${label}`);
-  return VersionedTransaction.deserialize(bytes);
+  return { transaction: VersionedTransaction.deserialize(bytes), bytes };
 }
 
 /**
@@ -48,12 +49,11 @@ export async function POST(request: Request) {
   }
   let transaction: VersionedTransaction;
   try {
-    const body = await request.json() as { signedTransaction?: unknown; unsignedTransaction?: unknown; sendPermit?: unknown };
-    transaction = decode(body?.signedTransaction, "signed transaction");
-    const prepared = decode(body?.unsignedTransaction, "prepared transaction");
+    const body = await parseJsonBody(request, txSendBody, "Invalid signed transaction");
+    transaction = decode(body.signedTransaction, "signed transaction").transaction;
+    const { transaction: prepared, bytes: preparedBytes } = decode(body.unsignedTransaction, "prepared transaction");
     const payer = prepared.message.staticAccountKeys[0]?.toBase58();
-    const preparedBytes = Buffer.from(String(body.unsignedTransaction), "base64");
-    if (!payer || !getSigningSecrets().some(secret => verifyTxSendPermit(secret, payer, preparedBytes, body?.sendPermit))) {
+    if (!payer || !getSigningSecrets().some(secret => verifyTxSendPermit(secret, payer, preparedBytes, body.sendPermit))) {
       throw new Error("This transaction was not prepared by SoFinance, so it was not sent");
     }
     assertWalletReturnedTransaction(prepared, transaction, payer);

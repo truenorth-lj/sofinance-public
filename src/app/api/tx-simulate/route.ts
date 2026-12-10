@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   if (txSimulateRateLimited(clientIp(request))) return tooMany();
   let input: ReturnType<typeof parsePermittedTx>;
   try {
-    input = parsePermittedTx(await request.json() as Record<string, unknown> | null);
+    input = parsePermittedTx(await request.json());
   } catch (error) {
     return apiError(error, "Transaction simulation failed", 400);
   }
