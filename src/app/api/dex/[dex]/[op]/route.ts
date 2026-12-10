@@ -1,7 +1,8 @@
 import "@/lib/engine-host";
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { z } from "zod";
-import { apiError } from "@/lib/api-response";
+import { apiErrorBody } from "@/lib/api-response";
+import { invalidJson, invalidRequest, json, NO_STORE } from "@/lib/api/route";
 import { dexRegistry, DexError, publicDexMessage, type DexAdapter, type DexErrorCode, type DexSigner, type OpenRequest, type StepContext, type StepResult } from "@/lib/dex";
 import { dexRouteRateLimited } from "@/lib/dex-route-rate-limit";
 import { withJupiterRelay } from "@/lib/jupiter-relay-route";
@@ -28,8 +29,6 @@ import { WITHDRAW_OUTPUTS, type PositionKey } from "@/lib/unified-positions/mode
  * sent here. Per-IP rate limited (all ops, plus a tighter
  * `positions` limit; in-memory per instance, see dex-route-rate-limit.ts) → 429.
  */
-const NO_STORE = { "Cache-Control": "no-store" } as const;
-const json = (body: unknown, status = 200) => Response.json(body, { status, headers: NO_STORE });
 const notFound = () => json({ error: "Not found" }, 404);
 
 const solanaOrEvmAddress = z.string().trim().min(32).max(64);
@@ -222,19 +221,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ dex
   if (!adapter) return notFound();
   return withJupiterRelay(request, async () => {
     let body: unknown;
-    try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
+    try { body = await request.json(); } catch { return invalidJson(); }
     try {
       return await run(adapter, op, body);
     } catch (error) {
-      if (error instanceof z.ZodError) {
-        return json({ error: "Invalid request", issues: error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) }, 400);
-      }
+      if (error instanceof z.ZodError) return invalidRequest(error);
       if (error instanceof DexError) return json({ error: publicDexMessage(error.message), code: error.code }, STATUS[error.code]);
-      // apiError rethrows the Jupiter relay round-trip, reports to Sentry and maps known upstream errors; its message is
+      // apiErrorBody rethrows the Jupiter relay round-trip, reports to Sentry and maps known upstream errors; its message is
       // then put through the same public filter (a thrown message can embed a stack frame or a URL).
-      const response = apiError(error, "DEX request failed", 503);
-      const body = await response.json() as { error?: string } & Record<string, unknown>;
-      return json({ ...body, error: publicDexMessage(body.error ?? "") }, response.status);
+      const failure = apiErrorBody(error, "DEX request failed", 503);
+      return json({ ...failure, error: publicDexMessage(failure.error) }, 503);
     }
   });
 }

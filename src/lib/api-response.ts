@@ -27,13 +27,28 @@ export function selectedApiError(error: unknown, fallback: string) {
   } });
 }
 
-export function apiError(error: unknown, fallback: string, status = 400, extra?: {
+type ApiErrorExtra = {
   sent?: boolean;
   route?: string;
   request?: { url: string };
   /** Transaction route: tag 5xx reports with the send outcome. 4xx is never reported. */
   transaction?: boolean;
-}) {
+};
+
+/** The public body of an error response. */
+type ApiErrorBody = { error: string; sent?: boolean; code?: string; inputMint?: string; outputMint?: string;
+  minimumInput?: string; majorityMint?: string };
+
+/** The no-store JSON error response a route returns for `error` (see {@link apiErrorBody}). */
+export function apiError(error: unknown, fallback: string, status = 400, extra?: ApiErrorExtra) {
+  return Response.json(apiErrorBody(error, fallback, status, extra), { status, headers: NO_STORE_HEADERS });
+}
+
+/**
+ * Reports `error` (5xx to Sentry, every one to the safe log) and returns the public body {@link apiError} sends, for a
+ * route that filters the body further before responding. Rethrows the Jupiter relay round-trip.
+ */
+export function apiErrorBody(error: unknown, fallback: string, status = 400, extra?: ApiErrorExtra): ApiErrorBody {
   // Expected 409 protocol step: the browser still needs to fetch Jupiter. Do not
   // log it as a route failure — `withJupiterRelay` turns this into `jupiter_relay_needed`.
   if (isUpstreamRelayPending(error)) throw error;
@@ -48,10 +63,7 @@ export function apiError(error: unknown, fallback: string, status = 400, extra?:
   }
   logSafeError(fallback, error);
   const source = error instanceof CompoundSendError && error.cause !== undefined ? error.cause : error;
-  const body: { error: string; sent?: boolean; code?: string; inputMint?: string; outputMint?: string;
-    minimumInput?: string; majorityMint?: string } = {
-    error: sanitizePublicError(source, fallback),
-  };
+  const body: ApiErrorBody = { error: sanitizePublicError(source, fallback) };
   const code = publicErrorCode(source);
   if (code && !isAvailabilityErrorCode(code)) body.code = code;
   if (source instanceof SelectedNoRouteError) {
@@ -69,7 +81,5 @@ export function apiError(error: unknown, fallback: string, status = 400, extra?:
   }
   const sent = extra?.sent === false || error instanceof CompoundSendError && error.sent === false ? false : extra?.sent;
   if (sent === false) body.sent = false;
-  return Response.json(body, {
-    status, headers: NO_STORE_HEADERS,
-  });
+  return body;
 }
