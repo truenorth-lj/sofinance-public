@@ -10,7 +10,7 @@ import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 import { PositionReadBusyError } from "../evm-position-read";
 import { resetRhcScanRateLimit } from "@/lib/rhc-scan-rate-limit";
 
-export { REQUESTS_PER_IP_PER_MINUTE, rhcScanRateLimited, resetRhcScanRateLimit } from "@/lib/rhc-scan-rate-limit";
+export { REQUESTS_PER_IP_PER_MINUTE, rhcScanRateLimited } from "@/lib/rhc-scan-rate-limit";
 
 /**
  * Server side of "find the Robinhood Chain v4 positions this wallet holds" (`GET /api/rhc-univ4-positions`).
@@ -49,7 +49,7 @@ export class RhcScanBusyError extends PositionReadBusyError {
 
 type Entry = { holdings: HoldingsState | null; result: RhcScanResult | null; at: number; failure: { at: number; error: unknown } | null };
 
-export type ScanDeps = { client?: PublicClient; now?: () => number };
+type ScanDeps = { client?: PublicClient; now?: () => number };
 
 const entries = new Map<string, Entry>();
 const inflight = new Map<string, Promise<RhcScanResult>>();

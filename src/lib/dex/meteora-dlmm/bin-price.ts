@@ -21,7 +21,7 @@ function binEdge(price: number, binStep: number, decimalsX: number, decimalsY: n
 
 const HALF_BPS = { tight: 5, standard: 30, wide: 100 } as const;
 
-export type MeteoraStrategyBinInput = {
+type MeteoraStrategyBinInput = {
   strategy: "market-centered" | "fair-centered" | "cover-both" | "historical-average";
   width: "micro" | "tight" | "standard" | "wide";
   marketPrice: number;

@@ -119,10 +119,10 @@ export type CompoundAllEvent =
   | { type: "cleanup/done"; signatures?: readonly string[] }
   | { type: "cleanup/failed"; error: string; outcomeUnconfirmed?: boolean; reason?: CleanupFailureReason };
 
-export const COMPOUND_ALL_CHECKPOINT_EVERY = 10;
+const COMPOUND_ALL_CHECKPOINT_EVERY = 10;
 export const COMPOUND_ALL_RECOVERY_PATH = "/app/portfolio/recovery";
 
-export const ROW_IN_FLIGHT: readonly RowStage[] = ["preparing", "awaiting-wallet", "checking", "confirming"];
+const ROW_IN_FLIGHT: readonly RowStage[] = ["preparing", "awaiting-wallet", "checking", "confirming"];
 const IN_FLIGHT: readonly string[] = ROW_IN_FLIGHT;
 const FAILURES: readonly RowStatus[] = ["rejected", "expired", "failed"];
 
@@ -134,7 +134,7 @@ export function hasBackgroundChecks(state: CompoundAllState) {
 }
 
 /** A Couldn't send / unconfirmed row whose background lookup may still land (including after it is staged back to checking/confirming). */
-export function isUpgradeableUnconfirmed(row: CompoundAllRow | undefined) {
+function isUpgradeableUnconfirmed(row: CompoundAllRow | undefined) {
   if (!row || row.retryable !== false || (row.outcomeUnconfirmed !== true && row.couldntSend !== true)) return false;
   return row.status === "failed" || row.status === "checking" || row.status === "confirming";
 }
@@ -170,7 +170,7 @@ export function nextQueuedRow(state: CompoundAllState) {
   return state.rows.find((row) => row.selected && row.status === "queued") ?? null;
 }
 
-export type CompoundAllSummary = {
+type CompoundAllSummary = {
   selected: number; done: number; skipped: number; notSigned: number; failed: number; notSelected: number;
   signatures: string[];
   cleanup: CleanupStatus;

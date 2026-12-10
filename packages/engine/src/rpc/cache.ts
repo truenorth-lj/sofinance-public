@@ -54,20 +54,61 @@ export class MemoryRpcCache implements RpcCacheStore {
   }
 }
 
-let store: RpcCacheStore = new MemoryRpcCache();
-const inflight = new Map<string, Promise<unknown>>();
+/**
+ * A swappable cache store plus its in-flight map: one scope per cache namespace (RPC reads, Jupiter requests), so
+ * the two never share entries or de-duplicate each other's calls.
+ */
+export function createCacheScope() {
+  let store: RpcCacheStore = new MemoryRpcCache();
+  const inflight = new Map<string, Promise<unknown>>();
+  return {
+    get(): RpcCacheStore {
+      return store;
+    },
+    set(next: RpcCacheStore | null): void {
+      store = next ?? new MemoryRpcCache();
+    },
+    reset(): void {
+      store.clear();
+      inflight.clear();
+    },
+    /** Serve a fresh cached value, join an identical call already in flight, or run and cache the result. */
+    async run<T>(
+      key: string | null,
+      ttlMs: number | null,
+      run: () => Promise<T>,
+    ): Promise<{ value: T; cacheHit: boolean }> {
+      if (!key || ttlMs === null || ttlMs === undefined) {
+        return { value: await run(), cacheHit: false };
+      }
+      const cached = store.get(key);
+      if (cached) return { value: cached.value as T, cacheHit: true };
+      const existing = inflight.get(key);
+      if (existing) return { value: await (existing as Promise<T>), cacheHit: false };
+      const pending = run().then((value) => {
+        store.set(key, value, ttlMs);
+        return value;
+      }).finally(() => {
+        inflight.delete(key);
+      });
+      inflight.set(key, pending);
+      return { value: await pending, cacheHit: false };
+    },
+  };
+}
+
+const rpcScope = createCacheScope();
 
 export function getRpcCache(): RpcCacheStore {
-  return store;
+  return rpcScope.get();
 }
 
 export function setRpcCache(next: RpcCacheStore | null): void {
-  store = next ?? new MemoryRpcCache();
+  rpcScope.set(next);
 }
 
 export function resetRpcCache(): void {
-  store.clear();
-  inflight.clear();
+  rpcScope.reset();
 }
 
 export function cacheKeyFor(method: string, args: readonly unknown[]): string {
@@ -80,24 +121,10 @@ export function cacheKeyFor(method: string, args: readonly unknown[]): string {
   })}`;
 }
 
-export async function withCacheAndInflight<T>(
+export function withCacheAndInflight<T>(
   key: string | null,
   ttlMs: number | null,
   run: () => Promise<T>,
 ): Promise<{ value: T; cacheHit: boolean }> {
-  if (!key || ttlMs === null || ttlMs === undefined) {
-    return { value: await run(), cacheHit: false };
-  }
-  const cached = store.get(key);
-  if (cached) return { value: cached.value as T, cacheHit: true };
-  const existing = inflight.get(key);
-  if (existing) return { value: await (existing as Promise<T>), cacheHit: false };
-  const pending = run().then((value) => {
-    store.set(key, value, ttlMs);
-    return value;
-  }).finally(() => {
-    inflight.delete(key);
-  });
-  inflight.set(key, pending);
-  return { value: await pending, cacheHit: false };
+  return rpcScope.run(key, ttlMs, run);
 }

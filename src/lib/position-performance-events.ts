@@ -44,7 +44,7 @@ function transferAmount(type: unknown, info: { mint?: string; tokenAmount?: { am
 }
 
 /** Sum SPL / Token-2022 transfers that `match` includes; `null` if a token receipt is malformed. */
-export function sumTokenTransfers(
+function sumTokenTransfers(
   instructions: readonly HistoryInstruction[],
   mint: string,
   match: (info: { source?: string; destination?: string; authority?: string }) => "include" | "skip" | "malformed",
@@ -347,7 +347,7 @@ export function parseRaydiumEventsFromLogs(logMessages: readonly string[] | null
   return out;
 }
 
-export type AggregatedCashflows = {
+type AggregatedCashflows = {
   depositedA: bigint;
   depositedB: bigint;
   withdrawnPrincipalA: bigint;

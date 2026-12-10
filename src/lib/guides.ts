@@ -40,7 +40,7 @@ export type GuidePage = {
 };
 
 /** Pools-page snapshot behind the figures on the use-case pages (`/api/rwa-pairs` fetchedAt). */
-export const GUIDE_SNAPSHOT_LABEL = "24h window, pools-page snapshot of 14 November 2026, 12:16 UTC";
+const GUIDE_SNAPSHOT_LABEL = "24h window, pools-page snapshot of 14 November 2026, 12:16 UTC";
 
 export const GUIDE_RISK_LINE =
   "Liquidity providing can lose money. Fee APR and volume figures come from recent windows and change daily. Fees not guaranteed. Not investment advice.";

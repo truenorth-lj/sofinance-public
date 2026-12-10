@@ -84,7 +84,7 @@ function TvlFilter({ onChange }: { onChange: (minTvl: number | null) => void }) 
   </div>;
 }
 
-export type OpenRhcRequest = { pool: RhcPoolView };
+type OpenRhcRequest = { pool: RhcPoolView };
 
 /**
  * `/pools` pool list: Solana (Raydium; Orca / Meteora when their flags are on) and Robinhood Chain (Uniswap v4) in one

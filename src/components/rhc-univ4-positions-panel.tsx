@@ -35,7 +35,7 @@ const fmt = (raw: string | bigint, decimals = 18, digits = 6) => {
 };
 const short = shortAddress;
 
-export function ClosePreview({ ready }: { ready: Ready }) {
+function ClosePreview({ ready }: { ready: Ready }) {
   const pool = poolOf(ready.position)!;
   return <div className="mt-2 space-y-1 rounded-lg border border-white/12 p-2 text-xs text-cream/90" data-testid="close-preview">
     <p>You receive ≈ {fmt(ready.expected.amount0, pool.currency0.decimals)} {pool.currency0.symbol} + {fmt(ready.expected.amount1, pool.currency1.decimals)} {pool.currency1.symbol} (includes accrued pool fees)</p>

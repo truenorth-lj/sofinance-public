@@ -24,7 +24,7 @@ const TICKS_PER_UNIT_RATE = 10_000;
 
 export type TickCandle = { lowTick: number; highTick: number; weight: number };
 
-export type TickCandleOptions = {
+type TickCandleOptions = {
   decimalsA: number;
   decimalsB: number;
   feeRate: number;

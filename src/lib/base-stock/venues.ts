@@ -41,8 +41,6 @@ export function canonicalStockSymbol(symbol: string): string | null {
   return `${stem.toUpperCase()}c`;
 }
 
-export const STOCK_SYMBOL = /^[A-Z][A-Z0-9]{0,6}(?:\.[A-Z])?c$/;
-
 /**
  * Quote assets the list keeps. Search also returns meme-token pairs that happen to include the stock;
  * those are not the Aerodrome / Uniswap v4 stock markets this tool is for.

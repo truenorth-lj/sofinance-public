@@ -5,7 +5,7 @@ import type { HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import { poolsCopy } from "@/lib/pools-copy";
 import { publicPoolRows } from "@/lib/public-pools-table";
 
-export const PUBLIC_POOLS_SSR_ID = "public-pools-ssr";
+const PUBLIC_POOLS_SSR_ID = "public-pools-ssr";
 
 /**
  * Server-rendered pool table for crawlers and no-JS clients. Hidden after hydrate so the interactive list stays the

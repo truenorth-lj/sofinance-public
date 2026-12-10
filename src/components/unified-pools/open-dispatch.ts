@@ -16,7 +16,7 @@ export type OpenDispatchDeps = {
   descriptorFor?: (id: string) => (Pick<DexDescriptor, "capabilities" | "nativeCapabilities"> & Partial<Pick<DexDescriptor, "ui">>) | null;
 };
 
-export type PoolOpenDispatch = {
+type PoolOpenDispatch = {
   button: OpenHandler;
   deepLink: OpenHandler;
 };

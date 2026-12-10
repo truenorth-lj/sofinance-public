@@ -3,7 +3,7 @@ import type { TokenRef } from "@/lib/unified-positions/model";
 import type { DexMeta } from "./types";
 
 /** "0.5%(fixed)" from the shared swap slippage constant, so the preview cannot drift from the adapter. */
-export const FIXED_SWAP_SLIPPAGE_VALUE = `${(SLIPPAGE_BPS / 100).toFixed(1)}%(fixed)`;
+const FIXED_SWAP_SLIPPAGE_VALUE = `${(SLIPPAGE_BPS / 100).toFixed(1)}%(fixed)`;
 
 /** Preview row for a Jupiter swap at `SLIPPAGE_BPS`. Each DEX that uses that limit points its `addUi` here. */
 export const JUPITER_SWAP_SLIPPAGE_ROW = Object.freeze({

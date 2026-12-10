@@ -13,7 +13,7 @@ export const POSTHOG_RELAY_PATH = "/lumen";
 
 const DEFAULT_INGEST_HOST = "https://us.i.posthog.com";
 
-export type PosthogUpstream = { ingest: string; assets: string; ui: string };
+type PosthogUpstream = { ingest: string; assets: string; ui: string };
 
 /** Upstream PostHog hosts. `NEXT_PUBLIC_POSTHOG_HOST` may pick another region; default is US cloud. */
 export function posthogUpstream(host?: string): PosthogUpstream {

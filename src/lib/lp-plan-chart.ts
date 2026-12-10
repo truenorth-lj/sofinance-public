@@ -72,7 +72,7 @@ export function yTicksForScale(
   return kept;
 }
 
-export type ChartLabelInput = {
+type ChartLabelInput = {
   id: string;
   text: string;
   ax: number;
@@ -95,7 +95,7 @@ export type PlacedChartLabel = {
   leader: boolean;
 };
 
-export type ChartBounds = { x: number; y: number; w: number; h: number };
+type ChartBounds = { x: number; y: number; w: number; h: number };
 
 /**
  * Place labels near their anchors without overlapping. Nudges/stacks first;

@@ -29,12 +29,6 @@ export const LOCALE_LABEL: Record<Locale, string> = { en: "English", "zh-hans": 
 /** Short form of LOCALE_LABEL for the mobile header row, where the full name would push the Menu button off screen. */
 export const LOCALE_SHORT_LABEL: Record<Locale, string> = { en: "EN", "zh-hans": "中文" };
 
-/**
- * Amounts, USD, percentages and token quantities are formatted en-US in every locale (zh-Hans compact notation would
- * give 万/亿 instead of K/M). `src/lib/format` never reads the page locale; i18n-isolation.test.ts keeps it that way.
- */
-export const NUMBER_LOCALE = "en-US" as const;
-
 export function isLocale(value: unknown): value is Locale {
   return (LOCALES as readonly unknown[]).includes(value);
 }

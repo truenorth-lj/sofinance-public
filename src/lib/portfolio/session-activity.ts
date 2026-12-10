@@ -21,7 +21,7 @@ export type ActivityEntry = {
   seq: number;
 };
 
-export type ActivityInput = Omit<ActivityEntry, "at" | "seq">;
+type ActivityInput = Omit<ActivityEntry, "at" | "seq">;
 
 let entries: readonly ActivityEntry[] = [];
 let nextSeq = 0;

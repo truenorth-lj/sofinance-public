@@ -52,11 +52,11 @@ export type McpDispatchContext =
  * `public`: read-only tools over saved snapshots that need no wallet and no token on the remote server.
  * `token` (default): everything else keeps the wallet-bound bearer token.
  */
-export type ToolAccess = "public" | "token";
+type ToolAccess = "public" | "token";
 /** `position-read`: costly chain reads (account scans, signature history) with their own tighter per-IP limit. */
 type ToolRateClass = "standard" | "position-read";
 
-export const TOKEN_REQUIRED_MESSAGE = "Unauthorized: this tool needs a wallet-bound MCP token";
+const TOKEN_REQUIRED_MESSAGE = "Unauthorized: this tool needs a wallet-bound MCP token";
 
 type WalletBinding<Input> =
   | { mode: "none" }

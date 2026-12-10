@@ -151,7 +151,7 @@ function ReceiptCard({ c, receipt, tokenLabel }: { c: CompoundController; receip
 }
 
 /** The recovery page for a Raydium position (its records listed first), or for the whole wallet. */
-export function recoveryHref(positionMint: string | null | undefined): string {
+function recoveryHref(positionMint: string | null | undefined): string {
   return positionMint ? `${APP_ROUTES.portfolioRecovery}?position=${encodeURIComponent(positionKey(raydiumPositionSource.id, positionMint))}` : APP_ROUTES.portfolioRecovery;
 }
 

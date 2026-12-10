@@ -5,9 +5,9 @@
  */
 import type { Connection } from "@solana/web3.js";
 
-export const REBROADCAST_INTERVAL_MS = 400;
+const REBROADCAST_INTERVAL_MS = 400;
 /** Bound the HTTP request; the client keeps polling status after this. */
-export const REBROADCAST_BUDGET_MS = 12_000;
+const REBROADCAST_BUDGET_MS = 12_000;
 
 export const FIRST_SEND_OPTIONS = {
   skipPreflight: false, preflightCommitment: "confirmed" as const, maxRetries: 0,

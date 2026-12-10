@@ -17,9 +17,9 @@ const REVALIDATE_SECONDS = 30 * 60;
 const LIMIT = 1_000;
 const TIMEOUT_MS = 5_000;
 
-export type HourlyClosePoint = { time: number; close: number };
+type HourlyClosePoint = { time: number; close: number };
 
-export type HourlyCloses = { closes: HourlyClosePoint[]; fetchedAt: string };
+type HourlyCloses = { closes: HourlyClosePoint[]; fetchedAt: string };
 
 const cache = new AsyncCache<HourlyCloses>({ ttlMs: REVALIDATE_SECONDS * 1_000, failureTtlMs: 15_000 });
 

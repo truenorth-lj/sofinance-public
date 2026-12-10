@@ -7,10 +7,10 @@ import {
 } from "@/lib/tx-pipeline";
 import { safeLocalStorage } from "@/lib/safe-storage";
 
-export type TxPipelineStatus = "idle" | TxStage | "success" | "failed";
+type TxPipelineStatus = "idle" | TxStage | "success" | "failed";
 /** Where a multi-step run is: `of` is known once a step has been prepared (the route reports it). */
-export type TxStepProgress = { step: number; of?: number };
-export type TxPipelineState = {
+type TxStepProgress = { step: number; of?: number };
+type TxPipelineState = {
   status: TxPipelineStatus; signature?: string; error?: string; kind?: TxFailureKind | "landed"; retryable?: boolean;
   /** "expiring": seconds until the voided request's blockhash should have expired (an estimate for the countdown). */
   secondsLeft?: number;
@@ -25,7 +25,7 @@ export type TxPipelineState = {
  * The next step is prepared only after the previous one is confirmed on Solana (a later step reads what the earlier one
  * created, at "confirmed"). `progress` reads "step n of m" from a prepared step, for plain messages.
  */
-export type TxStepPlan<Input, Prepared> = {
+type TxStepPlan<Input, Prepared> = {
   next: (sent: RunTxResult<Prepared>, earlier: readonly RunTxResult<Prepared>[]) => Input | null;
   progress?: (prepared: Prepared) => TxStepProgress;
 };
@@ -33,13 +33,13 @@ export type TxStepPlan<Input, Prepared> = {
 type PlanRun<Input, Prepared> = TxStepPlan<Input, Prepared> & { input: Input; index: number; of?: number; earlier: RunTxResult<Prepared>[] };
 
 /** More steps than any plan has: stop rather than loop on a route that never says "done". */
-export const MAX_TX_PLAN_STEPS = 8;
+const MAX_TX_PLAN_STEPS = 8;
 
 const stepName = (index: number, of?: number) => of && of > 1 ? `step ${index} of ${of}` : `step ${index}`;
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Plain words for a step that is not the last and did not confirm: the next step was not started. */
-export function unconfirmedStepMessage(index: number, of: number | undefined, status: Exclude<TxChainStatus, "confirmed">): string {
+function unconfirmedStepMessage(index: number, of: number | undefined, status: Exclude<TxChainStatus, "confirmed">): string {
   const step = capital(stepName(index, of));
   const next = `${stepName(index + 1, of)} was not started`;
   if (status === "failed") return `${step} failed on Solana, so ${next}. Nothing changed except the network fee.`;
@@ -48,7 +48,7 @@ export function unconfirmedStepMessage(index: number, of: number | undefined, st
 }
 
 /** A later step that could not be prepared, signed or sent: say which steps are already on Solana. */
-export function laterStepFailureMessage(index: number, of: number | undefined, cause: string): string {
+function laterStepFailureMessage(index: number, of: number | undefined, cause: string): string {
   const done = index - 1 === 1 ? "Step 1" : `Steps 1–${index - 1}`;
   return `${done}${of ? ` of ${of}` : ""} ${index - 1 === 1 ? "is" : "are"} confirmed on Solana, but ${stepName(index, of)} did not go through: ${cause}`;
 }
@@ -245,7 +245,7 @@ export function useTxPipeline<Input, Prepared extends PreparedTx>(adapter: TxAda
  * Per-step send / confirm timing in the browser console, for local multi-step tests: dev builds only (`next dev`), never
  * in a production build (PM, PR10). No env flag of our own: Next.js sets NODE_ENV.
  */
-export const logStepTimingEnabled = () => process.env.NODE_ENV === "development";
+const logStepTimingEnabled = () => process.env.NODE_ENV === "development";
 
 /** One console line per step: `sendMs` = prepare → wallet/relay returned a signature, `confirmMs` = sent → confirmed. */
 export function logStepTiming(entry: { phase: string; step: number; of?: number; via?: "wallet" | "relay"; signature: string; sendMs?: number; confirmMs?: number }) {

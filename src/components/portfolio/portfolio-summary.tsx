@@ -9,7 +9,7 @@ import type { PortfolioTotals } from "@/lib/portfolio/figures";
 import type { PortfolioPosition } from "@/lib/portfolio/model";
 
 /** History too large cannot be fixed by refreshing; other store errors might. */
-export const HISTORY_REFRESH_UNHELPFUL = new Set(["POSITION_HISTORY_TOO_LARGE"]);
+const HISTORY_REFRESH_UNHELPFUL = new Set(["POSITION_HISTORY_TOO_LARGE"]);
 
 /** Status-line words for fee history. `null` when no row reported a history status. */
 export function portfolioHistoryStatusCopy(rows: readonly PortfolioPosition[]): { text: string; checkedAt: string | null } | null {

@@ -5,8 +5,8 @@
  */
 export const SIM_EXPIRED_CAUSE = "The transaction's recent blockhash expired before your wallet was asked, so nothing was sent.";
 export const SIM_SLIPPAGE_CAUSE = "The price moved more than your slippage allows since the quote, so nothing was sent.";
-export const SIM_NO_SOL_CAUSE = "Your wallet does not have enough SOL for this transaction's fees and account rent, so nothing was sent.";
-export const SIM_NO_TOKENS_CAUSE = "Your wallet does not have enough of the input token for this amount, so nothing was sent.";
+const SIM_NO_SOL_CAUSE = "Your wallet does not have enough SOL for this transaction's fees and account rent, so nothing was sent.";
+const SIM_NO_TOKENS_CAUSE = "Your wallet does not have enough of the input token for this amount, so nothing was sent.";
 
 export function plainSimulationCause(err: unknown, logs: readonly string[] | null | undefined): string {
   const errText = typeof err === "string" ? err : JSON.stringify(err ?? null);

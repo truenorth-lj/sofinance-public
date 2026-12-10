@@ -10,7 +10,7 @@ import { parsePriceInput, ticksFromPriceBand } from "./price-band";
 import { estimateRangeApr, type RangeAprEstimate, type RangeAprInputs } from "./range-apr";
 import type { PoolRangeAprPayload } from "./types";
 
-export type RangeSelection = { preset: OpenRangePreset; minPrice: string; maxPrice: string };
+type RangeSelection = { preset: OpenRangePreset; minPrice: string; maxPrice: string };
 export type TickRange = { tickLower: number; tickUpper: number };
 
 export type SelectionEstimate =

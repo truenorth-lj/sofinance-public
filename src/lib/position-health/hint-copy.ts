@@ -4,7 +4,7 @@ import type { Locale } from "@/i18n/config";
 import { formatSigFigs } from "./format-price";
 
 /** Locales the hint speaks. The public site routes `en` and `zh-hans`. */
-export type HintLocale = Locale;
+type HintLocale = Locale;
 
 type HintPhrases = typeof en.positionHealth;
 
@@ -61,7 +61,7 @@ export function rebalanceLabel(locale: HintLocale): string {
   return phrases(locale).rebalance;
 }
 
-export function viewAlternativeLabel(locale: HintLocale): string {
+function viewAlternativeLabel(locale: HintLocale): string {
   return phrases(locale).viewAlternative;
 }
 

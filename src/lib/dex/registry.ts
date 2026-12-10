@@ -123,7 +123,7 @@ export type DailyTvlStats = {
 export type DailyTvlRecord = { stats: DailyTvlStats; issues: string[] };
 
 /** Client-safe lookups over descriptors only. */
-export type DexDescriptorRegistry = {
+type DexDescriptorRegistry = {
   readonly descriptors: readonly DexDescriptor[];
   /** Accepts canonical ids and one-release legacy aliases. */
   descriptorFor(id: string): DexDescriptor | null;

@@ -46,7 +46,7 @@ export function isOrcaPositionsEnabled(target: DeployTarget = deployTarget()): b
  * Byreal read-only positions in MCP `positions_list` / `position_get_performance` / `position_get_range_status`, the same
  * three reads and the same targets as Orca's: OFF in production until LJ turns the MCP position reads on for the new venues.
  */
-export const BYREAL_POSITIONS_ENABLED: Readonly<Record<DeployTarget, boolean>> = Object.freeze({
+const BYREAL_POSITIONS_ENABLED: Readonly<Record<DeployTarget, boolean>> = Object.freeze({
   production: false,
   preview: true,
   development: true,

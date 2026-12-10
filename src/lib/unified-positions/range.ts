@@ -6,7 +6,7 @@
 const USD_STABLES = new Set(["USDC", "USDT", "PYUSD", "USDE", "USDG", "DAI", "USDS", "USD1", "FDUSD"]);
 export const isUsdStable = (symbol: string | null | undefined) => Boolean(symbol && USD_STABLES.has(symbol.trim().toUpperCase()));
 
-export type TickRangeInput = {
+type TickRangeInput = {
   tickLower: number; tickUpper: number;
   token0: { symbol: string; decimals: number }; token1: { symbol: string; decimals: number };
   /** StablePair hook pool (two versions of one asset). */

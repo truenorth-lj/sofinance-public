@@ -79,7 +79,7 @@ export async function buildByrealAdd(deps: ByrealOpenDeps, positionMint: string,
   return { transaction: encode(built.transaction), lastValidBlockHeight: latest.lastValidBlockHeight, createdTokenAccounts: created };
 }
 
-export type ByrealWithdrawBuilt = BuiltStep & { full: boolean; bps: number; rentRefundLamports: bigint; createdTokenAccounts: NewTokenAccount[] };
+type ByrealWithdrawBuilt = BuiltStep & { full: boolean; bps: number; rentRefundLamports: bigint; createdTokenAccounts: NewTokenAccount[] };
 
 export async function buildByrealWithdraw(deps: ByrealOpenDeps, positionMint: string, owner: string, request: WithdrawRequest): Promise<ByrealWithdrawBuilt> {
   if (request.output !== "pool-tokens") throw new DexUnsupportedError("Byreal withdrawals pay out the pool's two tokens only.");

@@ -41,8 +41,8 @@ import { byrealClmmDescriptor } from "./descriptor";
  * burns the NFT and closes that mint, so the extra rent comes back with the position.
  * The NFT account adds ImmutableOwner: 165 + the account-type byte + 4.
  */
-export const BYREAL_NFT_MINT_LEN = 460;
-export const BYREAL_NFT_ACCOUNT_LEN = 170;
+const BYREAL_NFT_MINT_LEN = 460;
+const BYREAL_NFT_ACCOUNT_LEN = 170;
 
 export type ByrealOpenDeps = {
   connection: Connection;
@@ -59,7 +59,7 @@ export type ByrealPoolSnapshot = {
   tokenProgram1: string;
 };
 
-export type ByrealDepositPlan = {
+type ByrealDepositPlan = {
   pool: ByrealPoolSnapshot;
   tickLower: number;
   tickUpper: number;
@@ -80,7 +80,7 @@ export type ByrealDepositPlan = {
   tickGrowthBytes: number;
 };
 
-export function byrealListedPool(poolId: string): ByrealAllowlistedPool {
+function byrealListedPool(poolId: string): ByrealAllowlistedPool {
   const spec = BYREAL_ALLOWLISTED_POOLS.find((pool) => pool.poolAddress === poolId);
   if (!spec) throw new DexError("UNSUPPORTED", "That pool is not available on Byreal in SoFinance.");
   return spec;
@@ -242,7 +242,7 @@ export function poolTokenAccounts(pool: ByrealPoolSnapshot, owner: PublicKey) {
   };
 }
 
-export async function byrealPositionRent(connection: Connection): Promise<bigint> {
+async function byrealPositionRent(connection: Connection): Promise<bigint> {
   const [position, mint, nft] = await Promise.all([
     connection.getMinimumBalanceForRentExemption(BYREAL_PERSONAL_POSITION_LEN, "confirmed"),
     connection.getMinimumBalanceForRentExemption(BYREAL_NFT_MINT_LEN, "confirmed"),
@@ -251,7 +251,7 @@ export async function byrealPositionRent(connection: Connection): Promise<bigint
   return BigInt(position + mint + nft);
 }
 
-export type ByrealOpenRent = {
+type ByrealOpenRent = {
   positionLamports: bigint;
   tokenAccounts: NewTokenAccount[];
   tokenAccountLamports: bigint;
@@ -393,7 +393,7 @@ function setupInstructions(plan: ByrealDepositPlan, state: WalletState, owner: s
   ];
 }
 
-export type ByrealSetupBuilt = BuiltStep & { rent: ByrealOpenRent };
+type ByrealSetupBuilt = BuiltStep & { rent: ByrealOpenRent };
 
 export async function buildByrealSetup(deps: ByrealOpenDeps, plan: ByrealDepositPlan, owner: string, positionMint: string): Promise<ByrealSetupBuilt> {
   const { connection } = deps;
@@ -457,7 +457,7 @@ export async function readOwnedByrealPosition(connection: Connection, positionMi
   return { position: decoded, positionAddress: position, positionTokenAccount: nftAccount, nftProgram, lamports: BigInt(positionInfo.lamports), slot: context.slot };
 }
 
-export function assertEmptyByrealPosition(position: ByrealPersonalPosition) {
+function assertEmptyByrealPosition(position: ByrealPersonalPosition) {
   if (position.liquidity !== 0n || position.tokenFeesOwed0 !== 0n || position.tokenFeesOwed1 !== 0n) {
     throw new DexError("INVALID_REQUEST", "That Byreal position already holds liquidity, so it is not a half-finished open.");
   }

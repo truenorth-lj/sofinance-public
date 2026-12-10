@@ -23,7 +23,7 @@ function Sparkline({ values, className }: { values: readonly number[]; className
   </svg>;
 }
 
-export function StockTile({ label, value, sparkline, change, changeTone: tone = "flat", aside, note, testId }: {
+function StockTile({ label, value, sparkline, change, changeTone: tone = "flat", aside, note, testId }: {
   label: string;
   value: string;
   sparkline?: readonly number[];
@@ -49,7 +49,7 @@ export function StockTile({ label, value, sparkline, change, changeTone: tone = 
   </div>;
 }
 
-export function StockTotalRow({ priceUsd, feeUsd, totalUsd }: { priceUsd: number | null; feeUsd: number | null; totalUsd: number | null }) {
+function StockTotalRow({ priceUsd, feeUsd, totalUsd }: { priceUsd: number | null; feeUsd: number | null; totalUsd: number | null }) {
   return <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 rounded-xl border border-white/10 px-5 py-4" data-testid="stock-total">
     <span className="whitespace-nowrap text-[13px] tracking-[0.02em] text-smoke">Total since deposit</span>
     <span className="whitespace-nowrap text-[13px] tabular-nums tracking-[0.02em]">
@@ -97,7 +97,7 @@ export function StockPerformanceTiles({ stock, pairLabel, showHeader = true, sho
   </section>;
 }
 
-export function StockFootnote() {
+function StockFootnote() {
   return <p className="text-[11px] leading-relaxed text-smoke" data-testid="stock-footnote">
     24h is rolling token-price change, not a US market session. USD at current prices.
     Collected plus unclaimed fees; do not add them to position value. Missing entry prices and dependent totals show —.

@@ -36,9 +36,7 @@ export const LANDED_BACKGROUND_POLL_INTERVAL_MS = 5_000;
 /** The longest the user can be held in "Checking Solana…" (plus one final ≤10 s request). */
 export const LANDED_DEADLINE_MS = 120_000;
 /** Each `/api/tx-landed` request is abandoned after this (the server's own budget is 8 s). */
-export const LANDED_REQUEST_TIMEOUT_MS = 10_000;
-/** What the checking toast promises: deadline plus the final request, rounded to what people read. */
-export const LANDED_MAX_WAIT_COPY = "about 2 minutes";
+const LANDED_REQUEST_TIMEOUT_MS = 10_000;
 
 const toBase64 = (bytes: Uint8Array) => {
   let binary = "";

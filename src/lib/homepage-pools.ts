@@ -59,7 +59,7 @@ export function buildHomepagePools(input: {
 }
 
 /** `/pools`'s default view: no filters, "Hide duplicate pools" on, sorted by Est. APR · 7d (high to low). */
-export const RWA_PAIRS_DEFAULT_SELECT = { filters: DEFAULT_FILTERS, hideDuplicates: true, sort: DEFAULT_SORT } as const;
+const RWA_PAIRS_DEFAULT_SELECT = { filters: DEFAULT_FILTERS, hideDuplicates: true, sort: DEFAULT_SORT } as const;
 
 /** The homepage's selection: `/pools`' default view with the homepage TVL floor as its TVL filter. */
 const HOMEPAGE_SELECT = {
@@ -81,7 +81,7 @@ export function rwaPairsDefaultOrder<T extends UnifiedPool>(pools: readonly T[],
 }
 
 /** True when the lookup has a finite 7-day APR for this pool (0 counts; missing does not). */
-export const hasFiniteApr7d = (pool: UnifiedPool, apr7d: Apr7dLookup): boolean => {
+const hasFiniteApr7d = (pool: UnifiedPool, apr7d: Apr7dLookup): boolean => {
   const value = apr7d(pool);
   return typeof value === "number" && Number.isFinite(value);
 };
@@ -166,4 +166,4 @@ export function toHomepagePoolsSnapshot(input: {
 }
 
 /** The `/pools` APR formatter: "—" when missing, "<0.01%" for a real but tiny APR, otherwise two decimals. */
-export { formatAprPct, exactAprTitle } from "@/lib/apr-labels/format-apr";
+export { formatAprPct } from "@/lib/apr-labels/format-apr";

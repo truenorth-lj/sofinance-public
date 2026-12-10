@@ -28,7 +28,7 @@ export function preserveExtraSignatures(
   return signed;
 }
 
-export function requiredSignerCount(transaction: VersionedTransaction): number {
+function requiredSignerCount(transaction: VersionedTransaction): number {
   return transaction.message.header.numRequiredSignatures;
 }
 

@@ -13,12 +13,12 @@ import type { HistoryFetchMetric } from "./position-performance-history";
 import type { PositionHistoryEvent, PositionPerformanceResult, PositionPricingSource } from "./position-performance";
 import type { PositionPricingReport } from "./position-performance-report";
 
-export const DEFAULT_MAX_SIGNATURES = 100;
+const DEFAULT_MAX_SIGNATURES = 100;
 
 /** Shared deadline for a performance read (accounts + history + pricing + metadata). */
 export const PERFORMANCE_READ_TIMEOUT_MS = 50_000;
 /** Hard cap on getSignaturesForAddress / history window size. */
-export const MAX_PERFORMANCE_SIGNATURES = 500;
+const MAX_PERFORMANCE_SIGNATURES = 500;
 
 export function capMaxSignatures(maxSignatures?: number, fallback = DEFAULT_MAX_SIGNATURES): number {
   return Math.min(Math.max(1, maxSignatures ?? fallback), MAX_PERFORMANCE_SIGNATURES);
@@ -195,7 +195,7 @@ export async function resolveSymbols(input: {
 }
 
 /** Null the same eight return/APR fields when history is incomplete. Mutates in place. */
-export function blankIncompleteMetrics(metrics: PositionPerformanceMetrics, tokenNative: TokenNativeMetrics): void {
+function blankIncompleteMetrics(metrics: PositionPerformanceMetrics, tokenNative: TokenNativeMetrics): void {
   metrics.pnlUsd = null;
   metrics.holdingPeriodReturnPct = null;
   metrics.annualizedReturnPct = null;
@@ -208,7 +208,7 @@ export function blankIncompleteMetrics(metrics: PositionPerformanceMetrics, toke
   }
 }
 
-export type AssembledIdentity = {
+type AssembledIdentity = {
   wallet: string | null;
   ownsNft: boolean | null;
   positionMint: string;

@@ -6,7 +6,6 @@ export { formatSignedChangePct as formatChangePct } from "@/lib/format/pct";
 
 export const STOCK_NOTICE_TEXT = "Not available to US persons or restricted regions. Tokens are issued by third parties.";
 
-export const LAMPORTS_PER_SOL = 1_000_000_000;
 export function formatSol(lamports: number | string | bigint): string {
   return `${formatAmount(String(lamports), 9, 6)} SOL`;
 }

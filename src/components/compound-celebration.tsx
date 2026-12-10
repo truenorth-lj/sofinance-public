@@ -26,7 +26,7 @@ type Feedback = { phase: string; signature: string } | null;
  * One play: `id` changes on every play (a new play while one runs restarts it); `logos` are already preloaded.
  * The coins pop out of the burst's `originRef` (the popup's Done, or the row's Compound button).
  */
-export type CelebrationPlay = { id: number; seed: number; logos: string[]; origin?: Point | null } | null;
+type CelebrationPlay = { id: number; seed: number; logos: string[]; origin?: Point | null } | null;
 
 const coinCount = () => (typeof window !== "undefined" && window.innerWidth < 640 ? COIN_COUNT.narrow : COIN_COUNT.wide);
 const centre = (rect: { left: number; top: number; width: number; height: number }): Point =>

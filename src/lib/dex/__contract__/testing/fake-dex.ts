@@ -121,7 +121,7 @@ export function fakeSolanaAdapter(): DexAdapter {
   };
 }
 
-export function fakeEvmAdapter(): DexAdapter {
+function fakeEvmAdapter(): DexAdapter {
   const position: UnifiedPosition = {
     key: "uniswap-v4-rhc:42", source: "uniswap-v4-rhc", chain: "robinhood-chain", nativeId: "42", poolId: `0x${"1".repeat(64)}`,
     tokenA: { id: "0xa", symbol: "A", decimals: 18 }, tokenB: { id: "0xb", symbol: "B", decimals: 6 },

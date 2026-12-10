@@ -11,7 +11,7 @@ import type { PositionSourceId, UnifiedPosition } from "@/lib/unified-positions/
  * except the sources the page already reads another way (`exclude`, today the inline Raydium scan). The panel renders
  * these rows, their header and details only from the unified shape and the descriptor; it never checks a DEX id.
  */
-export type RegistryPositions = {
+type RegistryPositions = {
   /** DEXes this deployment serves for the wallet (a 404 drops a DEX). */
   sourceIds: readonly PositionSourceId[];
   /** Display names of served DEXes being re-read (a rescan or a new wallet after one served). Never named before a DEX

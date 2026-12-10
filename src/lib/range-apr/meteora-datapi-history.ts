@@ -17,13 +17,13 @@ import type { RawCandle } from "./gecko-candles";
 import { feeTotals, invertCandles, type DailyFeePoint, type FeeTotals, type PoolHistory, type PoolHistorySource } from "./pool-history";
 import { fetchJsonOnce } from "./upstream-http";
 
-export { feeTotals, invertCandles, type DailyFeePoint, type FeeTotals, type PoolHistory, type PoolHistorySource };
+export { feeTotals, invertCandles, type PoolHistorySource };
 
 /** One OHLCV call covers at most this much (datapi caps 1h candles at ~4 days). */
 export const DATAPI_HOURLY_SPAN_SECONDS = 84 * 3600;
 const DATAPI_TIMEOUT_MS = 5_000;
 
-export type MeteoraDatapiFailure = "datapi-429" | "datapi-timeout";
+type MeteoraDatapiFailure = "datapi-429" | "datapi-timeout";
 
 /** A rate limit or timeout: the caller skips the pool (no retry, no fallback). */
 export class MeteoraDatapiError extends Error {
@@ -107,7 +107,7 @@ export function datapiFeeCrossCheck(totals: FeeTotals, baseFeeRate: number, prot
   return notes;
 }
 
-export type MeteoraDatapiHistoryOptions = {
+type MeteoraDatapiHistoryOptions = {
   mintX: string;
   mintY: string;
   /** Pool creation time: the empty days datapi returns before it are not averaged in. */

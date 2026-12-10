@@ -10,7 +10,7 @@ import { guideBySlug, type GuideBlock, type GuideInlineLink, type GuideKind, typ
  * Copy rules (glossary.md): 收取交易手续费, never 赚/收益; 手续费不保证 is the one allowed 保证; numbers, tickers and
  * product names exactly as in English. `related` links only to translated pages, (the risks page is translated since B2).
  */
-export type ZhHansGuide = GuidePage & { locale: "zh-hans"; sourceSlug: string; sourceUpdated: string };
+type ZhHansGuide = GuidePage & { locale: "zh-hans"; sourceSlug: string; sourceUpdated: string };
 
 const p = (text: string): GuideBlock => ({ kind: "p", text });
 const ul = (...items: string[]): GuideBlock => ({ kind: "ul", items });

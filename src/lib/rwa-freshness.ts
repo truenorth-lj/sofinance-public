@@ -15,7 +15,7 @@ export const RWA_REFRESH_CRON = "15 */4 * * *";
  * label (`aprSnapshotDelayed`). (It was 30 minutes while the cron ran every 15 minutes.)
  */
 export const APR_SNAPSHOT_MAX_AGE_MS = 26 * 3_600_000;
-/** Clearer name for the same 26h "Data delayed" threshold. */
+/** Clearer name for the same 26h "Data delayed" threshold. @alias */
 export const APR_SNAPSHOT_DELAYED_AFTER_MS = APR_SNAPSHOT_MAX_AGE_MS;
 
 /**
@@ -28,6 +28,7 @@ export const APR_7D_SNAPSHOT_MAX_AGE_MS = 48 * 3_600_000;
  * The refresh may compute an estimate from earlier saved price history (when today's candle fetch failed, e.g.
  * GeckoTerminal 429) while that history is at most this old. Same 48h as the 7d display limit, so an estimate
  * built from saved history never outlives the data it came from (see `aprSnapshotExpired`).
+ * @alias
  */
 export const SAVED_PRICE_HISTORY_MAX_AGE_MS = APR_7D_SNAPSHOT_MAX_AGE_MS;
 
@@ -35,6 +36,7 @@ export const SAVED_PRICE_HISTORY_MAX_AGE_MS = APR_7D_SNAPSHOT_MAX_AGE_MS;
  * `/api/rwa-pairs` (Postgres store) marks the published pool list (and so the 24h column) stale after this. The
  * list is published by the same daily refresh, so it is current all day. Unchanged by the 48h 7d rule.
  * Write-side guards inside one refresh run keep their own 30-minute windows.
+ * @alias
  */
 export const RWA_PAIRS_STALE_MS = APR_SNAPSHOT_DELAYED_AFTER_MS;
 

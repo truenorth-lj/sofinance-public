@@ -79,7 +79,7 @@ export async function fetchRhcMarketBatch(input: {
 }
 
 /** `fetch`: new OHLCV; `roll`: no trades since the saved history, roll it to today; `reuse`: keep the saved one. */
-export type RhcProfileAction = "fetch" | "roll" | "reuse";
+type RhcProfileAction = "fetch" | "roll" | "reuse";
 type Plan = { action: RhcProfileAction; cached: StoredProfile | null };
 
 function usableProfile(spec: Univ4AllowlistedPool, cached: StoredProfile | null | undefined): StoredProfile | null {
@@ -229,8 +229,8 @@ function missingInputs(summary: Univ4PoolSummary): string | null {
 /** `deferred`: RHC pools the run's queue did not reach (oldest-first: they go first next run). */
 export type RhcAprRunStats = { fetched: number; rolledForward: number; reused: number; deferred: number; failedFetches: number; stateRpcRequests: number };
 /** saved: estimate saved; degraded / failed: saved without a fresh estimate; throttled: 429, nothing saved. */
-export type RhcPoolOutcome = "saved" | "degraded" | "failed" | "throttled";
-export type RhcRun = {
+type RhcPoolOutcome = "saved" | "degraded" | "failed" | "throttled";
+type RhcRun = {
   /** Every allowlisted pool with when its APR was last refreshed or attempted (null = never): the queue key. */
   pools: { spec: Univ4AllowlistedPool; poolId: string; refreshedAt: string | null }[];
   refreshPool: (spec: Univ4AllowlistedPool) => Promise<RhcPoolOutcome>;

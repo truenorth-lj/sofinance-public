@@ -17,7 +17,7 @@ const REALIZED_FEE_APR_SERIES_ASSUMPTIONS = [
   "Compounded fees count as new principal from the compound time onward.",
 ].join(" ");
 
-export type RealizedFeeAprKind = "event" | "evaluation";
+type RealizedFeeAprKind = "event" | "evaluation";
 
 export type RealizedFeeAprPoint = {
   time: number;
@@ -33,7 +33,7 @@ export type RealizedFeeAprSeries = {
   points: RealizedFeeAprPoint[];
 };
 
-export type RealizedHistoryItem = {
+type RealizedHistoryItem = {
   blockTime: number | null;
   events: PositionCashflowEvent[];
 };

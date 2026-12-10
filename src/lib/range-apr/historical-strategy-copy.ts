@@ -3,9 +3,9 @@
  * None of these strings use backtest, earn, yield, APY or guaranteed.
  */
 
-export type HistoricalCopyLocale = "en" | "zh-hans";
+type HistoricalCopyLocale = "en" | "zh-hans";
 
-export type HistoricalStrategyCopy = {
+type HistoricalStrategyCopy = {
   label: string;
   explain: string;
   windowLabel: (days: string) => string;

@@ -15,9 +15,9 @@ import { dexDescriptorProblems } from "../registry";
 import { feeRuleBps, isDexId, type DexDescriptor, type FeePolicy } from "../types";
 
 /** Solana's packet limit for one serialized transaction. */
-export const SOLANA_MAX_TX_BYTES = 1232;
+const SOLANA_MAX_TX_BYTES = 1232;
 /** Highest compute-unit limit a transaction may request. */
-export const SOLANA_MAX_COMPUTE_UNITS = 1_400_000;
+const SOLANA_MAX_COMPUTE_UNITS = 1_400_000;
 
 /** True when any operation of the policy charges a platform fee. */
 export function feePolicyCharges(policy: FeePolicy): boolean {
@@ -256,7 +256,7 @@ export function thrownErrorProblems(error: unknown): string[] {
 }
 
 /** Hosts the suite forbids during reads (GeckoTerminal quota is reserved for the pool scan). */
-export const FORBIDDEN_READ_HOSTS: readonly RegExp[] = Object.freeze([/(^|\.)geckoterminal\.com$/i]);
+const FORBIDDEN_READ_HOSTS: readonly RegExp[] = Object.freeze([/(^|\.)geckoterminal\.com$/i]);
 
 export function forbiddenFetchProblems(urls: readonly string[]): string[] {
   return urls.flatMap((url) => {

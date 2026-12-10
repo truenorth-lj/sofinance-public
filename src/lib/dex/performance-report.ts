@@ -8,7 +8,7 @@ import type { PositionPerformance } from "./adapter";
  * adapter whose reader returns the common performance result (Meteora, Orca): it carries every report field, so it
  * is passed as is and only these fields are copied.
  */
-export function uiPerformanceReport(report: PositionPerformanceReport): PositionPerformanceReport {
+function uiPerformanceReport(report: PositionPerformanceReport): PositionPerformanceReport {
   return {
     positionMint: report.positionMint, poolId: report.poolId, mintA: report.mintA, mintB: report.mintB,
     decimalsA: report.decimalsA, decimalsB: report.decimalsB, tickLower: report.tickLower, tickUpper: report.tickUpper,
@@ -22,7 +22,7 @@ export function uiPerformanceReport(report: PositionPerformanceReport): Position
 }
 
 /** The server reader's report: the UI report plus the full metrics the summary fields come from. */
-export type ServerPerformanceReport = PositionPerformanceReport & {
+type ServerPerformanceReport = PositionPerformanceReport & {
   metrics: PositionPerformanceReport["metrics"] & { withdrawnPrincipalUsd: number | null; feesCollectedUsd: number | null };
 };
 

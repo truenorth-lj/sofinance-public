@@ -49,9 +49,9 @@ export const SOL_HSOL_CLMM_POOL_ID = "51V5bAPGaz3vj4SiJeoLGNzAQNxGr4Vps8gSBKmSZx
 export const CBBTC_WBTC_CLMM_POOL_ID = "8GuXrPq6deS1ZzNXYmBjVZ5P48cAmKGrhhpdAn2FURPC";
 
 /** How a curated (non-FOOx/FOO) pair is labelled on the row. */
-export type AllowlistWrapKind = "stable" | "same-asset" | "lst";
+type AllowlistWrapKind = "stable" | "same-asset" | "lst";
 
-export type AllowlistedPoolSpec = {
+type AllowlistedPoolSpec = {
   poolAddress: string;
   mintA: string;
   mintB: string;

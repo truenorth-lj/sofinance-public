@@ -91,7 +91,7 @@ type Signed = { signature: `0x${string}`; permit: PermitJson };
 type Sent = { kind: "approve" | "execute"; hash: string; status: "pending" | "success" | "reverted" | "timeout"; positionId?: string | null };
 type ExecResult = Extract<OpenFlowResult, { state: "ready" | "confirm_again" }>;
 
-export function TxStatus({ sent }: { sent: Sent }) {
+function TxStatus({ sent }: { sent: Sent }) {
   const copy = OPEN_COPY[useLocale()].rhc;
   const label = copy.txLabel(sent.kind);
   const status = copy.txStatus(sent.status);
@@ -103,13 +103,13 @@ export function TxStatus({ sent }: { sent: Sent }) {
 }
 
 /** Receipt poll cadence (tests pass a short one). */
-export type ReceiptPoll = { intervalMs?: number; timeoutMs?: number };
+type ReceiptPoll = { intervalMs?: number; timeoutMs?: number };
 
 /**
  * Connect MetaMask (or the first EIP-6963 wallet), switch/add Robinhood Chain 4663, and return the account. The default
  * for a standalone panel; inside the app the panel is given the shared nav session's `connect` (`useEvmWalletConnection`).
  */
-export async function connectRhcWallet(): Promise<RhcWallet> {
+async function connectRhcWallet(): Promise<RhcWallet> {
   const [first] = await discoverEvmWallets();
   if (!first) throw new WalletRequestError("no-account", "No EVM wallet found. Install MetaMask to continue.");
   const address = await connectEvmWallet(first.provider);

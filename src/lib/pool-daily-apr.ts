@@ -44,7 +44,7 @@ export type PoolDailyAprResult = {
   degraded?: string;
 };
 
-export type FetchPoolDailyAprOptions = {
+type FetchPoolDailyAprOptions = {
   fetcher?: typeof fetch;
   nowSeconds?: number;
   bypassCache?: boolean;

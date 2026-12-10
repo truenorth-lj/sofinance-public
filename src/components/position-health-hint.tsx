@@ -11,7 +11,7 @@ import {
   suggestionBasisHint,
 } from "@/lib/position-health/hint-copy";
 
-export type PositionHealthHintProps = {
+type PositionHealthHintProps = {
   finding: HealthFinding;
   /** Optional display callback. The portfolio does not pass one, so nothing here sends a transaction. */
   onAction?: () => void;

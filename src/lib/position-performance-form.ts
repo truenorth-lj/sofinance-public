@@ -1,6 +1,6 @@
-export type WalletFieldIntent = "auto" | "manual" | "url";
+type WalletFieldIntent = "auto" | "manual" | "url";
 
-export type WalletFieldState = {
+type WalletFieldState = {
   value: string;
   intent: WalletFieldIntent;
 };

@@ -9,9 +9,9 @@ import { plainSimulationCause } from "./cause";
  * must fail here, not in the wallet). `unavailable` means we could not ask Solana (429, timeout), not that the
  * transaction is bad.
  */
-export type PreWalletSimulation = { ok: true; unitsConsumed?: number } | { ok: false; cause: string } | { ok: null; unavailable: true };
+type PreWalletSimulation = { ok: true; unitsConsumed?: number } | { ok: false; cause: string } | { ok: null; unavailable: true };
 
-export const PRE_WALLET_SIM_TIMEOUT_MS = 8_000;
+const PRE_WALLET_SIM_TIMEOUT_MS = 8_000;
 
 /** Empty env on purpose: the pool then resolves to public mainnet only, whatever paid providers the server has. */
 export const publicConnection = () => rpcConnection({}, { env: {}, retry: null });

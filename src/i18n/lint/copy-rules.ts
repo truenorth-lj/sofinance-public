@@ -21,7 +21,7 @@ const TAIWAN_TERMS = /網路|网路|资讯|帐户|程式|支援|透过|品质|�
 /** ICU arguments that would format with the page locale. Pass numbers and dates pre-formatted from src/lib/format. */
 const LOCALE_FORMATTED_ARGUMENT = /\{\s*[\w.]+\s*,\s*(?:number|date|time)\b/;
 
-export type CopyViolation = { rule: string; match: string };
+type CopyViolation = { rule: string; match: string };
 
 function first(pattern: RegExp, text: string) {
   return pattern.exec(text)?.[0];

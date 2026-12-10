@@ -16,7 +16,7 @@ export type SolBudgetSlice = {
   ataRents: readonly { address: string; lamports: number }[];
 };
 
-export type SolBudgetTotals = {
+type SolBudgetTotals = {
   harvestRentLamports: number;
   feeLamports: number;
   ataRentLamports: number;

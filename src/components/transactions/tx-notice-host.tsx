@@ -18,7 +18,7 @@ function NoticeIcon({ state }: { state: TxNotice["state"] }) {
 }
 
 /** Re-attach saved signatures after a reload so they settle (and get cleared) instead of lingering. */
-export function useResumeTxAttempts(wallet: string | undefined) {
+function useResumeTxAttempts(wallet: string | undefined) {
   useEffect(() => {
     if (!wallet || typeof window === "undefined") return;
     for (const attempt of loadTxAttempts(safeLocalStorage(), wallet)) {

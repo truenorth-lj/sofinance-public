@@ -10,7 +10,7 @@ import {
   orcaPositionTokenAccount, type OrcaModifyLiquidityAccounts,
 } from "@sofinance/engine/protocols/orca/instructions";
 import { orcaAmountsForLiquidityRoundUp, orcaLiquidityForAmounts } from "@sofinance/engine/protocols/orca/liquidity";
-import { decodeOrcaPosition, isOrcaPositionAccount, ORCA_MAX_TICK, ORCA_MIN_TICK, orcaAmountsForLiquidity, orcaRangeSide, type OrcaPosition } from "@sofinance/engine/protocols/orca/position";
+import { decodeOrcaPosition, isOrcaPositionAccount, ORCA_MAX_TICK, ORCA_MIN_TICK, orcaRangeSide, type OrcaPosition } from "@sofinance/engine/protocols/orca/position";
 import { MIN_SOL_LAMPORTS, SLIPPAGE_BPS } from "@sofinance/engine/ids";
 import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
 import { swapRouteInstructions } from "@sofinance/engine/swap/instructions";
@@ -69,9 +69,9 @@ export type OrcaPoolState = {
   slot: number;
 };
 
-export type OrcaSide = "a" | "b";
+type OrcaSide = "a" | "b";
 
-export type OrcaOpenPlan = {
+type OrcaOpenPlan = {
   pool: OrcaPoolState;
   tickLower: number;
   tickUpper: number;
@@ -90,7 +90,7 @@ export type OrcaOpenPlan = {
  * the Token-2022 NFT mint with MintCloseAuthority (165 + 1 + 36 = 202) and its Token-2022 ATA with ImmutableOwner
  * (165 + 1 + 4 = 170). All three are closed (rent back) by `close_position_with_token_extensions`.
  */
-export const ORCA_POSITION_ACCOUNT_SIZES = Object.freeze({ position: 216, mint: 202, tokenAccount: 170 });
+const ORCA_POSITION_ACCOUNT_SIZES = Object.freeze({ position: 216, mint: 202, tokenAccount: 170 });
 
 const listedPool = (poolId: string): OrcaAllowlistedPool | null => ORCA_ALLOWLISTED_POOLS.find((pool) => pool.poolAddress === poolId) ?? null;
 
@@ -124,7 +124,7 @@ export async function readOrcaPool(deps: Pick<OrcaOpenDeps, "connection">, poolI
 }
 
 /** Lowest / highest initializable tick on this pool's spacing. */
-export function orcaTickBounds(tickSpacing: number) {
+function orcaTickBounds(tickSpacing: number) {
   return { min: Math.ceil(ORCA_MIN_TICK / tickSpacing) * tickSpacing, max: Math.floor(ORCA_MAX_TICK / tickSpacing) * tickSpacing };
 }
 
@@ -177,7 +177,7 @@ function inputProgramFor(pool: OrcaPoolState, inputMint: string) {
   return TOKEN_PROGRAM_ID.toBase58(); // USDC
 }
 
-export function assertOrcaDepositInput(input: OpenRequest["input"], pool: OrcaPoolState, slippageBps: number) {
+function assertOrcaDepositInput(input: OpenRequest["input"], pool: OrcaPoolState, slippageBps: number) {
   const { token } = input;
   if (![pool.whirlpool.tokenMintA, pool.whirlpool.tokenMintB, ...SOLANA_DEPOSIT_EXTRA_INPUTS.map((item) => item.id)].includes(token)) {
     throw new DexError("INPUT_TOKEN_UNSUPPORTED", "This token can't be used for this Orca position. Use SOL, USDC, USDT or one of the pool's two tokens.");
@@ -243,7 +243,7 @@ export async function orcaPositionRent(connection: Connection): Promise<bigint> 
   return positionRent + mintRent + accountRent;
 }
 
-export type OrcaOpenRent = { positionLamports: bigint; tokenAccounts: NewTokenAccount[]; tokenAccountLamports: bigint; totalLamports: bigint };
+type OrcaOpenRent = { positionLamports: bigint; tokenAccounts: NewTokenAccount[]; tokenAccountLamports: bigint; totalLamports: bigint };
 
 export function poolTokenAccounts(pool: OrcaPoolState, owner: PublicKey) {
   return {
@@ -278,7 +278,7 @@ export const orcaOpenSolParts = (rentLamports: bigint, swapAccountsLamports: big
   rentLamports, networkFeeLamports: OPEN_NETWORK_FEE_LAMPORTS, swapAccountsLamports, reserveLamports: BigInt(MIN_SOL_LAMPORTS),
 });
 
-export type OrcaWalletState = {
+type OrcaWalletState = {
   walletLamports: bigint;
   ataA: PublicKey; ataB: PublicKey; inputAta: PublicKey;
   ataAExists: boolean; ataBExists: boolean;
@@ -394,7 +394,7 @@ export async function compileOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan,
   throw lastError;
 }
 
-export type OrcaSetupBuilt = BuiltStep & { rent: OrcaOpenRent };
+type OrcaSetupBuilt = BuiltStep & { rent: OrcaOpenRent };
 
 /** 1/2: the wallet's own ATAs + open_position_with_token_extensions, simulated; 2/2 is drafted first so rent is never paid for a dead end. */
 export async function buildOrcaSetup(deps: OrcaOpenDeps, plan: OrcaOpenPlan, owner: string, positionMint: string): Promise<OrcaSetupBuilt> {
@@ -538,4 +538,3 @@ export function orcaQuotedRange(pool: OrcaPoolState, tickLower: number, tickUppe
   };
 }
 
-export { orcaAmountsForLiquidity };

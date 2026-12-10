@@ -69,7 +69,7 @@ export type RowCompoundSlot = {
 };
 
 /** The popup a row opened: which row and which button. */
-export type RowPopup = { key: string; tool: RowTool; open: boolean };
+type RowPopup = { key: string; tool: RowTool; open: boolean };
 
 /**
  * The row actions bar (phone: under the card, Compound on its own line above the others). One line on desktop: the

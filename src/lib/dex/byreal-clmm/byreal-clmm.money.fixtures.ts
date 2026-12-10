@@ -35,11 +35,11 @@ export const FEE_WALLET = seeded(52);
 export const NEW_POSITION_MINT = seeded(53);
 export const HELD_MINT = seeded(54);
 export const STRANGER = seeded(55);
-export const BLOCKHASH = seeded(56);
-export const OWNER_LAMPORTS = 2_000_000_000n;
-export const OWNER_SPCX_RAW = 1_000_000_000_000n;
-export const OWNER_SPCXX_RAW = 1_000_000_000_000n;
-export const OWNER_STABLE_RAW = 1_000_000_000_000n;
+const BLOCKHASH = seeded(56);
+const OWNER_LAMPORTS = 2_000_000_000n;
+const OWNER_SPCX_RAW = 1_000_000_000_000n;
+const OWNER_SPCXX_RAW = 1_000_000_000_000n;
+const OWNER_STABLE_RAW = 1_000_000_000_000n;
 export const DEPOSIT_RAW = "1000000";
 /** Entirely above the live tick (46057): the position holds SPCX only, so a deposit of SPCX is not swapped. */
 export const HELD_RANGE = { tickLower: 46_100, tickUpper: 46_200 } as const;
@@ -48,16 +48,15 @@ export const INSIDE_RANGE = { tickLower: 46_000, tickUpper: 46_120 } as const;
 /** Entirely below the live tick: the position holds SPCXx only. */
 export const BELOW_RANGE = { tickLower: 45_900, tickUpper: 46_040 } as const;
 export const BELOW_MINT = seeded(57);
-export const HELD_LIQUIDITY = 50_000_000_000n;
+const HELD_LIQUIDITY = 50_000_000_000n;
 export const HELD_FEES = { a: 1_500n, b: 9_000n } as const;
-export const rentFor = (size: number) => (128 + size) * 5_080;
+const rentFor = (size: number) => (128 + size) * 5_080;
 const SLOT = 390_000_000;
 const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 
 const POOL_BYTES = Buffer.from(readFileSync(fileURLToPath(new URL("../../../../packages/engine/src/protocols/byreal/fixtures/spcx-pool.b64", import.meta.url)), "utf8").trim(), "base64");
 const POOL_STATE = decodeByrealPool(POOL_BYTES);
 export const POOL_SQRT_X64 = POOL_STATE.sqrtPriceX64;
-export const POOL_TICK = POOL_STATE.tickCurrent;
 const JUPITER_PROGRAM = JUPITER_PROGRAM_ID.toBase58();
 const SWAP_TAG = "e517cb977ae3ad2a";
 const TOKEN_2022_MINTS = new Set<string>([SPCX, SPCXX]);
@@ -66,7 +65,7 @@ const programFor = (mint: string) => (TOKEN_2022_MINTS.has(mint) ? TOKEN_2022_PR
 type Account = AccountInfo<Buffer>;
 const account = (owner: string, data: Buffer, lamports = 1_000_000): Account => ({ owner: new PublicKey(owner), data, lamports, executable: false, rentEpoch: 0 });
 
-export const ata = (mint: string, owner: string, program = TOKEN_PROGRAM_ID) => getAssociatedTokenAddressSync(new PublicKey(mint), new PublicKey(owner), true, program).toBase58();
+const ata = (mint: string, owner: string, program = TOKEN_PROGRAM_ID) => getAssociatedTokenAddressSync(new PublicKey(mint), new PublicKey(owner), true, program).toBase58();
 
 function mintAccount(decimals: number, program = TOKEN_2022_PROGRAM_ID): Account {
   const data = Buffer.alloc(82);
@@ -75,7 +74,7 @@ function mintAccount(decimals: number, program = TOKEN_2022_PROGRAM_ID): Account
   return account(program.toBase58(), data, rentFor(82));
 }
 
-export function tokenAccount(mint: string, owner: string, amount: bigint, program = TOKEN_PROGRAM_ID, size = 165): Account {
+function tokenAccount(mint: string, owner: string, amount: bigint, program = TOKEN_PROGRAM_ID, size = 165): Account {
   const data = Buffer.alloc(size);
   AccountLayout.encode({
     mint: new PublicKey(mint), owner: new PublicKey(owner), amount, delegateOption: 0, delegate: PublicKey.default, state: 1,
@@ -94,7 +93,7 @@ function readU128(data: Buffer, offset: number) {
 }
 
 /** Personal position: bump, nft mint, pool, ticks, liquidity, then fee-owed slots. Rewards stay zero. */
-export function positionAccount(pool: string, mint: string, lower: number, upper: number, liquidity = 0n, fees = { a: 0n, b: 0n }): Account {
+function positionAccount(pool: string, mint: string, lower: number, upper: number, liquidity = 0n, fees = { a: 0n, b: 0n }): Account {
   const data = Buffer.alloc(BYREAL_PERSONAL_POSITION_LEN);
   Buffer.from(BYREAL_POSITION_DISCRIMINATOR).copy(data, 0);
   new PublicKey(mint).toBuffer().copy(data, 9);
@@ -111,7 +110,7 @@ export function positionAccount(pool: string, mint: string, lower: number, upper
  * A dynamic tick array holding the given initialised ticks (liquidity gross 1, fee growth outside 0, so a position over them
  * accrues no fees beyond what it has settled). `outside` overrides one tick's fee growth outside.
  */
-export function dynTickArray(start: number, ticks: number[], outside: Record<number, { a: bigint; b: bigint }> = {}): Buffer {
+function dynTickArray(start: number, ticks: number[], outside: Record<number, { a: bigint; b: bigint }> = {}): Buffer {
   const data = Buffer.alloc(BYREAL_DYN_TICK_ARRAY_TICKS_AT + ticks.length * BYREAL_TICK_STATE_LEN);
   Buffer.from(BYREAL_DYN_TICK_ARRAY_DISCRIMINATOR).copy(data, 0);
   new PublicKey(POOL).toBuffer().copy(data, 8);

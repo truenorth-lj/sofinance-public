@@ -30,8 +30,8 @@ const ROW = "flex items-start justify-between gap-3";
 /** Price impact (fraction) from which the summary row turns warning-coloured; over 1% is refused outright. */
 const HIGH_IMPACT = 0.005;
 
-export const DEPOSIT_COPY = "A one-time deposit opens the token account in your wallet. You get it back if you close that account later.";
-export const SOL_LOW_COPY = (need: string, have: string) =>
+const DEPOSIT_COPY = "A one-time deposit opens the token account in your wallet. You get it back if you close that account later.";
+const SOL_LOW_COPY = (need: string, have: string) =>
   `Not enough SOL: this purchase needs about ${need} for the deposit and network fee, and your wallet has ${have}. Add SOL and try again.`;
 
 type QuoteState = { key: string; value?: SpotSwapQuoteResult; error?: string; refused?: boolean;

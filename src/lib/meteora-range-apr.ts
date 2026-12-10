@@ -24,7 +24,7 @@ import type { PoolRangeAprPayload, RangeAprPresetId } from "./range-apr/types";
 export const METEORA_RANGE_APR_LABEL = "Estimated fee APR";
 
 /** Where the volume and hourly price history came from (wording only). */
-export type MeteoraHistoryLabel = "GeckoTerminal" | "Meteora";
+type MeteoraHistoryLabel = "GeckoTerminal" | "Meteora";
 
 const meteoraRangeAprAssumptions = (history: MeteoraHistoryLabel) => [
   `Estimate, not a prediction. Uses the last ${VOLUME_WINDOW_DAYS} complete UTC days of pool volume (${history}, current day excluded) against the pool's liquidity right now (on-chain Meteora DLMM bin arrays).`,
@@ -144,7 +144,7 @@ export function assembleMeteoraRangeApr(
   };
 }
 
-export type FetchMeteoraRangeAprOptions = Omit<FetchPoolRangeAprOptions, "connection"> & {
+type FetchMeteoraRangeAprOptions = Omit<FetchPoolRangeAprOptions, "connection"> & {
   connection?: Connection;
   /** A scan-found pool (not allowlisted): the id, X/Y mints and bin step it must match. */
   spec?: MeteoraPoolSpec;

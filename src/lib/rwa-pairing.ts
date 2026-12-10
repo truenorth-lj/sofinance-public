@@ -139,7 +139,7 @@ export function qualifyRwaMint(hints: MintHints): RwaQualificationSource | null 
 }
 
 
-export type WrapPairShape = {
+type WrapPairShape = {
   matched: true;
   baseSymbol: string;
   wrappedSymbol: string;

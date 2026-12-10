@@ -6,13 +6,13 @@ import { TxNotSentError, type PreparedTx, type TxAdapter } from "@/lib/tx-pipeli
 import { RELAY_DEADLINE_MS, selectionKey, type Preflight } from "../selected/selected-preview-model";
 import { decodePreparedTransaction } from "./shared";
 
-export type AddInput = {
+type AddInput = {
   selection: PositionSelection; amount: string; rawAmount: bigint; floorBps: number; toleranceBps: number;
   relayStore: JupiterRelayStore;
 };
 type AddPrepareResponse = Preflight & { unsignedTransaction: string; sendPermit?: string; landedPermit?: string; blockhash: string; lastValidBlockHeight: number;
   startingLiquidity: string; startingBalances: SelectedPositionState["balances"] };
-export type AddPrepared = PreparedTx & { preflight: AddPrepareResponse };
+type AddPrepared = PreparedTx & { preflight: AddPrepareResponse };
 
 /**
  * Add liquidity to an existing Raydium CLMM position. Prepare runs the server's full

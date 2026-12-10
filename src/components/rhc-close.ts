@@ -21,7 +21,7 @@ type CloseSent = RhcCloseSent;
 
 export const poolOf = (p: RhcPositionView) => UNIV4_RHC_ALLOWLISTED_POOLS.find(x => x.poolId.toLowerCase() === p.poolId?.toLowerCase()) ?? null;
 
-export async function postExit<T>(body: unknown): Promise<T> {
+async function postExit<T>(body: unknown): Promise<T> {
   const response = await fetch("/api/rhc-univ4-exit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const json = await response.json().catch(() => null) as (T & { state?: string }) | { error?: string } | null;
   if (json && "state" in json && json.state) return json as T;

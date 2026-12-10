@@ -48,7 +48,7 @@ export const MAX_EXTENSION_WIDTH_FACTOR = 3;
 /** Pad past the market price when a band is stretched to it, in tick spacings (the open form's cover-both micro pad). */
 const MARKET_PAD_STEPS = 2;
 
-export type FitSpec = { decimalsA: number; decimalsB: number; tickSpacing: number; maxUnits?: number | null };
+type FitSpec = { decimalsA: number; decimalsB: number; tickSpacing: number; maxUnits?: number | null };
 
 /**
  * Fit one candidate to the market price and the venue's width cap (pure).

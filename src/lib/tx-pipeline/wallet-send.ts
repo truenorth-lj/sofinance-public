@@ -65,7 +65,7 @@ const toBase64 = (bytes: Uint8Array) => {
  * (`WALLET_PRIORITY_FEE_CEILING_LAMPORTS`). A step the wallet sends itself never reaches it: the fee it adds is shown
  * and approved in the wallet, and covered by the 0.01 SOL minimum reserve.
  */
-export const WALLET_PRIORITY_FEE_TOO_HIGH = `Your wallet raised the network fee above ${Number(WALLET_PRIORITY_FEE_CEILING_LAMPORTS) / 1e9} SOL, so nothing was sent. Lower the priority fee in your wallet and try again.`;
+const WALLET_PRIORITY_FEE_TOO_HIGH = `Your wallet raised the network fee above ${Number(WALLET_PRIORITY_FEE_CEILING_LAMPORTS) / 1e9} SOL, so nothing was sent. Lower the priority fee in your wallet and try again.`;
 function assertWalletPriorityFee(prepared: VersionedTransaction, walletSigned: VersionedTransaction) {
   try {
     walletPriorityFeeAllowance(prepared, walletSigned);
@@ -75,7 +75,7 @@ function assertWalletPriorityFee(prepared: VersionedTransaction, walletSigned: V
 }
 
 /** A wallet/connector saying it cannot signAndSend at all (nothing was prompted or signed). */
-export function isUnsupportedFeatureError(error: unknown): boolean {
+function isUnsupportedFeatureError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
   return /signAndSendTransaction/i.test(message) && /(does not support|not supported|unsupported|not implemented|method not found)/i.test(message);
 }

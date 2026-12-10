@@ -29,7 +29,7 @@ import { pairRegistryTokens, type RegistryToken } from "./token-registry";
 export const SOLANA_WRAPPED_TICKER_ISSUER = "solana:wrapped-ticker";
 export const SOLANA_PLAIN_TICKER_ISSUER = "solana:plain-ticker";
 
-export type SolanaRegistryToken = RegistryToken & {
+type SolanaRegistryToken = RegistryToken & {
   chain: "solana";
   /** Set on the wrapped-ticker reading. */
   wrapKind: WrapKind | null;
@@ -37,7 +37,7 @@ export type SolanaRegistryToken = RegistryToken & {
   jupiterTags: readonly string[];
 };
 
-export type SolanaMintInput = MintHints & { address: string };
+type SolanaMintInput = MintHints & { address: string };
 
 /** Registry entries for one Raydium mint; none when it is not verified as an RWA token. */
 export function solanaRegistryEntries(mint: SolanaMintInput): SolanaRegistryToken[] {

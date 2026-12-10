@@ -8,7 +8,7 @@ import type { CustomRange, RangeBand, RangeSuggestion } from "./types";
 /** US-session closes required before a band is published. A 7-day window keeps about one session per weekday. */
 export const MIN_SESSION_CLOSES = 20;
 
-export const COVERAGE_PRESETS = [
+const COVERAGE_PRESETS = [
   { id: "tight", name: "Tight", fraction: 0.5 },
   { id: "standard", name: "Standard", fraction: 0.8 },
   { id: "wide", name: "Wide", fraction: 0.95 },
@@ -19,7 +19,7 @@ export function inRangeLabel(share: number, window: HistoryWindow): string {
   return `In range ${Math.round(share * 100)}% of the past ${days} days`;
 }
 
-export type SuggestInput = {
+type SuggestInput = {
   candles: readonly HourlyClose[];
   window: HistoryWindow;
   nowSeconds: number;

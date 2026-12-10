@@ -71,7 +71,7 @@ export function trackPositionSignature(key: string, signature: string) {
   emit();
 }
 
-export type PositionOpLock = { busy: boolean; cancelPending: boolean };
+type PositionOpLock = { busy: boolean; cancelPending: boolean };
 const FREE = "0:0";
 
 /** The shared lock for one position, for every panel (survives tab switches: the state is not the panel's). */

@@ -21,7 +21,7 @@ import { usePoolsCopy } from "@/lib/use-pools-copy";
 
 export const money = formatPoolUsd;
 /** Missing APR is "—"; a real but tiny APR is "<0.01%" (never a misleading "0.00%"). */
-export const pct = formatAprPct2dp;
+const pct = formatAprPct2dp;
 
 export const APR7D_SHORT = "Est. APR · 7d";
 /**
@@ -164,7 +164,7 @@ const pairWithBreak = (label: string) => {
   return slash < 0 ? label : <><span className="max-md:inline-block">{label.slice(0, slash + 1)}</span><span className="max-md:inline-block">{label.slice(slash + 1)}</span></>;
 };
 
-export type PoolColumn = { key: SortKey; label: string; short?: string; help?: string; numeric?: boolean; wide?: boolean };
+type PoolColumn = { key: SortKey; label: string; short?: string; help?: string; numeric?: boolean; wide?: boolean };
 
 /** The list columns in one locale (English: the labels as before). */
 export function poolColumns(copy: PoolsCopy): PoolColumn[] {
@@ -179,7 +179,6 @@ export function poolColumns(copy: PoolsCopy): PoolColumn[] {
   ];
 }
 
-export const COLUMNS: PoolColumn[] = poolColumns(POOLS_COPY.en);
 /** Cell classes below 768px: tighter padding; `wide` columns hidden. From 768px up the classes are unchanged. */
 const narrow = "max-md:px-1.5";
 const wideOnly = "max-md:hidden";
@@ -192,7 +191,7 @@ const wideOnly = "max-md:hidden";
  * Est. APR · 7d and an icon-only Open are shown, so the table fits the screen with no horizontal scroll.
  */
 /** One list row on `/pools` and the homepage "All pools" table. */
-export function PoolTableRow({ pool, apr, action, icons, highlight = false, detailHref }: {
+function PoolTableRow({ pool, apr, action, icons, highlight = false, detailHref }: {
   pool: UnifiedPool; apr: Apr7dState | undefined; action: OpenAction; icons?: TokenIconMap; highlight?: boolean;
   /** When set, the pair name links to the public pool page. */
   detailHref?: string;

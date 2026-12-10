@@ -19,6 +19,7 @@ export const PLAN_OPEN_COST_BPS = 100;
  * swapped: the USDC deposit into the pool tokens on day 0, and the tokens back to USDC on close. The same 1% planning
  * assumption Raydium's open and close have always used, shared by every DEX so both are estimated one way; a DEX's own
  * platform fee is added on top.
+ * @alias
  */
 export const PLAN_SWAP_COST_BPS = PLAN_OPEN_COST_BPS;
 
@@ -31,7 +32,7 @@ export function planOpenCostPctLabel(bps: number = PLAN_OPEN_COST_BPS): string {
 export const PLAN_MIN_RELIABLE_SAMPLE_DAYS = MIN_APR_DATA_DAYS;
 
 /** Share of a trailing window's days that must hold data before that window can be picked as the best average. */
-export const PLAN_WINDOW_MIN_COVERAGE = 0.8;
+const PLAN_WINDOW_MIN_COVERAGE = 0.8;
 
 /**
  * Days of data a trailing window needs to count: `PLAN_MIN_RELIABLE_SAMPLE_DAYS`, and for a window of `windowDays` also
@@ -70,7 +71,7 @@ export function planEntryCost(capital: string, costBps: number = PLAN_OPEN_COST_
   return cap.mul(costBps).div(10_000).toFixed();
 }
 
-export type AprSample = { aprPct: number | null };
+type AprSample = { aprPct: number | null };
 
 export type PlanYieldPoint = {
   day: number;
@@ -116,7 +117,7 @@ export type PlanYieldComparison = {
   endGainPct: string;
 };
 
-export type PlanYieldInput = {
+type PlanYieldInput = {
   capital: string;
   days: number;
   aprPct: string;
@@ -144,7 +145,7 @@ export type PlanYieldInput = {
   growth?: "compound" | "simple";
 };
 
-export type PlanFeeCap = {
+type PlanFeeCap = {
   /** USD fees the pool's LPs (after the DEX's cut) took per day over the averaged window. */
   poolLpFeesPerDayUsd: string;
   /** Pool TVL in USD before your deposit; 0 when unknown, which caps at the pool's whole fee income. */

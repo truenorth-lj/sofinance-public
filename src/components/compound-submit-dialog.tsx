@@ -5,7 +5,7 @@ import { ArrowUpRight, CheckCircle2, CircleAlert, LoaderCircle } from "lucide-re
 import type { CompoundSubmitFeedback } from "./use-compound-controller";
 import { solscanTxUrl } from "@/lib/format/explorer";
 
-export function compoundSubmitCopy(feedback: CompoundSubmitFeedback, slow = false) {
+function compoundSubmitCopy(feedback: CompoundSubmitFeedback, slow = false) {
   switch (feedback.phase) {
     case "submitting": return { title: "Submitting…", detail: "Sending your signed compound transaction to Solana." };
     case "confirming": return { title: "Confirming…", detail: slow

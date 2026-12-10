@@ -47,9 +47,9 @@ export const TX_SIMULATE_REQUESTS_PER_IP_PER_MINUTE = 20;
 export const TX_SIMULATE_REQUESTS_PER_CHECK_PER_MINUTE = 4;
 export const TX_SIMULATE_REQUESTS_PER_WALLET_PER_MINUTE = 12;
 /** `/api/tx-expiry`: one voided prompt is polled every 4 s until its blockhash has expired (~1–2 min). */
-export const TX_EXPIRY_REQUESTS_PER_IP_PER_MINUTE = 30;
+const TX_EXPIRY_REQUESTS_PER_IP_PER_MINUTE = 30;
 export const TX_EXPIRY_REQUESTS_PER_CHECK_PER_MINUTE = 20;
-export const TX_EXPIRY_REQUESTS_PER_WALLET_PER_MINUTE = 30;
+const TX_EXPIRY_REQUESTS_PER_WALLET_PER_MINUTE = 30;
 const txSimulate = slidingWindowLimiter(TX_SIMULATE_REQUESTS_PER_IP_PER_MINUTE);
 const txSimulateCheck = slidingWindowLimiter(TX_SIMULATE_REQUESTS_PER_CHECK_PER_MINUTE);
 const txSimulateWallet = slidingWindowLimiter(TX_SIMULATE_REQUESTS_PER_WALLET_PER_MINUTE);

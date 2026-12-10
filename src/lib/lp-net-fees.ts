@@ -22,7 +22,7 @@ export function hasPublishedProtocolFees(protocolFeesUsd: number | null | undefi
   return nonNegative(protocolFeesUsd) !== null;
 }
 
-export type LpNetFeesInput = {
+type LpNetFeesInput = {
   feesUsd: number;
   /** Protocol's cut in USD, when the source publishes it (e.g. Meteora `protocol_fees`). */
   protocolFeesUsd?: number | null;
@@ -38,7 +38,7 @@ export type LpNetFeesInput = {
   lpFeeFraction?: number | null;
 };
 
-export type LpNetFees = {
+type LpNetFees = {
   feesUsd: number;
   /** False when the protocol split was unknown and `feesUsd` is still gross. */
   netted: boolean;

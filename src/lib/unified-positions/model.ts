@@ -9,7 +9,6 @@ export type ChainId = "solana" | "robinhood-chain";
 /** Canonical DEX id (`src/lib/dex/types.ts`) that DEX adapters emit. */
 export type PositionSourceId = "raydium-clmm" | "orca-whirlpool" | "meteora-dlmm" | "uniswap-v4-rhc" | "byreal-clmm";
 export type ToolId = "compound" | "performance" | "deposit" | "withdraw";
-export const TOOL_IDS: readonly ToolId[] = Object.freeze(["compound", "performance", "deposit", "withdraw"]);
 
 /** Stable, URL-safe key: `${source}:${nativeId}`. */
 export type PositionKey = `${PositionSourceId}:${string}`;
@@ -106,7 +105,7 @@ export const unsupported = (reason: string): Capability => Object.freeze({ suppo
 const SOURCE_IDS: readonly PositionSourceId[] = ["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "byreal-clmm"];
 
 /** Canonical position source: leftover alias keys resolve through `normalizeDexId`. */
-export function normalizePositionSource(source: string | null | undefined): PositionSourceId | null {
+function normalizePositionSource(source: string | null | undefined): PositionSourceId | null {
   if (!source) return null;
   const dex = normalizeDexId(source);
   if (dex && SOURCE_IDS.includes(dex)) return dex;

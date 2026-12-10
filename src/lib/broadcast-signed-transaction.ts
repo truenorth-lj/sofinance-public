@@ -30,7 +30,7 @@ export function isBroadcastExpiredError(error: unknown): error is BroadcastExpir
   return error instanceof BroadcastExpiredError;
 }
 
-export type BroadcastExpiry = {
+type BroadcastExpiry = {
   lastValidBlockHeight: number;
   /** If set, the transaction is also expired when `Date.now() >= expiresAt`. */
   expiresAt?: number;

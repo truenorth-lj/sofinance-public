@@ -27,7 +27,7 @@ import type { OpenRequest, StepContext, StepResult } from "./adapter";
 import type { DexDescriptor } from "./types";
 
 /** Hard cap so a prepare cannot spin past a Jupiter 429 wait with no UI error. */
-export const DEX_PREPARE_TIMEOUT_MS = 45_000;
+const DEX_PREPARE_TIMEOUT_MS = 45_000;
 
 /** `add` / `withdraw` / `claim` / `compound` act on an existing position (PR7–PR8 panels); `recovery` closes a half-made open. */
 export type DexStepOp = "open" | "recovery" | "add" | "withdraw" | "claim" | "compound";

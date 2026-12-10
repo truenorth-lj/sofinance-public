@@ -6,7 +6,7 @@
  * wallet does not hold this position, no investable asset so no selection can form, any read error) is
  * `pending: false` with no account, so the UI can say so instead of waiting forever.
  */
-export type NftAccountLookup = { account: string | undefined; pending: boolean };
+type NftAccountLookup = { account: string | undefined; pending: boolean };
 
 type LookupInput = {
   connected: boolean;

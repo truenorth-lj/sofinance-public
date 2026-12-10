@@ -250,7 +250,7 @@ function coverMicro(context: SameAssetPairContext): SameAssetBand {
  * 
  * Each strategy returns tight/standard/wide variants with different half-widths.
  */
-export function generateSameAssetPresets(
+function generateSameAssetPresets(
   context: SameAssetPairContext,
   strategy: CenteredStrategy,
 ): Record<SameAssetWidth, SameAssetBand> {

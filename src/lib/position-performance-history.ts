@@ -3,6 +3,7 @@ import type { Connection, ParsedTransactionWithMeta, PublicKey } from "@solana/w
 import { invokeWithPolicy } from "@sofinance/engine/rpc/connection";
 import { policyFor } from "@sofinance/engine/rpc/methods";
 import type { RpcProvider } from "@sofinance/engine/rpc/types";
+import type { HistoryRpcMetric } from "./position-history-rpc";
 
 export const HISTORY_BATCH_SIZE = 8;
 
@@ -23,7 +24,7 @@ export type HistorySignature = {
   err?: unknown;
 };
 
-export type ParsedHistoryTx = {
+type ParsedHistoryTx = {
   signature: string;
   blockTime: number | null;
   slot: number;
@@ -54,10 +55,10 @@ export type HistoryFetchMetric = {
   unattributedTxCount?: number;
   /** detailsMs is wall span per worker phase; accumulated parseMs can overlap it. */
   stages?: { claimMs: number; listingMs: number; detailsMs: number; parseMs: number; commitMs: number; releaseMs: number };
-  rpc?: import("./position-history-rpc").HistoryRpcMetric;
+  rpc?: HistoryRpcMetric;
 };
 
-export type HistoryServedBy = "default";
+type HistoryServedBy = "default";
 
 export type HistoryConnection = {
   getSignaturesForAddress: Connection["getSignaturesForAddress"];
@@ -75,7 +76,7 @@ export type FetchPositionHistoryOptions = {
   nowMs?: () => number;
 };
 
-export type PositionHistoryFetch = {
+type PositionHistoryFetch = {
   items: ParsedHistoryTx[];
   truncated: boolean;
   signatureCount: number;
@@ -118,7 +119,7 @@ function parsedMetaToHistory(
   };
 }
 
-export type FetchParsedOptions = {
+type FetchParsedOptions = {
   batchSize?: number;
   fallback?: HistoryConnection | null;
   primaryProvider?: HistoryServedBy;

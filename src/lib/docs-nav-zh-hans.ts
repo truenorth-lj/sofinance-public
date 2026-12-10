@@ -67,7 +67,7 @@ const ZH_HANS_GUIDE_ENGLISH_LABELS: Readonly<Record<string, string>> = {
 };
 
 /** `path` is the locale-free docs path (for the active pill); `href` is where the link goes in `locale`. */
-export type DocsNavEntry = { slug: DocsSlug; path: string; href: string; label: string };
+type DocsNavEntry = { slug: DocsSlug; path: string; href: string; label: string };
 
 /** The docs page's hero and metadata copy in `locale`: English when the page is not translated. */
 export function docsPageCopy(page: DocsPage, locale: Locale): DocsCopy {

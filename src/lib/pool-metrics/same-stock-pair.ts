@@ -13,7 +13,7 @@ import { isSameAssetPair, type RegistryToken } from "./token-registry";
 import { solanaStaticToken } from "./solana-registry";
 import rhcRegistry from "./rhc-tokens.json";
 
-export type SameStockPoolInput = {
+type SameStockPoolInput = {
   chain: "solana" | "robinhood" | string;
   mintA: string;
   mintB: string;

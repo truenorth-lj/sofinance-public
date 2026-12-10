@@ -7,19 +7,16 @@ export { dexDescriptors } from "./descriptor-registry";
 
 export { rangeAprRequestTarget, type RangeAprProtocol, type RangeAprOptions } from "./range-apr-client-policy";
 
-export { uiFor, openCapabilityFor, type UiForDeps } from "./ui";
+export { uiFor, openCapabilityFor } from "./ui";
 
 export type * from "./types";
-export { DEX_IDS, isDexId, normalizeDexId, feeRuleBps } from "./types";
 export type { DexAddUi } from "./types";
-export { addPositionRefLabel, depositInputTokens, FIXED_SWAP_SLIPPAGE_VALUE, JUPITER_SWAP_SLIPPAGE_ROW } from "./add-ui";
-export { SOLANA_SWAP_FEE_BPS } from "./fees";
-export type { DexDescriptorRegistry } from "./registry";
-export type { AddQuote, DepositMinimum, OpenQuote, OpenRangePreset, OpenRanges, PositionPerformance, RentQuote } from "./adapter";
-export { DEPOSIT_MINIMUM_UNAVAILABLE, DEPOSIT_TOO_SMALL_PREFIX, depositTooSmallMessage, minimumDisplay } from "./deposit-minimum";
+export { addPositionRefLabel, depositInputTokens, JUPITER_SWAP_SLIPPAGE_ROW } from "./add-ui";
+export type { AddQuote, OpenQuote, OpenRangePreset, OpenRanges, PositionPerformance, RentQuote } from "./adapter";
+export { DEPOSIT_MINIMUM_UNAVAILABLE, depositTooSmallMessage } from "./deposit-minimum";
 import type { AddQuote, OpenRanges } from "./adapter";
-export { openSolNeed, openSolPartsFromQuote, openSolShortfall, SOL_NEED_UNKNOWN_COPY, type OpenSolParts, type OpenSolPartsResult, type OpenSolQuote } from "./sol-need";
-export { addSolNeed, addMaxAllowanceLamports, maxNativeSolAddLamports, ADD_DEFAULT_ALLOWANCE_LAMPORTS, ADD_SIGNATURE_LAMPORTS } from "./add-sol-budget";
+export { openSolNeed, openSolPartsFromQuote, SOL_NEED_UNKNOWN_COPY } from "./sol-need";
+export { addMaxAllowanceLamports, maxNativeSolAddLamports } from "./add-sol-budget";
 
 /**
  * The preset ranges a pool can be opened with, worked out by the server from on-chain state (POST
@@ -39,8 +36,8 @@ export async function fetchOpenRanges(dexId: string, poolId: string, signal?: Ab
   }
   return body;
 }
-export { dexTxAdapter, DEX_PREPARE_TIMEOUT_MS, type DexPreparedStep, type DexStepInput, type DexStepOp } from "./tx-adapter";
-export { dexPositionLabel, dexPositionRangeText, fetchDexPerformance, fetchDexPositions, positionDescriptorsFor } from "./positions-client";
+export { dexTxAdapter, type DexPreparedStep, type DexStepInput, type DexStepOp } from "./tx-adapter";
+export { dexPositionLabel, fetchDexPerformance, fetchDexPositions, positionDescriptorsFor } from "./positions-client";
 
 /** The server refused this Add check with a plain reason a retry cannot change (e.g. an input token the DEX does not take). */
 export class AddCheckRefusedError extends Error {

@@ -4,7 +4,7 @@ import { CircleAlert, LoaderCircle, Sprout } from "lucide-react";
 import { formatUsd } from "@/lib/format/usd";
 
 /** What the Compound popup says before anything runs (LJ 11/14). */
-export const COMPOUND_EXPLAINER = "Adds this position's fees back into the same range.";
+const COMPOUND_EXPLAINER = "Adds this position's fees back into the same range.";
 
 /**
  * The Compound popup's confirm step: static facts only (the row's unclaimed fees; no new

@@ -21,9 +21,6 @@ export type PoolEconomics = {
   weekFeeApr: number | null;
 };
 
-/** @deprecated Former name, kept so existing imports keep compiling. Use `PoolEconomics`. */
-export type RaydiumPoolEconomics = PoolEconomics;
-
 function num(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string" && value.trim() !== "") {

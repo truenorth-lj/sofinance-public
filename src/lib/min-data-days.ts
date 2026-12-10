@@ -29,7 +29,7 @@ export function basedOnDataDaysLabel(days: number): string {
 }
 
 /** One UTC day of a pool's history: its USD volume and TVL, null when unknown. */
-export type PoolDataDay = { volumeUsd: number | null | undefined; tvlUsd: number | null | undefined };
+type PoolDataDay = { volumeUsd: number | null | undefined; tvlUsd: number | null | undefined };
 
 /**
  * Days of data: complete UTC days with both a volume figure and a TVL above zero (a day with no trades has no

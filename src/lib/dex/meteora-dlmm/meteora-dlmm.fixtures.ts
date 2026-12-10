@@ -30,7 +30,7 @@ type Capture = {
 export const capture: Capture = JSON.parse(readFileSync(new URL("../../../../packages/engine/src/fixtures/meteora-dlmm-rwa-t22.json", import.meta.url), "utf8"));
 export const TSLA_POOL = "8k2c9Kiavx5pbWc2dmzhL7vFp11sLgMcKFfSueq8haAh";
 export const SPCX_POOL = "5pw5tNUaZJpUCnYjZ1V3gd7XkLbrb4zA9pir4LFph2mj";
-export const tslaPair = decodeLbPair(Buffer.from(capture.pools[TSLA_POOL]!.data, "base64"));
+const tslaPair = decodeLbPair(Buffer.from(capture.pools[TSLA_POOL]!.data, "base64"));
 export const TSLA = tslaPair.tokenXMint;
 export const TSLAX = tslaPair.tokenYMint;
 
@@ -39,9 +39,9 @@ export const OWNER = seeded(1).toBase58();
 /** Synthetic fee wallet (not the real one); its input-mint ATA exists, as the policy assumes. */
 export const FEE_WALLET = seeded(2).toBase58();
 export const POSITION = seeded(3).toBase58();
-export const BLOCKHASH = seeded(4).toBase58();
-export const OWNER_LAMPORTS = 2_000_000_000n;
-export const OWNER_TSLA_RAW = 10_000_000n;
+const BLOCKHASH = seeded(4).toBase58();
+const OWNER_LAMPORTS = 2_000_000_000n;
+const OWNER_TSLA_RAW = 10_000_000n;
 export const DEPOSIT_RAW = "1000000";
 /** Mainnet rent rate at the capture (every `rentExemptMinimum` entry is (128 + size) × 5,080). */
 export const rentFor = (size: number) => (128 + size) * 5_080;

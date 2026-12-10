@@ -56,7 +56,7 @@ function StockRow({ row, rank, option, onBuy, showMcap }: { row: Row; rank: numb
  * The card frame shared by the homepage's three market cards: title, one-line subtitle, a pill, then the rows.
  * Corners nest from the card in: card 28px with 16px padding → rows panel 12px → rows 8px (the panel's 4px padding).
  */
-export function MarketCard({ testId, title, subtitle, pill, className, children }: {
+function MarketCard({ testId, title, subtitle, pill, className, children }: {
   testId: string; title: string; subtitle: string; pill: string; className?: string; children: ReactNode;
 }) {
   return <section data-testid={testId} className={cn("min-w-0 rounded-surface border border-white/12 bg-char p-4 [--radius-inset:0.75rem]", className)}>
@@ -72,18 +72,18 @@ export function MarketCard({ testId, title, subtitle, pill, className, children 
 }
 
 /** The rows' inset panel inside a `MarketCard`. */
-export const marketRowsPanel = "mt-3 rounded-inset border border-white/10 bg-black/20 p-1";
+const marketRowsPanel = "mt-3 rounded-inset border border-white/10 bg-black/20 p-1";
 /**
  * One row of a market card: the same height in every card, so cards side by side line up row for row. `min-h-16` sets
  * that height; the 8px padding leaves room for the tallest column (a stock's price + 24h change, 44px) inside it.
  */
-export const marketRow = "flex min-h-16 items-center gap-2 rounded-lg px-2 py-2 sm:gap-3 sm:px-3";
+const marketRow = "flex min-h-16 items-center gap-2 rounded-lg px-2 py-2 sm:gap-3 sm:px-3";
 
 /**
  * Loading state of a market card: five placeholder rows of the final row height, so the card (and everything below it)
  * keeps its size when the data arrives and the rows simply fill in where the placeholders were.
  */
-export function MarketRowsSkeleton({ label }: { label: string }) {
+function MarketRowsSkeleton({ label }: { label: string }) {
   const bar = "block rounded-full bg-white/[0.07]";
   return <ol className={marketRowsPanel} aria-busy="true" data-testid="market-rows-skeleton">
     <li className="sr-only" role="status">{label}</li>

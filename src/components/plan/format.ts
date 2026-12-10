@@ -43,7 +43,7 @@ export function formatSigned(value: string | number): string {
 }
 
 /** "+$3.12" / "−$0.73" / "$0.00" — a dollar gain or loss, always to the cent. */
-export function formatSignedUsd(value: string | number): string {
+function formatSignedUsd(value: string | number): string {
   const amount = new Decimal(value).toDecimalPlaces(2);
   if (amount.isZero()) return "$0.00";
   return `${amount.isNegative() ? MINUS : "+"}$${grouped(amount.abs(), 2, false)}`;
@@ -100,7 +100,7 @@ export const USD_UNIT: AmountUnit = { kind: "usd" };
 const assetPlaces = (abs: Decimal) => (abs.gte(100) ? 2 : abs.gte(1) ? 4 : 6);
 
 /** "10.0532" / "1,250.5" / "0.004213" — an asset amount without a sign, trailing zeros trimmed. */
-export function formatAssetAmount(value: string | number): string {
+function formatAssetAmount(value: string | number): string {
   const abs = new Decimal(value).abs();
   return grouped(abs, assetPlaces(abs), true);
 }

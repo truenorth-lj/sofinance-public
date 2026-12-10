@@ -2,9 +2,9 @@ import "@/lib/engine-host";
 import { uiPriceBPerAFromTick } from "@sofinance/engine/position-performance-math";
 import { NEAR_EDGE_RANGE_FRACTION } from "@/lib/near-edge-fraction";
 
-export type RangeSide = "below" | "inside" | "above";
+type RangeSide = "below" | "inside" | "above";
 
-export type PositionRangeStatus = {
+type PositionRangeStatus = {
   rangeSide: RangeSide;
   inRange: boolean;
   nearEdge: boolean;

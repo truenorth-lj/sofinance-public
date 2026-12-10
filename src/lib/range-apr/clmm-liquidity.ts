@@ -8,7 +8,7 @@
  *   inside  : a = L * (1/s - 1/sb),                        b = L * (s - sa)
  * Value in B-raw is a * s^2 + b (raw price = s^2), converted to USD with `usdPerRawB`.
  */
-export type PositionTokenAmountsPerLiquidity = { a: number; b: number };
+type PositionTokenAmountsPerLiquidity = { a: number; b: number };
 
 export function amountsPerLiquidity(sqrtCurrent: number, sqrtLower: number, sqrtUpper: number): PositionTokenAmountsPerLiquidity {
   if (!(sqrtLower > 0) || !(sqrtUpper > sqrtLower) || !(sqrtCurrent > 0)) {

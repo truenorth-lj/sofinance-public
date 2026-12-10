@@ -17,7 +17,7 @@ import { solanaDepositFeeHelp } from "@/lib/solana-fee-copy";
 type MintPair = { mintA?: string | null; mintB?: string | null };
 type FeeRuleLike = { kind: "none" } | { kind: "swap-input-bps" | "swap-output-bps" | "harvest-bps" | string; bps: number };
 
-export type OpenCopy = {
+type OpenCopy = {
   /** A server, quote, tx or range reason (English at its source), in this locale; unknown text passes through. */
   reason: (english: string) => string;
   chrome: { title: string; closeCreate: string; close: string; waitUntilSent: string; risks: string };
@@ -88,7 +88,7 @@ export type OpenCopy = {
 };
 
 /** Raydium (legacy) open: field help, verbatim from the modal. */
-export const RAYDIUM_FIELD_HELP: Readonly<Record<string, string>> = {
+const RAYDIUM_FIELD_HELP: Readonly<Record<string, string>> = {
   "Token A": "The conservative amount of token A available to open your LP position. The position may use less; any remaining tokens stay in your wallet.",
   "Token B": "The conservative amount of token B available to open your LP position. The position may use less; any remaining tokens stay in your wallet.",
   "Aligned range": "Your actual price range after alignment to the pool's supported ticks, expressed as token B per 1 token A.",

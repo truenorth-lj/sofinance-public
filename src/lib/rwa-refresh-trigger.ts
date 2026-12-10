@@ -13,9 +13,9 @@
 /** Exact `error` the route answers (HTTP 503) when refresh is switched off on that deployment. */
 export const RWA_REFRESH_DISABLED_ERROR = "Refresh is disabled";
 
-export type RwaRefreshMethod = "GET" | "POST";
+type RwaRefreshMethod = "GET" | "POST";
 
-export type RwaRefreshOutcome =
+type RwaRefreshOutcome =
   /** 2xx: the refresh ran (each job still applies its own due/lease admission). */
   | { readonly kind: "ran"; readonly status: number }
   /** 503 "Refresh is disabled": this deployment is the standby, not the scheduler owner. */
@@ -23,7 +23,7 @@ export type RwaRefreshOutcome =
   /** Any other answer, or no answer (`status: null`: network error or timeout). */
   | { readonly kind: "failed"; readonly status: number | null };
 
-export interface RwaRefreshUrlPolicy {
+interface RwaRefreshUrlPolicy {
   /** Allow plain `http:` to a Railway private-network host (`*.railway.internal`). */
   readonly allowRailwayPrivateHttp: boolean;
 }
@@ -39,7 +39,7 @@ export function parseRwaRefreshUrl(raw: string | undefined, policy: RwaRefreshUr
   return url;
 }
 
-export interface TriggerRwaRefreshInput {
+interface TriggerRwaRefreshInput {
   readonly url: URL;
   readonly secret: string;
   /** GET mirrors Vercel's cron and is gated by `SOFINANCE_RWA_NATIVE_CRON_ENABLED`; POST `{}` is not. */
@@ -80,7 +80,7 @@ async function disabledBody(response: Response): Promise<boolean> {
 /** Below Railway's 15-minute proxy limit and above the route's own 300 s budget, so the route always answers first. */
 export const RWA_REFRESH_CRON_TIMEOUT_MS = 330_000;
 
-export interface RwaRefreshCronDeps {
+interface RwaRefreshCronDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly fetchImpl?: typeof fetch;
   readonly log: (line: string) => void;

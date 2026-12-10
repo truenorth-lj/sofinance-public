@@ -10,14 +10,14 @@ import { vi, type Mock } from "vitest";
 
 export const SIGNING_SECRET = "test-signing-secret-not-a-real-key";
 export const BLOCKHASH = bs58.encode(new Uint8Array(32).fill(7));
-export const FAKE_PROGRAM = new PublicKey(new Uint8Array(32).fill(9));
+const FAKE_PROGRAM = new PublicKey(new Uint8Array(32).fill(9));
 
 /** Deterministic throw-away keypair (never funded, never a real wallet). */
 export function testKeypair(seedByte: number) {
   return Keypair.fromSeed(new Uint8Array(32).fill(seedByte));
 }
 
-export type BuildTxOptions = {
+type BuildTxOptions = {
   payer: Keypair;
   /** Extra required signers (they become writable signer accounts after the payer). */
   extraSigners?: Keypair[];
@@ -75,7 +75,7 @@ export { LIGHTHOUSE_PROGRAM_ID };
  * a no-account `AssertSysvarClock` (data 0f 00 00 fbeda21b 00000000 05). Phantom puts them right after
  * its ComputeBudget instructions, before ours.
  */
-export function phantomLighthouseInstructions(assertedAccount: PublicKey): TransactionInstruction[] {
+function phantomLighthouseInstructions(assertedAccount: PublicKey): TransactionInstruction[] {
   return [
     new TransactionInstruction({ programId: LIGHTHOUSE_PROGRAM_ID, keys: [{ pubkey: assertedAccount, isSigner: false, isWritable: false }],
       data: Buffer.from("02001007e4dd13630700000005", "hex") }),

@@ -48,9 +48,9 @@ type MeteoraPositionRow = Pick<MeteoraListedPosition, "positionAccount" | "poolI
  * What a Meteora `UnifiedPosition.native` carries. `tickCurrent` is activeBinId * binStep and
  * `tickSpacing` is binStep, the same encoding the range math uses when binStep is 1.
  */
-export type MeteoraDlmmNative = MeteoraPositionRow & { binStep: number; tickSpacing: number; tickCurrent: number };
+type MeteoraDlmmNative = MeteoraPositionRow & { binStep: number; tickSpacing: number; tickCurrent: number };
 
-export type MeteoraDlmmAdapterOptions = {
+type MeteoraDlmmAdapterOptions = {
   connection?: () => Connection;
   feeConfig?: () => SwapFeeConfig;
   listedPool?: MeteoraPoolList;

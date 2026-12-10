@@ -29,12 +29,12 @@ import { buildByrealClaim, buildByrealCompound } from "./harvest.server";
 import { getByrealPositionPerformance, type ByrealPerformanceOptions } from "./position-reads.server";
 import { positionPerformanceOf } from "../performance-report";
 
-export type ByrealClmmNative = {
+type ByrealClmmNative = {
   positionMint: string; positionAccount: string; poolId: string; mintA: string; mintB: string;
   tickLower: number; tickUpper: number; tickCurrent: number; tickSpacing: number; liquidity: string;
 };
 
-export type ByrealAdapterOptions = {
+type ByrealAdapterOptions = {
   connection?: () => Connection;
   feeConfig?: () => SwapFeeConfig;
   /** Reads a position's performance report (default `getByrealPositionPerformance`: chain history + Jupiter prices). */

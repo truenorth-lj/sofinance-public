@@ -24,7 +24,6 @@ const LOOKUP_BUDGET_MS = 15_000;
 /** The one temporary reason; every other missing price is "not recorded" (the stock view's default reason). */
 export const ENTRY_PRICE_PENDING_REASON = "Entry price is still being recorded; it appears on a later view.";
 
-export type { StockEntry };
 export type StockEntryDeps = { store?: StockEntryPriceStore | null; rpc?: EntryPriceRpc };
 export type StockEntryInput = {
   history: readonly CostBasisHistoryItem[];

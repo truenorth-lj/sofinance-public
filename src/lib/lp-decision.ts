@@ -5,7 +5,7 @@ import { evaluateScenario, type Scenario, type StrategyResult } from "./lp-scena
 export * from "./lp-accounting";
 export * from "./lp-scenario";
 const D = Decimal.clone({ precision: 120 });
-export type DecisionResponse = {
+type DecisionResponse = {
   requestId: string; contextVersion: number; asOf: string; version: string; demo: boolean;
   numeraire: "USDC"; mode: "existing" | "new"; status: "scenario" | "partial" | "unavailable"; observations?: DecisionObservations;
   sources: Array<{ source: string; asOf: string; status: "demo" | "missing" | "fresh" | "stale" }>;

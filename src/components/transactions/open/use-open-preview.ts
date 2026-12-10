@@ -35,7 +35,7 @@ type OpenPreviewOptions = {
 /** Background quote polling pauses this long after a failed refresh. */
 export const QUOTE_ERROR_POLL_PAUSE_MS = 30_000;
 /** Server-keyed polling interval (relay disabled). */
-export const QUOTE_POLL_MS = 3_000;
+const QUOTE_POLL_MS = 3_000;
 /**
  * Browser-quoted polling interval. Jupiter's keyless quota is ~5 requests / 10 s
  * per IP and an open preview costs 2-4 quotes, so poll well under that.

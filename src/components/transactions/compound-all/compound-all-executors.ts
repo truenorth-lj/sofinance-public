@@ -57,7 +57,7 @@ async function resolveFeePayerLamports(
 }
 
 /** Persist this compound's harvest receipt; do not overwrite another position's in-flight saved attempt. */
-export function persistRaydiumAttemptIfCurrent(storage: Storage, attempt: Extract<CompoundAttempt, { kind: "compound" }>) {
+function persistRaydiumAttemptIfCurrent(storage: Storage, attempt: Extract<CompoundAttempt, { kind: "compound" }>) {
   const receipt: CompoundReceipt = { wallet: attempt.wallet, positionMint: attempt.positionMint,
     sourceSignature: attempt.signature, compoundAccounts: attempt.summary.compoundAccounts };
   persistCompoundReceipt(storage, receipt, true);
@@ -117,7 +117,7 @@ function chainOutcome(status: TxChainStatus, signature: string): RowOutcome {
   return { status: "failed", error: ROW_STILL_CONFIRMING, retryable: false, outcomeUnconfirmed: true };
 }
 
-export type ConfirmTiming = { intervalMs?: number; maxWaitMs?: number; sleep?: (ms: number) => Promise<void> };
+type ConfirmTiming = { intervalMs?: number; maxWaitMs?: number; sleep?: (ms: number) => Promise<void> };
 type CompoundConfirmReply = { status: AtomicStatus; signature: string; chainStatus?: CompoundChainStatus };
 const ATOMIC: readonly AtomicStatus[] = ["pending", "expired", "failed", "success", "manual-review"];
 
@@ -169,7 +169,7 @@ async function savedAttemptAdmission(storage: Storage, wallet: string, positionM
   return { status: "failed", error: ROW_EARLIER_COMPOUND, retryable: true, notSigned: true };
 }
 
-export type RaydiumRowInput = {
+type RaydiumRowInput = {
   wallet: TxWallet; positionMint: string; storage: Storage; context: RowContext;
   waitVoided?: WaitVoided; signal?: AbortSignal; confirm?: ConfirmTiming;
   /** Called when `/api/compound-confirm` settles this row's compound (success, failed or expired). */
@@ -261,7 +261,7 @@ export async function compoundRaydiumPosition(input: RaydiumRowInput): Promise<R
   return { status: "failed", error: "The transaction did not complete.", retryable: false };
 }
 
-export type RegistryRowInput = {
+type RegistryRowInput = {
   wallet: TxWallet; descriptor: DexDescriptor; positionKey: PositionKey; storage: Storage; context: RowContext;
   simulate?: RunTxOptions["simulate"]; waitVoided?: WaitVoided; signal?: AbortSignal;
   poll?: (input: { signature: string; lastValidBlockHeight: number }) => Promise<TxChainStatus>;
@@ -343,7 +343,7 @@ export async function compoundRegistryPosition(input: RegistryRowInput): Promise
   }
 }
 
-export type CompoundAllExecutorOptions = {
+type CompoundAllExecutorOptions = {
   wallet: TxWallet; storage: Storage;
   descriptorFor: (dex: CompoundAllRow["dex"]) => DexDescriptor | null;
   /** The existing cleanup batch (`useCleanupBatchController().start` wired in the UI PR) over the given receipts. */

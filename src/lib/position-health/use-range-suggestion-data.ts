@@ -12,7 +12,7 @@ import type { RangeSuggestionData } from "./suggest-range";
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 /** What to load for one out-of-range pool. */
-export type SuggestionTarget = {
+type SuggestionTarget = {
   /** Pool address, the key of the loaded data. */
   pool: string;
   protocol: RangeAprProtocol;

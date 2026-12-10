@@ -6,31 +6,19 @@ import "@/lib/engine-host";
 import type { Commitment, Connection, Message, VersionedMessage } from "@solana/web3.js";
 import * as engineRpc from "@sofinance/engine/rpc";
 import {
-  CLEANUP_FEE_ESTIMATE_MESSAGE,
-  COMPOUND_FEE_ESTIMATE_MESSAGE,
   estimateFeeForMessage as estimateEngineFeeForMessage,
   FEE_ESTIMATE_ATTEMPTS,
-  FEE_ESTIMATE_BACKOFF_MS,
-  FEE_ESTIMATE_TIMEOUT_MESSAGE,
-  FEE_ESTIMATE_TIMEOUT_MS,
   isEmptyFeeEstimate,
   isTransientFeeEstimateError as isEngineTransientFeeEstimateError,
   OPEN_FEE_ESTIMATE_MESSAGE,
-  RECOVERY_FEE_ESTIMATE_MESSAGE,
   WITHDRAW_FEE_ESTIMATE_MESSAGE,
   withFeeEstimateRetry,
 } from "@sofinance/engine/rpc/fee-estimate";
 
 export {
-  CLEANUP_FEE_ESTIMATE_MESSAGE,
-  COMPOUND_FEE_ESTIMATE_MESSAGE,
   FEE_ESTIMATE_ATTEMPTS,
-  FEE_ESTIMATE_BACKOFF_MS,
-  FEE_ESTIMATE_TIMEOUT_MESSAGE,
-  FEE_ESTIMATE_TIMEOUT_MS,
   isEmptyFeeEstimate,
   OPEN_FEE_ESTIMATE_MESSAGE,
-  RECOVERY_FEE_ESTIMATE_MESSAGE,
   WITHDRAW_FEE_ESTIMATE_MESSAGE,
   withFeeEstimateRetry,
 };

@@ -15,7 +15,7 @@ const CONNECTION_SECRET = /(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/|DATA
 export const GATEWAY_TIMEOUT_CODE = "GATEWAY_TIMEOUT";
 export const GATEWAY_PARSE_CODE = "GATEWAY_PARSE";
 
-export type ObservedErrorFields = {
+type ObservedErrorFields = {
   name: string;
   /** PostgreSQL SQLSTATE when the error or a cause carries one. */
   pgCode?: string;

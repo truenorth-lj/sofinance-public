@@ -15,14 +15,12 @@ import { useHomepageCopy } from "@/lib/use-homepage-copy";
 import { GeckoTerminalAttribution } from "./gecko-terminal-attribution";
 
 const EN = homepageCopy("en");
-export const ESTIMATOR_TITLE = EN.estimator.title;
-export const ESTIMATOR_RISK_LINE = EN.estimator.risk;
 export const ESTIMATOR_UNAVAILABLE = EN.estimator.unavailable;
 /**
  * Wait this long after the pool last changed before reading its fees, so stepping through the list (or the default
  * moving while the ranking settles) asks for the pool that stays, only.
  */
-export const ESTIMATOR_SWITCH_DEBOUNCE_MS = 300;
+const ESTIMATOR_SWITCH_DEBOUNCE_MS = 300;
 
 /** The homepage ranking is final once the pools and every listed pool's 7-day APR have loaded. */
 const rankingSettled = (pools: readonly UnifiedPool[] | null, apr: Readonly<Record<string, Apr7dState | undefined>>) =>

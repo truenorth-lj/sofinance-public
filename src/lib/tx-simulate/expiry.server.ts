@@ -9,7 +9,7 @@ import { findLandedTransaction, LandedCheckWindowClosedError, LANDED_EXPIRY_MARG
  * With the wallet's signature, its status decides; without it, the fee payer's recent signatures are matched against
  * the prepared transaction (the expected on-chain effect, `findLandedTransaction`).
  */
-export type VoidedTxStatus =
+type VoidedTxStatus =
   | { status: "landed" | "failed"; signature: string }
   | { status: "pending"; blocksLeft: number; checked?: string[] }
   | { status: "expired" };

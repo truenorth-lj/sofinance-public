@@ -21,8 +21,6 @@ import { PoolCard } from "./pool-card";
 import { GeckoTerminalAttribution } from "../gecko-terminal-attribution";
 import { isGeckoTerminalAprState } from "@/lib/gecko-attribution";
 
-export type PoolResultsMode = "top" | "full";
-
 type Shared = {
   pools: readonly UnifiedPool[];
   apr: Readonly<Record<string, Apr7dState | undefined>>;
@@ -32,7 +30,7 @@ type Shared = {
   detailHrefs?: Readonly<Record<string, string>>;
 };
 
-export type FullPoolResultsProps = Shared & {
+type FullPoolResultsProps = Shared & {
   mode: "full";
   view: "cards" | "list";
   sort: { key: SortKey; dir: SortDir };
@@ -40,7 +38,7 @@ export type FullPoolResultsProps = Shared & {
   onCalculate: (pool: UnifiedPool) => void;
 };
 
-export type TopPoolResultsProps = Shared & {
+type TopPoolResultsProps = Shared & {
   mode: "top";
   /** Saved or live 7-day APR used so the server HTML already prints the numbers. */
   apr7d: Apr7dLookup;
@@ -52,7 +50,7 @@ export type TopPoolResultsProps = Shared & {
   onRetry?: () => void;
 };
 
-export type PoolResultsProps = FullPoolResultsProps | TopPoolResultsProps;
+type PoolResultsProps = FullPoolResultsProps | TopPoolResultsProps;
 
 /**
  * Pool results extracted from `UnifiedPoolsPanel`. `mode="full"` is the /pools cards/list view (no visible
@@ -80,7 +78,7 @@ function FullPoolResults({ view, pools, apr, actionFor, sort, onSort, icons, onC
  * otherwise a ready state from the server snapshot so crawlers already see the number in the HTML.
  * Snapshot values have no range label until the client estimate loads.
  */
-export function cardAprState(state: Apr7dState | undefined, saved: number | null): Apr7dState | undefined {
+function cardAprState(state: Apr7dState | undefined, saved: number | null): Apr7dState | undefined {
   if (state?.status === "ready" || state?.status === "new" || state?.status === "missing") return state;
   if (typeof saved === "number" && Number.isFinite(saved)) {
     return snapshotAprState(saved);

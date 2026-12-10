@@ -24,7 +24,7 @@ const ASSUMPTION_TAIL = [
 ];
 
 /** How the series' TVL was chosen: stored daily rows for `storedDays` of its points, today's TVL for the rest. */
-export type MeteoraTvlBasis = { storedDays: number; days: number; storeProblem?: string };
+type MeteoraTvlBasis = { storedDays: number; days: number; storeProblem?: string };
 
 function meteoraDailyAprAssumptions(basis: MeteoraTvlBasis = { storedDays: 0, days: 0 }, feesNetted = true): string {
   const tvl = basis.storedDays > 0

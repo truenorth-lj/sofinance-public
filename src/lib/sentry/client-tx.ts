@@ -2,8 +2,6 @@ import * as Sentry from "@sentry/nextjs";
 import type { TxFailureKind, TxFlow } from "../tx-pipeline/errors";
 import { isSentryEnabled } from "./runtime";
 
-export type { TxFlow };
-
 /** Public, non-secret context for a transaction report (never keys, URLs or wallet addresses). */
 export type TxReportContext = {
   /** The prepared transaction's recent blockhash (public chain data; ties a report to one attempt). */
@@ -80,7 +78,7 @@ export function captureTxWalletErrorLanded(flow: TxFlow, context: TxReportContex
  * a wallet's own "Failed to simulate" warning). Counts only: tags are the flow, the event and the attempt; never a
  * wallet address, signature, blockhash or amount.
  */
-export type TxPreflightEvent = "sim-failed" | "sim-unavailable" | "stale-quote" | "prompt-expired" | "wallet-rejected"
+type TxPreflightEvent = "sim-failed" | "sim-unavailable" | "stale-quote" | "prompt-expired" | "wallet-rejected"
   /** After a voided prompt: the old transaction landed anyway (step done, not resent) / its blockhash expired unseen. */
   | "void-landed" | "void-expired";
 export function captureTxPreflightEvent(flow: TxFlow, event: TxPreflightEvent, detail: {

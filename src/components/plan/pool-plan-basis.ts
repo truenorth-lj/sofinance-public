@@ -7,7 +7,7 @@ import type { AmountUnit } from "./format";
 import type { PoolYieldState } from "./use-pool-yield";
 
 /** What a pool needs to be projected: the same fields the Calculate dialog reads from a pool card. */
-export type PlanBasisPool = {
+type PlanBasisPool = {
   pairLabel: string;
   protocol: string;
   /** Pool TVL from the list, used to split the pool's fees with your deposit; the daily data's newest TVL otherwise. */
