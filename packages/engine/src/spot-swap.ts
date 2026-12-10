@@ -28,6 +28,7 @@ import { assertNoDirectFeeWalletInstructions, computeSwapFee, readSwapFeeConfig,
 import { rejectUnselectedWalletTokenWrites, swapRouteInstructions, verifyIntermediateAccounts, type IntermediateAccount } from "./swap/instructions";
 import { JupiterNoRouteError, type BuildRoute } from "./swap/jupiter";
 import { feeSwapLeg } from "./swap/leg";
+import { compareSwapQuoteInBackground } from "./swap/quote-source";
 import { shortAddress } from "./address";
 
 export const USDC_DECIMALS = 6;
@@ -577,10 +578,17 @@ export async function quoteSpotSwap(outputMintAddress: string, usdcAmount: strin
   const [mintInfo] = await connection.getMultipleAccountsInfo([new PublicKey(token.mint)], "confirmed");
   const mint = spotSwapMintIssues(new PublicKey(token.mint), mintInfo ?? null);
   if (mint.issues.length) throw new SpotSwapError("spot_swap_token_unavailable", "This token cannot be bought right now", { issues: mint.issues });
-  const leg = await feeSwapLeg({
+  const legPromise = feeSwapLeg({
     wallet: "", inputMint: USDC_MINT, outputMint: token.mint, spend: amount, feeBps: feeConfig.bps, inputFee: true, build: false,
     constraints: { maxAccounts: JUPITER_MAX_ACCOUNTS.wide }, maxPriceImpactBps: JUPITER_LAYER_IMPACT_BPS,
   });
+  // SWAP_QUOTE_SOURCE=bitget|best only: log a Bitget comparison next to this Jupiter quote. Bitget is
+  // quote-only, so the quote returned below and the route executed stay Jupiter's. No-op by default.
+  void compareSwapQuoteInBackground({
+    request: { inputMint: USDC_MINT, outputMint: token.mint, amount, feeBps: feeConfig.bps },
+    jupiterRoute: legPromise.then(leg => leg.route, () => null), context: "spot-swap-quote",
+  });
+  const leg = await legPromise;
   if (!leg.route || leg.feeAmount !== feeAmount) throw new SpotSwapError("spot_swap_fee_mismatch", "Swap quote fee does not match the protocol fee");
   assertSpotSwapPriceImpact(leg.route.priceImpactPct);
   const rent = (await associatedTokenAccountRents(connection, [token.mint]))[0]!.rentLamports;

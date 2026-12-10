@@ -10,6 +10,7 @@
 //   JUPITER_API_KEY, E2E_KEYLESS_JUPITER, JUPITER_* (base URLs / logging),
 //   SOFINANCE_SIGNING_SECRET, SOFINANCE_SIGNING_SECRET_PREVIOUS,
 //   SOFINANCE_FEE_WALLET, SOFINANCE_FEE_BPS,
+//   SWAP_QUOTE_SOURCE, BGW_API_KEY, BGW_API_SECRET, BITGET_QUOTE_TIMEOUT_MS (optional Bitget quote comparison),
 //   SOLANA_RPC_URL, SOLANA_RPC_PROVIDERS, RPC_* (provider selection, logging).
 // RPC connections can also be injected per call (every builder accepts a `connection` option).
 

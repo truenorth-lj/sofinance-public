@@ -1,0 +1,97 @@
+import { createHmac } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BITGET_MIN_INTERVAL_MS, BITGET_QUOTE_PATH, bitgetQuote, resetBitgetRateGate, type BitgetQuoteBody } from "./client";
+import { BitgetQuoteError } from "./errors";
+import { createBitgetQuoteProvider } from "./provider";
+import { bitgetSignature } from "./sign";
+
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const NVDAX = "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh";
+const credentials = { apiKey: "test-key", apiSecret: "test-secret" };
+const body: BitgetQuoteBody = { fromChain: "sol", toChain: "sol", fromContract: USDC, toContract: NVDAX, fromAmount: "999000000", amountUnit: "wei", feeRate: 0 };
+const json = (payload: unknown, status = 200) => new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json" } });
+const ok = (toAmount = "512345678", extra: Record<string, unknown> = {}) => json({ status: 0, error_code: 0, data: { toAmount, amountUnit: "wei", market: "bgw.aggregator", estimateRevert: false, ...extra } });
+let clock = 1_000_000;
+const now = () => clock;
+
+beforeEach(() => { resetBitgetRateGate(); clock = 1_000_000; });
+afterEach(() => vi.useRealTimers());
+
+describe("bitgetSignature", () => {
+  it("signs the sorted canonical JSON with the raw body string", () => {
+    const raw = JSON.stringify({ b: 1, a: 2 });
+    const canonical = `{"apiPath":"/p","body":"{\\"b\\":1,\\"a\\":2}","x-api-key":"k","x-api-timestamp":"17"}`;
+    const expected = createHmac("sha256", "s").update(canonical).digest("base64");
+    expect(bitgetSignature({ apiPath: "/p", body: raw, apiKey: "k", apiSecret: "s", timestamp: "17" })).toBe(expected);
+  });
+});
+
+describe("bitgetQuote", () => {
+  it("posts a signed read-only quote and parses the smallest-unit output", async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok());
+    await expect(bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now })).resolves.toEqual({ toAmount: 512345678n, market: "bgw.aggregator", estimateRevert: false });
+    const [url, init] = fetcher.mock.calls[0]!;
+    expect(String(url)).toBe(`https://bopenapi.bgwapi.io${BITGET_QUOTE_PATH}`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual(body);
+    expect(init.headers["x-api-key"]).toBe("test-key");
+    expect(init.headers["x-api-timestamp"]).toBe(String(clock));
+    expect(init.headers["x-api-signature"]).toBe(bitgetSignature({ apiPath: BITGET_QUOTE_PATH, body: init.body, ...credentials, timestamp: String(clock) }));
+    expect(JSON.stringify(init.headers)).not.toContain("test-secret");
+  });
+
+  it("skips (does not queue) a second request inside the 1 QPS window", async () => {
+    const fetcher = vi.fn().mockImplementation(async () => ok());
+    await bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now });
+    clock += BITGET_MIN_INTERVAL_MS - 1;
+    await expect(bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now })).rejects.toMatchObject({ reason: "rate_limited" });
+    clock += 1;
+    await bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["HTTP 429", () => json({}, 429), "rate_limited"],
+    ["HTTP 500", () => json({}, 500), "http"],
+    ["API error code", () => json({ status: 1, error_code: 80012, msg: "quote failed" }), "api_error"],
+    ["token-unit amount", () => json({ status: 0, data: { toAmount: "5.12" } }), "invalid_response"],
+    ["zero output", () => ok("0"), "invalid_response"],
+    ["non-JSON", () => new Response("<html>", { status: 200 }), "invalid_response"],
+  ] as const)("maps %s to %s", async (_label, response, reason) => {
+    const fetcher = vi.fn().mockResolvedValue(response());
+    await expect(bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now })).rejects.toMatchObject({ reason });
+  });
+
+  it("maps a network failure and a timeout", async () => {
+    await expect(bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher: vi.fn().mockRejectedValue(new TypeError("fetch failed")), now }))
+      .rejects.toMatchObject({ reason: "network" });
+    clock += BITGET_MIN_INTERVAL_MS;
+    const hang = vi.fn((_url: unknown, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init.signal!.addEventListener("abort", () => reject(init.signal!.reason));
+    }));
+    await expect(bitgetQuote(body, { credentials, timeoutMs: 20, fetcher: hang as unknown as typeof fetch, now })).rejects.toMatchObject({ reason: "timeout" });
+  });
+});
+
+describe("createBitgetQuoteProvider", () => {
+  it("quotes the input net of the unchanged SoFinance fee, with Bitget's partner fee at 0", async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok("700"));
+    const quote = await createBitgetQuoteProvider(credentials, { timeoutMs: 1_000, fetcher, now })
+      .quote({ inputMint: USDC, outputMint: NVDAX, amount: 1_000_000_000n, feeBps: 10 });
+    expect(JSON.parse(fetcher.mock.calls[0]![1].body)).toMatchObject({ fromAmount: "999000000", feeRate: 0, amountUnit: "wei" });
+    expect(quote).toEqual({ provider: "bitget", inAmount: 999_000_000n, outAmount: 700n, executable: false, priceImpactPct: null, market: "bgw.aggregator" });
+  });
+
+  it("refuses without credentials and never calls the API", async () => {
+    const fetcher = vi.fn();
+    await expect(createBitgetQuoteProvider(null, { timeoutMs: 1_000, fetcher, now }).quote({ inputMint: USDC, outputMint: NVDAX, amount: 1n, feeBps: 10 }))
+      .rejects.toBeInstanceOf(BitgetQuoteError);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("rejects a quote Bitget expects to revert", async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok("700", { estimateRevert: true }));
+    await expect(createBitgetQuoteProvider(credentials, { timeoutMs: 1_000, fetcher, now }).quote({ inputMint: USDC, outputMint: NVDAX, amount: 10_000n, feeBps: 10 }))
+      .rejects.toMatchObject({ reason: "invalid_response" });
+  });
+});
