@@ -8,12 +8,12 @@ vi.mock("@/lib/position-history-cache", () => ({ invalidatePositionHistoryCache:
 import { invalidatePositionHistoryCache } from "@/lib/position-history-cache";
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: vi.fn() }));
 vi.mock("@sofinance/engine/compound-attempt", () => ({ parseCompoundAttempt: vi.fn() }));
-vi.mock("@sofinance/engine/compound-state", () => ({ readCompoundPositionState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-state", () => ({ readCompoundPositionState: vi.fn() }));
 vi.mock("@/lib/compound-receipt", () => ({ confirmedCompoundReceipt: vi.fn(), confirmedRecovery: vi.fn() }));
 
 import { parseCompoundAttempt } from "@sofinance/engine/compound-attempt";
 import { confirmedCompoundReceipt, confirmedRecovery } from "@/lib/compound-receipt";
-import { readCompoundPositionState } from "@sofinance/engine/compound-state";
+import { readCompoundPositionState } from "@sofinance/engine/protocols/raydium/flows/compound-state";
 import { rpcConnection } from "@sofinance/engine/rpc";
 import { fakeConnection, type FakeConnection, jsonRequest, testKeypair } from "@/lib/test-support/send-fixtures";
 import { POST } from "./route";

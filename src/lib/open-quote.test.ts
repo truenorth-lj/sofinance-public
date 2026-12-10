@@ -9,9 +9,9 @@ import { TickUtil, SqrtPriceMath } from "@raydium-io/raydium-sdk-v2";
 import { uiPriceBPerAFromTick } from "@sofinance/engine/position-performance-math";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@sofinance/engine/open-state", () => ({ readOpenPoolState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-state", () => ({ readOpenPoolState: vi.fn() }));
 vi.mock("@sofinance/engine/swap/jupiter", () => ({ buildRoute: vi.fn(), quoteRoute: vi.fn() }));
-vi.mock("@sofinance/engine/open-rent", () => ({
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-rent", () => ({
   estimateOpenPositionRent: vi.fn(async () => ({
     refundableLamports: 5_000_000n,
     nonRefundableLamports: 0n,
@@ -27,10 +27,10 @@ vi.mock("@sofinance/engine/open-rent", () => ({
 }));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: vi.fn() }));
 
-import { readOpenPoolState, type OpenPoolState } from "@sofinance/engine/open-state";
+import { readOpenPoolState, type OpenPoolState } from "@sofinance/engine/protocols/raydium/flows/open-state";
 import { buildRoute, quoteRoute } from "@sofinance/engine/swap/jupiter";
-import { estimateOpenPositionRent } from "@sofinance/engine/open-rent";
-import { getOpenPositionQuoteBundle } from "@sofinance/engine/open-quote";
+import { estimateOpenPositionRent } from "@sofinance/engine/protocols/raydium/flows/open-rent";
+import { getOpenPositionQuoteBundle } from "@sofinance/engine/protocols/raydium/flows/open-quote";
 import { runWithJupiterRelay } from "@sofinance/engine/jupiter/relay";
 
 const wallet = Keypair.generate().publicKey.toBase58();

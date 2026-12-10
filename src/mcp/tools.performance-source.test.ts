@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@sofinance/engine/wallet-discovery", () => ({ discoverWallet: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/wallet-discovery", () => ({ discoverWallet: vi.fn() }));
 vi.mock("../lib/position-performance", () => ({ getPositionPerformance: vi.fn() }));
 vi.mock("../lib/position-range-onchain", () => ({ readPositionRangeFacts: vi.fn() }));
 vi.mock("../lib/dex/orca-whirlpool/positions", () => ({

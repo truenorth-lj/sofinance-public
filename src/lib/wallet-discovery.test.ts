@@ -9,7 +9,7 @@ vi.mock("@sofinance/engine/mint-symbols", () => ({
   resolveMintSymbols: vi.fn(async () => ({})),
   symbolFromMintAccount: () => null,
 }));
-import { discoverWallet } from "@sofinance/engine/wallet-discovery";
+import { discoverWallet } from "@sofinance/engine/protocols/raydium/flows/wallet-discovery";
 import { resolveMintSymbols } from "@sofinance/engine/mint-symbols";
 
 function info(data: Buffer, owner: PublicKey): AccountInfo<Buffer> {

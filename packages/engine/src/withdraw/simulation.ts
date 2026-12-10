@@ -2,7 +2,7 @@ import { PublicKey, type Connection, type VersionedTransaction } from "@solana/w
 import { PersonalPositionLayout } from "@raydium-io/raydium-sdk-v2";
 import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { NATIVE_SOL_MINT } from "../ids";
-import { verifiedTokenAmount } from "../lp-exit-verification";
+import { verifiedTokenAmount } from "../protocols/raydium/flows/lp-exit-verification";
 import { transactionIntermediateAccounts, verifyIntermediateAccounts } from "../swap/instructions";
 import { walletPriorityFeeAllowance } from "../wallet-priority-fee";
 import type { WithdrawSummary } from "./types";

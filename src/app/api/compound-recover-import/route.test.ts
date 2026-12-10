@@ -6,7 +6,7 @@ import { POST } from "./route";
 vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ rpc: vi.fn(), verify: vi.fn() }));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: backend.rpc }));
-vi.mock("@sofinance/engine/compound-recovery-import", () => ({ importVerifiedCompoundReceipt: backend.verify }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-recovery-import", () => ({ importVerifiedCompoundReceipt: backend.verify }));
 beforeEach(() => { vi.resetAllMocks(); vi.spyOn(console, "error").mockImplementation(() => {}); });
 afterEach(() => { vi.restoreAllMocks(); });
 

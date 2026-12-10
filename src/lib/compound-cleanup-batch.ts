@@ -3,7 +3,7 @@ import "server-only";
 import { PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, type AccountInfo, type Connection, type ParsedTransactionWithMeta } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, createCloseAccountInstruction, createTransferCheckedInstruction,
   getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
-import { readRecoveryAccounts } from "@sofinance/engine/compound-recovery";
+import { readRecoveryAccounts } from "@sofinance/engine/protocols/raydium/flows/compound-recovery";
 import type { CompoundRecoveryAccount, CompoundRecoverySummary } from "@sofinance/engine/compound-recovery-types";
 import { restampVersionedTransaction, stampPreparedBlockhash } from "@sofinance/engine/fresh-blockhash";
 import { createPermit } from "@sofinance/engine/auth/permit";

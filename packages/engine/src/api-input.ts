@@ -1,6 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
 import { parseAddToleranceBps, parseResaleFloorBps } from "./amount";
-import type { PositionSelection } from "./selected-state";
+import type { PositionSelection } from "./protocols/raydium/flows/selected-state";
 
 export function parseWallet(value: unknown): string {
   if (typeof value !== "string") throw new Error("Invalid wallet address");

@@ -4,9 +4,9 @@ import { PublicKey, SystemProgram, type Connection, type TransactionInstruction,
 import { PersonalPositionLayout, PoolInfoLayout } from "@raydium-io/raydium-sdk-v2";
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, unpackMint, createCloseAccountInstruction, getAccountLenForMint, TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import { createIsolatedTokenAccountInstructions, type IsolatedTokenAccount } from "../swap/isolated-account";
-import { readSelectedPositionState } from "../selected-state";
-import { buildPositionExitInstructions } from "../lp-exit-instructions";
-import { verifiedTokenAmount } from "../lp-exit-verification";
+import { readSelectedPositionState } from "../protocols/raydium/flows/selected-state";
+import { buildPositionExitInstructions } from "../protocols/raydium/flows/lp-exit-instructions";
+import { verifiedTokenAmount } from "../protocols/raydium/flows/lp-exit-verification";
 import { compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader, versionedTransactionSize } from "../open-transaction";
 import { atomicComputeUnitLimitInstruction, exceedsTxSizeLimit } from "../transaction-limits";
 import { JUPITER_MAX_ACCOUNTS } from "../jupiter-route-retry";

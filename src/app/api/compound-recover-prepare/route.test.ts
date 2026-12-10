@@ -1,11 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { Keypair } from "@solana/web3.js";
-import { buildAndSimulateCompoundRecovery } from "@sofinance/engine/compound-recovery";
+import { buildAndSimulateCompoundRecovery } from "@sofinance/engine/protocols/raydium/flows/compound-recovery";
 import { POST } from "./route";
 
 const mocks = vi.hoisted(() => ({ accounts: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("@sofinance/engine/compound-recovery", () => ({ buildAndSimulateCompoundRecovery: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-recovery", () => ({ buildAndSimulateCompoundRecovery: vi.fn() }));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: () => ({ getMultipleAccountsInfo: mocks.accounts }) }));
 vi.mock("@/lib/api-response", () => ({ apiError: () => Response.json({ error: "Preparation failed" }, { status: 400 }) }));
 const wallet = Keypair.generate().publicKey.toBase58();

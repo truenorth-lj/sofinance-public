@@ -9,7 +9,7 @@ vi.mock("@/lib/engine-host", () => ({}));
 
 const readSelectedPositionState = vi.fn();
 const simulateAndVerifySelectedTransaction = vi.fn();
-vi.mock("@sofinance/engine/selected-state", () => ({
+vi.mock("@sofinance/engine/protocols/raydium/flows/selected-state", () => ({
   readSelectedPositionState: (...args: unknown[]) => readSelectedPositionState(...args),
 }));
 vi.mock("@/lib/selected-simulation", () => ({

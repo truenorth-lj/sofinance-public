@@ -2,12 +2,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const mocks = vi.hoisted(() => ({ state: vi.fn(), rpc: vi.fn(), leg: vi.fn(), fee: vi.fn(), padding: 0, tokenOutput: false, impact: "0.01", swapStage: false, receivedA: 200n, receivedB: 300n }));
-vi.mock("@sofinance/engine/selected-state", () => ({ readSelectedPositionState: mocks.state }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/selected-state", () => ({ readSelectedPositionState: mocks.state }));
 vi.mock("@sofinance/engine/rpc", async (importOriginal) => ({ ...await importOriginal<typeof import("@sofinance/engine/rpc")>(), rpcConnection: mocks.rpc }));
 vi.mock("@sofinance/engine/swap/leg", () => ({ feeSwapLeg: mocks.leg }));
 vi.mock("@sofinance/engine/swap/collection", () => ({ collectSwapFee: mocks.fee, fitFeeCollections: async (_connection: unknown, _collections: unknown, instructions: unknown) => ({ instructions }) }));
 vi.mock("@sofinance/engine/open-transaction", async () => ({ ...await vi.importActual("@sofinance/engine/open-transaction"), openLookupTableReader: () => async () => [] }));
-vi.mock("@sofinance/engine/lp-exit-instructions", async () => {
+vi.mock("@sofinance/engine/protocols/raydium/flows/lp-exit-instructions", async () => {
     const { TransactionInstruction } = await import("@solana/web3.js");
     return { buildPositionExitInstructions: (input: {
             recipients: PublicKey[];

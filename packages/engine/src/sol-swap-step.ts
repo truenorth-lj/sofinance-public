@@ -24,7 +24,7 @@ import { feeSwapLeg } from "./swap/leg";
 import { readSwapFeeConfig, swapFeeRecipientAta } from "./swap/fee";
 import { wrapNativeSolInstructions } from "./swap/collection";
 import { rejectUnselectedWalletTokenWrites, swapRouteInstructions } from "./swap/instructions";
-import { readOpenPoolState } from "./open-state";
+import { readOpenPoolState } from "./protocols/raydium/flows/open-state";
 import { JUPITER_MAX_ACCOUNTS } from "./jupiter-route-retry";
 import { atomicComputeUnitLimitInstruction, measuredComputeUnitLimit } from "./transaction-limits";
 

@@ -1,4 +1,4 @@
-import type { SelectedPositionState } from "./selected-state";
+import type { SelectedPositionState } from "./protocols/raydium/flows/selected-state";
 
 // Execution certainty is separate from whether the yield ledger can be reconstructed.
 export type CompoundChainStatus = "pending" | "success" | "failed" | "expired" | "unknown";

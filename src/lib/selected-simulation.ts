@@ -9,7 +9,7 @@ import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT } from "@sofinance/engine/ids";
 import { assertOriginalPoolAssetsUnspent, decodeTokenAccount, simulatedInputSpend, simulationTokenDust } from "@sofinance/engine/simulate-token-accounts";
 import { walletPriorityFeeAllowance } from "@sofinance/engine/wallet-priority-fee";
 import { withContextSlotRetry } from "@sofinance/engine/rpc/context-slot";
-import type { SelectedPositionState } from "@sofinance/engine/selected-state";
+import type { SelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 
 type VerifyInput = {
   connection: Connection; transaction: VersionedTransaction; wallet: PublicKey;

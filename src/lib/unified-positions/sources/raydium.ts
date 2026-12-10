@@ -1,4 +1,4 @@
-import type { WalletDiscovery, WalletPosition } from "@sofinance/engine/wallet-discovery";
+import type { WalletDiscovery, WalletPosition } from "@sofinance/engine/protocols/raydium/flows/wallet-discovery";
 import { dexDescriptors } from "@/lib/dex/client";
 import { formatPositionLabel } from "@/lib/position-label";
 import { positionKey, type PositionSource, type RangeStatus, type UnifiedPosition } from "../model";

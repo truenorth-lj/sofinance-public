@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@sofinance/engine/wallet-discovery", () => ({ discoverWallet: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/wallet-discovery", () => ({ discoverWallet: vi.fn() }));
 vi.mock("../lib/position-performance", () => ({ getPositionPerformance: vi.fn() }));
 vi.mock("../lib/position-range-onchain", () => ({ readPositionRangeFacts: vi.fn() }));
 vi.mock("../lib/dex/orca-whirlpool/positions", () => ({
@@ -27,7 +27,7 @@ vi.mock("../lib/dex/meteora-dlmm/positions", () => ({
   positionAccountLooksLikeMeteora: vi.fn(async () => false),
 }));
 
-const { discoverWallet } = await import("@sofinance/engine/wallet-discovery");
+const { discoverWallet } = await import("@sofinance/engine/protocols/raydium/flows/wallet-discovery");
 const { getPositionPerformance: readRaydiumPerformance } = await import("../lib/position-performance");
 const { readPositionRangeFacts } = await import("../lib/position-range-onchain");
 const orca = await import("../lib/dex/orca-whirlpool/positions");

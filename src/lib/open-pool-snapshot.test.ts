@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@sofinance/engine/open-state", () => ({ readOpenPoolState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-state", () => ({ readOpenPoolState: vi.fn() }));
 
 import { QUOTE_TTL_MS } from "@sofinance/engine/ids";
-import { readOpenPoolState, type OpenPoolState } from "@sofinance/engine/open-state";
+import { readOpenPoolState, type OpenPoolState } from "@sofinance/engine/protocols/raydium/flows/open-state";
 import { cachedOpenPoolState, clearOpenPoolSnapshots } from "./open-pool-snapshot";
 
 const selection = { poolId: "pool", inputMint: "mint", inputKind: "token" as const };

@@ -8,7 +8,7 @@
  * owner-mode options so a future engine release that renames or reorders them fails here first.
  */
 import { describe, expect, it } from "vitest";
-import { assertCompoundTransactionSize, compileCompoundTransaction } from "@sofinance/engine/compound-atomic";
+import { assertCompoundTransactionSize, compileCompoundTransaction } from "@sofinance/engine/protocols/raydium/flows/compound-atomic";
 import { versionedTransactionSize, MAX_OPEN_TRANSACTION_BYTES } from "@sofinance/engine/open-transaction";
 import { SOLANA_TX_SIZE_LIMIT } from "@sofinance/engine/transaction-limits";
 import { configureEngine, engineEnv, isEngineConfigured } from "@sofinance/engine/host";

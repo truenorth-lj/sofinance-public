@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: vi.fn() }));
-vi.mock("@sofinance/engine/compound-state", () => ({ readCompoundPositionState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-state", () => ({ readCompoundPositionState: vi.fn() }));
 import { rpcConnection } from "@sofinance/engine/rpc";
-import { readCompoundPositionState } from "@sofinance/engine/compound-state";
+import { readCompoundPositionState } from "@sofinance/engine/protocols/raydium/flows/compound-state";
 import { compoundHistoryFixture } from "@sofinance/engine/test-support/compound-history-fixture";
 import { fakeConnection, jsonRequest } from "@/lib/test-support/send-fixtures";
 import { POST } from "./route";

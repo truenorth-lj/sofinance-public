@@ -7,9 +7,9 @@ vi.mock("@/lib/feature-flags", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/feature-flags")>(),
   SOL_INPUT_ENABLED: false,
 }));
-vi.mock("@sofinance/engine/open-quote", () => ({ getOpenPositionQuoteBundle: backend.openQuote }));
-vi.mock("@sofinance/engine/open-atomic", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@sofinance/engine/open-atomic")>()),
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-quote", () => ({ getOpenPositionQuoteBundle: backend.openQuote }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-atomic", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@sofinance/engine/protocols/raydium/flows/open-atomic")>()),
   buildAndSimulateOpenPosition: backend.openBuild,
 }));
 import { prepareOpenPosition, quoteOpenPosition } from "./tools";

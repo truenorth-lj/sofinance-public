@@ -10,7 +10,7 @@ import { PoolInfoLayout } from "@raydium-io/raydium-sdk-v2";
 import { TickUtil } from "@raydium-io/raydium-sdk-v2";
 import { PublicKey } from "@solana/web3.js";
 import { USDC_MINT } from "@sofinance/engine/ids";
-import { resolveOpenRange } from "@sofinance/engine/open-range";
+import { resolveOpenRange } from "@sofinance/engine/protocols/raydium/flows/open-range";
 import {
   allocateOpenPosition, extraUnpairedPct, leftoverIsMateriallyWorse, type OpenAllocateMode,
   type OpenAllocatePool, type OpenAllocateQuote, type OpenAllocateResult,

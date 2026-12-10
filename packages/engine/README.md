@@ -13,19 +13,21 @@ license does not relicense this package. This move does not publish an npm packa
 
 ## What is inside
 
-Open (`open-atomic`, `open-quote`, `open-state`, `open-simulation`, `open-transaction`, `open-rent`, ...),
-compound (`compound-*`, `swap/compound`), withdraw (`withdraw/*`, `lp-exit-*`), the shared swap / fee
-layer (`swap/*`, 10 bps default to `SOFINANCE_FEE_WALLET`), Jupiter and resilient RPC clients
-(`jupiter/*`, `rpc/*`), and their tests and golden fixtures. Deep imports keep the
-original layout (`src/lib/open-atomic.ts` → `@sofinance/engine/open-atomic`), but only the subpaths listed in
-`exports` are public; see [Boundary](#boundary-engine-vs-app). Source ships as TypeScript; hosts transpile it (Next `transpilePackages`).
+Per-venue protocol code under `protocols/<venue>/`. The Raydium CLMM transaction flows live in
+`protocols/raydium/flows/`: open (`open-atomic`, `open-quote`, `open-state`, `open-simulation`, `open-rent`,
+`open-range`), compound (`compound-*`), LP exit (`lp-exit-*`), selected/add (`selected-state`) and
+`wallet-discovery`. `protocols/raydium/*.ts` stays the thin adapter layer, which never touches the swap fee.
+Cross-venue pieces stay at the root or in their own folders: `open-transaction`, `open-types`, `compound-types`,
+`compound-math`, `quote-math`, withdraw (`withdraw/*`), the shared swap / fee layer (`swap/*`, 10 bps default to
+`SOFINANCE_FEE_WALLET`), Jupiter and resilient RPC clients (`jupiter/*`, `rpc/*`), plus tests and golden fixtures.
+Only the subpaths listed in `exports` are public; see [Boundary](#boundary-engine-vs-app). Source ships as TypeScript; hosts transpile it (Next `transpilePackages`).
 
 Not inside: Next routes, Postgres stores, React, permits issued by routes, the prototype's sponsor key.
 
 ## Boundary: engine vs app
 
 The engine owns host-agnostic transaction assembly and the reads it needs: per-venue instruction and
-transaction builders (`protocols/<venue>/`, plus the Raydium CLMM flows still at the root), quotes and swap
+transaction builders (`protocols/<venue>/`, with the Raydium CLMM flows in `protocols/raydium/flows/`), quotes and swap
 routing (`swap/*`, `jupiter/*`), fee and rent arithmetic, simulation, plans, valuation and RPC clients. It reads
 no env, serves no routes, persists nothing and renders nothing.
 
@@ -45,13 +47,16 @@ Rules, each enforced by a test rather than by convention:
 - **No bypass.** Nothing outside the package imports engine source by relative path. App tests may read the
   engine's recorded JSON fixtures (same test).
 - **Venues.** Venue isolation spans the boundary: app venue folders and engine protocol code are checked together
-  in `src/lib/architecture-dex-boundaries.test.ts`.
+  in `src/lib/architecture-dex-boundaries.test.ts`. Any app or engine library that imports `protocols/<venue>/` at
+  runtime counts as that venue's code, except the few Raydium wire-compatibility bridges listed there
+  (`RAYDIUM_WIRE_BRIDGES`, shrink-only).
 
 To expose a module, import it from the app and add its subpath to `exports`. When the last caller goes, remove
 the entry; the guard fails until you do.
 
-Known gap: about 30 Raydium CLMM modules (`open-*`, `compound-*`, `lp-exit-*`, `selected-*`) still sit at the
-package root instead of under `protocols/raydium/`, while the other venues' open flows live in the app.
+Known gap: the other venues' open flows live in the app (`src/lib/dex/<venue>/`), while Raydium's live in the
+engine; and the fixed-Raydium HTTP/MCP handlers still reach the Raydium flows through the bridges above rather than
+the `@/lib/dex` registry.
 
 ## Host injection (no ambient env reads)
 

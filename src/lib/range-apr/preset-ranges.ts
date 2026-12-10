@@ -3,7 +3,7 @@ import "server-only";
 
 import BN from "bn.js";
 import { TickUtil } from "@sofinance/engine/protocols/raydium/liquidity-math";
-import { resolveOpenRange } from "@sofinance/engine/open-range";
+import { resolveOpenRange } from "@sofinance/engine/protocols/raydium/flows/open-range";
 import type { RangeAprPresetId } from "./types";
 
 /** Display order: Micro first, then the percent presets, narrow to wide (the canonical candidate order). */

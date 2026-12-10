@@ -2,7 +2,7 @@ import "@/lib/engine-host";
 import "server-only";
 
 import { QUOTE_TTL_MS } from "@sofinance/engine/ids";
-import { readOpenPoolState, type OpenPoolState, type OpenPositionSelection } from "@sofinance/engine/open-state";
+import { readOpenPoolState, type OpenPoolState, type OpenPositionSelection } from "@sofinance/engine/protocols/raydium/flows/open-state";
 
 const MAX_SNAPSHOTS = 32;
 const snapshots = new Map<string, OpenPoolState>();

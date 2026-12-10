@@ -7,8 +7,8 @@ import { fakeConnection } from "@/lib/test-support/send-fixtures";
 
 vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ state: vi.fn(), import: vi.fn(), invalidate: vi.fn(), reset: vi.fn() }));
-vi.mock("@sofinance/engine/compound-state", () => ({ readCompoundPositionState: backend.state }));
-vi.mock("@sofinance/engine/compound-recovery-import", () => ({ importVerifiedCompoundReceipt: backend.import }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-state", () => ({ readCompoundPositionState: backend.state }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-recovery-import", () => ({ importVerifiedCompoundReceipt: backend.import }));
 vi.mock("@/lib/position-history-cache", () => ({ invalidatePositionHistoryCache: backend.invalidate }));
 vi.mock("@sofinance/engine/rpc/cache", () => ({ resetRpcCache: backend.reset }));
 

@@ -4,7 +4,7 @@ import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { COMPOUND_SWAP_GUARD_CODES, COMPOUND_SWAP_GUARD_MESSAGES, CompoundSwapGuardError, decodeOnChainPoolObservation, optimizeCompoundSwap, validateCompoundSwapInstruction, type CompoundSwap, type CompoundSwapGuardCode, type CompoundSwapShape } from "@sofinance/engine/compound-swap";
+import { COMPOUND_SWAP_GUARD_CODES, COMPOUND_SWAP_GUARD_MESSAGES, CompoundSwapGuardError, decodeOnChainPoolObservation, optimizeCompoundSwap, validateCompoundSwapInstruction, type CompoundSwap, type CompoundSwapGuardCode, type CompoundSwapShape } from "@sofinance/engine/protocols/raydium/flows/compound-swap";
 import { MAX_U64, sizeCompoundLiquidity } from "@sofinance/engine/compound-math";
 import { computeSwapFee, netSwapInput } from "@sofinance/engine/swap/fee";
 import type { CompoundAccount, CompoundPositionState } from "@sofinance/engine/compound-types";

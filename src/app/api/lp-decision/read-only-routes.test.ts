@@ -1,7 +1,7 @@
 import { expect,it,vi } from "vitest";
 vi.mock("server-only",()=>({}));
 const exit=vi.hoisted(()=>vi.fn());
-vi.mock("@sofinance/engine/lp-exit-data",()=>({readFullExitPreview:exit}));
+vi.mock("@sofinance/engine/protocols/raydium/flows/lp-exit-data",()=>({readFullExitPreview:exit}));
 import { JupiterHttpError, JUPITER_UNAVAILABLE_CODE, JUPITER_UNAVAILABLE_MESSAGE } from "@sofinance/engine/jupiter/errors";
 const capture=vi.hoisted(()=>vi.fn());
 vi.mock("@/lib/sentry/capture",async(importOriginal)=>({...(await importOriginal<Record<string,unknown>>()),captureApiRouteError:capture}));

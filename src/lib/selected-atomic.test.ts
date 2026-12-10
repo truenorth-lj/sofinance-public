@@ -9,13 +9,13 @@ vi.mock("@sofinance/engine/rpc", async (importOriginal) => ({
   ...await importOriginal<typeof import("@sofinance/engine/rpc")>(),
   rpcConnection: vi.fn(),
 }));
-vi.mock("@sofinance/engine/selected-state", () => ({ readSelectedPositionState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/selected-state", () => ({ readSelectedPositionState: vi.fn() }));
 vi.mock("./selected-quote", () => ({ getSelectedQuoteBundle: vi.fn() }));
 vi.mock("./selected-simulation", () => ({ simulateAndVerifySelectedTransaction: vi.fn() }));
 vi.mock("./selected-add-instruction", () => ({ buildSelectedAddInstruction: vi.fn() }));
 vi.mock("@sofinance/engine/transaction-helpers", async (original) => ({ ...await original<typeof import("@sofinance/engine/transaction-helpers")>(), readLookupTables: vi.fn(async () => []) }));
 import { rpcConnection } from "@sofinance/engine/rpc";
-import { readSelectedPositionState } from "@sofinance/engine/selected-state";
+import { readSelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import { getSelectedQuoteBundle } from "./selected-quote";
 import { buildSelectedAddInstruction } from "./selected-add-instruction";
 import { simulateAndVerifySelectedTransaction } from "./selected-simulation";

@@ -1,7 +1,7 @@
 import "@/lib/engine-host";
 import "server-only";
 import { decodeRaydiumPersonalPosition } from "@sofinance/engine/protocols/raydium/position-snapshot";
-import { verifiedTokenAmount } from "@sofinance/engine/lp-exit-verification";
+import { verifiedTokenAmount } from "@sofinance/engine/protocols/raydium/flows/lp-exit-verification";
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
 import { rpcConnection, resetRpcCache } from "@sofinance/engine/rpc";

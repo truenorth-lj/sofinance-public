@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { apiError } from "./api-response";
-import { CROSS_LIQUIDITY_BAND_MESSAGE, CROSS_POSITION_RANGE_MESSAGE } from "@sofinance/engine/liquidity-band";
+import { CROSS_LIQUIDITY_BAND_MESSAGE, CROSS_POSITION_RANGE_MESSAGE } from "@sofinance/engine/protocols/raydium/flows/liquidity-band";
 import { SelectedNoRouteError } from "./selected-no-route";
 import { JupiterHttpError, JUPITER_UNAVAILABLE_CODE, JUPITER_UNAVAILABLE_MESSAGE } from "@sofinance/engine/jupiter/errors";
 import { PositionAccountInvalidError, POSITION_NOT_FOUND_CODE, POSITION_NOT_FOUND_MESSAGE } from "@sofinance/engine/lp-exit-errors";
@@ -203,7 +203,7 @@ describe("apiError logging and sent flag", () => {
 
 describe("compound insufficient SOL", () => {
   it("passes the add-SOL copy through unchanged and tags it with a stable code", async () => {
-    const { CompoundInsufficientSolError } = await import("@sofinance/engine/compound-simulation");
+    const { CompoundInsufficientSolError } = await import("@sofinance/engine/protocols/raydium/flows/compound-simulation");
     const error = new CompoundInsufficientSolError(5_016_195n);
     expect(publicErrorCode(error)).toBe("insufficient_sol");
     const response = apiError(error, "Compound transaction preparation failed");

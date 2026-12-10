@@ -18,7 +18,7 @@ import { selectedNoRouteError } from "./selected-no-route";
 import { withSelectedRouteRetries } from "./selected-route-retry";
 import { simulateAndVerifySelectedTransaction } from "./selected-simulation";
 import { raydiumAddReadOptions } from "@/lib/dex/raydium-clmm/input-policy";
-import { readSelectedPositionState, type PositionSelection, type SelectedPositionState } from "@sofinance/engine/selected-state";
+import { readSelectedPositionState, type PositionSelection, type SelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import { atomicComputeUnitLimitInstruction, exceedsTxSizeLimit, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import { restampVersionedTransaction } from "@sofinance/engine/fresh-blockhash";
 import { estimateFeeForMessage } from "./rpc-fee-estimate";

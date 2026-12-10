@@ -4,7 +4,7 @@ import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { validateCompoundRaydiumInstructions } from "@sofinance/engine/compound-atomic";
+import { validateCompoundRaydiumInstructions } from "@sofinance/engine/protocols/raydium/flows/compound-atomic";
 import type { CompoundAccount, CompoundPositionState } from "@sofinance/engine/compound-types";
 const key = () => Keypair.generate().publicKey.toBase58();
 function fixture() {

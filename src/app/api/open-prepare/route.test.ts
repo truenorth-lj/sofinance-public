@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/tx-send/permit", () => ({ sendPermitFor: vi.fn(() => "send-permit"), txPermitsFor: vi.fn(() => ({ sendPermit: "send-permit", landedPermit: "landed-permit" })) }));
-vi.mock("@sofinance/engine/open-atomic", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@sofinance/engine/open-atomic")>()),
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-atomic", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@sofinance/engine/protocols/raydium/flows/open-atomic")>()),
   buildAndSimulateOpenPosition: vi.fn(),
 }));
 vi.mock("@/lib/open-permit", () => ({ issueOpenPositionPermit: vi.fn(() => "permit") }));
 
-import { buildAndSimulateOpenPosition } from "@sofinance/engine/open-atomic";
+import { buildAndSimulateOpenPosition } from "@sofinance/engine/protocols/raydium/flows/open-atomic";
 import { POST } from "./route";
 import { testKeypair } from "@/lib/test-support/send-fixtures";
 

@@ -1,5 +1,5 @@
 import { beforeEach, expect, expectTypeOf, it, vi } from "vitest";
-import type { PositionSelection } from "@sofinance/engine/selected-state";
+import type { PositionSelection } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import { buildTransaction, testKeypair, SIGNING_SECRET } from "@/lib/test-support/send-fixtures";
 import { verifySelectedPermit } from "@/lib/selected-permit";
 import { prepareAdd } from "./prepare-add.server";

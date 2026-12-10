@@ -7,7 +7,7 @@ import type { DecisionRequest } from "@/lib/lp-accounting";
 
 vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ exit: vi.fn() }));
-vi.mock("@sofinance/engine/lp-exit-data", () => ({ readFullExitPreview: backend.exit }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/lp-exit-data", () => ({ readFullExitPreview: backend.exit }));
 const POOL = "4v8ufj8Hj7UvFgtofQJAtzUud5xomwZfEqfCTHZ4wM72";
 const OTHER = "53oyyjgybx6dH7i5aGeKfBUi3xPJQDeBkaENPri57x2H";
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }

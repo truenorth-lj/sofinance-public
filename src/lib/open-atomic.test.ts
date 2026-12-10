@@ -7,21 +7,21 @@ import oldFixture from "./fixtures/open-size-route.json";
 import compactFixture from "./fixtures/open-size-compact-route.json";
 vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/rpc", async (importOriginal) => ({ ...await importOriginal<typeof import("@sofinance/engine/rpc")>(), rpcConnection: vi.fn() }));
-vi.mock("@sofinance/engine/open-state", () => ({ readOpenPoolState: vi.fn() }));
-vi.mock("@sofinance/engine/open-quote", () => ({ getOpenPositionQuoteBundle: vi.fn() }));
-vi.mock("@sofinance/engine/open-simulation", () => ({ simulateAndVerifyOpenTransaction: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-state", () => ({ readOpenPoolState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-quote", () => ({ getOpenPositionQuoteBundle: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-simulation", () => ({ simulateAndVerifyOpenTransaction: vi.fn() }));
 vi.mock("@sofinance/engine/open-transaction", async importOriginal => ({ ...await importOriginal<object>(), openLookupTableReader: vi.fn() }));
 vi.mock("@raydium-io/raydium-sdk-v2", async importOriginal => ({ ...await importOriginal<object>(),
   Raydium: { load: vi.fn() }, ClmmInstrument: { openPositionFromLiquidityInstructions: vi.fn() },
 }));
 import { Raydium, ClmmInstrument } from "@raydium-io/raydium-sdk-v2";
 import { rpcConnection } from "@sofinance/engine/rpc";
-import { readOpenPoolState } from "@sofinance/engine/open-state";
-import { getOpenPositionQuoteBundle } from "@sofinance/engine/open-quote";
-import { simulateAndVerifyOpenTransaction } from "@sofinance/engine/open-simulation";
+import { readOpenPoolState } from "@sofinance/engine/protocols/raydium/flows/open-state";
+import { getOpenPositionQuoteBundle } from "@sofinance/engine/protocols/raydium/flows/open-quote";
+import { simulateAndVerifyOpenTransaction } from "@sofinance/engine/protocols/raydium/flows/open-simulation";
 import { openLookupTableReader } from "@sofinance/engine/open-transaction";
 import { walletReturnedTransactionMatches } from "@sofinance/engine/wallet-returned-tx";
-import { buildAndSimulateOpenPosition } from "@sofinance/engine/open-atomic";
+import { buildAndSimulateOpenPosition } from "@sofinance/engine/protocols/raydium/flows/open-atomic";
 
 const decode = (f: typeof oldFixture) => ({
   ixs: f.instructions.map(ix => new TransactionInstruction({ programId: new PublicKey(ix.program), data: Buffer.from(ix.data, "base64"),

@@ -22,7 +22,7 @@ import bs58 from "bs58";
 import { parseTokenAmount } from "@sofinance/engine/amount";
 import { USDC_MINT, NATIVE_SOL_MINT } from "@sofinance/engine/ids";
 import { jupiterHeaders, jupiterUrl } from "@sofinance/engine/jupiter/urls";
-import type { WalletDiscovery } from "@sofinance/engine/wallet-discovery";
+import type { WalletDiscovery } from "@sofinance/engine/protocols/raydium/flows/wallet-discovery";
 import type { DiscoverRwaPairsResult, RwaPairRow } from "../src/lib/rwa-pairs";
 import type { OpenPositionSummary } from "@sofinance/engine/open-types";
 import type { CompoundSummary } from "@sofinance/engine/compound-types";

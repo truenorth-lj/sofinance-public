@@ -1,6 +1,6 @@
 import "@/lib/engine-host";
 import "server-only";
-import { importVerifiedCompoundReceipt } from "@sofinance/engine/compound-recovery-import";
+import { importVerifiedCompoundReceipt } from "@sofinance/engine/protocols/raydium/flows/compound-recovery-import";
 import type { ImportCompoundReceipt } from "../compound-read";
 
 export const importRaydiumCompoundReceipt: ImportCompoundReceipt = async ({ wallet, signature }, connection) => {

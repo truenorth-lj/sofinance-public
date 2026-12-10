@@ -1,7 +1,7 @@
 import "@/lib/engine-host";
 import "server-only";
 import { PublicKey, type ParsedTransactionWithMeta } from "@solana/web3.js";
-import { readCompoundPositionState } from "@sofinance/engine/compound-state";
+import { readCompoundPositionState } from "@sofinance/engine/protocols/raydium/flows/compound-state";
 import type { CompoundChainStatus } from "@sofinance/engine/compound-types";
 import { confirmedCompoundReceipt, confirmedRecovery } from "@/lib/compound-receipt";
 import { invalidatePositionHistoryCache } from "@/lib/position-history-cache";

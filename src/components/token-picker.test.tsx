@@ -3,7 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { WalletAsset } from "@sofinance/engine/wallet-discovery";
+import type { WalletAsset } from "@sofinance/engine/protocols/raydium/flows/wallet-discovery";
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { NATIVE_SOL_MINT } from "@sofinance/engine/ids";
 import { TokenPicker, assetSymbol } from "./token-picker";

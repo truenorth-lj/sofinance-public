@@ -10,7 +10,7 @@ import { buildTransaction, messageBase64, signatureOf, testKeypair } from "@/lib
 vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ rpc: vi.fn(), state: vi.fn(), simulate: vi.fn(), invalidate: vi.fn() }));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: backend.rpc }));
-vi.mock("@sofinance/engine/selected-state", () => ({ readSelectedPositionState: backend.state }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/selected-state", () => ({ readSelectedPositionState: backend.state }));
 vi.mock("@/lib/selected-simulation", () => ({ simulateAndVerifySelectedTransaction: backend.simulate }));
 vi.mock("@/lib/position-history-cache", () => ({ invalidatePositionHistoryCache: backend.invalidate }));
 

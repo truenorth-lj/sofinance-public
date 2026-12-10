@@ -6,7 +6,7 @@ import { Keypair, PublicKey, SystemProgram, type AccountInfo, type Connection } 
 vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/token-prices", () => ({ fetchTokenPricesUsd: vi.fn(), fetchRaydiumPoolUsdPrices: vi.fn() }));
 import { fetchTokenPricesUsd } from "@sofinance/engine/token-prices";
-import { readSelectedPositionState } from "@sofinance/engine/selected-state";
+import { readSelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import { MIN_SOL_LAMPORTS, NATIVE_SOL_MINT } from "@sofinance/engine/ids";
 
 const key = () => Keypair.generate().publicKey;

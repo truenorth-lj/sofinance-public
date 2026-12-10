@@ -1,6 +1,6 @@
 import "@/lib/engine-host";
 import "server-only";
-import { getOpenPositionQuoteBundle } from "@sofinance/engine/open-quote";
+import { getOpenPositionQuoteBundle } from "@sofinance/engine/protocols/raydium/flows/open-quote";
 import { JUPITER_MAX_ACCOUNTS } from "@sofinance/engine/jupiter-route-retry";
 import { cachedOpenPoolState } from "@/lib/open-pool-snapshot";
 import { APP_OPEN_QUOTE, type QuoteOpen } from "../open-prepare";

@@ -6,7 +6,7 @@ import { fakeSolanaModule } from "./__contract__/testing/fake-dex";
 
 vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ discover: vi.fn(), orca: vi.fn(), meteora: vi.fn() }));
-vi.mock("@sofinance/engine/wallet-discovery", () => ({ discoverWallet: backend.discover }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/wallet-discovery", () => ({ discoverWallet: backend.discover }));
 // Byreal's MCP reads are covered in byreal-clmm/position-reads.server.test.ts; here it finds nothing.
 vi.mock("@/lib/dex/byreal-clmm/position-reads.server", () => ({
   listByrealWalletPositions: vi.fn(async () => []),

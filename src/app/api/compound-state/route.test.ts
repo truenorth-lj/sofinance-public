@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@sofinance/engine/compound-state", () => ({ readCompoundPositionState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-state", () => ({ readCompoundPositionState: vi.fn() }));
 vi.mock("@/lib/sentry/capture", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/sentry/capture")>(),
   captureApiRouteError: vi.fn(),
 }));
 
-import { readCompoundPositionState } from "@sofinance/engine/compound-state";
+import { readCompoundPositionState } from "@sofinance/engine/protocols/raydium/flows/compound-state";
 import { RpcUnavailableError } from "@sofinance/engine/rpc/errors";
 import { captureApiRouteError } from "@/lib/sentry/capture";
 import { testKeypair } from "@/lib/test-support/send-fixtures";

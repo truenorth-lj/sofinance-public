@@ -3,11 +3,11 @@ import bs58 from "bs58";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import { Keypair, PublicKey, type Connection, type ParsedTransactionWithMeta } from "@solana/web3.js";
 import type { CompoundReceipt } from "@sofinance/engine/compound-attempt";
-import { importVerifiedCompoundReceipt } from "@sofinance/engine/compound-recovery-import";
+import { importVerifiedCompoundReceipt } from "@sofinance/engine/protocols/raydium/flows/compound-recovery-import";
 import { discoverCompoundCleanup, CLEANUP_SCAN_ACCOUNTS, CLEANUP_SCAN_HISTORY } from "./compound-cleanup-discovery";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@sofinance/engine/compound-recovery-import", () => ({ importVerifiedCompoundReceipt: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-recovery-import", () => ({ importVerifiedCompoundReceipt: vi.fn() }));
 vi.mock("@sofinance/engine/swap/receipt", () => ({ compoundProtocolInstructions: vi.fn(() => [{}, {}]) }));
 const key = () => Keypair.generate().publicKey;
 const signature = (n = 1) => bs58.encode(new Uint8Array(64).fill(n));

@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: vi.fn() }));
-vi.mock("@sofinance/engine/open-state", () => ({ readOpenPoolState: vi.fn() }));
-vi.mock("@sofinance/engine/open-simulation", () => ({ simulateAndVerifyOpenTransaction: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-state", () => ({ readOpenPoolState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-simulation", () => ({ simulateAndVerifyOpenTransaction: vi.fn() }));
 
 import { SendTransactionError, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { CompoundSendError } from "./public-error";
 import { issueOpenPositionPermit } from "./open-permit";
-import { readOpenPoolState } from "@sofinance/engine/open-state";
-import { simulateAndVerifyOpenTransaction } from "@sofinance/engine/open-simulation";
+import { readOpenPoolState } from "@sofinance/engine/protocols/raydium/flows/open-state";
+import { simulateAndVerifyOpenTransaction } from "@sofinance/engine/protocols/raydium/flows/open-simulation";
 import { rpcConnection } from "@sofinance/engine/rpc";
 import type { OpenPositionSummary } from "@sofinance/engine/open-types";
 import { sendSignedOpenPosition, submitOpenPositionFromParts } from "./open-send";

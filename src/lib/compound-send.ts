@@ -4,8 +4,8 @@ import { invalidatePositionHistoryCache } from "./position-history-cache";
 
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
-import { readCompoundPositionState } from "@sofinance/engine/compound-state";
-import { simulateAndVerifyCompound } from "@sofinance/engine/compound-simulation";
+import { readCompoundPositionState } from "@sofinance/engine/protocols/raydium/flows/compound-state";
+import { simulateAndVerifyCompound } from "@sofinance/engine/protocols/raydium/flows/compound-simulation";
 import { CompoundSendError } from "./public-error";
 import { rpcConnection } from "@sofinance/engine/rpc";
 import { broadcastSignedTransaction } from "@/lib/broadcast-signed-transaction";

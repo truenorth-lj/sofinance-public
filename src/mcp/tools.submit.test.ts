@@ -8,23 +8,23 @@ import { resetMcpRateLimit } from "@/lib/mcp-rate-limit";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: vi.fn() }));
-vi.mock("@sofinance/engine/selected-state", () => ({ readSelectedPositionState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/selected-state", () => ({ readSelectedPositionState: vi.fn() }));
 vi.mock("../lib/selected-simulation", () => ({ simulateAndVerifySelectedTransaction: vi.fn() }));
-vi.mock("@sofinance/engine/open-state", () => ({ readOpenPoolState: vi.fn() }));
-vi.mock("@sofinance/engine/open-simulation", () => ({ simulateAndVerifyOpenTransaction: vi.fn() }));
-vi.mock("@sofinance/engine/compound-state", () => ({ readCompoundPositionState: vi.fn() }));
-vi.mock("@sofinance/engine/compound-simulation", () => ({ simulateAndVerifyCompound: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-state", () => ({ readOpenPoolState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-simulation", () => ({ simulateAndVerifyOpenTransaction: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-state", () => ({ readCompoundPositionState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-simulation", () => ({ simulateAndVerifyCompound: vi.fn() }));
 
 import { issueCompoundPermit } from "../lib/compound-permit";
-import { simulateAndVerifyCompound } from "@sofinance/engine/compound-simulation";
-import { readCompoundPositionState } from "@sofinance/engine/compound-state";
+import { simulateAndVerifyCompound } from "@sofinance/engine/protocols/raydium/flows/compound-simulation";
+import { readCompoundPositionState } from "@sofinance/engine/protocols/raydium/flows/compound-state";
 import { issueOpenPositionPermit } from "../lib/open-permit";
-import { simulateAndVerifyOpenTransaction } from "@sofinance/engine/open-simulation";
-import { readOpenPoolState } from "@sofinance/engine/open-state";
+import { simulateAndVerifyOpenTransaction } from "@sofinance/engine/protocols/raydium/flows/open-simulation";
+import { readOpenPoolState } from "@sofinance/engine/protocols/raydium/flows/open-state";
 import { rpcConnection } from "@sofinance/engine/rpc";
 import { issueSelectedPermit, type SelectedPermitInput } from "../lib/selected-permit";
 import { simulateAndVerifySelectedTransaction } from "../lib/selected-simulation";
-import { readSelectedPositionState } from "@sofinance/engine/selected-state";
+import { readSelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import {
   BLOCKHASH, SIGNING_SECRET, buildTransaction, compoundSummaryFixture, fakeConnection, type FakeConnection, messageBase64,
   openSummaryFixture, phantomRewriteTransaction, signatureOf, tamperTransferLamports, testKeypair, toBase64,

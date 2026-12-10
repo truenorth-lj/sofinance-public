@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { WalletPosition } from "@sofinance/engine/wallet-discovery";
+import type { WalletPosition } from "@sofinance/engine/protocols/raydium/flows/wallet-discovery";
 import { raydiumPositionSource, raydiumUnifiedPosition } from "./raydium";
 
 const wp = (positionMint: string, rangeSide: WalletPosition["rangeSide"] = "inside"): WalletPosition => ({
