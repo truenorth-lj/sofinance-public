@@ -48,15 +48,14 @@ Rules, each enforced by a test rather than by convention:
   engine's recorded JSON fixtures (same test).
 - **Venues.** Venue isolation spans the boundary: app venue folders and engine protocol code are checked together
   in `src/lib/architecture-dex-boundaries.test.ts`. Any app or engine library that imports `protocols/<venue>/` at
-  runtime counts as that venue's code, except the few Raydium wire-compatibility bridges listed there
-  (`RAYDIUM_WIRE_BRIDGES`, shrink-only).
+  runtime counts as that venue's code, with no exceptions. The fixed-Raydium HTTP/MCP handlers and the shared senders
+  they call reach the Raydium flows only through `@/lib/dex` registry bindings (`src/lib/dex/raydium-clmm/`).
 
 To expose a module, import it from the app and add its subpath to `exports`. When the last caller goes, remove
 the entry; the guard fails until you do.
 
 Known gap: the other venues' open flows live in the app (`src/lib/dex/<venue>/`), while Raydium's live in the
-engine; and the fixed-Raydium HTTP/MCP handlers still reach the Raydium flows through the bridges above rather than
-the `@/lib/dex` registry.
+engine.
 
 ## Host injection (no ambient env reads)
 

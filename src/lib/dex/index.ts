@@ -46,6 +46,10 @@ export type { NativePositionSource, NativePositionReader, PositionPerformanceCom
 export const readCompoundState: typeof dexRegistry.readCompoundState = (id, ...args) => dexRegistry.readCompoundState(id, ...args);
 export const confirmCompound: typeof dexRegistry.confirmCompound = (id, ...args) => dexRegistry.confirmCompound(id, ...args);
 export const importCompoundReceipt: typeof dexRegistry.importCompoundReceipt = (id, ...args) => dexRegistry.importCompoundReceipt(id, ...args);
+export const verifyCompoundReceipt: typeof dexRegistry.verifyCompoundReceipt = (id, ...args) => dexRegistry.verifyCompoundReceipt(id, ...args);
+export const readCompoundRecoveryAccounts: typeof dexRegistry.readCompoundRecoveryAccounts = (id, ...args) => dexRegistry.readCompoundRecoveryAccounts(id, ...args);
+export const validateSignedCompound: typeof dexRegistry.validateSignedCompound = (id, ...args) => dexRegistry.validateSignedCompound(id, ...args);
+export const validateSignedOpen: typeof dexRegistry.validateSignedOpen = (id, ...args) => dexRegistry.validateSignedOpen(id, ...args);
 export type { CompoundReadCommand, CompoundConfirmCommand, CompoundImportCommand, CompoundConfirmationResult } from "./compound-read";
 export const validateSignedAdd: typeof dexRegistry.validateSignedAdd = (id, ...args) => dexRegistry.validateSignedAdd(id, ...args);
 export { APP_SELECTED_SUBMIT, MCP_SELECTED_SUBMIT } from "./add-submit";

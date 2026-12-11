@@ -6,7 +6,7 @@ import { DexError } from "./errors";
 
 /**
  * Native SOL as a deposit input (open and Add) for the hand-built DEX adapters (Meteora DLMM, Orca Whirlpool). DEX-neutral:
- * nothing here imports a DEX's own files. The shape is the one the Raydium Add already ships (`selected-atomic`):
+ * nothing here imports a DEX's own files. The shape is the one the Raydium Add already ships (`raydium-clmm/selected-zap.server.ts`):
  *   1. wrap the whole input once into the wallet's own wSOL account (create idempotent, transfer to it, sync native);
  *   2. the deposit's Jupiter legs then spend from that wSOL like any token input (fee = Jupiter `platformFeeBps` in the
  *      input mint, into the fee wallet's pre-created wSOL ATA). A pool side that is itself wSOL is kept, not swapped;

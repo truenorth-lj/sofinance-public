@@ -8,6 +8,7 @@ import {
   type AccountInfo, type Connection,
 } from "@solana/web3.js";
 import { DEFAULT_RESALE_FLOOR_BPS, MIN_SOL_LAMPORTS, NATIVE_SOL_MINT, USDC_MINT } from "../../../ids";
+import { parseClientNftMint } from "../../../api-input";
 import { restampVersionedTransaction, stampPreparedBlockhash } from "../../../fresh-blockhash";
 import { validateRouteTables } from "../../../transaction-helpers";
 import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, OpenTransactionSizeError, openLookupTableReader } from "../../../open-transaction";
@@ -40,16 +41,6 @@ export type OpenPositionBuildOptions = {
   /** Earliest slot for the pre-simulation snapshot (step 2/2: the confirmed step-1 swap's slot). */
   minContextSlot?: number;
 };
-
-/** On-curve position NFT mint the client will sign after the wallet. */
-export function parseClientNftMint(value: unknown): PublicKey {
-  if (typeof value !== "string" || !value) throw new Error("Position NFT mint is required");
-  try {
-    const mint = new PublicKey(value);
-    if (!mint.equals(PublicKey.default) && PublicKey.isOnCurve(mint.toBytes())) return mint;
-  } catch { /* Invalid base58 is reported with the same public message. */ }
-  throw new Error("Invalid position NFT mint");
-}
 
 function reservedOpenAccounts(
   wallet: PublicKey,

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ build: vi.fn(), secret: vi.fn() }));
-vi.mock("@/lib/selected-atomic", () => ({ buildAndSimulateSelectedZap: backend.build }));
+vi.mock("@/lib/dex/raydium-clmm/selected-zap.server", () => ({ buildAndSimulateSelectedZap: backend.build }));
 vi.mock("@sofinance/engine/protocols/raydium/flows/compound-atomic", () => ({ buildAndSimulateCompound: backend.build }));
 vi.mock("@sofinance/engine/protocols/raydium/flows/open-atomic", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@sofinance/engine/protocols/raydium/flows/open-atomic")>()),

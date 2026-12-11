@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AddressLookupTableProgram, ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, type AccountInfo, type Connection } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
-vi.mock("./protocols/raydium/flows/open-state", () => ({ readOpenPoolState: vi.fn() }));
-vi.mock("./swap/leg", () => ({ feeSwapLeg: vi.fn() }));
-vi.mock("./rpc/fee-estimate", () => ({ estimateFeeForMessage: vi.fn(async () => 5_000), OPEN_FEE_ESTIMATE_MESSAGE: "x" }));
-import { readOpenPoolState } from "./protocols/raydium/flows/open-state";
-import { feeSwapLeg } from "./swap/leg";
-import { NATIVE_SOL_MINT } from "./ids";
-import { swapFeeRecipientAta } from "./swap/fee";
+vi.mock("./open-state", () => ({ readOpenPoolState: vi.fn() }));
+vi.mock("../../../swap/leg", () => ({ feeSwapLeg: vi.fn() }));
+vi.mock("../../../rpc/fee-estimate", () => ({ estimateFeeForMessage: vi.fn(async () => 5_000), OPEN_FEE_ESTIMATE_MESSAGE: "x" }));
+import { readOpenPoolState } from "./open-state";
+import { feeSwapLeg } from "../../../swap/leg";
+import { NATIVE_SOL_MINT } from "../../../ids";
+import { swapFeeRecipientAta } from "../../../swap/fee";
 import { buildAndSimulateSolSwapStep, readSolSwapDelivery } from "./sol-swap-step";
 
 const wallet = Keypair.generate().publicKey, other = Keypair.generate().publicKey;

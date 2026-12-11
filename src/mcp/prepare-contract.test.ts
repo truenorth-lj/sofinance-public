@@ -13,7 +13,7 @@ const backend = vi.hoisted(() => ({ discover: vi.fn(), selectedQuote: vi.fn(), s
 vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/protocols/raydium/flows/wallet-discovery", () => ({ discoverWallet: backend.discover }));
 vi.mock("@/lib/selected-quote", () => ({ searchSelectedQuoteBundle: backend.selectedQuote }));
-vi.mock("@/lib/selected-atomic", () => ({ buildAndSimulateSelectedZap: backend.selectedBuild }));
+vi.mock("@/lib/dex/raydium-clmm/selected-zap.server", () => ({ buildAndSimulateSelectedZap: backend.selectedBuild }));
 vi.mock("@sofinance/engine/protocols/raydium/flows/compound-atomic", () => ({ buildAndSimulateCompound: backend.compound }));
 vi.mock("@sofinance/engine/protocols/raydium/flows/open-quote", () => ({ getOpenPositionQuoteBundle: backend.openQuote }));
 vi.mock("@sofinance/engine/protocols/raydium/flows/open-atomic", async (importOriginal) => ({

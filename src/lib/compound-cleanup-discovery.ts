@@ -3,7 +3,7 @@ import "server-only";
 
 import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { PublicKey, type Connection, type ParsedAccountData, type ParsedTransactionWithMeta } from "@solana/web3.js";
-import { importVerifiedCompoundReceipt } from "@sofinance/engine/protocols/raydium/flows/compound-recovery-import";
+import { verifyCompoundReceipt } from "@/lib/dex";
 import type { CompoundReceipt } from "@sofinance/engine/compound-attempt";
 import { compoundProtocolInstructions } from "@sofinance/engine/swap/receipt";
 
@@ -105,7 +105,8 @@ export async function discoverCompoundCleanup(connection: Connection, walletAddr
           // not contain the harvest + reinvest pair required for a compound.
           if (compoundProtocolInstructions(transaction).length < 2) break;
           let receipt: CompoundReceipt;
-          try { receipt = await importVerifiedCompoundReceipt(limited, transaction, walletAddress, entry.signature); }
+          // Compound cleanup is Raydium's; the receipt proof is its registry binding.
+          try { receipt = await verifyCompoundReceipt("raydium-clmm", { wallet: walletAddress, signature: entry.signature, transaction }, limited); }
           catch {
             // A seeded account can belong to another application. A failed
             // proof is excluded and reported, never treated as safe to close.

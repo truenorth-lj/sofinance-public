@@ -3,7 +3,7 @@ import "server-only";
 import { PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, type AccountInfo, type Connection, type ParsedTransactionWithMeta } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, createCloseAccountInstruction, createTransferCheckedInstruction,
   getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
-import { readRecoveryAccounts } from "@sofinance/engine/protocols/raydium/flows/compound-recovery";
+import { readCompoundRecoveryAccounts } from "@/lib/dex";
 import type { CompoundRecoveryAccount, CompoundRecoverySummary } from "@sofinance/engine/compound-recovery-types";
 import { restampVersionedTransaction, stampPreparedBlockhash } from "@sofinance/engine/fresh-blockhash";
 import { createPermit } from "@sofinance/engine/auth/permit";
@@ -57,7 +57,8 @@ async function readBatchAccounts(connection: Connection, wallet: string, input: 
   if (new Set(descriptors.map(account => account.address)).size !== descriptors.length) throw new Error("Duplicate cleanup source");
   const accounts: CompoundRecoveryAccount[] = [];
   for (let index = 0; index < descriptors.length; index += 2) {
-    try { accounts.push(...await readRecoveryAccounts(connection, wallet, descriptors.slice(index, index + 2))); }
+    // Compound cleanup is Raydium's (the only venue with seeded harvest accounts); the reads are its registry binding.
+    try { accounts.push(...await readCompoundRecoveryAccounts("raydium-clmm", { wallet, compoundAccounts: descriptors.slice(index, index + 2) }, connection)); }
     catch (error) { if (!(error instanceof Error) || error.message !== noSources) throw error; }
   }
   const found = new Set(accounts.map(account => account.address));

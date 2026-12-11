@@ -20,7 +20,7 @@ vi.mock("../lib/selected-quote", () => ({
   searchSelectedQuoteBundle: vi.fn(),
 }));
 
-vi.mock("../lib/selected-atomic", () => ({
+vi.mock("../lib/dex/raydium-clmm/selected-zap.server", () => ({
   buildAndSimulateSelectedZap: vi.fn(),
 }));
 
@@ -96,7 +96,7 @@ import { issueSelectedPermit } from "../lib/selected-permit";
 import { issueCompoundPermit } from "../lib/compound-permit";
 import { issueOpenPositionPermit } from "../lib/open-permit";
 import { searchSelectedQuoteBundle } from "../lib/selected-quote";
-import { buildAndSimulateSelectedZap } from "../lib/selected-atomic";
+import { buildAndSimulateSelectedZap } from "../lib/dex/raydium-clmm/selected-zap.server";
 import { buildAndSimulateCompound } from "@sofinance/engine/protocols/raydium/flows/compound-atomic";
 import { getOpenPositionQuoteBundle } from "@sofinance/engine/protocols/raydium/flows/open-quote";
 import { buildAndSimulateOpenPosition } from "@sofinance/engine/protocols/raydium/flows/open-atomic";

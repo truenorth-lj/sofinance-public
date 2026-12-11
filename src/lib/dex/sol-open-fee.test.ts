@@ -3,7 +3,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/engine-host", () => ({}));
 
 const engine = vi.hoisted(() => ({ delivery: vi.fn(), build: vi.fn(), feeSeen: [] as number[] }));
-vi.mock("@sofinance/engine/sol-swap-step", () => ({ readSolSwapDelivery: engine.delivery, buildAndSimulateSolSwapStep: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/sol-swap-step", () => ({ readSolSwapDelivery: engine.delivery, buildAndSimulateSolSwapStep: vi.fn() }));
 vi.mock("@sofinance/engine/protocols/raydium/flows/open-atomic", () => ({ buildAndSimulateOpenPosition: engine.build }));
 vi.mock("@/lib/open-permit", () => ({ issueOpenPositionPermit: () => "permit" }));
 vi.mock("@/lib/rpc-fee-estimate", () => ({ withFeeEstimateRetry: (fn: () => unknown) => fn() }));

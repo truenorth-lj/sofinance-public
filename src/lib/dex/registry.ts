@@ -14,13 +14,15 @@ import type { NativeEvmPositionReads, EvmPositionReadPolicy } from "./evm-positi
 import type { NativeEvmLiquidity } from "./evm-liquidity";
 import type { BuildAdd } from "./add-prepare";
 import type { ValidateSignedAdd } from "./add-submit";
+import type { ValidateSignedOpen } from "./open-submit";
+import type { ValidateSignedCompound } from "./compound-submit";
 import type { QuoteAdd, ReadAddState } from "./selected-read";
 import type { NativePositionReader, RegisteredPositionReader } from "./position-read";
 import type { DiscoverNativeWallet, NativeWalletListing } from "./wallet-read";
 import type { BuildWithdrawal } from "./withdraw-prepare";
 import type { ReadWithdrawalStatus } from "./withdraw-status";
 import type { BuildCompound, BuildCompoundRecovery } from "./compound-prepare";
-import type { ReadCompoundState, ConfirmCompound, ImportCompoundReceipt } from "./compound-read";
+import type { ReadCompoundState, ConfirmCompound, ImportCompoundReceipt, VerifyCompoundReceipt, ReadCompoundRecoveryAccounts } from "./compound-read";
 import type { BuildOpen, QuoteOpen } from "./open-prepare";
 import type { BuildSolSwapStep, ReadSolSwapDelivery } from "./sol-swap-step";
 import { feePolicyProblems } from "./fees";
@@ -65,12 +67,18 @@ export type DexModule = {
   readWithdrawalStatus?: ReadWithdrawalStatus;
   buildCompound?: BuildCompound;
   buildCompoundRecovery?: BuildCompoundRecovery;
+  /** Checks an already-signed native compound; independent of new-operation rollout. */
+  validateSignedCompound?: ValidateSignedCompound;
   /** Readback and historical recovery stay available independently of new compound preparation. */
   readCompoundState?: ReadCompoundState;
   confirmCompound?: ConfirmCompound;
   importCompoundReceipt?: ImportCompoundReceipt;
+  verifyCompoundReceipt?: VerifyCompoundReceipt;
+  readCompoundRecoveryAccounts?: ReadCompoundRecoveryAccounts;
   buildOpen?: BuildOpen;
   quoteOpen?: QuoteOpen;
+  /** Checks an already-signed native open; independent of new-operation rollout. */
+  validateSignedOpen?: ValidateSignedOpen;
   buildSolSwapStep?: BuildSolSwapStep;
   readSolSwapDelivery?: ReadSolSwapDelivery;
   /** Compact Portfolio reader; a dedicated binding does not enable generic trading routes. */
@@ -178,8 +186,12 @@ export type DexRegistry = DexDescriptorRegistry & {
   readCompoundState(id: string, ...args: Parameters<ReadCompoundState>): ReturnType<ReadCompoundState>;
   confirmCompound(id: string, ...args: Parameters<ConfirmCompound>): ReturnType<ConfirmCompound>;
   importCompoundReceipt(id: string, ...args: Parameters<ImportCompoundReceipt>): ReturnType<ImportCompoundReceipt>;
+  validateSignedCompound(id: string, ...args: Parameters<ValidateSignedCompound>): ReturnType<ValidateSignedCompound>;
+  verifyCompoundReceipt(id: string, ...args: Parameters<VerifyCompoundReceipt>): ReturnType<VerifyCompoundReceipt>;
+  readCompoundRecoveryAccounts(id: string, ...args: Parameters<ReadCompoundRecoveryAccounts>): ReturnType<ReadCompoundRecoveryAccounts>;
   buildOpen(id: string, ...args: Parameters<BuildOpen>): ReturnType<BuildOpen>;
   quoteOpen(id: string, ...args: Parameters<QuoteOpen>): ReturnType<QuoteOpen>;
+  validateSignedOpen(id: string, ...args: Parameters<ValidateSignedOpen>): ReturnType<ValidateSignedOpen>;
   buildSolSwapStep(id: string, ...args: Parameters<BuildSolSwapStep>): ReturnType<BuildSolSwapStep>;
   readSolSwapDelivery(id: string, ...args: Parameters<ReadSolSwapDelivery>): ReturnType<ReadSolSwapDelivery>;
   preparePortfolio(id: string, input: PortfolioInput, signal: AbortSignal, accounts?: Connection): Promise<PortfolioReader | null>;

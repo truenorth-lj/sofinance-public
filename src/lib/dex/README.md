@@ -49,11 +49,21 @@ the 1/2 setup with its SOL check and simulation, the 2/2 funds check and measure
 solana-open-flow.server.ts; a venue passes its own instructions, rent, position check and fee-rule check as a small
 strategy object.
 
-Steps the add and compound of every two-token Solana venue share (the add SOL budget, the add assembly with the
-Jupiter swap-leg retry, the simulated liquidity check, the claim-alone simulation that measures a compound's fees and
-the simulated token amount) live in solana-manage-flow.server.ts. Each venue's manage.server.ts keeps its position
-reads, its instructions, its fee-rule check and its compound sizing, and rebuilds at the measured CU limit with
-`finishAtMeasuredUnits` (solana-open-flow.server.ts).
+Add and compound steps that two or more two-token Solana venues share live in solana-manage-flow.server.ts: the add
+SOL budget (Orca, Byreal, Meteora), the add assembly with the Jupiter swap-leg retry (Orca and Byreal add; Meteora add
+builds its own transaction and has no Jupiter retry), the simulated liquidity check, the claim-alone simulation that
+measures a compound's fees (Orca, Meteora) and the simulated token amount. Each venue's manage.server.ts keeps its
+position reads, its instructions, its fee-rule check and its compound sizing. Compute limits differ per venue: Orca add,
+Orca compound and Meteora add rebuild at the measured CU limit with `finishAtMeasuredUnits` (solana-open-flow.server.ts);
+Meteora compound and Byreal compound (byreal-clmm/harvest.server.ts) rebuild at the measured limit in their own code;
+Byreal add is sent at the fixed `ATOMIC_COMPUTE_UNIT_LIMIT` and is not rebuilt.
+
+Signed submits and compound cleanup go through the registry as well. `validateSignedAdd`, `validateSignedOpen` and
+`validateSignedCompound` (add-submit.ts, open-submit.ts, compound-submit.ts) run a venue's admission checks and the
+simulation of an already-signed transaction; `readCompoundRecoveryAccounts` and `verifyCompoundReceipt` (compound-read.ts)
+serve compound cleanup. The shared senders in src/lib (open-send, compound-send, compound-cleanup-batch,
+compound-cleanup-discovery) keep authorization, expiry and broadcast, and pass the Raydium id for these Raydium-only
+wire contracts. No file outside src/lib/dex/raydium-clmm/ imports the Raydium engine flows at runtime.
 
 ## Adding a DEX
 

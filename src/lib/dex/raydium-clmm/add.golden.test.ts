@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DEFAULT_ADD_TOLERANCE_BPS, DEFAULT_RESALE_FLOOR_BPS, USDC_MINT } from "@sofinance/engine/ids";
-import { buildAndSimulateSelectedZap } from "@/lib/selected-atomic";
+import { buildAndSimulateSelectedZap } from "./selected-zap.server";
 import { createRaydiumAddChain, FEE_WALLET, OWNER, POSITION_MINT } from "./raydium-clmm.fixtures";
 import { createRaydiumClmmAdapter } from "./adapter.server";
 import { raydiumClmmFixtures } from "./raydium-clmm.fixtures";
