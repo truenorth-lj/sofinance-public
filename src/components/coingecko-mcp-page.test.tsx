@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -134,7 +134,11 @@ describe("/mcp intro", () => {
   it("keeps banned wording and private names out of both locales", () => {
     expect(englishCopyViolations(visible(enHtml))).toEqual([]);
     expect(chineseCopyViolations(visible(zhHtml))).toEqual([]);
-    const blob = `${visible(enHtml)} ${visible(zhHtml)} ${readFileSync(resolve("src/components/coingecko-mcp-page.tsx"), "utf8")}`.replaceAll(HOSTED_MCP_CODE_URL, "");
+    // The page's own source: the entry file plus the section views split out into src/components/coingecko-mcp/.
+    const pageSource = ["coingecko-mcp-page.tsx", ...readdirSync(resolve("src/components/coingecko-mcp")).map((name) => `coingecko-mcp/${name}`).sort()]
+      .map((file) => readFileSync(resolve("src/components", file), "utf8"))
+      .join("\n");
+    const blob = `${visible(enHtml)} ${visible(zhHtml)} ${pageSource}`.replaceAll(HOSTED_MCP_CODE_URL, "");
     expect(blob).not.toMatch(/truenorth|LIANGJIE|liliangjya|\bLJ\b/i);
     expect(blob).not.toMatch(/零费用|免费|免手续费|收益率|自动管理|自動管理/);
     expect(visible(zhHtml)).toContain("部分 MCP");
