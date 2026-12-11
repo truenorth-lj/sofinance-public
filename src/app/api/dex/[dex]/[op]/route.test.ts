@@ -293,6 +293,29 @@ describe("POST /api/dex/[dex]/[op]", () => {
     expect((await call("performance", { positionKey: "some-dex:abc" }, "some-dex", ip)).status).toBe(429);
   });
 
+  // SD-56: the performance read is public chain data with RPC history reads behind it. Byreal and Orca go through this one
+  // route, so the per-IP costly-read budget (shared with positions) covers them too, and a refused call does no adapter I/O.
+  it.each(["byreal-clmm", "orca-whirlpool"])("%s performance is per-IP rate limited: over the costly-read budget it 429s before any adapter I/O", async (dex) => {
+    const performance = vi.fn(async (key: string) => ({ key, partial: true }));
+    const listPositions = vi.fn(async () => []);
+    fake.ids = [dex];
+    fake.adapter = { descriptor: dexDescriptors.descriptorFor(dex), performance, listPositions };
+    const positionKey = dex + ":Pos1111111111111111111111111111111111111111";
+    const ip = "203.0.113.50";
+    expect((await call("performance", { positionKey }, dex, ip)).status).toBe(200);
+    for (let i = 1; i < DEX_POSITIONS_REQUESTS_PER_IP_PER_MINUTE; i++) expect((await call("positions", { owner: owner.toBase58() }, dex, ip)).status).toBe(200);
+    fake.adapterFor.mockClear();
+    performance.mockClear();
+    const limited = await call("performance", { positionKey }, dex, ip);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("60");
+    expect(await limited.json()).toEqual({ error: "Too many requests. Please wait a minute.", code: "RATE_LIMITED" });
+    expect(fake.adapterFor).not.toHaveBeenCalled();
+    expect(performance).not.toHaveBeenCalled();
+    // Another client keeps its own budget.
+    expect((await call("performance", { positionKey }, dex, "203.0.113.51")).status).toBe(200);
+  });
+
   it("422s performance for a DEX whose descriptor does not support it, with the capability's reason, before any read", async () => {
     const descriptor = dexDescriptors.descriptorFor("meteora-dlmm")!;
     const reason = "Not available for this pool yet.";

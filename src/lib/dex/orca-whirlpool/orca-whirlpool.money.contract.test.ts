@@ -51,8 +51,8 @@ const moneyModule: DexModule = Object.freeze({
   enabled: () => true,
 });
 
-function installChain(autoLand = true) {
-  const fake = createOrcaFakeChain({ autoLand });
+function installChain(autoLand = true, options: Omit<NonNullable<Parameters<typeof createOrcaFakeChain>[0]>, "autoLand"> = {}) {
+  const fake = createOrcaFakeChain({ autoLand, ...options });
   chain.current = fake;
   vi.stubEnv("SOFINANCE_FEE_WALLET", FEE_WALLET);
   vi.stubEnv("SOFINANCE_FEE_BPS", "10");
@@ -454,6 +454,15 @@ describe("Orca Whirlpool money ops specifics", () => {
     expect(fake.amount(ata(CBBTC, OWNER))).toBeGreaterThanOrEqual(before);
     const position = orcaPositionPda(new PublicKey(HELD_MINT)).toBase58();
     expect(fake.get(position)!.data.readBigUInt64LE(72)).toBeGreaterThan(HELD_LIQUIDITY);
+  });
+
+  it("refuses a compound whose simulation spends cbBTC the wallet already held, so nothing is sent", async () => {
+    // The increase draws 1,000,000 raw cbBTC beyond its encoded maximum: more than the claimed fees, so it came out of the wallet's own balance.
+    fake = installChain(false, { overdrawIncreaseA: 1_000_000n });
+    await expect(adapter().prepareCompound(`orca-whirlpool:${HELD_MINT}`, OWNER, ctx1)).rejects.toMatchObject({
+      code: "UPSTREAM", message: expect.stringMatching(/spends pool tokens you already held, not only the claimed fees/),
+    });
+    expect(fake.simulations).toContain("increase_liquidity_v2");
   });
 
   it("charges nothing with a none policy and refuses a charging policy without a fee wallet", async () => {

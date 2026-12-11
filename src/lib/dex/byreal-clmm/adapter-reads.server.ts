@@ -7,6 +7,7 @@ import { isByrealPersonalPosition, decodeByrealPersonalPosition } from "@sofinan
 import { byrealPersonalPositionPda } from "@sofinance/engine/protocols/byreal/pda";
 import { BYREAL_CLMM_PROGRAM_ID } from "@sofinance/engine/protocols/byreal/constants";
 import { withSharedAccountReads } from "@/lib/portfolio/account-batch";
+import { logSafeError } from "@/lib/safe-error-log";
 import { priceAtTick } from "@/lib/unified-positions/range";
 import { positionKey, type PositionKey, type RangeStatus, type UnifiedPosition } from "@/lib/unified-positions/model";
 import type { DexAdapter, PerformanceReadOptions, PositionPerformance } from "../adapter";
@@ -21,7 +22,23 @@ import { guarded, nativeIdOf, SOURCE, type ByrealAdapterContext, type ByrealClmm
 
 const STATUS: Record<"inside" | "below" | "above", RangeStatus> = { inside: "in", below: "below", above: "above" };
 
-function unified(row: ByrealPositionRow, pool: ByrealPoolSnapshot, fees: { a: bigint; b: bigint }): UnifiedPosition<ByrealClmmNative> {
+type ByrealFees = { a: bigint; b: bigint };
+
+/**
+ * The fees for one listed row, or null when they cannot be read (a boundary tick array or tick is missing or the RPC read
+ * failed). One unreadable row must not take the whole list down: it shows unreadable fees and Compound all skips it, while
+ * the rest of the wallet's positions keep their figures. Nothing is guessed, and a single-position read still throws.
+ */
+async function listedFees(connection: Parameters<typeof readByrealUncollectedFees>[0], pool: ByrealPoolSnapshot, row: ByrealPositionRow): Promise<ByrealFees | null> {
+  try {
+    return await readByrealUncollectedFees(connection, pool, row.position);
+  } catch (error) {
+    logSafeError("Byreal unclaimed fees unreadable for one position; listing it without fees", error);
+    return null;
+  }
+}
+
+function unified(row: ByrealPositionRow, pool: ByrealPoolSnapshot, fees: ByrealFees | null): UnifiedPosition<ByrealClmmNative> {
   const price = (tick: number) => priceAtTick(tick, pool.state.decimals0, pool.state.decimals1);
   const amounts = byrealPositionAmounts(row.position, pool.state.sqrtPriceX64);
   const native: ByrealClmmNative = {
@@ -38,7 +55,7 @@ function unified(row: ByrealPositionRow, pool: ByrealPoolSnapshot, fees: { a: bi
     liquidity: native.liquidity,
     holdings: {
       liquidityRaw: { a: amounts.amount0.toString(), b: amounts.amount1.toString() },
-      unclaimedFeesRaw: { a: fees.a.toString(), b: fees.b.toString() },
+      unclaimedFeesRaw: fees ? { a: fees.a.toString(), b: fees.b.toString() } : null,
     },
     native,
   };
@@ -54,7 +71,7 @@ export function buildByrealReadMethods({ options, connectionOf, deps }: ByrealAd
       for (const row of rows) {
         const pool = pools.get(row.position.poolId) ?? await readByrealPool(deps(), row.position.poolId);
         pools.set(row.position.poolId, pool);
-        out.push(unified(row, pool, await readByrealUncollectedFees(connection, pool, row.position)));
+        out.push(unified(row, pool, await listedFees(connection, pool, row)));
       }
       return out;
     }),
