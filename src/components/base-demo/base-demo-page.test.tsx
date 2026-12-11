@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { FEE_NOTE } from "@/lib/base-stock/copy";
 import type { ListedPool, RangeSuggestion } from "@/lib/base-stock/types";
-import { BaseDemoView } from "./base-demo-page";
+import { BaseDemoView } from "./base-demo-view";
 
 const aero: ListedPool = {
   token: "NVDAc", tokenName: "NVDAc", tokenAddress: "0xb20000000000000000000078ee7ce2fe4908108c",

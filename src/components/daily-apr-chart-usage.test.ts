@@ -31,7 +31,10 @@ describe("daily APR chart wiring", () => {
   });
 
   it("plans a pool from its daily APR series instead of synthetic sample paths", () => {
-    const app = readFileSync(resolve("src/components/plan/plan-app.tsx"), "utf8");
+    // The page's state hook (split out of plan-app.tsx) builds the projection, so read both files.
+    const app = ["src/components/plan/plan-app.tsx", "src/components/plan/plan-app/use-plan-app.ts"]
+      .map((file) => readFileSync(resolve(file), "utf8"))
+      .join("\n");
     const chart = readFileSync(resolve("src/components/plan/comparison-chart.tsx"), "utf8");
     const pairs = readFileSync(resolve("src/components/unified-pools/unified-pools-panel.tsx"), "utf8");
     expect(app).toContain("usePoolYield");

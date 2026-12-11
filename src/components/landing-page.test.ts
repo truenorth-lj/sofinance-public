@@ -152,6 +152,11 @@ describe("landing page copy and routes", () => {
       "src/components/plan/comparison-chart/unit-toggle.tsx",
       "src/components/plan/outcome-panel.tsx",
       "src/components/plan/plan-app.tsx",
+      // The plan page's state hook and views, split out of plan-app.tsx.
+      "src/components/plan/plan-app/plan-app-model.ts",
+      "src/components/plan/plan-app/use-plan-app.ts",
+      "src/components/plan/plan-app/plan-intent-section.tsx",
+      "src/components/plan/plan-app/plan-footnote.tsx",
       "src/components/plan/hodl-vs-pool.tsx",
       "src/components/plan/format.ts",
       "src/components/unified-pools/share-calc-dialog.tsx",
