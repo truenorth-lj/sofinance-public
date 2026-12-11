@@ -4,11 +4,14 @@ import { describe, expect, it } from "vitest";
 
 describe("daily APR chart wiring", () => {
   it("mounts the pool daily APR chart on position performance after lookup", () => {
-    const src = readFileSync(resolve("src/components/position-performance-panel.tsx"), "utf8");
+    // The panel's results card (split out of position-performance-panel.tsx) mounts the chart.
+    const src = readFileSync(resolve("src/components/position-performance/performance-results-section.tsx"), "utf8");
+    const panel = readFileSync(resolve("src/components/position-performance-panel.tsx"), "utf8");
     const summary = readFileSync(resolve("src/components/position-performance-summary.tsx"), "utf8");
     expect(summary).toContain("PoolDailyAprChart");
     expect(summary).toContain("realizedFeeAprSeries");
     expect(src).toContain("PerformancePoolChart");
+    expect(panel).toContain("previewPoolId");
     expect(src).toContain("previewPoolId");
     expect(src).toContain("data?.poolId || previewPoolId");
   });

@@ -16,7 +16,10 @@ describe("shared PositionSelect usage", () => {
     ]
       .map((file) => readFileSync(resolve(file), "utf8"))
       .join("\n");
-    const perf = readFileSync(resolve("src/components/position-performance-panel.tsx"), "utf8");
+    // The performance panel plus the picker card it composes.
+    const perf = ["src/components/position-performance-panel.tsx", "src/components/position-performance/position-picker-section.tsx"]
+      .map((file) => readFileSync(resolve(file), "utf8"))
+      .join("\n");
     // All positions is the only picker: the Compound fees tab no longer carries its own dropdown.
     expect(app).not.toContain("GroupedPositionSelect");
     expect(app).not.toContain('id="compound-position"');
