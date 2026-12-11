@@ -6,15 +6,15 @@ import { RwaStoreError } from "@/lib/rwa-store-types";
 
 vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ orca: vi.fn(), meteora: vi.fn(), rhc: vi.fn(), rhcPools: vi.fn(), liveRhc: vi.fn(), stored: { enabled: true } }));
-vi.mock("@/lib/orca-range-apr", async original => ({
-  ...await original<typeof import("@/lib/orca-range-apr")>(), fetchOrcaRangeApr: backend.orca,
+vi.mock("@/lib/dex/orca-whirlpool/range-apr", async original => ({
+  ...await original<typeof import("@/lib/dex/orca-whirlpool/range-apr")>(), fetchOrcaRangeApr: backend.orca,
 }));
-vi.mock("@/lib/meteora-range-apr", async original => ({
-  ...await original<typeof import("@/lib/meteora-range-apr")>(), fetchMeteoraRangeApr: backend.meteora,
+vi.mock("@/lib/dex/meteora-dlmm/range-apr", async original => ({
+  ...await original<typeof import("@/lib/dex/meteora-dlmm/range-apr")>(), fetchMeteoraRangeApr: backend.meteora,
 }));
-vi.mock("@/lib/rhc-snapshot", () => ({ getRhcAprSnapshot: backend.rhc, getRhcPoolsSnapshot: backend.rhcPools }));
-vi.mock("@/lib/rhc-range-apr", async original => ({
-  ...await original<typeof import("@/lib/rhc-range-apr")>(), fetchRhcRangeApr: backend.liveRhc,
+vi.mock("@/lib/dex/uniswap-v4-rhc/snapshot", () => ({ getRhcAprSnapshot: backend.rhc, getRhcPoolsSnapshot: backend.rhcPools }));
+vi.mock("@/lib/dex/uniswap-v4-rhc/range-apr", async original => ({
+  ...await original<typeof import("@/lib/dex/uniswap-v4-rhc/range-apr")>(), fetchRhcRangeApr: backend.liveRhc,
 }));
 vi.mock("@/lib/config/rwa-env", async original => ({
   ...await original<typeof import("@/lib/config/rwa-env")>(), getRwaConfig: () => ({ enabled: backend.stored.enabled }),

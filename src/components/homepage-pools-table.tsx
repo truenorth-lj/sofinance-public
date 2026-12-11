@@ -14,6 +14,7 @@ import { isMeteoraDlmmDiscoveryEnabled, isOrcaDiscoveryEnabled, isRhcUniv4Discov
 import {
   type PoolChain, type UnifiedPool,
 } from "@/lib/unified-pools/model";
+import { uiFor } from "@/lib/dex/client";
 import { openAction } from "@/lib/unified-pools/open-action";
 import type { Apr7dState } from "@/lib/unified-pools/apr7d";
 import type { RhcPoolSummary } from "@/lib/unified-pools/rows";
@@ -147,7 +148,7 @@ export function useHomepagePools(initial?: HomepagePoolsSnapshot | null): Homepa
   // Every pool is listed, so every pool's 7-day APR is loaded (the /pools APR state). Every Solana pool here
   // comes from `/api/rwa-pairs`, so its Meteora pools read their saved APR snapshot.
   const all = useMemo(() => pools ?? [], [pools]);
-  const rwaListKeys = useMemo(() => new Set(all.filter((pool) => pool.chain === "solana").map((pool) => pool.key)), [all]);
+  const rwaListKeys = useMemo(() => new Set(all.filter((pool) => uiFor(pool.protocol).rangeApr?.rwaListRoute === "pool").map((pool) => pool.key)), [all]);
   const serverApr = initial?.apr7d;
   const apr = usePoolsApr7d(all, 0, rwaListKeys, serverApr);
   // Until a pool's estimate loads on the client, the server snapshot's value ranks it (and is printed in the top-5

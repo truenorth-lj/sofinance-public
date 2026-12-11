@@ -8,9 +8,9 @@ import {
 import { type Address, createPublicClient, http, type PublicClient, type Transport } from "viem";
 import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 import { PositionReadBusyError } from "../evm-position-read";
-import { resetRhcScanRateLimit } from "@/lib/rhc-scan-rate-limit";
+import { resetRhcScanRateLimit } from "@/lib/dex/uniswap-v4-rhc/scan-rate-limit";
 
-export { REQUESTS_PER_IP_PER_MINUTE, rhcScanRateLimited } from "@/lib/rhc-scan-rate-limit";
+export { REQUESTS_PER_IP_PER_MINUTE, rhcScanRateLimited } from "@/lib/dex/uniswap-v4-rhc/scan-rate-limit";
 
 /**
  * Server side of "find the Robinhood Chain v4 positions this wallet holds" (`GET /api/rhc-univ4-positions`).

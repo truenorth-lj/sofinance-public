@@ -14,7 +14,7 @@ const backend = vi.hoisted(() => ({
   storeEnabled: false, gatewayUrl: undefined as string | undefined, databaseUrl: undefined as string | undefined,
 }));
 vi.mock("@/lib/rwa-store", () => ({ getRwaPairs: backend.solana, getPoolAprSnapshot: backend.solanaApr }));
-vi.mock("@/lib/rhc-snapshot", () => ({ getRhcPoolsSnapshot: backend.rhc, getRhcAprSnapshot: backend.rhcApr }));
+vi.mock("@/lib/dex/uniswap-v4-rhc/snapshot", () => ({ getRhcPoolsSnapshot: backend.rhc, getRhcAprSnapshot: backend.rhcApr }));
 vi.mock("@/lib/config/rwa-env", () => ({ getRwaConfig: () => ({ enabled: backend.storeEnabled, gatewayUrl: backend.gatewayUrl, databaseUrl: backend.databaseUrl }) }));
 vi.mock("@/lib/dex", () => ({
   dexRegistry: { enabledPublicPoolDiscoveries: () => backend.discoveries() },

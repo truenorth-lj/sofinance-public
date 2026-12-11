@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 
 const native = await import("./native-sol-input");
 const { assertSwapOnlyFeeRule, DirectSolTransferError } = await import("./solana-step.server");
-const { assertMeteoraFeeRule, MeteoraSystemTransferError } = await import("@/lib/meteora-open");
+const { assertMeteoraFeeRule, MeteoraSystemTransferError } = await import("@/lib/dex/meteora-dlmm/fee-rule");
 
 const OWNER = Keypair.generate().publicKey;
 const FEE_WALLET = Keypair.generate().publicKey;

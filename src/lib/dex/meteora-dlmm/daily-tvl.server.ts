@@ -1,7 +1,7 @@
 import "server-only";
 import { METEORA_ALLOWLISTED_POOLS, METEORA_DLMM_DATAPI } from "@sofinance/engine/protocols/meteora/constants";
 import { utcDate } from "@/lib/apr-series";
-import { parseMeteoraPoolSnapshot } from "@/lib/meteora-daily-apr";
+import { parseMeteoraPoolSnapshot } from "@/lib/dex/meteora-dlmm/daily-apr-series";
 import { sanitizePublicError } from "@/lib/public-error";
 import { fetchJsonOnce } from "@/lib/range-apr/upstream-http";
 import { FEED_KEY, FEED_KEY_METEORA, SOLANA_FEED_PROTOCOL, SOLANA_POOL_ID } from "@/lib/rwa-store-types";

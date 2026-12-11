@@ -4,7 +4,7 @@ import { withTimeout as withTimeoutMs } from "@sofinance/engine/async";
 import { getRwaConfig } from "@/lib/config/rwa-env";
 import { dexRegistry, protocolPoolReadPolicyFor, readProtocolPools, readProtocolRangeApr } from "@/lib/dex";
 import { getPoolAprSnapshot, getRwaPairs } from "@/lib/rwa-store";
-import { getRhcAprSnapshot } from "@/lib/rhc-snapshot";
+import { getRhcAprSnapshot } from "@/lib/dex/uniswap-v4-rhc/snapshot";
 import { poolAprUnavailableReason } from "@/lib/unified-pools/apr-read-policy";
 import { summarizeApr7d } from "@/lib/unified-pools/apr7d";
 import { RWA_PAIRS_LIST_QUERY } from "@/lib/rwa-pairs-list";

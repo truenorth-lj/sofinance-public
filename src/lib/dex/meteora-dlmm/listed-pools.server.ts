@@ -1,6 +1,6 @@
 import "server-only";
 import { getRwaConfig } from "@/lib/config/rwa-env";
-import { discoverMeteoraRwaPairs } from "@/lib/meteora-rwa-scan";
+import { discoverMeteoraRwaPairs } from "@/lib/dex/meteora-dlmm/rwa-scan";
 import { listedMeteoraPool } from "./pools.server";
 
 /**

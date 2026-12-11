@@ -36,8 +36,8 @@ vi.mock("@sofinance/engine/rpc", async (importOriginal) => ({
   rpcConnection: () => chain.current.connection,
 }));
 // Performance reads the position's own history (none in the capture); offline: no Jupiter prices, no token metadata.
-vi.mock("@/lib/orca-positions", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/orca-positions")>();
+vi.mock("@/lib/dex/orca-whirlpool/positions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/dex/orca-whirlpool/positions")>();
   return { ...actual, getOrcaPositionPerformance: (mint: string, options: Parameters<typeof actual.getOrcaPositionPerformance>[1] = {}) =>
     actual.getOrcaPositionPerformance(mint, { ...options, connection: chain.current.connection as never, skipPricing: true,
       fetcher: (async () => Response.json([])) as typeof fetch }) };

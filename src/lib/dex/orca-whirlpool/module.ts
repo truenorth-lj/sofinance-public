@@ -27,14 +27,14 @@ export const orcaWhirlpoolModule: DexModule = Object.freeze({
     feedKey: "orca-whirlpool-rwa-v1" satisfies SolanaFeedKey,
     publish: async input => (await import("./cron.server")).publishOrcaFeed(input.store, input.lease, input.fetcher, input.signal),
   } satisfies NonNullable<DexModule["poolCron"]>),
-  poolSource: Object.freeze({ order: 2, load: async () => (await import("@/lib/pool-sources/orca")).orcaPoolSource }),
+  poolSource: Object.freeze({ order: 2, load: async () => (await import("@/lib/dex/orca-whirlpool/pool-source")).orcaPoolSource }),
   publicPoolReads: Object.freeze({
     snapshotBacked: false, rangeAprUnavailableMessage: "Orca range APR unavailable",
-    discovery: Object.freeze({ enabled: () => isOrcaDiscoveryEnabled(), read: async () => (await import("@/lib/orca-pairs")).discoverOrcaPairs() }),
+    discovery: Object.freeze({ enabled: () => isOrcaDiscoveryEnabled(), read: async () => (await import("@/lib/dex/orca-whirlpool/pairs")).discoverOrcaPairs() }),
     rangeApr: Object.freeze({
       enabled: () => isOrcaDiscoveryEnabled(),
       read: async (poolId: string) => {
-        const reader = await import("@/lib/orca-range-apr");
+        const reader = await import("@/lib/dex/orca-whirlpool/range-apr");
         return reader.isAllowlistedOrcaPool(poolId) ? reader.fetchOrcaRangeApr(poolId) : null;
       },
     }),
@@ -58,6 +58,6 @@ export const orcaWhirlpoolModule: DexModule = Object.freeze({
   adapter: async () => (await import("./adapter.server")).createOrcaWhirlpoolAdapter(),
   // Orca position NFT mint → its position PDA (derived, no RPC): the first account each Portfolio read fetches.
   portfolioAccountKeys: async (ids) => (await import("./position-reads.server")).orcaPortfolioAccountKeys(ids),
-  knownPool: async (poolId: string) => (await import("@/lib/orca-range-apr")).isAllowlistedOrcaPool(poolId),
+  knownPool: async (poolId: string) => (await import("@/lib/dex/orca-whirlpool/range-apr")).isAllowlistedOrcaPool(poolId),
   enabled: (op: string) => ORCA_READ_OPS.has(op) || (ORCA_MONEY_OPS.has(op) && isOrcaMoneyOpsEnabled()),
 });

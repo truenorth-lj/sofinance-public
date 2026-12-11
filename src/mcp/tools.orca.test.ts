@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/wallet-discovery", () => ({ discoverWallet: vi.fn() }));
 vi.mock("../lib/position-performance", () => ({ getPositionPerformance: vi.fn() }));
 vi.mock("../lib/position-range-onchain", () => ({ readPositionRangeFacts: vi.fn() }));
-vi.mock("../lib/orca-positions", () => ({
+vi.mock("../lib/dex/orca-whirlpool/positions", () => ({
   ORCA_PROTOCOL: "orca-whirlpool",
   listOrcaPositions: vi.fn(),
   getOrcaPositionPerformance: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock("../lib/dex/byreal-clmm/position-reads.server", () => ({
   getByrealPositionPerformance: vi.fn(async () => null),
 }));
 // Meteora routing is covered in tools.meteora.test.ts; here it finds nothing.
-vi.mock("../lib/meteora-positions", () => ({
+vi.mock("../lib/dex/meteora-dlmm/positions", () => ({
   METEORA_PROTOCOL: "meteora-dlmm",
   listMeteoraPositions: vi.fn(async () => []),
   readMeteoraPositionRangeFacts: vi.fn(async () => null),
@@ -30,7 +30,7 @@ vi.mock("../lib/meteora-positions", () => ({
 const { discoverWallet } = await import("@sofinance/engine/wallet-discovery");
 const { getPositionPerformance: readRaydiumPerformance } = await import("../lib/position-performance");
 const { readPositionRangeFacts } = await import("../lib/position-range-onchain");
-const orca = await import("../lib/orca-positions");
+const orca = await import("../lib/dex/orca-whirlpool/positions");
 const { getPositionPerformance, getPositionRangeStatus, listPositions } = await import("./tools");
 
 const WALLET = "7BgBvyjrZX1YKz4oh9mjb8ZScatkkwb8DzFx7LoiVkM3";
@@ -95,7 +95,7 @@ describe("MCP Orca routing (ORCA_POSITIONS_ENABLED)", () => {
     const listed = await listPositions({ wallet: WALLET });
     expect(listed.positions).toEqual([raydiumRow, orcaRow]);
     expect(listed).not.toHaveProperty("protocolErrors");
-    const { ORCA_POOL_NOT_SUPPORTED } = await vi.importActual<typeof import("../lib/orca-positions")>("../lib/orca-positions");
+    const { ORCA_POOL_NOT_SUPPORTED } = await vi.importActual<typeof import("../lib/dex/orca-whirlpool/positions")>("../lib/dex/orca-whirlpool/positions");
     const { publicToolError } = await import("./public-tool-error");
     expect(publicToolError(new Error(ORCA_POOL_NOT_SUPPORTED))).toBe(ORCA_POOL_NOT_SUPPORTED);
   });

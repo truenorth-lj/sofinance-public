@@ -2,7 +2,7 @@ import "@/lib/engine-host";
 import "server-only";
 import { METEORA_APR_POOLS_PER_RUN, METEORA_APR_POOL_TIMEOUT_MS } from "./cron-policy";
 import type { PoolCronLaneStats } from "../pool-cron";
-import { discoverMeteoraRwaPairs, METEORA_SCAN_MIN_TVL_USD, type MeteoraScanStats } from "@/lib/meteora-rwa-scan";
+import { discoverMeteoraRwaPairs, METEORA_SCAN_MIN_TVL_USD, type MeteoraScanStats } from "@/lib/dex/meteora-dlmm/rwa-scan";
 import { FEED_KEY, FEED_KEY_METEORA, SOLANA_FEED_PROTOCOL, type Lease, type RwaStore } from "@/lib/rwa-store-types";
 import type { RwaPairRow } from "@/lib/rwa-pairs";
 import { APR_SAVE_RESERVE_MS, activePoolRefreshedAt, orderAprQueue } from "@/lib/rwa-refresh/queue-policy";

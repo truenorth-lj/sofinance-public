@@ -8,7 +8,7 @@ import * as scans from "./uniswap-v4-rhc/position-scan.server";
 import * as values from "./uniswap-v4-rhc/position-values.server";
 import { GET as positionsGet } from "@/app/api/rhc-univ4-positions/route";
 import { GET as valuesGet } from "@/app/api/rhc-univ4-position-values/route";
-import { resetRhcScanRateLimit } from "@/lib/rhc-scan-rate-limit";
+import { resetRhcScanRateLimit } from "@/lib/dex/uniswap-v4-rhc/scan-rate-limit";
 
 vi.mock("server-only", () => ({}));
 const logged = vi.fn<(...args: unknown[]) => void>();

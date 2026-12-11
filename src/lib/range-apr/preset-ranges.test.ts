@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { RANGE_APR_PRESET_ORDER, resolvePresetRanges } from "./preset-ranges";
+import { dedupePresetsByWidth, RANGE_APR_PRESET_ORDER, resolvePresetRanges } from "./preset-ranges";
 
 const pool = (tickCurrent: number, tickSpacing: number, decimalsA = 6, decimalsB = 6) => ({
   tickCurrent, tickSpacing, decimalsA, decimalsB, sqrtPriceX64: TickUtil.getSqrtPriceAtTick(tickCurrent).toString(),
@@ -38,5 +38,14 @@ describe("resolvePresetRanges", () => {
     const width = (range: { tickLower: number; tickUpper: number }) => range.tickUpper - range.tickLower;
     expect(width(tight!)).toBeLessThan(width(standard!));
     expect(width(standard!)).toBeLessThan(width(wide!));
+  });
+});
+
+describe("dedupePresetsByWidth", () => {
+  it("dedupes by width: an equal width keeps the wider id, a narrower one is dropped", () => {
+    const range = (id: "micro" | "tight" | "standard" | "wide", width: number) => ({ id, tickLower: -width, tickUpper: width });
+    expect(dedupePresetsByWidth([range("wide", 9), range("micro", 2), range("tight", 2), range("standard", 1)]).map((p) => p.id))
+      .toEqual(["tight", "wide"]);
+    expect(dedupePresetsByWidth([range("micro", 2), range("tight", 3), range("standard", 4), range("wide", 5)])).toHaveLength(4);
   });
 });

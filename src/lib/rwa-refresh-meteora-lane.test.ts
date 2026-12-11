@@ -11,8 +11,8 @@ vi.mock("./dex", async (load) => {
     recordDailyTvl: (input) => fake.tvlThrows ? Promise.reject(fake.tvlThrows) : real.recordDailyTvl(input) };
   return { ...actual, dexRegistry };
 });
-vi.mock("./pool-sources/meteora", async (load) => {
-  const actual = await load<typeof import("./pool-sources/meteora")>();
+vi.mock("./dex/meteora-dlmm/pool-source", async (load) => {
+  const actual = await load<typeof import("./dex/meteora-dlmm/pool-source")>();
   const { payloadFixture } = await import("./range-apr/payload.fixture");
   return { ...actual, meteoraPoolSource: { ...actual.meteoraPoolSource, loadProfile: fake.loadProfile, readLiquidity: fake.readLiquidity,
     assemble: (poolId: string) => payloadFixture({ poolId }) } };
@@ -143,7 +143,7 @@ describe("APR job: Meteora lane", () => {
   });
 
   it("a row without a bin step is an error for that pool, never a guess", async () => {
-    const { meteoraPoolSource } = await vi.importActual<typeof import("./pool-sources/meteora")>("./pool-sources/meteora");
+    const { meteoraPoolSource } = await vi.importActual<typeof import("./dex/meteora-dlmm/pool-source")>("./dex/meteora-dlmm/pool-source");
     const row = { poolAddress: "p", mintA: "x", mintB: "y" };
     expect(() => meteoraPoolSource.readLiquidity("p", {} as never, row)).toThrow(/bin step/);
     expect(meteoraPoolSource.isThrottleError!(new MeteoraDatapiError("datapi-429", "x"))).toBe(true);

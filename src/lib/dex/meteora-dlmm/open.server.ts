@@ -22,8 +22,8 @@ import { shortAddress as short } from "@/lib/format/address";
 import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader } from "@sofinance/engine/open-transaction";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import { binTickSqrtPriceX64 } from "@/lib/range-apr/meteora-liquidity";
-import { meteoraPresetRanges } from "@/lib/meteora-range-apr";
-import { assertMeteoraFeeRule } from "@/lib/meteora-open";
+import { meteoraPresetRanges } from "@/lib/dex/meteora-dlmm/range-apr";
+import { assertMeteoraFeeRule } from "@/lib/dex/meteora-dlmm/fee-rule";
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
 import { DexError } from "../errors";
 import {

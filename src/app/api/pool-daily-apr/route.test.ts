@@ -32,7 +32,7 @@ vi.mock("@/lib/rwa-store", () => ({
   }),
 }));
 
-import { DATAPI_POOL_SPCX, DATAPI_POOL_TSLA_TSLAX, DATAPI_VOLUME_SPCX, DATAPI_VOLUME_TSLA_TSLAX, RECORDED_AT } from "@/lib/meteora-daily-apr.fixture";
+import { DATAPI_POOL_SPCX, DATAPI_POOL_TSLA_TSLAX, DATAPI_VOLUME_SPCX, DATAPI_VOLUME_TSLA_TSLAX, RECORDED_AT } from "@/lib/dex/meteora-dlmm/daily-apr-series.fixture";
 
 const RAYDIUM_POOL = "Ray1111111111111111111111111111111111111111";
 const METEORA_TSLA = "8k2c9Kiavx5pbWc2dmzhL7vFp11sLgMcKFfSueq8haAh";
@@ -71,7 +71,7 @@ afterEach(async () => {
   store.tvlFail = false;
   nextCache.clear();
   (await import("@/lib/pool-daily-apr")).clearPoolDailyAprCache();
-  (await import("@/lib/meteora-daily-apr")).clearMeteoraPoolDailyAprCache();
+  (await import("@/lib/dex/meteora-dlmm/daily-apr-series")).clearMeteoraPoolDailyAprCache();
   (await import("@/lib/dex/meteora-dlmm/pools.server")).clearMeteoraPoolListCache();
 });
 

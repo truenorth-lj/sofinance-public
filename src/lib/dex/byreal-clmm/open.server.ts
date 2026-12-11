@@ -17,8 +17,7 @@ import { JUPITER_ROUTE_ATTEMPTS, isTxOversizeError } from "@sofinance/engine/jup
 import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader } from "@sofinance/engine/open-transaction";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import { padAmountMax, toleranceLiquidity } from "@sofinance/engine/quote-math";
-import { dedupePresetsByWidth } from "@/lib/meteora-range-apr";
-import { resolvePresetRanges } from "@/lib/range-apr/preset-ranges";
+import { dedupePresetsByWidth, resolvePresetRanges } from "@/lib/range-apr/preset-ranges";
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
 import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
 import { assertDepositInputBalance, assertSimulatedInputSpend, isNativeSolInput, nativeSolDepositInstructions, nativeSolSpend } from "../native-sol-input";

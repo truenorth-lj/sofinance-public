@@ -4,7 +4,6 @@ import { evmClientFor, type OpenFlowResult, type PermitJson, type WalletBalances
   type RhcOpenAttempt, type RhcPoolView } from "@/lib/dex/evm-client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { formatUnits, parseUnits } from "viem";
-import { rhcDefaultOpenTicks, rhcRangeSide } from "@/lib/rhc-open-range";
 import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
 import {
@@ -19,6 +18,7 @@ const nativeClient = evmClientFor("uniswap-v4-rhc");
 const { checkExecuteTx, checkTx, explorerTxUrl, isPermitExpired, requireRobinhoodChain, SIGNATURE_EXPIRED_MESSAGE, walletTxParams } = nativeClient.open;
 const { readWalletBalances, trackPositionId } = nativeClient.exit;
 const { openSteps, RETRY_CONFIRM_TEXT, stepProgressLabel } = nativeClient.steps;
+const { rhcDefaultOpenTicks, rhcRangeSide } = nativeClient.range;
 const { assertRhcOpenAttempt, clearRhcOpenAttempt, isRhcTxHash, parseRhcOpenAttempt, readRhcOpenAttempt,
   reconcileRhcOpenAttempt, rhcOpenAttemptKey, rhcOpenStorage, RHC_HISTORY_ERROR, RHC_UNKNOWN_SEND,
   subscribeRhcOpenAttempt, writeRhcOpenAttempt } = nativeClient.attempt;

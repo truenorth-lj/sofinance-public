@@ -59,8 +59,8 @@ vi.mock("../lib/rwa-pairs", () => ({
   getCachedRwaPairs: vi.fn(() => null),
 }));
 
-vi.mock("../lib/orca-positions", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../lib/orca-positions")>()),
+vi.mock("../lib/dex/orca-whirlpool/positions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/dex/orca-whirlpool/positions")>()),
   readOrcaPositionRangeFacts: vi.fn(async () => null),
 }));
 vi.mock("../lib/position-range-onchain", () => ({

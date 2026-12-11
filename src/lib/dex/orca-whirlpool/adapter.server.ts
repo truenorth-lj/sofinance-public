@@ -8,7 +8,7 @@ import { readSwapFeeConfig, type SwapFeeConfig } from "@sofinance/engine/swap/fe
 import {
   getOrcaPositionPerformance, listOrcaPositions, ORCA_POOL_NOT_SUPPORTED, readOrcaPosition, type OrcaPerformanceOptions, type OrcaPositionSnapshot,
   type OrcaReadOptions,
-} from "@/lib/orca-positions";
+} from "@/lib/dex/orca-whirlpool/positions";
 import { withSharedAccountReads } from "@/lib/portfolio/account-batch";
 import { priceAtTick } from "@/lib/unified-positions/range";
 import { positionKey, type PositionKey, type RangeStatus, type UnifiedPosition } from "@/lib/unified-positions/model";

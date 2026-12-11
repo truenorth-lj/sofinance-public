@@ -10,7 +10,7 @@ import { FEED_KEY } from "../rwa-store-types";
 import { solanaIconSources } from "../token-icons/resolve";
 import { poolSourceFor, scanPoolSources } from "./registry";
 import { dexRegistry } from "@/lib/dex";
-import { raydiumPoolSource } from "./raydium";
+import { raydiumPoolSource } from "../dex/raydium-clmm/pool-source";
 
 describe("pool source registry", () => {
   it("registers Raydium (existing feed key), Meteora and Orca (their own feeds)", async () => {

@@ -8,7 +8,7 @@ import { decodeMeteoraPosition, isMeteoraPositionAccount, meteoraPositionLiquidi
 import { rpcConnection } from "@sofinance/engine/rpc";
 import { isJupiterUpstreamError, asJupiterUserError } from "@sofinance/engine/jupiter";
 import { readSwapFeeConfig, type SwapFeeConfig } from "@sofinance/engine/swap/fee";
-import { getMeteoraPositionPerformance, listMeteoraPositions, METEORA_POOL_NOT_SUPPORTED, type MeteoraListedPosition, type MeteoraPerformanceOptions, type MeteoraReadOptions } from "@/lib/meteora-positions";
+import { getMeteoraPositionPerformance, listMeteoraPositions, METEORA_POOL_NOT_SUPPORTED, type MeteoraListedPosition, type MeteoraPerformanceOptions, type MeteoraReadOptions } from "@/lib/dex/meteora-dlmm/positions";
 import { positionKey, type PositionKey, type PositionHoldings, type RangeStatus, type UnifiedPosition } from "@/lib/unified-positions/model";
 import type { AddQuote, DexAdapter, PerformanceReadOptions, DexDepositInput, OpenQuote, OpenRanges, OpenRequest, PositionPerformance, StepContext, StepResult, WithdrawRequest } from "../adapter";
 import type { FeePolicy } from "../types";

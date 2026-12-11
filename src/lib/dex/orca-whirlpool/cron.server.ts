@@ -1,6 +1,6 @@
 import "@/lib/engine-host";
 import "server-only";
-import { discoverOrcaRwaPairs } from "@/lib/orca-pairs";
+import { discoverOrcaRwaPairs } from "@/lib/dex/orca-whirlpool/pairs";
 import { FEED_KEY_ORCA, type Lease, type RwaStore } from "@/lib/rwa-store-types";
 import type { PoolCronDiscoveryResult } from "../pool-cron";
 

@@ -9,9 +9,9 @@ const backend = vi.hoisted(() => ({ rayPerformance: vi.fn(), rayRange: vi.fn(), 
   orcaRange: vi.fn(), meteoraProbe: vi.fn(), meteoraPerformance: vi.fn(), meteoraRange: vi.fn() }));
 vi.mock("@/lib/position-performance", () => ({ getPositionPerformance: backend.rayPerformance }));
 vi.mock("@/lib/position-range-onchain", () => ({ readPositionRangeFacts: backend.rayRange }));
-vi.mock("@/lib/orca-positions", () => ({ positionMintLooksLikeOrca: backend.orcaProbe,
+vi.mock("@/lib/dex/orca-whirlpool/positions", () => ({ positionMintLooksLikeOrca: backend.orcaProbe,
   getOrcaPositionPerformance: backend.orcaPerformance, readOrcaPositionRangeFacts: backend.orcaRange }));
-vi.mock("@/lib/meteora-positions", () => ({ positionAccountLooksLikeMeteora: backend.meteoraProbe,
+vi.mock("@/lib/dex/meteora-dlmm/positions", () => ({ positionAccountLooksLikeMeteora: backend.meteoraProbe,
   getMeteoraPositionPerformance: backend.meteoraPerformance, readMeteoraPositionRangeFacts: backend.meteoraRange }));
 
 const facts = { positionMint: "position", poolId: "pool", mintA: "A", mintB: "B", decimalsA: 6, decimalsB: 6,

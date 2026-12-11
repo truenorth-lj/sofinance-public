@@ -6,7 +6,7 @@ vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ discover: vi.fn(), findings: vi.fn(), capture: vi.fn(), client: vi.fn(), resolve: vi.fn(), sources: vi.fn() }));
 vi.mock("@/lib/pool-metrics/rhc-discovery", () => ({ discoverRhcRegistryPools: backend.discover, rhcDiscoveryFindings: backend.findings }));
 vi.mock("@/lib/sentry/capture", () => ({ captureRhcDiscoveryFindings: backend.capture }));
-vi.mock("@/lib/rhc-range-apr", () => ({ rhcStateClient: backend.client }));
+vi.mock("@/lib/dex/uniswap-v4-rhc/range-apr", () => ({ rhcStateClient: backend.client }));
 vi.mock("@/lib/token-icons/resolve", () => ({ resolveTokenIcons: backend.resolve, rhcCronIconSources: backend.sources }));
 beforeEach(() => vi.resetAllMocks());
 it("returns hidden inspection evidence and reports findings without creating a client when one is supplied", async () => {

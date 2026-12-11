@@ -5,10 +5,10 @@ vi.mock("@/lib/protocol-flags", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/protocol-flags")>();
   return { ...actual, isRhcUniv4DiscoveryEnabled: vi.fn(actual.isRhcUniv4DiscoveryEnabled) };
 });
-vi.mock("@/lib/orca-pairs", () => ({ discoverOrcaPairs: vi.fn(async () => ({ protocol: "orca-whirlpool", readOnly: true, pairs: [{ poolAddress: "pool" }] })) }));
-vi.mock("@/lib/meteora-pairs", () => ({ discoverMeteoraPairs: vi.fn(async () => ({ protocol: "meteora-dlmm", readOnly: true, pairs: [{ poolAddress: "dlmm" }] })) }));
-vi.mock("@/lib/rhc-univ4-pools", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/rhc-univ4-pools")>()),
+vi.mock("@/lib/dex/orca-whirlpool/pairs", () => ({ discoverOrcaPairs: vi.fn(async () => ({ protocol: "orca-whirlpool", readOnly: true, pairs: [{ poolAddress: "pool" }] })) }));
+vi.mock("@/lib/dex/meteora-dlmm/pairs", () => ({ discoverMeteoraPairs: vi.fn(async () => ({ protocol: "meteora-dlmm", readOnly: true, pairs: [{ poolAddress: "dlmm" }] })) }));
+vi.mock("@/lib/dex/uniswap-v4-rhc/pools", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/dex/uniswap-v4-rhc/pools")>()),
   discoverRhcUniv4Pools: vi.fn(async () => ({ protocol: "uniswap-v4-rhc", chainId: 4663, readOnly: true, pools: [{ poolId: "0xpool", status: "listed" }] })),
 }));
 const store = vi.hoisted(() => ({ request: vi.fn() }));
@@ -21,9 +21,9 @@ vi.mock("@/lib/config/rwa-env", async (importOriginal) => {
 });
 import { getRwaConfig } from "@/lib/config/rwa-env";
 import { RwaStoreError } from "@/lib/rwa-store-types";
-import { discoverMeteoraPairs } from "@/lib/meteora-pairs";
-import { discoverOrcaPairs } from "@/lib/orca-pairs";
-import { discoverRhcUniv4Pools } from "@/lib/rhc-univ4-pools";
+import { discoverMeteoraPairs } from "@/lib/dex/meteora-dlmm/pairs";
+import { discoverOrcaPairs } from "@/lib/dex/orca-whirlpool/pairs";
+import { discoverRhcUniv4Pools } from "@/lib/dex/uniswap-v4-rhc/pools";
 import { isRhcUniv4DiscoveryEnabled } from "@/lib/protocol-flags";
 import { GET } from "./route";
 
