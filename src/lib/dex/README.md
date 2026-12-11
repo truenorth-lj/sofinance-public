@@ -19,6 +19,7 @@ claim, compound, Compound all, the same deposit inputs with the 10 bps fee only 
 | `modules.ts` → `index.ts` | server-only | registered modules (descriptor + lazy adapter + pool source); routes, cron, MCP import `@/lib/dex` |
 | `__contract__/` | tests | `describeDexContract(module, fixtures)`: the one suite every DEX runs |
 | `<id>/` | per DEX | `descriptor.ts`, `adapter.server.ts`, `pool-source.ts`, `module.ts`, fixtures, `<id>.contract.test.ts` |
+| `<id>/adapter-<group>.server.ts` | per DEX | Meteora, Byreal and Orca: `adapter.server.ts` composes three method groups (`adapter-reads`, `adapter-open`, `adapter-position-ops`) that share `adapter-shared.server.ts` (types, options, context, error guard, key parsing) |
 
 ## Layering
 
