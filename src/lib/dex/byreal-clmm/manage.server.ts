@@ -19,8 +19,9 @@ import {
   type BuiltStep, type NewTokenAccount,
 } from "../solana-step.server";
 import {
-  assertSimulatedByrealDeposit, compileByrealDeposit, planByrealDeposit, poolTokenAccounts, readByrealPool, readOwnedByrealPosition, type ByrealOpenDeps,
+  compileByrealDeposit, planByrealDeposit, poolTokenAccounts, readByrealPool, readOwnedByrealPosition, type ByrealOpenDeps,
 } from "./open.server";
+import { assertSimulatedDepositSpend } from "../solana-open.server";
 
 const BPS = 10_000n;
 
@@ -74,7 +75,7 @@ export async function buildByrealAdd(deps: ByrealOpenDeps, positionMint: string,
   if (!after || !isByrealPersonalPosition(after) || decodeByrealPersonalPosition(after).liquidity <= owned.position.liquidity) {
     throw new DexError("UPSTREAM", "The add simulation added no liquidity to the position, so nothing was sent.");
   }
-  assertSimulatedByrealDeposit(plan, { inputAta, inputBalance: balance.amount, walletLamports }, sim, allowance, "add");
+  assertSimulatedDepositSpend(plan, { inputAta, inputBalance: balance.amount, walletLamports }, sim, allowance, "add");
   assertOpenTransactionSize(built.transaction);
   return { transaction: encode(built.transaction), lastValidBlockHeight: latest.lastValidBlockHeight, createdTokenAccounts: created };
 }

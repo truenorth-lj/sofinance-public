@@ -16,9 +16,10 @@ import type { DexAdapter, DexDepositInput, OpenQuote, OpenRanges, OpenRequest, P
 import type { DexDescriptor, FeePolicy } from "../types";
 import { depositIntermediateRentAllowance } from "../solana-step.server";
 import {
-  assertEmptyOrcaPosition, buildOrcaCloseRefund, buildOrcaDeposit, buildOrcaSetup, orcaOpenPresets, orcaOpenRent, orcaOpenSolParts, orcaQuotedRange,
+  assertEmptyOrcaPosition, buildOrcaCloseRefund, buildOrcaDeposit, buildOrcaSetup, orcaOpenPresets, orcaOpenRent, orcaQuotedRange,
   orcaRequestRange, ownerOrcaTokenAccountsExist, planOrcaDeposit, readOrcaPool, readOwnedOrcaPosition, type OrcaOpenDeps,
 } from "./open.server";
+import { solanaOpenSolParts } from "../solana-open.server";
 import { buildOrcaAdd, buildOrcaClaim, buildOrcaCompound, buildOrcaWithdraw } from "./manage.server";
 import { DexError, DexUnsupportedError } from "../errors";
 import { bpsFeeStrategy } from "../fees";
@@ -167,7 +168,7 @@ export function createOrcaWhirlpoolAdapter(options: OrcaWhirlpoolAdapterOptions 
         ownerOrcaTokenAccountsExist(d.connection, pool, request.owner).then((exists) => orcaOpenRent(d.connection, pool, exists)),
         depositIntermediateRentAllowance(d.connection),
       ]);
-      const parts = orcaOpenSolParts(rent.totalLamports, allowance);
+      const parts = solanaOpenSolParts(rent.totalLamports, allowance);
       return {
         poolId: request.poolId, ...quoted, steps: 2,
         rent: { refundableLamports: rent.positionLamports.toString(), nonRefundableLamports: "0", tokenAccountLamports: rent.tokenAccountLamports.toString() },

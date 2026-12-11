@@ -1,8 +1,8 @@
 import "@/lib/engine-host";
 import "server-only";
 
-import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
-import { PublicKey, type AccountInfo, type Connection, type TransactionInstruction } from "@solana/web3.js";
+import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
+import { PublicKey, type Connection, type TransactionInstruction } from "@solana/web3.js";
 import { byrealAmountsForLiquidity, byrealLiquidityForAmounts } from "@sofinance/engine/protocols/byreal/amounts";
 import { BYREAL_ALLOWLISTED_POOLS, BYREAL_CLMM_PROGRAM_ID, BYREAL_JUPITER_DEX, BYREAL_MAX_TICK, BYREAL_MIN_TICK, BYREAL_PERSONAL_POSITION_LEN, BYREAL_TICK_ARRAY_FIRST_LEN, type ByrealAllowlistedPool } from "@sofinance/engine/protocols/byreal/constants";
 import { byrealClosePositionInstruction, byrealIncreaseLiquidityInstruction, byrealOpenPositionInstruction, type ByrealLiquidityAccounts } from "@sofinance/engine/protocols/byreal/instructions";
@@ -19,17 +19,20 @@ import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/
 import { padAmountMax, toleranceLiquidity } from "@sofinance/engine/quote-math";
 import { dedupePresetsByWidth, resolvePresetRanges } from "@/lib/range-apr/preset-ranges";
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
-import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
-import { assertDepositInputBalance, assertSimulatedInputSpend, isNativeSolInput, nativeSolDepositInstructions, nativeSolSpend } from "../native-sol-input";
+import { isNativeSolInput, nativeSolDepositInstructions, nativeSolSpend } from "../native-sol-input";
 import { DexError } from "../errors";
 import { assertFeeWalletConfigured } from "../fee-wallet.server";
-import { openSolNeed, type OpenSolParts } from "../sol-need";
+import { openSolNeed } from "../sol-need";
 import { mergeExcludeDexes, withSwapLegSimulationRetry } from "../swap-sim-retry";
 import {
   OPEN_NETWORK_FEE_LAMPORTS, SIGNATURE_LAMPORTS, accountData, assertPoolMintUsable, assertSwapOnlyFeeRule, compileV0, cuLimit,
-  depositIntermediateRentAllowance, depositSwapLegs, encode, missingTokenAccountRents, publicKey, simulate, sol, sumRent, tokenAccount,
+  depositIntermediateRentAllowance, depositSwapLegs, encode, publicKey, simulate, sol, sumRent,
   type BuiltStep, type DepositSide, type NewTokenAccount,
 } from "../solana-step.server";
+import {
+  assertDepositInput, assertOpenInputBalance, assertSimulatedDepositSpend, createMissingPoolAtas, inputProgramFor, missingPoolTokenAccountRents,
+  ownerPoolTokenAccountsExist, poolTokenAtas, readOpenWallet, solanaOpenSolParts, type OpenWalletState, type PoolTokenAtas, type PoolTokenAtasExist, type TwoTokenPool,
+} from "../solana-open.server";
 import { feeRuleBps } from "../types";
 import { byrealClmmDescriptor } from "./descriptor";
 
@@ -117,6 +120,14 @@ export async function readByrealPool(deps: ByrealOpenDeps, poolId: string): Prom
   };
 }
 
+/** The pool as the shared open steps see it (side A = Byreal token 0). */
+const byrealTwoTokenPool = (pool: ByrealPoolSnapshot): TwoTokenPool => ({
+  poolId: pool.poolId, mintA: pool.state.mint0, mintB: pool.state.mint1, tokenProgramA: pool.tokenProgram0, tokenProgramB: pool.tokenProgram1,
+});
+
+/** Byreal derives the wallet's token accounts with `allowOwnerOffCurve` on. */
+const BYREAL_OWNER_OFF_CURVE = true;
+
 function tickBounds(spacing: number) {
   const min = Math.ceil(BYREAL_MIN_TICK / spacing) * spacing;
   const max = Math.floor(BYREAL_MAX_TICK / spacing) * spacing;
@@ -152,19 +163,6 @@ export function byrealRequestRange(request: Pick<OpenRequest, "range">, pool: By
   return { tickLower: range.lower, tickUpper: range.upper };
 }
 
-function assertDepositInput(input: OpenRequest["input"], pool: ByrealPoolSnapshot, slippageBps: number) {
-  const allowed = [pool.state.mint0, pool.state.mint1, ...SOLANA_DEPOSIT_EXTRA_INPUTS.map((token) => token.id)];
-  if (!allowed.includes(input.token)) {
-    throw new DexError("INPUT_TOKEN_UNSUPPORTED", "This token can't be used for this Byreal position. Use SOL, USDC, USDT or one of the pool's two tokens.");
-  }
-  if (!/^\d+$/.test(input.amountRaw) || BigInt(input.amountRaw) <= 0n) {
-    throw new DexError("INVALID_REQUEST", "The deposit amount must be a whole number of the token's smallest units, above zero.");
-  }
-  if (slippageBps !== SLIPPAGE_BPS) {
-    throw new DexError("INVALID_REQUEST", `Byreal deposits use a fixed ${SLIPPAGE_BPS / 100}% slippage limit; send slippageBps ${SLIPPAGE_BPS}.`);
-  }
-}
-
 export function byrealDepositSplit(amount: bigint, sqrtPriceX64: bigint, tickLower: number, tickUpper: number): { a: bigint; b: bigint } {
   const unit = byrealAmountsForLiquidity(1n << 64n, sqrtPriceX64, tickLower, tickUpper, true);
   const valueA = (unit.amount0 * sqrtPriceX64 * sqrtPriceX64) >> 128n;
@@ -174,19 +172,17 @@ export function byrealDepositSplit(amount: bigint, sqrtPriceX64: bigint, tickLow
   return { a, b: amount - a };
 }
 
-function inputProgramFor(pool: ByrealPoolSnapshot, mint: string): string {
-  if (mint === pool.state.mint0) return pool.tokenProgram0;
-  if (mint === pool.state.mint1) return pool.tokenProgram1;
-  return TOKEN_PROGRAM_ID.toBase58();
-}
-
 export async function planByrealDeposit(
   deps: ByrealOpenDeps, request: Pick<OpenRequest, "owner" | "input" | "slippageBps">, pool: ByrealPoolSnapshot,
   range: { tickLower: number; tickUpper: number }, op: "open" | "add" = "open",
 ): Promise<ByrealDepositPlan> {
   publicKey(request.owner, "wallet");
   if ((pool.state.status & 1) !== 0) throw new DexError("UNSUPPORTED", "This Byreal pool is not accepting new liquidity right now.");
-  assertDepositInput(request.input, pool, request.slippageBps);
+  const twoTokens = byrealTwoTokenPool(pool);
+  assertDepositInput(request.input, request.slippageBps, twoTokens, {
+    unsupportedToken: "This token can't be used for this Byreal position. Use SOL, USDC, USDT or one of the pool's two tokens.",
+    slippageSubject: "Byreal deposits",
+  });
   const { tickSpacing } = pool.state;
   const lowerStart = byrealTickArrayStartIndex(range.tickLower, tickSpacing);
   const upperStart = byrealTickArrayStartIndex(range.tickUpper, tickSpacing);
@@ -228,17 +224,16 @@ export async function planByrealDeposit(
   }
   const ownPool: OwnPool = { poolId: pool.poolId, mintA: pool.state.mint0, mintB: pool.state.mint1, dex: BYREAL_JUPITER_DEX };
   return {
-    pool, ...range, amount, inputMint: request.input.token, inputProgram: inputProgramFor(pool, request.input.token),
+    pool, ...range, amount, inputMint: request.input.token, inputProgram: inputProgramFor(twoTokens, request.input.token),
     sides, legBps, platformFeeRaw, feeAccount, ownPool, tickArrayLower, tickArrayUpper, extension, newTickArrays,
     tickGrowthBytes: storage.growthBytes,
   };
 }
 
+/** The wallet's token-0 / token-1 accounts, in Byreal's own 0/1 names for manage and harvest. */
 export function poolTokenAccounts(pool: ByrealPoolSnapshot, owner: PublicKey) {
-  return {
-    ata0: getAssociatedTokenAddressSync(new PublicKey(pool.state.mint0), owner, true, new PublicKey(pool.tokenProgram0)),
-    ata1: getAssociatedTokenAddressSync(new PublicKey(pool.state.mint1), owner, true, new PublicKey(pool.tokenProgram1)),
-  };
+  const { ataA, ataB } = poolTokenAtas(byrealTwoTokenPool(pool), owner, BYREAL_OWNER_OFF_CURVE);
+  return { ata0: ataA, ata1: ataB };
 }
 
 async function byrealPositionRent(connection: Connection): Promise<bigint> {
@@ -258,11 +253,10 @@ type ByrealOpenRent = {
   totalLamports: bigint;
 };
 
-export async function byrealOpenRent(connection: Connection, plan: ByrealDepositPlan, exists: { ata0: boolean; ata1: boolean }): Promise<ByrealOpenRent> {
-  const missing = [...(exists.ata0 ? [] : [plan.pool.state.mint0]), ...(exists.ata1 ? [] : [plan.pool.state.mint1])];
+export async function byrealOpenRent(connection: Connection, plan: ByrealDepositPlan, exists: PoolTokenAtasExist): Promise<ByrealOpenRent> {
   const [positionLamports, tokenAccounts, tickArrayEach, grownRent, emptyRent] = await Promise.all([
     byrealPositionRent(connection),
-    missingTokenAccountRents(connection, missing),
+    missingPoolTokenAccountRents(connection, byrealTwoTokenPool(plan.pool), exists),
     plan.newTickArrays.length ? connection.getMinimumBalanceForRentExemption(BYREAL_TICK_ARRAY_FIRST_LEN, "confirmed") : Promise.resolve(0),
     plan.tickGrowthBytes ? connection.getMinimumBalanceForRentExemption(plan.tickGrowthBytes, "confirmed") : Promise.resolve(0),
     plan.tickGrowthBytes ? connection.getMinimumBalanceForRentExemption(0, "confirmed") : Promise.resolve(0),
@@ -273,62 +267,16 @@ export async function byrealOpenRent(connection: Connection, plan: ByrealDeposit
   return { positionLamports, tokenAccounts, tokenAccountLamports, tickArrayLamports, totalLamports: positionLamports + tokenAccountLamports + tickArrayLamports };
 }
 
-export const byrealOpenSolParts = (rentLamports: bigint, swapAccountsLamports: bigint): OpenSolParts => ({
-  rentLamports, networkFeeLamports: OPEN_NETWORK_FEE_LAMPORTS, swapAccountsLamports, reserveLamports: BigInt(MIN_SOL_LAMPORTS),
-});
+/** The wallet, its pool-token and input accounts, and the personal position PDA of `positionMint`. */
+const readWallet = (connection: Connection, plan: ByrealDepositPlan, owner: string, positionMint: string): Promise<OpenWalletState> =>
+  readOpenWallet(connection, byrealTwoTokenPool(plan.pool), plan, owner, byrealPersonalPositionPda(new PublicKey(positionMint)), BYREAL_OWNER_OFF_CURVE);
 
-type WalletState = {
-  walletLamports: bigint;
-  ata0: PublicKey; ata1: PublicKey; inputAta: PublicKey;
-  ata0Exists: boolean; ata1Exists: boolean;
-  inputBalance: bigint;
-  positionInfo: AccountInfo<Buffer> | null;
-  slot: number;
-};
-
-async function readWallet(connection: Connection, plan: ByrealDepositPlan, owner: string, positionMint: string): Promise<WalletState> {
-  const wallet = new PublicKey(owner);
-  const { ata0, ata1 } = poolTokenAccounts(plan.pool, wallet);
-  const inputAta = getAssociatedTokenAddressSync(new PublicKey(plan.inputMint), wallet, true, new PublicKey(plan.inputProgram));
-  const position = byrealPersonalPositionPda(new PublicKey(positionMint));
-  const { context, value } = await connection.getMultipleAccountsInfoAndContext([wallet, ata0, ata1, inputAta, position], "confirmed");
-  const [walletInfo, ata0Info, ata1Info, inputInfo, positionInfo] = value;
-  const a = tokenAccount(ata0Info ?? null, ata0, wallet, plan.pool.state.mint0, plan.pool.tokenProgram0);
-  const b = tokenAccount(ata1Info ?? null, ata1, wallet, plan.pool.state.mint1, plan.pool.tokenProgram1);
-  const input = tokenAccount(inputInfo ?? null, inputAta, wallet, plan.inputMint, plan.inputProgram);
-  return {
-    walletLamports: BigInt(walletInfo?.lamports ?? 0), ata0, ata1, inputAta, ata0Exists: a.exists, ata1Exists: b.exists,
-    inputBalance: input.amount, positionInfo: positionInfo ?? null, slot: context.slot,
-  };
-}
-
-/** The input covers the amount: the token account, or for native SOL the wallet's SOL (plus `solNeedLamports`). */
-function assertInputBalance(plan: ByrealDepositPlan, state: WalletState, solNeedLamports = 0n) {
-  assertDepositInputBalance({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: state.inputBalance, walletLamports: state.walletLamports, solNeedLamports });
-}
-
-/** After simulation: the SOL debit cap (plus the deposit itself for native SOL) and the input-account spend. */
-export function assertSimulatedByrealDeposit(
-  plan: Pick<ByrealDepositPlan, "amount" | "inputMint" | "inputProgram">,
-  state: { inputAta: PublicKey; inputBalance: bigint; walletLamports: bigint },
-  sim: { accounts?: ({ lamports: number; data: string[] } | null)[] | null },
-  allowance: bigint,
-  what: string,
-) {
-  const solDebit = state.walletLamports - BigInt(sim.accounts?.[1]?.lamports ?? 0);
-  if (solDebit > allowance + nativeSolSpend(plan.inputMint, plan.amount)) throw new DexError("UPSTREAM", `The ${what} simulation spends more SOL than allowed, so nothing was sent.`);
-  const inputAfter = accountData(sim.accounts?.[2]);
-  const inputProgram = new PublicKey(plan.inputProgram);
-  const remaining = inputAfter ? unpackAccount(state.inputAta, { data: inputAfter, owner: inputProgram, lamports: 0, executable: false }, inputProgram).amount : 0n;
-  assertSimulatedInputSpend({ inputMint: plan.inputMint, amount: plan.amount, before: state.inputBalance, after: remaining, what });
-}
-
-function liquidityAccounts(plan: ByrealDepositPlan, owner: PublicKey, nftMint: PublicKey, nftAccount: PublicKey, atas: { ata0: PublicKey; ata1: PublicKey }): ByrealLiquidityAccounts {
+function liquidityAccounts(plan: ByrealDepositPlan, owner: PublicKey, nftMint: PublicKey, nftAccount: PublicKey, atas: PoolTokenAtas): ByrealLiquidityAccounts {
   const { state } = plan.pool;
   return {
     pool: new PublicKey(plan.pool.poolId), owner, nftMint, nftAccount,
     tickLower: plan.tickLower, tickUpper: plan.tickUpper, tickSpacing: state.tickSpacing,
-    tokenAccount0: atas.ata0, tokenAccount1: atas.ata1,
+    tokenAccount0: atas.ataA, tokenAccount1: atas.ataB,
     vault0: new PublicKey(state.vault0), vault1: new PublicKey(state.vault1),
     mint0: new PublicKey(state.mint0), mint1: new PublicKey(state.mint1),
   };
@@ -380,14 +328,13 @@ export async function compileByrealDeposit(
   throw lastError;
 }
 
-function setupInstructions(plan: ByrealDepositPlan, state: WalletState, owner: string, positionMint: string, units = ATOMIC_COMPUTE_UNIT_LIMIT): TransactionInstruction[] {
+function setupInstructions(plan: ByrealDepositPlan, state: OpenWalletState, owner: string, positionMint: string, units = ATOMIC_COMPUTE_UNIT_LIMIT): TransactionInstruction[] {
   const wallet = new PublicKey(owner);
   const mint = new PublicKey(positionMint);
   const nftAccount = getAssociatedTokenAddressSync(mint, wallet, true, TOKEN_2022_PROGRAM_ID);
   return [
     cuLimit(units),
-    ...(state.ata0Exists ? [] : [createAssociatedTokenAccountIdempotentInstruction(wallet, state.ata0, wallet, new PublicKey(plan.pool.state.mint0), new PublicKey(plan.pool.tokenProgram0))]),
-    ...(state.ata1Exists ? [] : [createAssociatedTokenAccountIdempotentInstruction(wallet, state.ata1, wallet, new PublicKey(plan.pool.state.mint1), new PublicKey(plan.pool.tokenProgram1))]),
+    ...createMissingPoolAtas(wallet, byrealTwoTokenPool(plan.pool), state),
     byrealOpenPositionInstruction(liquidityAccounts(plan, wallet, mint, nftAccount, state), { liquidity: 0n, amount0Max: 0n, amount1Max: 0n, withMetadata: true }),
   ];
 }
@@ -398,18 +345,18 @@ export async function buildByrealSetup(deps: ByrealOpenDeps, plan: ByrealDeposit
   const { connection } = deps;
   const state = await readWallet(connection, plan, owner, positionMint);
   if (state.positionInfo) throw new DexError("INVALID_REQUEST", "That position key is already in use on chain. Start the open again so a fresh one is created.");
-  assertInputBalance(plan, state);
+  assertOpenInputBalance(plan, state);
   const wallet = new PublicKey(owner);
   const mint = new PublicKey(positionMint);
   const [rent, allowance, latest] = await Promise.all([
-    byrealOpenRent(connection, plan, { ata0: state.ata0Exists, ata1: state.ata1Exists }),
+    byrealOpenRent(connection, plan, state),
     depositIntermediateRentAllowance(connection),
     connection.getLatestBlockhash("confirmed"),
   ]);
   const nftAccount = getAssociatedTokenAddressSync(mint, wallet, true, TOKEN_2022_PROGRAM_ID);
   await compileByrealDeposit(deps, plan, owner, liquidityAccounts(plan, wallet, mint, nftAccount, state), latest.blockhash, false, undefined, state.inputBalance);
   const deposited = nativeSolSpend(plan.inputMint, plan.amount);
-  const required = openSolNeed(byrealOpenSolParts(rent.totalLamports, allowance)) + deposited;
+  const required = openSolNeed(solanaOpenSolParts(rent.totalLamports, allowance)) + deposited;
   if (state.walletLamports < required) {
     throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL: this open needs about ${sol(required)} SOL (${deposited ? `the ${sol(deposited)} SOL you deposit, ` : ""}position rent ${sol(rent.positionLamports)} SOL, refunded when you fully withdraw, plus ${sol(rent.tokenAccountLamports)} SOL for new token accounts, ${sol(rent.tickArrayLamports)} SOL for shared tick-array storage, ${sol(allowance)} SOL for temporary swap accounts, network fees and a ${sol(BigInt(MIN_SOL_LAMPORTS))} SOL reserve), and your wallet has ${sol(state.walletLamports)} SOL. Add about ${sol(required - state.walletLamports)} SOL to open. Your wallet may also add a priority fee to each step, which must fit in your SOL.`);
   }
@@ -467,8 +414,8 @@ export async function buildByrealDeposit(deps: ByrealOpenDeps, plan: ByrealDepos
   const owned = await readOwnedByrealPosition(connection, positionMint, owner, plan.pool.poolId);
   assertEmptyByrealPosition(owned.position);
   const state = await readWallet(connection, plan, owner, positionMint);
-  assertInputBalance(plan, state);
-  if (!state.ata0Exists || !state.ata1Exists) throw new DexError("POSITION_NOT_FOUND", "Your pool token accounts from step 1 of 2 are missing. Wait for step 1 to confirm and try again.");
+  assertOpenInputBalance(plan, state);
+  if (!state.ataAExists || !state.ataBExists) throw new DexError("POSITION_NOT_FOUND", "Your pool token accounts from step 1 of 2 are missing. Wait for step 1 to confirm and try again.");
   const allowance = await depositIntermediateRentAllowance(connection);
   const depositNeed = allowance + SIGNATURE_LAMPORTS + nativeSolSpend(plan.inputMint, plan.amount);
   if (state.walletLamports < depositNeed) {
@@ -489,7 +436,7 @@ export async function buildByrealDeposit(deps: ByrealOpenDeps, plan: ByrealDepos
   if (!after || !isByrealPersonalPosition(after) || decodeByrealPersonalPosition(after).liquidity !== built.liquidity) {
     throw new DexError("UPSTREAM", "The deposit simulation did not add the liquidity, so nothing was sent.");
   }
-  assertSimulatedByrealDeposit(plan, state, sim, allowance, "deposit");
+  assertSimulatedDepositSpend(plan, state, sim, allowance, "deposit");
   return { transaction: encode(built.transaction), lastValidBlockHeight: latest.lastValidBlockHeight };
 }
 
@@ -515,12 +462,6 @@ export async function buildByrealCloseRefund(deps: ByrealOpenDeps, positionMint:
   return { transaction: encode(transaction), lastValidBlockHeight: latest.lastValidBlockHeight };
 }
 
-export async function ownerTokenAccountsExist(connection: Connection, pool: ByrealPoolSnapshot, owner: string) {
-  const wallet = publicKey(owner, "wallet");
-  const { ata0, ata1 } = poolTokenAccounts(pool, wallet);
-  const [a, b] = await connection.getMultipleAccountsInfo([ata0, ata1], "confirmed");
-  return {
-    ata0: tokenAccount(a ?? null, ata0, wallet, pool.state.mint0, pool.tokenProgram0).exists,
-    ata1: tokenAccount(b ?? null, ata1, wallet, pool.state.mint1, pool.tokenProgram1).exists,
-  };
-}
+/** Whether `owner` already holds the pool's two token accounts (the quote has no position key yet). */
+export const ownerTokenAccountsExist = (connection: Connection, pool: ByrealPoolSnapshot, owner: string) =>
+  ownerPoolTokenAccountsExist(connection, byrealTwoTokenPool(pool), owner, BYREAL_OWNER_OFF_CURVE);

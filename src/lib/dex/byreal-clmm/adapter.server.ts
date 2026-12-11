@@ -21,9 +21,10 @@ import { byrealPersonalPositionPda } from "@sofinance/engine/protocols/byreal/pd
 import { BYREAL_CLMM_PROGRAM_ID } from "@sofinance/engine/protocols/byreal/constants";
 import { byrealPositionAmounts, byrealPositionSide, listByrealPositions, readByrealUncollectedFees, type ByrealPositionRow } from "./positions.server";
 import {
-  buildByrealCloseRefund, buildByrealDeposit, buildByrealSetup, byrealOpenPresets, byrealOpenRent, byrealOpenSolParts, byrealRequestRange,
+  buildByrealCloseRefund, buildByrealDeposit, buildByrealSetup, byrealOpenPresets, byrealOpenRent, byrealRequestRange,
   ownerTokenAccountsExist, planByrealDeposit, readByrealPool, readOwnedByrealPosition, type ByrealOpenDeps, type ByrealPoolSnapshot,
 } from "./open.server";
+import { solanaOpenSolParts } from "../solana-open.server";
 import { buildByrealAdd, buildByrealWithdraw } from "./manage.server";
 import { buildByrealClaim, buildByrealCompound } from "./harvest.server";
 import { getByrealPositionPerformance, type ByrealPerformanceOptions } from "./position-reads.server";
@@ -139,7 +140,7 @@ export function createByrealClmmAdapter(options: ByrealAdapterOptions = {}): Dex
         ownerTokenAccountsExist(d.connection, pool, request.owner).then((exists) => byrealOpenRent(d.connection, plan, exists)),
         depositIntermediateRentAllowance(d.connection),
       ]);
-      const parts = byrealOpenSolParts(rent.totalLamports, allowance);
+      const parts = solanaOpenSolParts(rent.totalLamports, allowance);
       return {
         poolId: request.poolId, ...rangeQuote, steps: 2,
         rent: { refundableLamports: rent.positionLamports.toString(), nonRefundableLamports: rent.tickArrayLamports.toString(), tokenAccountLamports: rent.tokenAccountLamports.toString() },

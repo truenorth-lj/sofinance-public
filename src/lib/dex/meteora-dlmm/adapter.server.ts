@@ -17,9 +17,10 @@ import { bpsFeeStrategy } from "../fees";
 import { meteoraDlmmDescriptor } from "./descriptor";
 import { positionPerformanceOf } from "../performance-report";
 import {
-  buildMeteoraCloseRefund, buildMeteoraDeposit, buildMeteoraSetup, meteoraBinIdAtPrice, meteoraBinUiPrice, meteoraOpenRent, meteoraRequestRange, ownerPoolTokenAccountsExist,
-  depositIntermediateRentAllowance, meteoraOpenPresets, meteoraOpenSolParts, planMeteoraOpen, readMeteoraPool, assertEmptyOwnedPosition, type MeteoraOpenDeps, type MeteoraPoolState,
+  buildMeteoraCloseRefund, buildMeteoraDeposit, buildMeteoraSetup, meteoraBinIdAtPrice, meteoraBinUiPrice, meteoraOpenRent, meteoraRequestRange, ownerMeteoraTokenAccountsExist,
+  depositIntermediateRentAllowance, meteoraOpenPresets, planMeteoraOpen, readMeteoraPool, assertEmptyOwnedPosition, type MeteoraOpenDeps, type MeteoraPoolState,
 } from "./open.server";
+import { solanaOpenSolParts } from "../solana-open.server";
 import { buildMeteoraAdd, buildMeteoraClaim, buildMeteoraCompound, buildMeteoraWithdraw, quoteMeteoraAdd } from "./manage.server";
 import { meteoraDepositMinimum, type MeteoraLegQuote, type MeteoraUsdPrices } from "./minimum.server";
 import { listedMeteoraPool, type MeteoraPoolList } from "./pools.server";
@@ -168,11 +169,11 @@ export function createMeteoraDlmmAdapter(options: MeteoraDlmmAdapterOptions = {}
       // Same figure the setup step caps its simulated SOL debit with (meteoraOpenRent), so quote and cap agree.
       // The "too small for this range" check prices the swap legs alongside (best effort; never blocks the quote).
       const [rent, allowance, depositMinimum] = await Promise.all([
-        ownerPoolTokenAccountsExist(d.connection, pool, request.owner).then((exists) => meteoraOpenRent(d.connection, plan, exists)),
+        ownerMeteoraTokenAccountsExist(d.connection, pool, request.owner).then((exists) => meteoraOpenRent(d.connection, plan, exists)),
         depositIntermediateRentAllowance(d.connection),
         meteoraDepositMinimum(plan, request.owner, options.quoteLeg, options.usdPrices),
       ]);
-      const parts = meteoraOpenSolParts(rent.totalLamports, allowance);
+      const parts = solanaOpenSolParts(rent.totalLamports, allowance);
       return {
         poolId: request.poolId,
         range: meteoraQuotedRange(pool, plan.lowerBinId, plan.upperBinId),
