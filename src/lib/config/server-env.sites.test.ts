@@ -12,7 +12,7 @@ vi.mock("@/lib/tx-send/permit", () => ({ sendPermitFor: vi.fn(() => "send-permit
 vi.mock("@sofinance/engine/api-input", () => ({ parseSelectedQuoteRequest: vi.fn(), parseWallet: vi.fn((w: string) => w) }));
 vi.mock("@/lib/open-api", () => ({ parseOpenQuoteRequest: vi.fn(), parseOpenPrepareRequest: vi.fn() }));
 vi.mock("@/lib/compound-api", () => ({ parseCompoundSelection: vi.fn(), readCompoundBody: vi.fn() }));
-vi.mock("@/lib/selected-atomic", () => ({ buildAndSimulateSelectedZap: vi.fn() }));
+vi.mock("@/lib/dex/raydium-clmm/selected-zap.server", () => ({ buildAndSimulateSelectedZap: vi.fn() }));
 vi.mock("@sofinance/engine/protocols/raydium/flows/open-atomic", () => ({ buildAndSimulateOpenPosition: vi.fn() }));
 vi.mock("@sofinance/engine/protocols/raydium/flows/compound-atomic", () => ({ buildAndSimulateCompound: vi.fn() }));
 vi.mock("@sofinance/engine/protocols/raydium/flows/compound-recovery", () => ({ buildAndSimulateCompoundRecovery: vi.fn() }));
@@ -24,7 +24,7 @@ import { NextRequest } from "next/server";
 import { parseSelectedQuoteRequest } from "@sofinance/engine/api-input";
 import { parseOpenPrepareRequest } from "@/lib/open-api";
 import { parseCompoundSelection, readCompoundBody } from "@/lib/compound-api";
-import { buildAndSimulateSelectedZap } from "@/lib/selected-atomic";
+import { buildAndSimulateSelectedZap } from "@/lib/dex/raydium-clmm/selected-zap.server";
 import { buildAndSimulateOpenPosition } from "@sofinance/engine/protocols/raydium/flows/open-atomic";
 import { buildAndSimulateCompound } from "@sofinance/engine/protocols/raydium/flows/compound-atomic";
 import { buildAndSimulateCompoundRecovery } from "@sofinance/engine/protocols/raydium/flows/compound-recovery";

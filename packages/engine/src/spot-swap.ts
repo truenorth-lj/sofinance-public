@@ -1,6 +1,6 @@
 // In-app spot buy: USDC -> one allowlisted tokenized-stock mint, in a single
 // transaction signed only by the user's wallet. Built like the SOL swap step
-// (sol-swap-step.ts): CU limit, (output ATA), Jupiter swap. The 10 bps protocol
+// (protocols/raydium/flows/sol-swap-step.ts): CU limit, (output ATA), Jupiter swap. The 10 bps protocol
 // fee is Jupiter's input-mint (USDC) platform fee inside the swap, into the fee
 // wallet's pre-created USDC account (feeSwapLeg `inputFee`), exactly as on open.
 // There is no direct transfer to the fee wallet.

@@ -11,7 +11,7 @@ vi.mock("@sofinance/engine/config/server-env", async original => ({
 }));
 import { buildTransaction, openSummaryFixture, SIGNING_SECRET, testKeypair, toBase64 } from "@/lib/test-support/send-fixtures";
 import * as tokens from "@/lib/pending-sign-token";
-import { parseClientNftMint } from "@sofinance/engine/protocols/raydium/flows/open-atomic";
+import { parseClientNftMint } from "@sofinance/engine/api-input";
 import { prepareOpenPosition, previewOnlyMintAddress } from "./tools";
 import { prepareOpenPositionSchema } from "./schemas";
 import { VALID_ARGS } from "./test-support/dispatch-fixtures";

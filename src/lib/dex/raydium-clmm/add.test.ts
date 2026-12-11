@@ -3,7 +3,7 @@ import { Keypair } from "@solana/web3.js";
 import { DEFAULT_ADD_TOLERANCE_BPS, DEFAULT_RESALE_FLOOR_BPS, NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import { readSelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import { getSelectedQuoteBundle, searchSelectedQuoteBundle } from "@/lib/selected-quote";
-import { buildAndSimulateSelectedZap } from "@/lib/selected-atomic";
+import { buildAndSimulateSelectedZap } from "./selected-zap.server";
 import type { PositionKey } from "@/lib/unified-positions/model";
 import { createRaydiumClmmAdapter } from "./adapter.server";
 import { raydiumAddReadOptions } from "./input-policy";

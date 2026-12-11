@@ -4,8 +4,7 @@ import { invalidatePositionHistoryCache } from "./position-history-cache";
 
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
-import { readCompoundPositionState } from "@sofinance/engine/protocols/raydium/flows/compound-state";
-import { simulateAndVerifyCompound } from "@sofinance/engine/protocols/raydium/flows/compound-simulation";
+import { validateSignedCompound } from "@/lib/dex";
 import { CompoundSendError } from "./public-error";
 import { rpcConnection } from "@sofinance/engine/rpc";
 import { broadcastSignedTransaction } from "@/lib/broadcast-signed-transaction";
@@ -18,23 +17,8 @@ export async function reverifySignedCompound(
   prepared?: VersionedTransaction,
 ) {
   const connection = rpcConnection();
-  const [height, state] = await Promise.all([
-    connection.getBlockHeight("confirmed"), readCompoundPositionState(wallet, summary.positionMint, connection),
-  ]);
-  if (height > summary.lastValidBlockHeight) throw new Error("Compound blockhash expired");
-  if (!state.eligible || state.positionAccount !== summary.positionAccount || state.poolId !== summary.poolId ||
-    state.tickLower !== summary.state.tickLower || state.tickUpper !== summary.state.tickUpper ||
-    state.liquidity !== summary.startingLiquidity || state.mintA !== summary.state.mintA || state.mintB !== summary.state.mintB ||
-    state.programA !== summary.state.programA || state.programB !== summary.state.programB ||
-    state.nftAta !== summary.state.nftAta || state.rangeSide !== summary.state.rangeSide) {
-    throw new Error("Compound position identity, liquidity, or availability status has changed");
-  }
-  const verified = await simulateAndVerifyCompound({ connection, transaction, state,
-    compoundAccounts: summary.compoundAccounts, priorSources: summary.priorSources, expectedLiquidity: BigInt(summary.liquidity),
-    maxSolDebitLamports: BigInt(summary.maxSolDebitLamports), sigVerify: true, prepared });
-  if (verified.rewards.some((reward) => BigInt(reward.amount) > 0n)) {
-    throw new Error("Third reward harvest appeared with no isolated swap path, cannot fully reinvest; transaction not sent");
-  }
+  // The compound submit contract (MCP) is Raydium's; the position checks and simulation are its registry binding.
+  await validateSignedCompound("raydium-clmm", { transaction, wallet, summary, prepared }, connection);
   if (Date.now() >= summary.expiresAt || await connection.getBlockHeight("confirmed") > summary.lastValidBlockHeight) {
     throw new Error("Compound transaction expired before broadcast");
   }

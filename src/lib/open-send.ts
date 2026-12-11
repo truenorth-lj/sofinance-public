@@ -7,8 +7,7 @@ import bs58 from "bs58";
 import nacl from "tweetnacl";
 import { CompoundSendError } from "./public-error";
 import { verifyOpenPositionPermit } from "./open-permit";
-import { readOpenPoolState } from "@sofinance/engine/protocols/raydium/flows/open-state";
-import { simulateAndVerifyOpenTransaction } from "@sofinance/engine/protocols/raydium/flows/open-simulation";
+import { validateSignedOpen } from "@/lib/dex";
 import { rpcConnection } from "@sofinance/engine/rpc";
 import type { OpenPositionSummary } from "@sofinance/engine/open-types";
 import { getSigningSecrets } from "@sofinance/engine/config/server-env";
@@ -56,32 +55,8 @@ export async function sendSignedOpenPosition(
       throw new Error("Wallet signature is invalid");
     }
     connection = rpcConnection();
-    const [height, state] = await Promise.all([
-      connection.getBlockHeight("confirmed"),
-      readOpenPoolState(walletAddress, {
-        poolId: summary.poolId,
-        inputMint: summary.inputMint,
-        inputKind: summary.inputKind,
-      }, connection),
-    ]);
-    if (height > summary.lastValidBlockHeight) throw new Error("Transaction blockhash expired");
-    if (state.paused || state.frozen || state.transferFee || state.unsupportedExtensions.length ||
-      !state.sufficientSol || state.poolId !== summary.poolId ||
-      state.inputMint !== summary.inputMint || state.inputKind !== summary.inputKind ||
-      state.balances.input !== summary.startingBalances.input ||
-      state.balances.a !== summary.startingBalances.a ||
-      state.balances.b !== summary.startingBalances.b) {
-      throw new Error("Pool, wallet balance, or asset flags have changed since preparation");
-    }
-    await simulateAndVerifyOpenTransaction({
-      connection, transaction, wallet, state, nftMint,
-      tickLower: summary.tickLower, tickUpper: summary.tickUpper,
-      requested: BigInt(summary.quote.requested),
-      expectedLiquidity: BigInt(summary.quote.liquidity),
-      maxSolDebitLamports: BigInt(summary.maxSolDebitLamports),
-      sigVerify: true,
-      prepared,
-    });
+    // The open-position submit contract (MCP) is Raydium's; the pool checks and simulation are its registry binding.
+    await validateSignedOpen("raydium-clmm", { transaction, wallet: walletAddress, summary, prepared }, connection);
     if (Date.now() >= summary.expiresAt || await connection.getBlockHeight("confirmed") > summary.lastValidBlockHeight) {
       throw new Error("Signed transaction expired before broadcast");
     }

@@ -7,7 +7,7 @@ import { VersionedTransaction } from "@solana/web3.js";
 import { assertSolSwapAttempt, clearSolSwapAttempt, completeSolSwapAttempt, persistSolSwapAttempt,
   readSolSwapAttempt, requireSolSwapStorage, SolSwapStorageError, type SolSwapAttempt, type SolSwapStorage } from "./sol-swap-attempt-store";
 import type { PendingSolSwapReceipt } from "./sol-swap-receipt-store";
-import type { SolSwapStepSummary } from "@sofinance/engine/sol-swap-step";
+import type { SolSwapStepSummary } from "@sofinance/engine/sol-swap-types";
 import { CANCEL_CHECK_PENDING_COPY, cancelCheckKey, dismissTxNotice, isCancelCheckPending, holdCancelCheck, sendWithWallet, showTxCheckingNotice, trackTxSignature, TxLandedUnknownError,
   TxNotLandedError, TxSendUnknownError, TxWalletCancelledError, walletErrorInfo, watchCancelledSend, type FindLanded, type SendRaw,
   type TxWallet } from "@/lib/tx-pipeline";

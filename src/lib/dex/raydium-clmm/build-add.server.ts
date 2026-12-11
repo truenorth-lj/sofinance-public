@@ -1,6 +1,6 @@
 import "@/lib/engine-host";
 import "server-only";
-import { buildAndSimulateSelectedZap } from "@/lib/selected-atomic";
+import { buildAndSimulateSelectedZap } from "./selected-zap.server";
 import type { BuildAdd } from "../add-prepare";
 
 /** The single complete add build used by the app, MCP, preflight and raw-unit adapter. */

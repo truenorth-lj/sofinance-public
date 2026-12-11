@@ -2,7 +2,7 @@
 import type { PositionSelection } from "@sofinance/engine/selected-types";
 import type { JupiterRetryBudget } from "@sofinance/engine/jupiter/client";
 import type { SelectedPermitInput } from "@/lib/selected-permit";
-import type { buildAndSimulateSelectedZap } from "@/lib/selected-atomic";
+import type { SelectedAddBuild, SelectedAddBuildOptions } from "@/lib/selected-add-types";
 
 // Trusted entrypoints select these profiles; they are never read from request bodies.
 export const APP_ADD_PREPARE = "app-selected";
@@ -19,7 +19,7 @@ export type AddPrepareSurface = [profile: typeof APP_ADD_PREPARE, context: AddPr
   | [profile: typeof MCP_ADD_PREPARE];
 export type AddSubmitArgs = Omit<SelectedPermitInput, "message"> & { permit: string };
 export type AddPreparation = {
-  summary: Awaited<ReturnType<typeof buildAndSimulateSelectedZap>>["summary"];
+  summary: SelectedAddBuild["summary"];
   permit: string;
   unsignedTransaction: string;
   submitArgs: AddSubmitArgs;
@@ -27,4 +27,4 @@ export type AddPreparation = {
   landedPermit?: string;
 };
 /** Shared full-simulation binding; raw-unit adapters normalize their input before calling it. */
-export type BuildAdd = (command: AddPrepareCommand, options?: Parameters<typeof buildAndSimulateSelectedZap>[5]) => ReturnType<typeof buildAndSimulateSelectedZap>;
+export type BuildAdd = (command: AddPrepareCommand, options?: SelectedAddBuildOptions) => Promise<SelectedAddBuild>;

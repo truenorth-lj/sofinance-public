@@ -11,7 +11,7 @@ import { VersionedTransaction } from "@solana/web3.js";
 vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ selected: vi.fn(), compound: vi.fn(), open: vi.fn(), withdraw: vi.fn(),
   selectedState: vi.fn(), compoundState: vi.fn(), openState: vi.fn(), selectedSim: vi.fn(), compoundSim: vi.fn(), openSim: vi.fn(), withdrawSim: vi.fn(), rpc: vi.fn(), send: vi.fn(), height: vi.fn(), status: vi.fn() }));
-vi.mock("@/lib/selected-atomic", () => ({ buildAndSimulateSelectedZap: backend.selected }));
+vi.mock("@/lib/dex/raydium-clmm/selected-zap.server", () => ({ buildAndSimulateSelectedZap: backend.selected }));
 vi.mock("@sofinance/engine/protocols/raydium/flows/compound-atomic", () => ({ buildAndSimulateCompound: backend.compound }));
 vi.mock("@sofinance/engine/protocols/raydium/flows/open-atomic", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@sofinance/engine/protocols/raydium/flows/open-atomic")>()),

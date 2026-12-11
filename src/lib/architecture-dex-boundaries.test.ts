@@ -13,7 +13,9 @@
  * Known blind spots (reviewers still check these by hand):
  * - fixed DEX ids passed as arguments are not detected. The dedicated selected-* HTTP
  *   handlers, compound state/confirm/recovery-import handlers, withdrawal prepare/quote handlers open/sign-open and SOL-step handlers, and MCP add/withdraw/compound/open tools select Raydium for wire compatibility; they must not
- *   take that id from request input or become templates for generic routes with protocol-specific business logic;
+ *   take that id from request input or become templates for generic routes with protocol-specific business logic.
+ *   The same holds for the shared senders and cleanup helpers they call (`compound-send`, `open-send`,
+ *   `compound-cleanup-batch`, `compound-cleanup-discovery`), which reach Raydium only through `@/lib/dex` bindings;
  * - a branch that compares through a constant, `.includes`, a lookup map or `startsWith`;
  * - a DEX call wrapped in a function (or object) that a non-DEX module exports, e.g. `export const run = () => dexCall()`;
  *   only `export … from`, `export { imported }` and `export default imported` re-exports are followed;
@@ -57,24 +59,6 @@ const DEX_MODULE_PATH = new RegExp([
 ].join("|"));
 /** One specific protocol's engine code (not the shared `protocols/types.ts`). */
 const ONE_PROTOCOL_PATH = /^packages\/engine\/src\/protocols\/[^/]+\//;
-/**
- * Raydium wire-compatibility bridges: generic-named modules through which the fixed-Raydium handlers listed under
- * "Known blind spots" reach the Raydium engine flows. Until H2 those flows sat at the engine root, where importing them
- * did not auto-classify a module; moving them under protocols/raydium/ keeps that behavior only for these files, and
- * only for their protocols/raydium/ imports (a DEX SDK import still classifies them). Shrink-only: each entry must still
- * import protocols/raydium/ at runtime, and a new bridge needs a reviewed edit here. Retire them by routing the
- * handlers through @/lib/dex capabilities.
- */
-const RAYDIUM_WIRE_BRIDGES: ReadonlySet<string> = new Set([
-  "packages/engine/src/sol-swap-step.ts",
-  "src/lib/compound-cleanup-batch.ts",
-  "src/lib/compound-cleanup-discovery.ts",
-  "src/lib/compound-send.ts",
-  "src/lib/open-api.ts",
-  "src/lib/open-send.ts",
-  "src/lib/selected-atomic.ts",
-]);
-const RAYDIUM_PROTOCOL_PATH = /^packages\/engine\/src\/protocols\/raydium\//;
 /** Library code that may be auto-classified as a DEX module when it imports a DEX SDK or engine protocol directly. */
 const AUTO_CLASSIFIED_PATH = /^(?:src\/lib|packages\/engine\/src)\//;
 /** Files that must go through the registry: UI, routes and pages, server use cases, MCP, and the cron job. */
@@ -153,8 +137,7 @@ function dexClassifier(host: Host) {
       if (typeOnly) return false;
       if (DEX_SDK.test(text)) return true;
       const target = host.resolve(text, absolute);
-      if (!target || !ONE_PROTOCOL_PATH.test(rel(target))) return false;
-      return !(RAYDIUM_WIRE_BRIDGES.has(relativeFile) && RAYDIUM_PROTOCOL_PATH.test(rel(target)));
+      return Boolean(target && ONE_PROTOCOL_PATH.test(rel(target)));
     });
     auto.set(relativeFile, result);
     return result;
@@ -344,19 +327,6 @@ describe("DEX boundaries (shrink-only baseline)", () => {
     expect(total(baseline.branches)).toBeLessThanOrEqual(BASELINE_CEILING.branches);
   });
 
-  it("keeps the Raydium wire bridges shrink-only: each still imports protocols/raydium/ at runtime", () => {
-    const stale = [...RAYDIUM_WIRE_BRIDGES].filter((file) => {
-      const absolute = path.join(root, file);
-      let source: string;
-      try { source = readFileSync(absolute, "utf8"); } catch { return true; }
-      return !moduleSpecifiers(absolute, source).some(({ text, typeOnly }) => {
-        const target = !typeOnly && disk.resolve(text, absolute);
-        return Boolean(target && RAYDIUM_PROTOCOL_PATH.test(rel(target)));
-      });
-    });
-    expect(stale).toEqual([]);
-  });
-
   it("keeps the ESLint DEX module list in sync with this guard", () => {
     const eslintConfig = readFileSync(path.join(root, "eslint.config.mjs"), "utf8");
     expect(eslintConfig).toContain(`"${ENGINE_DEX_PACKAGE}**"`);
@@ -389,7 +359,6 @@ const PROBE_TREE: Readonly<Record<string, string>> = {
   "src/lib/uses-sdk.ts": 'import { Raydium } from "@raydium-io/raydium-sdk-v2"; export const r = Raydium;',
   "src/lib/uses-protocol.ts": 'import { open } from "../../packages/engine/src/protocols/meteora/open"; export const o = open;',
   "src/lib/uses-raydium-flow.ts": 'import { state } from "../../packages/engine/src/protocols/raydium/flows/compound-state"; export const s = state;',
-  "src/lib/open-api.ts": 'import { range } from "../../packages/engine/src/protocols/raydium/flows/open-range"; export const r = range;',
   "src/lib/barrel.ts": 'export * from "./dex/meteora-dlmm/positions";',
   "src/lib/barrel-of-barrel.ts": 'export { x as y } from "./barrel";',
   "src/lib/two-step.ts": 'import { x } from "./dex/meteora-dlmm/positions"; export { x };',
@@ -475,8 +444,6 @@ describe("DEX boundary guard negative controls", () => {
   it("documents the known blind spot: a DEX call wrapped in a function is not followed", () => {
     expect(probe("src/components/probe.tsx", 'import { wrapped } from "@/lib/wraps-dex";')).toEqual([]);
     expect(probe("src/components/probe.tsx", 'import type { X } from "@/lib/type-reexport";')).toEqual([]);
-    // A Raydium wire bridge is not classified by its protocols/raydium/ imports (RAYDIUM_WIRE_BRIDGES).
-    expect(probe("src/app/api/probe/route.ts", 'import { r } from "@/lib/open-api";')).toEqual([]);
   });
 
   it.each([

@@ -3,10 +3,10 @@ import "server-only";
 
 import { PublicKey } from "@solana/web3.js";
 import { parseAddToleranceBps, parseResaleFloorBps } from "@sofinance/engine/amount";
-import { parseWallet } from "@sofinance/engine/api-input";
-import { parseClientNftMint } from "@sofinance/engine/protocols/raydium/flows/open-atomic";
-import { DEFAULT_OPEN_RANGE_PRESET, type OpenRangeInput, type OpenRangePreset } from "@sofinance/engine/protocols/raydium/flows/open-range";
-import type { OpenPositionSelection } from "@sofinance/engine/protocols/raydium/flows/open-state";
+import { parseClientNftMint, parseWallet } from "@sofinance/engine/api-input";
+import type { OpenRangeInput } from "@sofinance/engine/open-range-input";
+import { DEFAULT_OPEN_RANGE_PRESET, type OpenRangePreset } from "@sofinance/engine/open-range-presets";
+import type { OpenPrepareCommand } from "@/lib/dex/open-prepare";
 import { assertSolInputAllowed } from "./sol-input-policy";
 
 const PRESETS = new Set<OpenRangePreset>(["micro", "tight", "standard", "wide", "custom"]);
@@ -47,7 +47,7 @@ function parseOpenFields(fields: Record<string, unknown>) {
   }
   if (fields.inputKind !== "native" && fields.inputKind !== "token") throw new Error("Invalid input asset type");
   if (typeof fields.amount !== "string" || fields.amount.length > 40) throw new Error("Invalid input amount");
-  const selection: OpenPositionSelection = { poolId, inputMint, inputKind: fields.inputKind };
+  const selection: OpenPrepareCommand["selection"] = { poolId, inputMint, inputKind: fields.inputKind };
   assertSolInputAllowed(selection);
   return {
     wallet, selection, amount: fields.amount, range: parseOpenRange(fields),

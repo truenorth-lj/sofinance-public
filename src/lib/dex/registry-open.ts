@@ -1,5 +1,6 @@
 import type { BuildOpen, QuoteOpen } from "./open-prepare";
 import type { BuildSolSwapStep, ReadSolSwapDelivery } from "./sol-swap-step";
+import type { ValidateSignedOpen } from "./open-submit";
 import { DexUnsupportedError } from "./errors";
 import type { DexRegistry, DexModule } from "./registry";
 import type { DexModuleLookup } from "./registry-lookup";
@@ -9,8 +10,8 @@ function nativeOpenCapability(entry: DexModule) {
   return entry.descriptor.nativeCapabilities?.open ?? entry.descriptor.capabilities.open;
 }
 
-/** Opening a position: build and quote, plus the SOL swap step and its delivery readback. */
-export function buildOpenRegistry(lookup: DexModuleLookup): Pick<DexRegistry, "buildOpen" | "quoteOpen" | "buildSolSwapStep" | "readSolSwapDelivery"> {
+/** Opening a position: build, quote and signed-open validation, plus the SOL swap step and its delivery readback. */
+export function buildOpenRegistry(lookup: DexModuleLookup): Pick<DexRegistry, "buildOpen" | "quoteOpen" | "validateSignedOpen" | "buildSolSwapStep" | "readSolSwapDelivery"> {
   return {
     async buildOpen(id: string, command: Parameters<BuildOpen>[0], options?: Parameters<BuildOpen>[1]) {
       const entry = lookup.module(id);
@@ -21,6 +22,12 @@ export function buildOpenRegistry(lookup: DexModuleLookup): Pick<DexRegistry, "b
       const entry = lookup.module(id);
       if (!entry || !nativeOpenCapability(entry).supported || !entry.quoteOpen) throw new DexUnsupportedError();
       return entry.quoteOpen(structuredClone(command), profile);
+    },
+    async validateSignedOpen(id: string, command: Parameters<ValidateSignedOpen>[0], connection: Parameters<ValidateSignedOpen>[1]) {
+      const entry = lookup.module(id);
+      // A signed open is still fully validated when new opens are disabled; the caller verifies the permit and signatures first.
+      if (!entry?.validateSignedOpen) throw new DexUnsupportedError();
+      return entry.validateSignedOpen({ ...command, summary: structuredClone(command.summary) }, connection);
     },
     async buildSolSwapStep(id: string, command: Parameters<BuildSolSwapStep>[0]) {
       const entry = lookup.module(id);

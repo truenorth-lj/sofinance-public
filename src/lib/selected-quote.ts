@@ -193,7 +193,7 @@ async function getSelectedQuoteBundleOnce(
   const feeConfig = readSwapFeeConfig();
   // Sizing rounds are quote-only. Once converged, the final legs are built from
   // the very quotes that sized them (swap-instructions only, no re-quote).
-  // Native SOL is wrapped once in selected-atomic (full input). Jupiter debits
+  // Native SOL is wrapped once in the selected zap build (full input). Jupiter debits
   // each leg from that wSOL and takes the 10 bps input-mint platform fee inside
   // the swap; it must not wrap again.
   const actualLeg = (outputMint: string, spend: bigint) => leg(wallet, state.inputMint, outputMint, spend,

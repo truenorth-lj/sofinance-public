@@ -87,7 +87,7 @@ describe("prepare dependency direction", () => {
     const result = audit([...sourceFiles(path.join(root, "src/server/transactions")),
       ...services.map(name => path.join(root, `src/lib/dex/${name}.server.ts`))], disk);
     expect(result.errors).toEqual([]);
-    expect(result.visited.has(path.join(root, "src/lib/selected-atomic.ts"))).toBe(true);
+    expect(result.visited.has(path.join(root, "src/lib/dex/raydium-clmm/selected-zap.server.ts"))).toBe(true);
     expect(result.visited.has(path.join(root, "packages/engine/src/withdraw/build.ts"))).toBe(true);
   });
   it("keeps production engine sources independent of the public app", () => {

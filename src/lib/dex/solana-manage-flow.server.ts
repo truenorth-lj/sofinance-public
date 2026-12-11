@@ -10,12 +10,14 @@ import { accountData, compileV0, depositIntermediateRentAllowance, simulate, sum
 import { withSwapLegSimulationRetry } from "./swap-sim-retry";
 
 /**
- * Steps the add and compound of every two-token Solana venue (Orca Whirlpool, Byreal CLMM, Meteora DLMM) run the same
- * way, used from each venue's manage.server.ts: the add SOL budget, the add assembly with the Jupiter swap-leg retry,
- * the simulated liquidity check, and the claim-alone simulation that measures a compound's fees. What differs per venue
- * (position reads, instructions, fee-rule check, the deposit split) stays in the venue and comes in as arguments.
- * The measured-CU rebuild is `finishAtMeasuredUnits` (solana-open-flow.server.ts) and the simulated input spend is
- * `assertSimulatedDepositSpend` (solana-open.server.ts). Nothing here signs or sends.
+ * Add and compound steps that two or more two-token Solana venues (Orca Whirlpool, Byreal CLMM, Meteora DLMM) share,
+ * used from each venue's manage.server.ts: the add SOL budget (all three), the add assembly with the Jupiter swap-leg
+ * retry (Orca and Byreal add only; Meteora add has no Jupiter retry), the simulated liquidity check, and the claim-alone
+ * simulation that measures a compound's fees (Orca, Meteora). What differs per venue (position reads, instructions,
+ * fee-rule check, the deposit split, the compute limit) stays in the venue and comes in as arguments. Not every venue
+ * rebuilds at the measured CU limit: Orca add, Orca compound and Meteora add use `finishAtMeasuredUnits`
+ * (solana-open-flow.server.ts), while Byreal add is sent at the fixed `ATOMIC_COMPUTE_UNIT_LIMIT`. The simulated input
+ * spend is `assertSimulatedDepositSpend` (solana-open.server.ts). Nothing here signs or sends.
  */
 
 /** Token amount in a simulated token account (a missing account counts as 0). */
