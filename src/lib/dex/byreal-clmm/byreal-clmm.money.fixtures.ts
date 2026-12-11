@@ -159,7 +159,14 @@ function installPosition(
 
 export type ByrealFakeChain = ReturnType<typeof createByrealFakeChain>;
 
-export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
+export function createByrealFakeChain(options: {
+  autoLand?: boolean;
+  /**
+   * Test-only: an increase that draws more of the wallet's token A than the instruction's encoded maximum, the way a wrong
+   * build would spend the wallet's own balance. Compound must refuse it from its own simulation.
+   */
+  overdrawIncreaseA?: bigint;
+} = {}) {
   if (POOL_BYTES.length !== BYREAL_POOL_ACCOUNT_LEN) throw new Error("recorded Byreal pool account has the wrong length");
   const accounts = new Map<string, Account>();
   accounts.set(POOL, account(BYREAL_CLMM_PROGRAM_ID, Buffer.from(POOL_BYTES), rentFor(POOL_BYTES.length)));
@@ -281,7 +288,7 @@ export function createByrealFakeChain(options: { autoLand?: boolean } = {}) {
           const [a, b] = [data.readBigUInt64LE(24) + (increase ? 0n : paidA), data.readBigUInt64LE(32) + (increase ? 0n : paidB)];
           const tokenA = at(increase ? 7 : 9);
           const tokenB = at(increase ? 8 : 10);
-          credit(next, tokenA, increase ? -a : a);
+          credit(next, tokenA, increase ? -(a + (options.overdrawIncreaseA ?? 0n)) : a);
           credit(next, tokenB, increase ? -b : b);
         } else if (is(BYREAL_IX.closePosition)) {
           simulations.push("close_position");

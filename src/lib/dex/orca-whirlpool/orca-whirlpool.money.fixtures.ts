@@ -141,7 +141,14 @@ function installPosition(accounts: Map<string, Account>, mint: string, holder: s
 export type OrcaFakeChain = ReturnType<typeof createOrcaFakeChain>;
 
 /** `autoLand`: a simulated open setup lands right away (the contract suite walks step 2 straight after 1). */
-export function createOrcaFakeChain(options: { autoLand?: boolean } = {}) {
+export function createOrcaFakeChain(options: {
+  autoLand?: boolean;
+  /**
+   * Test-only: an increase that draws more of the wallet's token A than the instruction's encoded maximum, the way a wrong
+   * build would spend the wallet's own balance. Compound must refuse it from its own simulation.
+   */
+  overdrawIncreaseA?: bigint;
+} = {}) {
   const accounts = new Map<string, Account>();
   for (const [address, recorded] of Object.entries(capture.accounts as Record<string, { owner: string; data: string } | null>)) {
     if (recorded) accounts.set(address, account(recorded.owner, Buffer.from(recorded.data, "base64")));
@@ -239,7 +246,7 @@ export function createOrcaFakeChain(options: { autoLand?: boolean } = {}) {
           next.set(position, { ...info, data: out });
           // Increase draws the encoded maximums from the owner's accounts; decrease pays the encoded minimums.
           const [a, b] = [data.readBigUInt64LE(24), data.readBigUInt64LE(32)];
-          credit(next, at(9), increase ? -a : a);
+          credit(next, at(9), increase ? -(a + (options.overdrawIncreaseA ?? 0n)) : a);
           credit(next, at(10), increase ? -b : b);
         } else if (is(ORCA_IX_DISCRIMINATOR.updateFeesAndRewards)) {
           simulations.push("update_fees_and_rewards");

@@ -146,6 +146,20 @@ describe("Byreal claim and compound", () => {
     } finally { restore(); }
   });
 
+  it("refuses a compound whose simulation spends pool tokens the wallet already held, so nothing is sent", async () => {
+    // The increase draws 1,000,000 raw SPCX beyond its encoded maximum: more than the claimed fees, so it came out of the wallet's own balance.
+    const overdrawn = createByrealFakeChain({ autoLand: false, overdrawIncreaseA: 1_000_000n });
+    chain.current = overdrawn;
+    const adapter = await create();
+    const { restore } = recordSwaps();
+    try {
+      await expect(adapter.prepareCompound(KEY, OWNER, STEP)).rejects.toMatchObject({
+        code: "UPSTREAM", message: expect.stringMatching(/spends pool tokens you already held, not only the claimed fees/),
+      });
+      expect(overdrawn.simulations).toContain("increase_liquidity_v2");
+    } finally { restore(); }
+  });
+
   it("compound with fees that already match the range makes no swap and charges nothing", async () => {
     const adapter = await create();
     const mint = PublicKey.unique().toBase58();
