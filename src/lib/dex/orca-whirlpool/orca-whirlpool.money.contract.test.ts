@@ -83,6 +83,7 @@ describeDexContract(moneyModule, {
   ],
   feeWallet: FEE_WALLET,
   mintPrograms: { [CBBTC]: "spl-token", [WBTC]: "spl-token", [USDC_MINT]: "spl-token" },
+  goldens: { labels: { [POOL]: "cbBTC/WBTC whirlpool", [CBBTC]: "cbBTC", [WBTC]: "WBTC", [HELD_MINT]: "held position NFT", [NEW_POSITION_MINT]: "new position NFT" } },
 });
 
 const ORCA_PROGRAM = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";

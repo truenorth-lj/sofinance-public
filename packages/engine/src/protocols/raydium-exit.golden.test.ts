@@ -9,10 +9,11 @@ import { CLMM_PROGRAM_ID, ClmmInstrument, getPdaExBitmapAccount, getPdaProtocolP
 vi.mock("server-only", () => ({}));
 
 import * as lpExit from "../lp-exit-instructions";
+import { goldenDocument, renderInstructionsGolden } from "../test-support/tx-golden";
 import { getProtocolAdapter } from "./registry";
 
 describe("exit instruction list is unchanged", () => {
-  it.each([true, false])("exit: decrease (+ close=%s) matches the Raydium SDK instructions exactly", (closePosition) => {
+  it.each([true, false])("exit: decrease (+ close=%s) matches the Raydium SDK instructions exactly", async (closePosition) => {
     const key = (seed: number) => Keypair.fromSeed(new Uint8Array(32).fill(seed)).publicKey;
     const owner = key(1), nftKey = key(2), positionKey = key(3), poolId = key(4), nftMint = key(5);
     const recipients = [key(6), key(7), key(8)];
@@ -34,5 +35,14 @@ describe("exit instruction list is unchanged", () => {
     expect(viaAdapter).toEqual(reference);
     expect(viaAdapter).toEqual(lpExit.buildPositionExitInstructions(input));
     expect(viaAdapter.map(ix => ({ program: ix.programId.toBase58(), data: ix.data.toString("hex"), keys: ix.keys.length }))).toMatchSnapshot();
+    // Readable golden in the shared venue format: every account meta, not only the count.
+    const labels = Object.fromEntries([
+      [owner, "owner"], [nftKey, "position NFT account"], [positionKey, "personal position"], [poolId, "pool"], [nftMint, "position NFT"],
+      [recipients[0]!, "owner token A"], [recipients[1]!, "owner token B"], [recipients[2]!, "owner reward account"], [rewardMint, "reward mint"],
+      [rewardVault, "reward vault"], [key(11), "vault A"], [key(12), "vault B"], [key(13), "mint A"], [key(14), "mint B"],
+    ].map(([address, label]) => [(address as PublicKey).toBase58(), label as string]));
+    const op = closePosition ? "withdraw-full" : "withdraw-partial";
+    await expect(goldenDocument(`raydium-clmm ${op} (exit instructions, closePosition=${closePosition})`, [renderInstructionsGolden(viaAdapter, labels)]))
+      .toMatchFileSnapshot(`__goldens__/raydium-clmm/${op}.golden.txt`);
   });
 });
