@@ -49,6 +49,12 @@ the 1/2 setup with its SOL check and simulation, the 2/2 funds check and measure
 solana-open-flow.server.ts; a venue passes its own instructions, rent, position check and fee-rule check as a small
 strategy object.
 
+Steps the add and compound of every two-token Solana venue share (the add SOL budget, the add assembly with the
+Jupiter swap-leg retry, the simulated liquidity check, the claim-alone simulation that measures a compound's fees and
+the simulated token amount) live in solana-manage-flow.server.ts. Each venue's manage.server.ts keeps its position
+reads, its instructions, its fee-rule check and its compound sizing, and rebuilds at the measured CU limit with
+`finishAtMeasuredUnits` (solana-open-flow.server.ts).
+
 ## Adding a DEX
 
 1. L0 builders under `packages/engine/src/protocols/<id>/`.

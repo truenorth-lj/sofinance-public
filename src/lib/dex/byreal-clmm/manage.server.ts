@@ -7,23 +7,25 @@ import { byrealAmountsForLiquidity } from "@sofinance/engine/protocols/byreal/am
 import { byrealClosePositionInstruction, byrealDecreaseLiquidityInstruction } from "@sofinance/engine/protocols/byreal/instructions";
 import { decodeByrealPersonalPosition, isByrealPersonalPosition } from "@sofinance/engine/protocols/byreal/layout";
 import { SLIPPAGE_BPS } from "@sofinance/engine/ids";
-import { assertOpenTransactionSize, compileCompactOpenTransaction } from "@sofinance/engine/open-transaction";
+import { assertOpenTransactionSize } from "@sofinance/engine/open-transaction";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import type { DexDepositInput, WithdrawRequest } from "../adapter";
 import { DexError, DexUnsupportedError } from "../errors";
-import { assertAddSolBudget } from "../add-sol-need.server";
 import { assertDepositInputBalance } from "../native-sol-input";
-import { withSwapLegSimulationRetry } from "../swap-sim-retry";
 import {
-  SIGNATURE_LAMPORTS, accountData, assertSwapOnlyFeeRule, compileV0, cuLimit, depositIntermediateRentAllowance, encode, missingTokenAccountRents, simulate, sol, sumRent, tokenAccount,
+  SIGNATURE_LAMPORTS, accountData, assertSwapOnlyFeeRule, compileV0, cuLimit, encode, missingTokenAccountRents, simulate, sol, sumRent, tokenAccount,
   type BuiltStep, type NewTokenAccount,
 } from "../solana-step.server";
 import {
   compileByrealDeposit, planByrealDeposit, poolTokenAccounts, readByrealPool, readOwnedByrealPosition, type ByrealOpenDeps,
 } from "./open.server";
 import { assertSimulatedDepositSpend } from "../solana-open.server";
+import { assertAddFunds, assertSimulatedLiquidityGrew, simulateAddDeposit } from "../solana-manage-flow.server";
 
 const BPS = 10_000n;
+
+/** The simulated position account's liquidity (null when the data is not a Byreal position). */
+const byrealPositionLiquidity = (data: Buffer) => (isByrealPersonalPosition(data) ? decodeByrealPersonalPosition(data).liquidity : null);
 
 function ataCreates(pool: Awaited<ReturnType<typeof readByrealPool>>, owner: PublicKey, exists: { ata0: boolean; ata1: boolean }): TransactionInstruction[] {
   const { ata0, ata1 } = poolTokenAccounts(pool, owner);
@@ -49,9 +51,7 @@ export async function buildByrealAdd(deps: ByrealOpenDeps, positionMint: string,
   const walletLamports = BigInt(walletInfo?.lamports ?? 0);
   assertDepositInputBalance({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: balance.amount, walletLamports, solNeedLamports: 0n });
   const created = await missingTokenAccountRents(deps.connection, [...(exists.ata0 ? [] : [pool.state.mint0]), ...(exists.ata1 ? [] : [pool.state.mint1])]);
-  const allowance = await depositIntermediateRentAllowance(deps.connection) + sumRent(created);
-  // The same SOL rule as Meteora's add: fees, new token accounts, temporary swap accounts and the MIN_SOL_LAMPORTS reserve.
-  assertAddSolBudget({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: balance.amount, walletLamports, allowanceLamports: allowance });
+  const allowance = await assertAddFunds(deps.connection, { plan, tokenBalance: balance.amount, walletLamports, created });
   const latest = await deps.connection.getLatestBlockhash("confirmed");
   const accounts = {
     pool: new PublicKey(pool.poolId), owner: wallet, nftMint: new PublicKey(positionMint), nftAccount: owned.positionTokenAccount,
@@ -60,21 +60,12 @@ export async function buildByrealAdd(deps: ByrealOpenDeps, positionMint: string,
     vault0: new PublicKey(pool.state.vault0), vault1: new PublicKey(pool.state.vault1),
     mint0: new PublicKey(pool.state.mint0), mint1: new PublicKey(pool.state.mint1),
   };
-  const creates = ataCreates(pool, wallet, exists);
-  const { built, sim } = await withSwapLegSimulationRetry({
-    dex: "byreal-clmm", op: "add",
-    build: async (excludeDexes) => {
-      const compiled = await compileByrealDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes, balance.amount);
-      const instructions = [compiled.instructions[0]!, ...creates, ...compiled.instructions.slice(1)];
-      const transaction = compileCompactOpenTransaction({ payerKey: wallet, recentBlockhash: latest.blockhash, instructions }, compiled.tables).transaction;
-      return { built: { transaction, instructions }, programIds: instructions.map((ix) => ix.programId.toBase58()) };
-    },
-    simulate: (next) => simulate(deps.connection, next.transaction, [owned.positionAddress, wallet, inputAta], owned.slot, "add"),
+  const { built, sim } = await simulateAddDeposit({
+    dex: "byreal-clmm", connection: deps.connection, wallet, blockhash: latest.blockhash, creates: ataCreates(pool, wallet, exists),
+    compileDeposit: (excludeDexes) => compileByrealDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes, balance.amount),
+    accounts: [owned.positionAddress, wallet, inputAta], slot: owned.slot,
   });
-  const after = accountData(sim.accounts?.[0]);
-  if (!after || !isByrealPersonalPosition(after) || decodeByrealPersonalPosition(after).liquidity <= owned.position.liquidity) {
-    throw new DexError("UPSTREAM", "The add simulation added no liquidity to the position, so nothing was sent.");
-  }
+  assertSimulatedLiquidityGrew(accountData(sim.accounts?.[0]), owned.position.liquidity, byrealPositionLiquidity, "add");
   assertSimulatedDepositSpend(plan, { inputAta, inputBalance: balance.amount, walletLamports }, sim, allowance, "add");
   assertOpenTransactionSize(built.transaction);
   return { transaction: encode(built.transaction), lastValidBlockHeight: latest.lastValidBlockHeight, createdTokenAccounts: created };
