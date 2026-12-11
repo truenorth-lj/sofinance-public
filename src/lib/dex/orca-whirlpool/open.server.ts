@@ -11,30 +11,22 @@ import {
 } from "@sofinance/engine/protocols/orca/instructions";
 import { orcaAmountsForLiquidityRoundUp, orcaLiquidityForAmounts } from "@sofinance/engine/protocols/orca/liquidity";
 import { decodeOrcaPosition, isOrcaPositionAccount, ORCA_MAX_TICK, ORCA_MIN_TICK, orcaRangeSide, type OrcaPosition } from "@sofinance/engine/protocols/orca/position";
-import { MIN_SOL_LAMPORTS, SLIPPAGE_BPS } from "@sofinance/engine/ids";
+import { SLIPPAGE_BPS } from "@sofinance/engine/ids";
 import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
-import { swapRouteInstructions } from "@sofinance/engine/swap/instructions";
-import { JUPITER_ROUTE_ATTEMPTS, isTxOversizeError } from "@sofinance/engine/jupiter-route-retry";
-import { mergeExcludeDexes, withSwapLegSimulationRetry } from "../swap-sim-retry";
-import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader } from "@sofinance/engine/open-transaction";
-import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
+import { withSwapLegSimulationRetry } from "../swap-sim-retry";
 import { padAmountMax, toleranceLiquidity } from "@sofinance/engine/quote-math";
 import { scaledUiMultiplierFromMint } from "@sofinance/engine/scaled-ui-multiplier";
 import { dedupePresetsByWidth, resolvePresetRanges } from "@/lib/range-apr/preset-ranges";
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
 import { DexError } from "../errors";
-import { assertFeeWalletConfigured } from "../fee-wallet.server";
-import { openSolNeed } from "../sol-need";
-import { isNativeSolInput, nativeSolDepositInstructions, nativeSolSpend } from "../native-sol-input";
 import {
-  OPEN_NETWORK_FEE_LAMPORTS, SIGNATURE_LAMPORTS, accountData, assertPoolMintUsable, assertSwapOnlyFeeRule, compileV0, cuLimit, depositIntermediateRentAllowance,
-  depositSwapLegs, encode, publicKey, simulate, sol, sumRent, type BuiltStep, type DepositSide, type NewTokenAccount,
+  accountData, assertPoolMintUsable, assertSwapOnlyFeeRule, cuLimit, encode, publicKey, simulate, sumRent, type BuiltStep, type DepositSide, type NewTokenAccount,
 } from "../solana-step.server";
 import {
-  assertDepositInput, assertOpenInputBalance, assertSimulatedDepositSpend, buildRefundingClose, createMissingPoolAtas, inputProgramFor, missingPoolTokenAccountRents, ownerPoolTokenAccountsExist,
-  poolTokenAtas, readOpenWallet, solanaOpenSolParts, type OpenWalletState, type PoolTokenAtasExist, type TwoTokenPool,
+  assertDepositInput, assertSimulatedDepositSpend, buildRefundingClose, createMissingPoolAtas, inputProgramFor, missingPoolTokenAccountRents, ownerPoolTokenAccountsExist,
+  poolTokenAtas, readOpenWallet, type OpenWalletState, type PoolTokenAtasExist, type TwoTokenPool,
 } from "../solana-open.server";
-import { feeRuleBps } from "../types";
+import { assertDepositStepFunds, buildSolanaOpenSetup, compileSwapDeposit, finishAtMeasuredUnits, planDepositFee } from "../solana-open-flow.server";
 import { orcaWhirlpoolDescriptor } from "./descriptor";
 
 /**
@@ -126,7 +118,7 @@ export async function readOrcaPool(deps: Pick<OrcaOpenDeps, "connection">, poolI
 }
 
 /** The pool as the shared open steps see it (side A = Whirlpool token A). */
-const orcaTwoTokenPool = (pool: OrcaPoolState): TwoTokenPool => ({
+export const orcaTwoTokenPool = (pool: OrcaPoolState): TwoTokenPool => ({
   poolId: pool.poolId, mintA: pool.whirlpool.tokenMintA, mintB: pool.whirlpool.tokenMintB, tokenProgramA: pool.tokenProgramA, tokenProgramB: pool.tokenProgramB,
 });
 
@@ -209,14 +201,10 @@ export async function planOrcaDeposit(
   const arrays = await checkOrcaTickArrays(deps.connection, pool, range.tickLower, range.tickUpper);
   const amount = BigInt(request.input.amountRaw);
   const split = orcaDepositSplit(amount, pool, range.tickLower, range.tickUpper);
-  const sides = ([
-    { side: "a", mint: pool.whirlpool.tokenMintA, spend: split.a },
-    { side: "b", mint: pool.whirlpool.tokenMintB, spend: split.b },
-  ] as const).filter((item) => item.spend > 0n).map((item) => ({ ...item, swapped: item.mint !== request.input.token }));
-  // The rate comes from the fee policy only; a charging policy without a fee wallet throws MISCONFIGURED.
-  const legBps = feeRuleBps(deps.fees.policy[op]);
-  assertFeeWalletConfigured({ dexId: orcaWhirlpoolDescriptor.id, op, charges: legBps > 0, feeWallet: deps.feeConfig().wallet?.toBase58() ?? null });
-  const platformFeeRaw = legBps ? sides.filter((s) => s.swapped).reduce((sum, s) => sum + deps.fees.feeFor(op, s.spend), 0n) : 0n;
+  const { sides, legBps, platformFeeRaw } = planDepositFee({
+    dexId: orcaWhirlpoolDescriptor.id, op, fees: deps.fees, feeConfig: deps.feeConfig, inputToken: request.input.token,
+    split: [{ side: "a", mint: pool.whirlpool.tokenMintA, spend: split.a }, { side: "b", mint: pool.whirlpool.tokenMintB, spend: split.b }],
+  });
   return {
     pool, ...range, ...arrays, amount, inputMint: request.input.token, inputProgram: inputProgramFor(twoTokens, request.input.token), sides, legBps, platformFeeRaw,
   };
@@ -259,7 +247,7 @@ export const ownerOrcaTokenAccountsExist = (connection: Connection, pool: OrcaPo
 export const readOrcaWallet = (connection: Connection, plan: OrcaOpenPlan, owner: string, positionMint: string): Promise<OpenWalletState> =>
   readOpenWallet(connection, orcaTwoTokenPool(plan.pool), plan, owner, orcaPositionPda(new PublicKey(positionMint)), ORCA_OWNER_OFF_CURVE);
 
-function setupInstructions(plan: OrcaOpenPlan, state: OpenWalletState, owner: string, positionMint: string, units = ATOMIC_COMPUTE_UNIT_LIMIT): TransactionInstruction[] {
+function setupInstructions(plan: OrcaOpenPlan, state: OpenWalletState, owner: string, positionMint: string, units: number): TransactionInstruction[] {
   const wallet = new PublicKey(owner);
   return [
     cuLimit(units),
@@ -300,73 +288,48 @@ export function orcaIncreaseFor(plan: Pick<OrcaOpenPlan, "pool" | "tickLower" | 
   return { liquidity, instruction: orcaIncreaseLiquidityV2Instruction(accounts, { liquidity, tokenMaxA: cap(required.amountA, availableA), tokenMaxB: cap(required.amountB, availableB) }) };
 }
 
-/**
- * Assembles a deposit (open 2/2 and add): swap legs, then increase_liquidity_v2. Retries Jupiter route constraints on oversize.
- * Native SOL input: wrap the amount first, close the wSOL account last; `inputBefore` is the wSOL the wallet held before.
- */
+/** Assembles a deposit (open 2/2 and add) with the shared route retry; Orca's part is increase_liquidity_v2. */
 export async function compileOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, owner: string, accounts: OrcaModifyLiquidityAccounts, blockhash: string, compactAtas: boolean,
   excludeDexes?: string, inputBefore = 0n) {
-  let lastError: unknown;
-  const lookupTables = openLookupTableReader(deps.connection);
-  const wallet = new PublicKey(owner);
-  const native = isNativeSolInput(plan.inputMint) ? nativeSolDepositInstructions(wallet, plan.amount, inputBefore) : { prefix: [], suffix: [] };
-  // `excludeDexes`: the swap-leg retry's AMM to route around (routing only; slippage and the fee stay as built).
-  for (const attempt of JUPITER_ROUTE_ATTEMPTS) {
-    const constraints = excludeDexes ? { ...attempt, excludeDexes: mergeExcludeDexes(attempt.excludeDexes, excludeDexes) } : attempt;
-    const legs = await depositSwapLegs({ sides: plan.sides, inputMint: plan.inputMint, owner, legBps: plan.legBps, constraints });
-    const increase = orcaIncreaseFor(plan, accounts, legs.amountOf("a"), legs.amountOf("b"));
-    const body = [...native.prefix, ...swapRouteInstructions(legs.routes, wallet), increase.instruction, ...native.suffix];
-    const instructions = compactAtas ? await compactAtaInstructions(deps.connection, [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body]) : [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body];
-    assertSwapOnlyFeeRule(instructions, deps.feeConfig());
-    const tables = await lookupTables(legs.routes.flatMap((route) => Object.keys(route.addressesByLookupTableAddress ?? {}).map((key) => new PublicKey(key))));
-    const compiled = compileCompactOpenTransaction({ payerKey: wallet, recentBlockhash: blockhash, instructions }, tables);
-    try {
-      assertOpenTransactionSize(compiled.transaction);
-      return { instructions, tables: compiled.tables, transaction: compiled.transaction, liquidity: increase.liquidity };
-    } catch (error) {
-      lastError = error;
-      if (!isTxOversizeError(error) || legs.routes.length === 0) throw error;
-    }
-  }
-  throw lastError;
+  const built = await compileSwapDeposit({
+    connection: deps.connection, assertFeeRule: orcaFeeRule(deps), plan, owner, blockhash, compactAtas, inputBefore, excludeDexes,
+    deposit: (amountOf) => orcaIncreaseFor(plan, accounts, amountOf("a"), amountOf("b")),
+  });
+  return { instructions: built.instructions, tables: built.tables, transaction: built.transaction, liquidity: built.deposit.liquidity };
 }
+
+/** Every Orca transaction: no instruction touches the fee wallet except the swap legs' fee. */
+const orcaFeeRule = (deps: Pick<OrcaOpenDeps, "feeConfig">) => (instructions: TransactionInstruction[]) => assertSwapOnlyFeeRule(instructions, deps.feeConfig());
 
 type OrcaSetupBuilt = BuiltStep & { rent: OrcaOpenRent };
 
-/** 1/2: the wallet's own ATAs + open_position_with_token_extensions, simulated; 2/2 is drafted first so rent is never paid for a dead end. */
+/** 1/2 (Orca's setup strategy): the wallet's own ATAs + open_position_with_token_extensions with a fresh position mint. */
 export async function buildOrcaSetup(deps: OrcaOpenDeps, plan: OrcaOpenPlan, owner: string, positionMint: string): Promise<OrcaSetupBuilt> {
   const { connection } = deps;
-  const state = await readOrcaWallet(connection, plan, owner, positionMint);
-  if (state.positionInfo) throw new DexError("INVALID_REQUEST", "That position key is already in use on chain. Start the open again so a fresh one is created.");
-  assertOpenInputBalance(plan, state);
   const wallet = new PublicKey(owner);
   const mint = new PublicKey(positionMint);
-  const [rent, allowance, latest] = await Promise.all([orcaOpenRent(connection, plan.pool, state), depositIntermediateRentAllowance(connection), connection.getLatestBlockhash("confirmed")]);
-  // Draft 2/2 against the not-yet-created position so a dead-end route fails here, before any rent is paid.
-  const draftAccounts = orcaModifyAccounts(plan.pool, wallet, mint, orcaPositionTokenAccount(mint, wallet), plan, state);
-  await compileOrcaDeposit(deps, plan, owner, draftAccounts, latest.blockhash, false, undefined, state.inputBalance);
-  const deposited = nativeSolSpend(plan.inputMint, plan.amount);
-  const required = openSolNeed(solanaOpenSolParts(rent.totalLamports, allowance)) + deposited;
-  if (state.walletLamports < required) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL: this open needs about ${sol(required)} SOL (${deposited ? `the ${sol(deposited)} SOL you deposit, ` : ""}position rent ${sol(rent.positionLamports)} SOL, refunded when you fully withdraw, plus ${sol(rent.tokenAccountLamports)} SOL for new token accounts, ${sol(allowance)} SOL for temporary swap accounts, network fees and a ${sol(BigInt(MIN_SOL_LAMPORTS))} SOL reserve), and your wallet has ${sol(state.walletLamports)} SOL. Add about ${sol(required - state.walletLamports)} SOL to open. Your wallet may also add a priority fee to each step, which must fit in your SOL.`);
-  }
-  const instructions = setupInstructions(plan, state, owner, positionMint);
-  assertSwapOnlyFeeRule(instructions, deps.feeConfig());
-  const position = orcaPositionPda(mint);
-  const sim = await simulate(connection, compileV0(wallet, latest.blockhash, instructions), [position, wallet], state.slot, "position setup");
-  const after = accountData(sim.accounts?.[0]);
-  if (!after || sim.accounts?.[0]?.owner !== ORCA_WHIRLPOOL_PROGRAM_ID || !isOrcaPositionAccount(after)) {
-    throw new DexError("UPSTREAM", "The setup simulation did not create the Orca position account, so nothing was sent.");
-  }
-  const created = decodeOrcaPosition(after);
-  if (created.whirlpool !== plan.pool.poolId || created.positionMint !== positionMint || created.tickLowerIndex !== plan.tickLower || created.tickUpperIndex !== plan.tickUpper) {
-    throw new DexError("UPSTREAM", "The simulated position does not match your pool or range, so nothing was sent.");
-  }
-  const solDebit = state.walletLamports - BigInt(sim.accounts?.[1]?.lamports ?? 0);
-  if (solDebit > rent.totalLamports + OPEN_NETWORK_FEE_LAMPORTS) throw new DexError("UPSTREAM", "The setup simulation spends more SOL than the rent and fees shown, so nothing was sent.");
-  const transaction = compileV0(wallet, latest.blockhash, setupInstructions(plan, state, owner, positionMint, measuredComputeUnitLimit(sim.unitsConsumed ?? 0)));
-  assertOpenTransactionSize(transaction);
-  return { transaction: encode(transaction), lastValidBlockHeight: latest.lastValidBlockHeight, rent };
+  return buildSolanaOpenSetup({
+    connection,
+    assertFeeRule: orcaFeeRule(deps),
+    position: orcaPositionPda(mint),
+    readWallet: () => readOrcaWallet(connection, plan, owner, positionMint),
+    rent: (state) => orcaOpenRent(connection, plan.pool, state),
+    sharedStorageLamports: () => null,
+    draftDeposit: (state, blockhash) => compileOrcaDeposit(
+      deps, plan, owner, orcaModifyAccounts(plan.pool, wallet, mint, orcaPositionTokenAccount(mint, wallet), plan, state), blockhash, false, undefined, state.inputBalance,
+    ),
+    setupInstructions: (state, units) => setupInstructions(plan, state, owner, positionMint, units),
+    assertCreated: (account) => {
+      const after = accountData(account);
+      if (!after || account?.owner !== ORCA_WHIRLPOOL_PROGRAM_ID || !isOrcaPositionAccount(after)) {
+        throw new DexError("UPSTREAM", "The setup simulation did not create the Orca position account, so nothing was sent.");
+      }
+      const created = decodeOrcaPosition(after);
+      if (created.whirlpool !== plan.pool.poolId || created.positionMint !== positionMint || created.tickLowerIndex !== plan.tickLower || created.tickUpperIndex !== plan.tickUpper) {
+        throw new DexError("UPSTREAM", "The simulated position does not match your pool or range, so nothing was sent.");
+      }
+    },
+  }, plan, owner);
 }
 
 /**
@@ -409,13 +372,7 @@ export async function buildOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, o
   const owned = await readOwnedOrcaPosition(connection, positionMint, owner, plan.pool.poolId);
   assertEmptyOrcaPosition(owned.position);
   const state = await readOrcaWallet(connection, plan, owner, positionMint);
-  assertOpenInputBalance(plan, state);
-  if (!state.ataAExists || !state.ataBExists) throw new DexError("POSITION_NOT_FOUND", "Your pool token accounts from step 1 of 2 are missing. Wait for step 1 to confirm and try again.");
-  const allowance = await depositIntermediateRentAllowance(connection);
-  const depositNeed = allowance + SIGNATURE_LAMPORTS + nativeSolSpend(plan.inputMint, plan.amount);
-  if (state.walletLamports < depositNeed) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL to finish step 2 of 2: add about ${sol(depositNeed - state.walletLamports)} SOL, or close the empty position to get its rent back.`);
-  }
+  const allowance = await assertDepositStepFunds(connection, plan, state);
   const wallet = new PublicKey(owner);
   const latest = await connection.getLatestBlockhash("confirmed");
   const accounts = orcaModifyAccounts(plan.pool, wallet, new PublicKey(positionMint), owned.positionTokenAccount, plan, state);
@@ -433,10 +390,7 @@ export async function buildOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, o
     throw new DexError("UPSTREAM", "The deposit simulation added no liquidity to the position, so nothing was sent.");
   }
   assertSimulatedDepositSpend(plan, state, sim, allowance, "deposit");
-  const instructions = built.instructions.map((ix, index) => (index === 0 ? cuLimit(measuredComputeUnitLimit(sim.unitsConsumed ?? 0)) : ix));
-  assertSwapOnlyFeeRule(instructions, deps.feeConfig());
-  const transaction = compileCompactOpenTransaction({ payerKey: wallet, recentBlockhash: latest.blockhash, instructions }, built.tables).transaction;
-  assertOpenTransactionSize(transaction);
+  const transaction = finishAtMeasuredUnits({ built, unitsConsumed: sim.unitsConsumed, wallet, blockhash: latest.blockhash, assertFeeRule: orcaFeeRule(deps) });
   return { transaction: encode(transaction), lastValidBlockHeight: latest.lastValidBlockHeight };
 }
 

@@ -13,20 +13,16 @@ import {
 } from "@sofinance/engine/protocols/meteora/open";
 import { fetchMeteoraPositionRent, readMeteoraOpenAccounts } from "@sofinance/engine/protocols/meteora/rent";
 import { checkMeteoraPoolMint, meteoraPoolTokenPrograms, type MeteoraMintRestriction } from "@sofinance/engine/protocols/meteora/token";
-import { MIN_SOL_LAMPORTS, SLIPPAGE_BPS } from "@sofinance/engine/ids";
+import { SLIPPAGE_BPS } from "@sofinance/engine/ids";
 import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
-import { swapRouteInstructions } from "@sofinance/engine/swap/instructions";
-import { JUPITER_ROUTE_ATTEMPTS, isTxOversizeError, type JupiterRouteConstraints } from "@sofinance/engine/jupiter-route-retry";
 import { shortAddress as short } from "@/lib/format/address";
-import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader } from "@sofinance/engine/open-transaction";
-import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import { binTickSqrtPriceX64 } from "@/lib/range-apr/meteora-liquidity";
 import { meteoraPresetRanges } from "@/lib/dex/meteora-dlmm/range-apr";
 import { assertMeteoraFeeRule } from "@/lib/dex/meteora-dlmm/fee-rule";
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
 import { DexError } from "../errors";
 import {
-  OPEN_NETWORK_FEE_LAMPORTS, SIGNATURE_LAMPORTS, accountData, compileV0, cuLimit, depositIntermediateRentAllowance, depositSwapLegs, encode,
+  SIGNATURE_LAMPORTS, accountData, compileV0, cuLimit, depositIntermediateRentAllowance, encode,
   publicKey, simulate, sol, sumRent, tokenAccount, type BuiltStep, type NewTokenAccount,
 } from "../solana-step.server";
 
@@ -35,14 +31,11 @@ export {
    SIGNATURE_LAMPORTS, accountData, compileV0, cuLimit, depositIntermediateRentAllowance, encode, publicKey, simulate,
   sol, sumRent, tokenAccount, type BuiltStep,
 };
-import { openSolNeed } from "../sol-need";
-import { isNativeSolInput, nativeSolDepositInstructions, nativeSolSpend } from "../native-sol-input";
-import { assertFeeWalletConfigured } from "../fee-wallet.server";
 import {
-  assertDepositInput, assertOpenInputBalance, assertSimulatedDepositSpend, buildRefundingClose, createMissingPoolAtas, inputProgramFor, missingPoolTokenAccountRents,
-  ownerPoolTokenAccountsExist, readOpenWallet, solanaOpenSolParts, type OpenWalletState, type PoolTokenAtasExist, type TwoTokenPool,
+  assertDepositInput, assertSimulatedDepositSpend, buildRefundingClose, createMissingPoolAtas, inputProgramFor, missingPoolTokenAccountRents,
+  ownerPoolTokenAccountsExist, poolTokenAtas, readOpenWallet, type OpenWalletState, type PoolTokenAtasExist, type TwoTokenPool,
 } from "../solana-open.server";
-import { feeRuleBps } from "../types";
+import { assertDepositStepFunds, buildSolanaOpenSetup, compileSwapDeposit, finishAtMeasuredUnits, planDepositFee } from "../solana-open-flow.server";
 import { meteoraDlmmDescriptor } from "./descriptor";
 import type { ListedMeteoraPool } from "./pools.server";
 
@@ -148,7 +141,7 @@ function assertMeteoraPoolMintsUsable(
 }
 
 /** The pool as the shared open steps see it (side A = LbPair token X). */
-const meteoraTwoTokenPool = (pool: MeteoraPoolState): TwoTokenPool => ({
+export const meteoraTwoTokenPool = (pool: MeteoraPoolState): TwoTokenPool => ({
   poolId: pool.poolId, mintA: pool.lbPair.tokenXMint, mintB: pool.lbPair.tokenYMint, tokenProgramA: pool.tokenProgramX, tokenProgramB: pool.tokenProgramY,
 });
 
@@ -233,17 +226,13 @@ export async function planMeteoraOpen(
   const rent = await fetchMeteoraPositionRent(deps.connection, width);
   const amount = BigInt(request.input.amountRaw);
   const split = meteoraSpotSplit(amount, pool.lbPair.activeId, range.lowerBinId, range.upperBinId);
-  const sides = ([
-    { side: "x", mint: pool.lbPair.tokenXMint, spend: split.x },
-    { side: "y", mint: pool.lbPair.tokenYMint, spend: split.y },
-  ] as const).filter((item) => item.spend > 0n).map((item) => ({ ...item, swapped: item.mint !== request.input.token }));
-  // The rate comes from the fee policy only. A charging policy with no fee wallet configured throws MISCONFIGURED (and
-  // reports to Sentry) in every environment before anything is built: there is no silent 0 fee. Tests / local setups
-  // that want no fee pass an explicit "none" policy (`createMeteoraDlmmAdapter({ feePolicy })`).
+  // A charging policy with no fee wallet throws MISCONFIGURED (and reports to Sentry) before anything is built: there is
+  // no silent 0 fee. Tests / local setups that want no fee pass an explicit "none" policy (`createMeteoraDlmmAdapter({ feePolicy })`).
   // Open and add share one rule shape (swap-input-bps on the swapped part only); each reads its own policy entry.
-  const legBps = feeRuleBps(deps.fees.policy[op]);
-  assertFeeWalletConfigured({ dexId: meteoraDlmmDescriptor.id, op, charges: legBps > 0, feeWallet: deps.feeConfig().wallet?.toBase58() ?? null });
-  const platformFeeRaw = legBps ? sides.filter((s) => s.swapped).reduce((sum, s) => sum + deps.fees.feeFor(op, s.spend), 0n) : 0n;
+  const { sides, legBps, platformFeeRaw } = planDepositFee({
+    dexId: meteoraDlmmDescriptor.id, op, fees: deps.fees, feeConfig: deps.feeConfig, inputToken: request.input.token,
+    split: [{ side: "x", mint: pool.lbPair.tokenXMint, spend: split.x }, { side: "y", mint: pool.lbPair.tokenYMint, spend: split.y }],
+  });
   return {
     pool, ...range, width, bitmapExtension, positionRentLamports: rent.lamports, amount, inputMint: request.input.token,
     inputProgram: inputProgramFor(twoTokens, request.input.token), sides, legBps, platformFeeRaw,
@@ -251,14 +240,8 @@ export async function planMeteoraOpen(
 }
 
 
-/**
- * Rent of the owner's missing pool-token accounts, per mint: each mint's owner program and extensions are read on chain
- * (a Token-2022 RWA account is 179 bytes, not 165; PR9.2). Shared by the open quote, the setup step's SOL cap, and
- * withdraw / claim / add / compound.
- */
-export async function missingPoolTokenAccounts(connection: Connection, pool: MeteoraPoolState, exists: { ataXExists: boolean; ataYExists: boolean }): Promise<NewTokenAccount[]> {
-  return missingPoolTokenAccountRents(connection, meteoraTwoTokenPool(pool), { ataAExists: exists.ataXExists, ataBExists: exists.ataYExists });
-}
+/** The wallet's token-X / token-Y accounts (as A / B), with Meteora's off-curve choice. */
+export const meteoraPoolTokenAtas = (pool: MeteoraPoolState, owner: PublicKey) => poolTokenAtas(meteoraTwoTokenPool(pool), owner, METEORA_OWNER_OFF_CURVE);
 
 type MeteoraOpenRent = { positionLamports: bigint; tokenAccounts: NewTokenAccount[]; tokenAccountLamports: bigint; totalLamports: bigint };
 
@@ -276,7 +259,7 @@ export const ownerMeteoraTokenAccountsExist = (connection: Connection, pool: Met
 export const readWallet = (connection: Connection, plan: MeteoraOpenPlan, owner: string, position: string): Promise<OpenWalletState> =>
   readOpenWallet(connection, meteoraTwoTokenPool(plan.pool), plan, owner, new PublicKey(position), METEORA_OWNER_OFF_CURVE);
 
-function setupInstructions(plan: MeteoraOpenPlan, state: OpenWalletState, owner: string, position: string, units = ATOMIC_COMPUTE_UNIT_LIMIT) {
+function setupInstructions(plan: MeteoraOpenPlan, state: OpenWalletState, owner: string, position: string, units: number) {
   const wallet = new PublicKey(owner);
   return [
     cuLimit(units),
@@ -286,11 +269,6 @@ function setupInstructions(plan: MeteoraOpenPlan, state: OpenWalletState, owner:
       lowerBinId: plan.lowerBinId, width: plan.width,
     }),
   ];
-}
-
-async function swapLegs(plan: MeteoraOpenPlan, owner: string, constraints: JupiterRouteConstraints) {
-  const legs = await depositSwapLegs({ sides: plan.sides, inputMint: plan.inputMint, owner, legBps: plan.legBps, constraints });
-  return { amountX: legs.amountOf("x"), amountY: legs.amountOf("y"), routes: legs.routes };
 }
 
 function addInstruction(plan: MeteoraOpenPlan, state: OpenWalletState, owner: string, position: string, amountX: bigint, amountY: bigint) {
@@ -306,68 +284,46 @@ function addInstruction(plan: MeteoraOpenPlan, state: OpenWalletState, owner: st
 }
 
 /**
- * Assembles 2/2. `compactAtas`: drop Jupiter ATA creates for accounts that already exist (once 1/2 has landed).
- * Native SOL input: wrap the amount first, close the wSOL account last (`state.inputBalance` is the wSOL held before).
+ * Assembles 2/2 (and add / compound, after `prefix`) with the shared route retry; Meteora's part is
+ * add_liquidity_by_strategy2 (Spot). `state.inputBalance` is the wSOL held before a native-SOL deposit.
  */
 export async function compileDeposit(deps: MeteoraOpenDeps, plan: MeteoraOpenPlan, state: OpenWalletState, owner: string, position: string, blockhash: string, compactAtas: boolean,
   prefix: TransactionInstruction[] = []) {
-  let lastError: unknown;
-  const lookupTables = openLookupTableReader(deps.connection);
-  const wallet = new PublicKey(owner);
-  const native = isNativeSolInput(plan.inputMint) ? nativeSolDepositInstructions(wallet, plan.amount, state.inputBalance) : { prefix: [], suffix: [] };
-  for (const constraints of JUPITER_ROUTE_ATTEMPTS) {
-    const legs = await swapLegs(plan, owner, constraints);
-    const body = [...prefix, ...native.prefix, ...swapRouteInstructions(legs.routes, wallet), addInstruction(plan, state, owner, position, legs.amountX, legs.amountY), ...native.suffix];
-    const instructions = compactAtas ? await compactAtaInstructions(deps.connection, [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body]) : [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body];
-    assertMeteoraFeeRule(instructions, deps.feeConfig());
-    const tables = await lookupTables(legs.routes.flatMap((route) => Object.keys(route.addressesByLookupTableAddress ?? {}).map((key) => new PublicKey(key))));
-    const compiled = compileCompactOpenTransaction({ payerKey: wallet, recentBlockhash: blockhash, instructions }, tables);
-    try {
-      assertOpenTransactionSize(compiled.transaction);
-      return { instructions, tables: compiled.tables, transaction: compiled.transaction };
-    } catch (error) {
-      lastError = error;
-      if (!isTxOversizeError(error) || legs.routes.length === 0) throw error;
-    }
-  }
-  throw lastError;
+  const built = await compileSwapDeposit({
+    connection: deps.connection, assertFeeRule: meteoraFeeRule(deps), plan, owner, blockhash, compactAtas, inputBefore: state.inputBalance, prefix,
+    deposit: (amountOf) => ({ instruction: addInstruction(plan, state, owner, position, amountOf("x"), amountOf("y")) }),
+  });
+  return { instructions: built.instructions, tables: built.tables, transaction: built.transaction };
 }
+
+/** Every Meteora transaction: no instruction touching the fee wallet, no bare SOL transfer. */
+const meteoraFeeRule = (deps: Pick<MeteoraOpenDeps, "feeConfig">) => (instructions: TransactionInstruction[]) => assertMeteoraFeeRule(instructions, deps.feeConfig());
 
 type MeteoraSetupBuilt = BuiltStep & { rent: MeteoraOpenRent };
 
-/** 1/2: the wallet's own ATAs + initialize_position, simulated; 2/2 is drafted first so rent is never paid for a dead end. */
+/** 1/2 (Meteora's setup strategy): the wallet's own ATAs + initialize_position on a fresh position keypair. */
 export async function buildMeteoraSetup(deps: MeteoraOpenDeps, plan: MeteoraOpenPlan, owner: string, position: string): Promise<MeteoraSetupBuilt> {
   const { connection } = deps;
-  const state = await readWallet(connection, plan, owner, position);
-  if (state.positionInfo) throw new DexError("INVALID_REQUEST", "That position key is already in use on chain. Start the open again so a fresh one is created.");
-  assertOpenInputBalance(plan, state);
-  const wallet = new PublicKey(owner);
-  const [rent, allowance, latest] = await Promise.all([
-    meteoraOpenRent(connection, plan, state), depositIntermediateRentAllowance(connection), connection.getLatestBlockhash("confirmed"),
-  ]);
-  await compileDeposit(deps, plan, state, owner, position, latest.blockhash, false);
-  const deposited = nativeSolSpend(plan.inputMint, plan.amount);
-  const required = openSolNeed(solanaOpenSolParts(rent.totalLamports, allowance)) + deposited;
-  if (state.walletLamports < required) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL: this open needs about ${sol(required)} SOL (${deposited ? `the ${sol(deposited)} SOL you deposit, ` : ""}position rent ${sol(plan.positionRentLamports)} SOL, refunded when you fully withdraw, plus ${sol(rent.tokenAccountLamports)} SOL for new token accounts, ${sol(allowance)} SOL for temporary swap accounts, network fees and a ${sol(BigInt(MIN_SOL_LAMPORTS))} SOL reserve), and your wallet has ${sol(state.walletLamports)} SOL. Add about ${sol(required - state.walletLamports)} SOL to open. Your wallet may also add a priority fee to each step, which must fit in your SOL.`);
-  }
-  const instructions = setupInstructions(plan, state, owner, position);
-  assertMeteoraFeeRule(instructions, deps.feeConfig());
-  const sim = await simulate(connection, compileV0(wallet, latest.blockhash, instructions), [new PublicKey(position), wallet], state.slot, "position setup");
-  const after = accountData(sim.accounts?.[0]);
-  if (!after || sim.accounts?.[0]?.owner !== METEORA_DLMM_PROGRAM_ID || !isMeteoraPositionAccount(after)) {
-    throw new DexError("UPSTREAM", "The setup simulation did not create the Meteora position account, so nothing was sent.");
-  }
-  const created = decodeMeteoraPosition(after);
-  if (created.owner !== owner || created.lbPair !== plan.pool.poolId || created.lowerBinId !== plan.lowerBinId || created.upperBinId !== plan.upperBinId) {
-    throw new DexError("UPSTREAM", "The simulated position does not match your wallet, pool or range, so nothing was sent.");
-  }
-  const solDebit = state.walletLamports - BigInt(sim.accounts?.[1]?.lamports ?? 0);
-  if (solDebit > rent.totalLamports + OPEN_NETWORK_FEE_LAMPORTS) throw new DexError("UPSTREAM", "The setup simulation spends more SOL than the rent and fees shown, so nothing was sent.");
-  const final = setupInstructions(plan, state, owner, position, measuredComputeUnitLimit(sim.unitsConsumed ?? 0));
-  const transaction = compileV0(wallet, latest.blockhash, final);
-  assertOpenTransactionSize(transaction);
-  return { transaction: encode(transaction), lastValidBlockHeight: latest.lastValidBlockHeight, rent };
+  return buildSolanaOpenSetup({
+    connection,
+    assertFeeRule: meteoraFeeRule(deps),
+    position: new PublicKey(position),
+    readWallet: () => readWallet(connection, plan, owner, position),
+    rent: (state) => meteoraOpenRent(connection, plan, state),
+    sharedStorageLamports: () => null,
+    draftDeposit: (state, blockhash) => compileDeposit(deps, plan, state, owner, position, blockhash, false),
+    setupInstructions: (state, units) => setupInstructions(plan, state, owner, position, units),
+    assertCreated: (account) => {
+      const after = accountData(account);
+      if (!after || account?.owner !== METEORA_DLMM_PROGRAM_ID || !isMeteoraPositionAccount(after)) {
+        throw new DexError("UPSTREAM", "The setup simulation did not create the Meteora position account, so nothing was sent.");
+      }
+      const created = decodeMeteoraPosition(after);
+      if (created.owner !== owner || created.lbPair !== plan.pool.poolId || created.lowerBinId !== plan.lowerBinId || created.upperBinId !== plan.upperBinId) {
+        throw new DexError("UPSTREAM", "The simulated position does not match your wallet, pool or range, so nothing was sent.");
+      }
+    },
+  }, plan, owner);
 }
 
 /** Reads the position 1/2 created: a Meteora position owned by `owner` in `poolId`, still empty. */
@@ -388,13 +344,7 @@ export async function buildMeteoraDeposit(deps: MeteoraOpenDeps, plan: MeteoraOp
   const { connection } = deps;
   const state = await readWallet(connection, plan, owner, position);
   assertEmptyOwnedPosition(state.positionInfo, owner, plan.pool.poolId);
-  assertOpenInputBalance(plan, state);
-  if (!state.ataAExists || !state.ataBExists) throw new DexError("POSITION_NOT_FOUND", "Your pool token accounts from step 1 of 2 are missing. Wait for step 1 to confirm and try again.");
-  const allowance = await depositIntermediateRentAllowance(connection);
-  const depositNeed = allowance + SIGNATURE_LAMPORTS + nativeSolSpend(plan.inputMint, plan.amount);
-  if (state.walletLamports < depositNeed) {
-    throw new DexError("INSUFFICIENT_FUNDS", `Not enough SOL to finish step 2 of 2: add about ${sol(depositNeed - state.walletLamports)} SOL, or close the empty position to get its rent back.`);
-  }
+  const allowance = await assertDepositStepFunds(connection, plan, state);
   const wallet = new PublicKey(owner);
   const latest = await connection.getLatestBlockhash("confirmed");
   const built = await compileDeposit(deps, plan, state, owner, position, latest.blockhash, true);
@@ -405,10 +355,7 @@ export async function buildMeteoraDeposit(deps: MeteoraOpenDeps, plan: MeteoraOp
     throw new DexError("UPSTREAM", "The deposit simulation added no liquidity to the position, so nothing was sent.");
   }
   assertSimulatedDepositSpend(plan, state, sim, allowance, "deposit");
-  const instructions = built.instructions.map((ix, index) => (index === 0 ? cuLimit(measuredComputeUnitLimit(sim.unitsConsumed ?? 0)) : ix));
-  assertMeteoraFeeRule(instructions, deps.feeConfig());
-  const transaction = compileCompactOpenTransaction({ payerKey: wallet, recentBlockhash: latest.blockhash, instructions }, built.tables).transaction;
-  assertOpenTransactionSize(transaction);
+  const transaction = finishAtMeasuredUnits({ built, unitsConsumed: sim.unitsConsumed, wallet, blockhash: latest.blockhash, assertFeeRule: meteoraFeeRule(deps) });
   return { transaction: encode(transaction), lastValidBlockHeight: latest.lastValidBlockHeight };
 }
 

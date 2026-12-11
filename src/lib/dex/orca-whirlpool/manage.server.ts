@@ -1,7 +1,7 @@
 import "@/lib/engine-host";
 import "server-only";
 
-import { createAssociatedTokenAccountIdempotentInstruction, TOKEN_2022_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
+import { TOKEN_2022_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
 import { PublicKey, type TransactionInstruction } from "@solana/web3.js";
 import {
   orcaClosePositionWithTokenExtensionsInstruction, orcaCollectFeesV2Instruction, orcaDecreaseLiquidityV2Instruction, orcaUpdateFeesAndRewardsInstruction,
@@ -28,9 +28,9 @@ import { feeRuleBps } from "../types";
 import { orcaWhirlpoolDescriptor } from "./descriptor";
 import {
   checkOrcaTickArrays, compileOrcaDeposit, missingOrcaPoolTokenAccounts, orcaDepositSplit, orcaIncreaseFor, orcaModifyAccounts,
-  planOrcaDeposit, poolTokenAccounts, readOrcaPool, readOrcaWallet, readOwnedOrcaPosition, type OrcaOpenDeps, type OrcaPoolState,
+  orcaTwoTokenPool, planOrcaDeposit, poolTokenAccounts, readOrcaPool, readOrcaWallet, readOwnedOrcaPosition, type OrcaOpenDeps, type OrcaPoolState,
 } from "./open.server";
-import { assertOpenInputBalance, assertSimulatedDepositSpend } from "../solana-open.server";
+import { assertOpenInputBalance, assertSimulatedDepositSpend, createMissingPoolAtas } from "../solana-open.server";
 
 /**
  * Orca Whirlpool add / withdraw / claim / compound behind the shared DEX contract. One wallet step each.
@@ -71,11 +71,7 @@ async function ownedContext(deps: OrcaOpenDeps, positionMint: string, owner: str
 type Ctx = Awaited<ReturnType<typeof ownedContext>>;
 
 function createMissingAtas(ctx: Ctx): TransactionInstruction[] {
-  const { pool, wallet, atas, exists } = ctx;
-  return [
-    ...(exists.ataAExists ? [] : [createAssociatedTokenAccountIdempotentInstruction(wallet, atas.ataA, wallet, new PublicKey(pool.whirlpool.tokenMintA), new PublicKey(pool.tokenProgramA))]),
-    ...(exists.ataBExists ? [] : [createAssociatedTokenAccountIdempotentInstruction(wallet, atas.ataB, wallet, new PublicKey(pool.whirlpool.tokenMintB), new PublicKey(pool.tokenProgramB))]),
-  ];
+  return createMissingPoolAtas(ctx.wallet, orcaTwoTokenPool(ctx.pool), { ...ctx.atas, ...ctx.exists });
 }
 
 /** collect_fees_v2 takes the modify-liquidity accounts minus the tick arrays (the builder ignores those fields). */

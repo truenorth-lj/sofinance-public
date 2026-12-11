@@ -1,7 +1,7 @@
 import "@/lib/engine-host";
 import "server-only";
 
-import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, unpackAccount } from "@solana/spl-token";
+import { unpackAccount } from "@solana/spl-token";
 import { PublicKey, type AccountInfo, type TransactionInstruction } from "@solana/web3.js";
 import { METEORA_DLMM_PROGRAM_ID } from "@sofinance/engine/protocols/meteora/constants";
 import { meteoraBinArrayAddress, meteoraBinArrayIndexesForRange } from "@sofinance/engine/protocols/meteora/accounts";
@@ -19,10 +19,10 @@ import { DexError, DexUnsupportedError } from "../errors";
 import { assertAddSolBudget } from "../add-sol-need.server";
 import { assertSimulatedInputSpend, nativeSolSpend } from "../native-sol-input";
 import {
-  accountData, compileDeposit, compileV0, cuLimit, depositIntermediateRentAllowance, encode, missingPoolTokenAccounts, planMeteoraOpen, publicKey,
+  accountData, compileDeposit, compileV0, cuLimit, depositIntermediateRentAllowance, encode, meteoraPoolTokenAtas, meteoraTwoTokenPool, planMeteoraOpen, publicKey,
   readMeteoraPool, readWallet, simulate, sol, SIGNATURE_LAMPORTS, sumRent, tokenAccount, type BuiltStep, type MeteoraOpenDeps, type MeteoraPoolState,
 } from "./open.server";
-import { assertOpenInputBalance } from "../solana-open.server";
+import { assertOpenInputBalance, createMissingPoolAtas, missingPoolTokenAccountRents, type PoolTokenAtas, type PoolTokenAtasExist } from "../solana-open.server";
 
 /**
  * Meteora DLMM add / withdraw / claim behind the shared DEX contract (DESIGN.md §3 PR6). One wallet step each.
@@ -83,39 +83,34 @@ async function existingRangeAccounts(deps: Pick<MeteoraOpenDeps, "connection">, 
   return needsBitmap ? bitmap : undefined;
 }
 
-type OwnerTokens = {
-  wallet: PublicKey; ataX: PublicKey; ataY: PublicKey; ataXExists: boolean; ataYExists: boolean;
+/** The owner's pool-token accounts (A = token X, B = token Y, the shared open shape) and their balances. */
+type OwnerTokens = PoolTokenAtas & PoolTokenAtasExist & {
+  wallet: PublicKey;
   balanceX: bigint; balanceY: bigint; walletLamports: bigint; slot: number;
 };
 
 async function readOwnerTokens(deps: Pick<MeteoraOpenDeps, "connection">, pool: MeteoraPoolState, owner: string): Promise<OwnerTokens> {
   const wallet = new PublicKey(owner);
   const { lbPair } = pool;
-  const ataX = getAssociatedTokenAddressSync(new PublicKey(lbPair.tokenXMint), wallet, false, new PublicKey(pool.tokenProgramX));
-  const ataY = getAssociatedTokenAddressSync(new PublicKey(lbPair.tokenYMint), wallet, false, new PublicKey(pool.tokenProgramY));
-  const { context, value: [walletInfo, ataXInfo, ataYInfo] } = await deps.connection.getMultipleAccountsInfoAndContext([wallet, ataX, ataY], "confirmed");
-  const x = tokenAccount(ataXInfo ?? null, ataX, wallet, lbPair.tokenXMint, pool.tokenProgramX);
-  const y = tokenAccount(ataYInfo ?? null, ataY, wallet, lbPair.tokenYMint, pool.tokenProgramY);
+  const { ataA, ataB } = meteoraPoolTokenAtas(pool, wallet);
+  const { context, value: [walletInfo, ataXInfo, ataYInfo] } = await deps.connection.getMultipleAccountsInfoAndContext([wallet, ataA, ataB], "confirmed");
+  const x = tokenAccount(ataXInfo ?? null, ataA, wallet, lbPair.tokenXMint, pool.tokenProgramX);
+  const y = tokenAccount(ataYInfo ?? null, ataB, wallet, lbPair.tokenYMint, pool.tokenProgramY);
   return {
-    wallet, ataX, ataY, ataXExists: x.exists, ataYExists: y.exists, balanceX: x.amount, balanceY: y.amount,
+    wallet, ataA, ataB, ataAExists: x.exists, ataBExists: y.exists, balanceX: x.amount, balanceY: y.amount,
     walletLamports: BigInt(walletInfo?.lamports ?? 0), slot: context.slot,
   };
 }
 
 function ataCreates(pool: MeteoraPoolState, tokens: OwnerTokens): TransactionInstruction[] {
-  const { wallet } = tokens;
-  const { lbPair } = pool;
-  return [
-    ...(tokens.ataXExists ? [] : [createAssociatedTokenAccountIdempotentInstruction(wallet, tokens.ataX, wallet, new PublicKey(lbPair.tokenXMint), new PublicKey(pool.tokenProgramX))]),
-    ...(tokens.ataYExists ? [] : [createAssociatedTokenAccountIdempotentInstruction(wallet, tokens.ataY, wallet, new PublicKey(lbPair.tokenYMint), new PublicKey(pool.tokenProgramY))]),
-  ];
+  return createMissingPoolAtas(tokens.wallet, meteoraTwoTokenPool(pool), tokens);
 }
 
 function poolAccounts(pool: MeteoraPoolState, tokens: OwnerTokens, position: string) {
   const { lbPair } = pool;
   return {
     lbPair: new PublicKey(pool.poolId), position: new PublicKey(position), sender: tokens.wallet,
-    userTokenX: tokens.ataX, userTokenY: tokens.ataY, reserveX: new PublicKey(lbPair.reserveX), reserveY: new PublicKey(lbPair.reserveY),
+    userTokenX: tokens.ataA, userTokenY: tokens.ataB, reserveX: new PublicKey(lbPair.reserveX), reserveY: new PublicKey(lbPair.reserveY),
     tokenXMint: new PublicKey(lbPair.tokenXMint), tokenYMint: new PublicKey(lbPair.tokenYMint),
     tokenXProgram: new PublicKey(pool.tokenProgramX), tokenYProgram: new PublicKey(pool.tokenProgramY),
   };
@@ -146,10 +141,10 @@ async function simulateAndFinish(
   assertMeteoraFeeRule(body(ATOMIC_COMPUTE_UNIT_LIMIT), deps.feeConfig());
   const positionKey = new PublicKey(position);
   const sim = await simulate(connection, compileV0(tokens.wallet, latest.blockhash, body(ATOMIC_COMPUTE_UNIT_LIMIT)),
-    [positionKey, tokens.wallet, tokens.ataX, tokens.ataY], tokens.slot, what);
+    [positionKey, tokens.wallet, tokens.ataA, tokens.ataB], tokens.slot, what);
   const walletLamports = BigInt(sim.accounts?.[1]?.lamports ?? 0);
-  const x = simulatedAmount(accountData(sim.accounts?.[2]), tokens.ataX, pool.tokenProgramX);
-  const y = simulatedAmount(accountData(sim.accounts?.[3]), tokens.ataY, pool.tokenProgramY);
+  const x = simulatedAmount(accountData(sim.accounts?.[2]), tokens.ataA, pool.tokenProgramX);
+  const y = simulatedAmount(accountData(sim.accounts?.[3]), tokens.ataB, pool.tokenProgramY);
   if (x < tokens.balanceX || y < tokens.balanceY) throw new DexError("UPSTREAM", `The ${what} simulation takes pool tokens out of your wallet, so nothing was sent.`);
   if (tokens.walletLamports - walletLamports > maxSolDebit) throw new DexError("UPSTREAM", `The ${what} simulation spends more SOL than the network fee and token accounts shown, so nothing was sent.`);
   check({ position: accountData(sim.accounts?.[0]), positionLamports: BigInt(sim.accounts?.[0]?.lamports ?? 0), x, y, walletLamports });
@@ -162,7 +157,7 @@ async function simulateAndFinish(
 
 /** Rent of the owner's missing pool-token accounts, per mint's program and extensions (PR9.2: no fixed per-account bound). */
 async function tokenAccountRent(deps: MeteoraOpenDeps, pool: MeteoraPoolState, tokens: OwnerTokens) {
-  const created = await missingPoolTokenAccounts(deps.connection, pool, tokens);
+  const created = await missingPoolTokenAccountRents(deps.connection, meteoraTwoTokenPool(pool), tokens);
   return { created, lamports: sumRent(created) };
 }
 
@@ -323,9 +318,9 @@ export async function buildMeteoraCompound(deps: MeteoraOpenDeps, position: stri
   const latest = await deps.connection.getLatestBlockhash("confirmed");
   const claimOnly = [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...creates, claim];
   assertMeteoraFeeRule(claimOnly, deps.feeConfig());
-  const probe = await simulate(deps.connection, compileV0(tokens.wallet, latest.blockhash, claimOnly), [tokens.ataX, tokens.ataY], tokens.slot, "fee claim");
-  const claimedX = simulatedAmount(accountData(probe.accounts?.[0]), tokens.ataX, pool.tokenProgramX) - tokens.balanceX;
-  const claimedY = simulatedAmount(accountData(probe.accounts?.[1]), tokens.ataY, pool.tokenProgramY) - tokens.balanceY;
+  const probe = await simulate(deps.connection, compileV0(tokens.wallet, latest.blockhash, claimOnly), [tokens.ataA, tokens.ataB], tokens.slot, "fee claim");
+  const claimedX = simulatedAmount(accountData(probe.accounts?.[0]), tokens.ataA, pool.tokenProgramX) - tokens.balanceX;
+  const claimedY = simulatedAmount(accountData(probe.accounts?.[1]), tokens.ataB, pool.tokenProgramY) - tokens.balanceY;
   const createdTokenAccounts = created;
   if (claimedX <= 0n && claimedY <= 0n) throw new DexError("INVALID_REQUEST", "This position has no unclaimed fees yet, so there is nothing to compound.");
 
