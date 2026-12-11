@@ -14,6 +14,7 @@ claim, compound, Compound all, the same deposit inputs with the 10 bps fee only 
 | `errors.ts` | shared | `DexError` / `DexUnsupportedError` (plain-English messages) |
 | `fees.ts` | shared | fee-policy validation and the `bpsFeeStrategy` hook |
 | `registry.ts` | shared | `createDexDescriptorRegistry` / `createDexRegistry` (lookup, alias resolution, `capabilitiesFor`) |
+| `registry-lookup.ts`, `registry-<group>.ts` | shared | `createDexRegistry`'s parts: the module lookup and one builder per capability group (routing, cron, pool reads, position reads, portfolio, EVM, open, add, compound, withdraw), each returning its slice of `DexRegistry` |
 | `descriptors.ts` → `client.ts` | client | registered descriptors; components import `@/lib/dex/client` |
 | `modules.ts` → `index.ts` | server-only | registered modules (descriptor + lazy adapter + pool source); routes, cron, MCP import `@/lib/dex` |
 | `__contract__/` | tests | `describeDexContract(module, fixtures)`: the one suite every DEX runs |
