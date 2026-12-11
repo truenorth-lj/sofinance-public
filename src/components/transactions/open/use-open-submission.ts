@@ -8,6 +8,7 @@ import type { OpenRangePreset } from "@sofinance/engine/open-range-presets";
 import { jupiterRelayFailureMessage, type JupiterRelayStore } from "@/lib/jupiter/browser-relay";
 import { plainTxError, reportTxFailure, runTx, TxLandedUnknownError, TxNotSentError, TxRunError, TxCancelCheckPendingError, TxSendUnknownError, TxWalletCancelledError, type TxWallet } from "@/lib/tx-pipeline";
 import { OPEN_PREPARE_TIMEOUT_MS, openPositionAdapter } from "../adapters/open";
+import { txFlowStageOf, type TxFlowStage } from "../tx-flow/tx-flow-stage";
 import { openAttemptFromSummary, type OpenAttempt } from "@/lib/open-attempt";
 import { captureGrowthEvent } from "@/lib/analytics/client";
 import { openFailureProperties } from "@/lib/analytics/errors";
@@ -18,7 +19,8 @@ import { rawToDecimalString, runSolSwapStep, solSwapFailureContext, SolSwapStepE
 import { clearSolSwapReceipt, isSolSwapReceiptExpired, receiptStorage, saveSolSwapReceipt,
   type PendingSolSwapReceipt } from "./sol-swap-receipt-store";
 
-export type OpenSubmitStage = SolSwapStage | "preparing" | "wallet" | "checking" | "broadcasting" | "pending" | "confirmed" | "failed" | "expired" | "manual-review" | null;
+/** The open flow: the shared transaction-flow stages (and its swap step's), then the attempt's confirmation outcome. */
+export type OpenSubmitStage = SolSwapStage | TxFlowStage | "pending" | "confirmed" | "failed" | "expired" | "manual-review" | null;
 
 /** Two-transaction SOL deposit: 1 = SOL -> pool token swap, 2 = token-input open. */
 type OpenStep = 1 | 2 | null;
@@ -192,8 +194,8 @@ export function useOpenSubmissionCommand({ pair, wallet, inputMint, inputKind, a
         solSwapSignature: receipt?.signature, beforeWallet: blockedBeforeWallet,
       }, {
         wallet: txWallet, storage: safeLocalStorage(), isCurrent: current, retry,
-        // "expiring" is never emitted here (this adapter has no pre-wallet guard); typed as busy for completeness.
-        onStage: (stage) => setSubmitStage(stage === "confirming" ? "broadcasting" : stage === "expiring" ? "checking" : stage),
+        // "expiring" is never emitted here (this adapter has no pre-wallet guard); shown as checking for completeness.
+        onStage: (stage) => setSubmitStage(txFlowStageOf(stage)),
         // Show the exact quote the wallet is about to sign, even if the wallet then refuses.
         onPrepared: (prepared) => setQuote(prepared.summary.quote),
       });
