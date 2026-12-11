@@ -19,6 +19,9 @@ describe("daily APR chart wiring", () => {
   it("keeps daily APR off the RWA pair cards (no per-card sparkline requests)", () => {
     for (const file of [
       "src/components/unified-pools/unified-pools-panel.tsx",
+      // The panel's filter bar and status, split out of unified-pools-panel.tsx.
+      "src/components/unified-pools/panel/pools-filter-bar.tsx",
+      "src/components/unified-pools/panel/pools-list-status.tsx",
       "src/components/unified-pools/pool-card.tsx",
     ]) {
       const src = readFileSync(resolve(file), "utf8");
