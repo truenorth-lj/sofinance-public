@@ -143,6 +143,13 @@ describe("landing page copy and routes", () => {
   it("keeps APY and the old \"Calculate shares\" label out of the calculator and plan copy (SP-2)", () => {
     const files = [
       "src/components/plan/comparison-chart.tsx",
+      // The ready chart's views, split out of comparison-chart.tsx.
+      "src/components/plan/comparison-chart/ready-chart.tsx",
+      "src/components/plan/comparison-chart/comparison-chart-svg.tsx",
+      "src/components/plan/comparison-chart/comparison-chart-summary.tsx",
+      "src/components/plan/comparison-chart/comparison-chart-legend.tsx",
+      "src/components/plan/comparison-chart/comparison-chart-model.ts",
+      "src/components/plan/comparison-chart/unit-toggle.tsx",
       "src/components/plan/outcome-panel.tsx",
       "src/components/plan/plan-app.tsx",
       "src/components/plan/hodl-vs-pool.tsx",

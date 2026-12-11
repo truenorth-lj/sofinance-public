@@ -6,7 +6,10 @@ describe("app chrome copy", () => {
   it("describes Solana and Robinhood Chain, not Raydium only", () => {
     const layout = readFileSync(resolve("src/app/[locale]/app/layout.tsx"), "utf8");
     const manifest = readFileSync(resolve("src/app/manifest.ts"), "utf8");
-    const ai = readFileSync(resolve("src/app/[locale]/app/ai/page.tsx"), "utf8");
+    // The /app/ai setup steps live in a card split out of the page.
+    const ai = ["src/app/[locale]/app/ai/page.tsx", "src/components/ai-management/ai-connect-steps-card.tsx"]
+      .map((file) => readFileSync(resolve(file), "utf8"))
+      .join("\n");
     expect(layout).toContain("LP positions on Solana and Robinhood Chain");
     expect(layout).not.toContain("manage Raydium CLMM positions");
     expect(manifest).toContain("LP positions on Solana and Robinhood Chain");
