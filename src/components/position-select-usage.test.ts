@@ -4,7 +4,18 @@ import { describe, expect, it } from "vitest";
 
 describe("shared PositionSelect usage", () => {
   it("uses the unified All positions entry; no NFT-mint lookup on /app", () => {
-    const app = readFileSync(resolve("src/components/selected-app.tsx"), "utf8");
+    // SelectedApp plus the portfolio pieces it composes.
+    const app = [
+      "src/components/selected-app.tsx",
+      "src/components/portfolio/all-positions-section.tsx",
+      "src/components/portfolio/position-tool-dialog.tsx",
+      "src/components/portfolio/raydium-add-tool.tsx",
+      "src/components/portfolio/position-detail-dialog.tsx",
+      "src/components/portfolio/selected-app-model.ts",
+      "src/components/portfolio/use-selected-app-state.ts",
+    ]
+      .map((file) => readFileSync(resolve(file), "utf8"))
+      .join("\n");
     const perf = readFileSync(resolve("src/components/position-performance-panel.tsx"), "utf8");
     // All positions is the only picker: the Compound fees tab no longer carries its own dropdown.
     expect(app).not.toContain("GroupedPositionSelect");
