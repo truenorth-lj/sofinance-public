@@ -1,7 +1,7 @@
 import "@/lib/engine-host";
 import "server-only";
 
-import { TOKEN_2022_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
+import { TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import { PublicKey, type TransactionInstruction } from "@solana/web3.js";
 import {
   orcaClosePositionWithTokenExtensionsInstruction, orcaCollectFeesV2Instruction, orcaDecreaseLiquidityV2Instruction, orcaUpdateFeesAndRewardsInstruction,
@@ -13,8 +13,6 @@ import { feeSwapLeg } from "@sofinance/engine/swap/leg";
 import { swapRouteInstructions } from "@sofinance/engine/swap/instructions";
 import type { BuildRoute } from "@sofinance/engine/swap/jupiter";
 import { JUPITER_ROUTE_ATTEMPTS, isTxOversizeError } from "@sofinance/engine/jupiter-route-retry";
-import { assertAddSolBudget } from "../add-sol-need.server";
-import { withSwapLegSimulationRetry } from "../swap-sim-retry";
 import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader } from "@sofinance/engine/open-transaction";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import type { DexDepositInput, WithdrawRequest } from "../adapter";
@@ -31,6 +29,8 @@ import {
   orcaTwoTokenPool, planOrcaDeposit, poolTokenAccounts, readOrcaPool, readOrcaWallet, readOwnedOrcaPosition, type OrcaOpenDeps, type OrcaPoolState,
 } from "./open.server";
 import { assertOpenInputBalance, assertSimulatedDepositSpend, createMissingPoolAtas } from "../solana-open.server";
+import { finishAtMeasuredUnits } from "../solana-open-flow.server";
+import { assertAddFunds, assertSimulatedLiquidityGrew, simulateAddDeposit, simulateClaimedFees, simulatedTokenAmount } from "../solana-manage-flow.server";
 
 /**
  * Orca Whirlpool add / withdraw / claim / compound behind the shared DEX contract. One wallet step each.
@@ -83,11 +83,11 @@ const updateFees = (ctx: Ctx) => orcaUpdateFeesAndRewardsInstruction({ whirlpool
 const claimInstructions = (ctx: Ctx) => [...(ctx.owned.position.liquidity > 0n ? [updateFees(ctx)] : []), orcaCollectFeesV2Instruction(collectAccounts(ctx.accounts))];
 
 function amountOf(ctx: Ctx, data: Buffer | null, side: "a" | "b") {
-  if (!data) return 0n;
-  const address = side === "a" ? ctx.atas.ataA : ctx.atas.ataB;
-  const program = new PublicKey(side === "a" ? ctx.pool.tokenProgramA : ctx.pool.tokenProgramB);
-  return unpackAccount(address, { data, owner: program, lamports: 0, executable: false }, program).amount;
+  return simulatedTokenAmount(data, side === "a" ? ctx.atas.ataA : ctx.atas.ataB, side === "a" ? ctx.pool.tokenProgramA : ctx.pool.tokenProgramB);
 }
+
+/** The simulated position account's liquidity (null when the data is not an Orca position). */
+const orcaPositionLiquidity = (data: Buffer) => (isOrcaPositionAccount(data) ? decodeOrcaPosition(data).liquidity : null);
 
 async function finishSimple(deps: OrcaOpenDeps, ctx: Ctx, body: TransactionInstruction[], what: string, extraLamports: bigint) {
   const { connection } = deps;
@@ -153,31 +153,18 @@ export async function buildOrcaAdd(deps: OrcaOpenDeps, positionMint: string, own
   const state = await readOrcaWallet(deps.connection, plan, owner, positionMint);
   assertOpenInputBalance(plan, state);
   const created = await missingOrcaPoolTokenAccounts(deps.connection, ctx.pool, ctx.exists);
-  const allowance = await depositIntermediateRentAllowance(deps.connection) + sumRent(created);
-  // The same SOL rule as Meteora's add: fees, new token accounts, temporary swap accounts and the MIN_SOL_LAMPORTS reserve.
-  assertAddSolBudget({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: state.inputBalance, walletLamports: state.walletLamports, allowanceLamports: allowance });
+  const allowance = await assertAddFunds(deps.connection, { plan, tokenBalance: state.inputBalance, walletLamports: state.walletLamports, created });
   const latest = await deps.connection.getLatestBlockhash("confirmed");
-  // A swap leg that fails in simulation gets one fresh quote (without the failing AMM when the logs name it).
-  const { built: { withAtas, compile }, sim } = await withSwapLegSimulationRetry({
-    dex: "orca-whirlpool", op: "add",
-    build: async (excludeDexes) => {
-      const built = await compileOrcaDeposit(deps, plan, owner, ctx.accounts, latest.blockhash, true, excludeDexes, state.inputBalance);
-      // The deposit's own ATA creates go first (increase needs both pool accounts even when one side is empty).
-      const ixs = [built.instructions[0]!, ...createMissingAtas(ctx), ...built.instructions.slice(1)];
-      const compileWith = (instructions: TransactionInstruction[]) => compileCompactOpenTransaction({ payerKey: ctx.wallet, recentBlockhash: latest.blockhash, instructions }, built.tables).transaction;
-      return { built: { withAtas: ixs, compile: compileWith }, programIds: ixs.map((ix) => ix.programId.toBase58()) };
-    },
-    simulate: (next) => simulate(deps.connection, next.compile(next.withAtas), [ctx.owned.positionAddress, ctx.wallet, state.inputAta], ctx.owned.slot, "add"),
+  const { built, sim } = await simulateAddDeposit({
+    dex: "orca-whirlpool", connection: deps.connection, wallet: ctx.wallet, blockhash: latest.blockhash, creates: createMissingAtas(ctx),
+    compileDeposit: (excludeDexes) => compileOrcaDeposit(deps, plan, owner, ctx.accounts, latest.blockhash, true, excludeDexes, state.inputBalance),
+    accounts: [ctx.owned.positionAddress, ctx.wallet, state.inputAta], slot: ctx.owned.slot,
   });
-  const after = accountData(sim.accounts?.[0]);
-  if (!after || !isOrcaPositionAccount(after) || decodeOrcaPosition(after).liquidity <= ctx.owned.position.liquidity) {
-    throw new DexError("UPSTREAM", "The add simulation added no liquidity to the position, so nothing was sent.");
-  }
+  assertSimulatedLiquidityGrew(accountData(sim.accounts?.[0]), ctx.owned.position.liquidity, orcaPositionLiquidity, "add");
   assertSimulatedDepositSpend(plan, state, sim, allowance, "add");
-  const final = withAtas.map((ix, index) => (index === 0 ? cuLimit(measuredComputeUnitLimit(sim.unitsConsumed ?? 0)) : ix));
-  assertSwapOnlyFeeRule(final, deps.feeConfig());
-  const transaction = compile(final);
-  assertOpenTransactionSize(transaction);
+  const transaction = finishAtMeasuredUnits({
+    built, unitsConsumed: sim.unitsConsumed, wallet: ctx.wallet, blockhash: latest.blockhash, assertFeeRule: (instructions) => assertSwapOnlyFeeRule(instructions, deps.feeConfig()),
+  });
   return { transaction: encode(transaction), lastValidBlockHeight: latest.lastValidBlockHeight, createdTokenAccounts: created };
 }
 
@@ -214,9 +201,10 @@ export async function buildOrcaCompound(deps: OrcaOpenDeps, positionMint: string
   const latest = await connection.getLatestBlockhash("confirmed");
   // 1. What the claim pays out, from a simulation of the claim alone at the same state.
   const claimOnly = [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...createMissingAtas(ctx), ...claimInstructions(ctx)];
-  const claimSim = await simulate(connection, compileV0(ctx.wallet, latest.blockhash, claimOnly), [ctx.atas.ataA, ctx.atas.ataB], ctx.owned.slot, "fee claim");
-  const feeA = amountOf(ctx, accountData(claimSim.accounts?.[0]), "a") - ctx.balances.a;
-  const feeB = amountOf(ctx, accountData(claimSim.accounts?.[1]), "b") - ctx.balances.b;
+  const { a: feeA, b: feeB } = await simulateClaimedFees({
+    connection, wallet: ctx.wallet, blockhash: latest.blockhash, instructions: claimOnly, slot: ctx.owned.slot,
+    a: { address: ctx.atas.ataA, program: ctx.pool.tokenProgramA, balance: ctx.balances.a }, b: { address: ctx.atas.ataB, program: ctx.pool.tokenProgramB, balance: ctx.balances.b },
+  });
   if (feeA <= 0n && feeB <= 0n) throw new DexError("INVALID_REQUEST", "This Orca position has no fees to compound yet.");
   // 2. Rebalance the lopsided side (fee rule `compound`, inside the Jupiter swap), then deposit at most what was claimed.
   const swap = orcaCompoundSwap(ctx.pool, ctx.range, feeA, feeB);
@@ -252,19 +240,15 @@ export async function buildOrcaCompound(deps: OrcaOpenDeps, positionMint: string
   const compile = (instructions: TransactionInstruction[]) => compileCompactOpenTransaction({ payerKey: ctx.wallet, recentBlockhash: latest.blockhash, instructions }, compiled!.tables).transaction;
   const walletInfo = await connection.getAccountInfo(ctx.wallet, "confirmed");
   const sim = await simulate(connection, compile(compiled.instructions), [ctx.owned.positionAddress, ctx.wallet, ctx.atas.ataA, ctx.atas.ataB], ctx.owned.slot, "compound");
-  const after = accountData(sim.accounts?.[0]);
-  if (!after || !isOrcaPositionAccount(after) || decodeOrcaPosition(after).liquidity <= ctx.owned.position.liquidity) {
-    throw new DexError("UPSTREAM", "The compound simulation added no liquidity to the position, so nothing was sent.");
-  }
+  assertSimulatedLiquidityGrew(accountData(sim.accounts?.[0]), ctx.owned.position.liquidity, orcaPositionLiquidity, "compound");
   if (amountOf(ctx, accountData(sim.accounts?.[2]), "a") < ctx.balances.a || amountOf(ctx, accountData(sim.accounts?.[3]), "b") < ctx.balances.b) {
     throw new DexError("UPSTREAM", "The compound simulation spends pool tokens you already held, not only the claimed fees, so nothing was sent.");
   }
   const allowance = (await depositIntermediateRentAllowance(connection)) + createdRent;
   if (BigInt(walletInfo?.lamports ?? 0) - BigInt(sim.accounts?.[1]?.lamports ?? 0) > allowance) throw new DexError("UPSTREAM", "The compound simulation spends more SOL than allowed, so nothing was sent.");
-  const final = compiled.instructions.map((ix, index) => (index === 0 ? cuLimit(measuredComputeUnitLimit(sim.unitsConsumed ?? 0)) : ix));
-  assertSwapOnlyFeeRule(final, deps.feeConfig());
-  const transaction = compile(final);
-  assertOpenTransactionSize(transaction);
+  const transaction = finishAtMeasuredUnits({
+    built: compiled, unitsConsumed: sim.unitsConsumed, wallet: ctx.wallet, blockhash: latest.blockhash, assertFeeRule: (instructions) => assertSwapOnlyFeeRule(instructions, deps.feeConfig()),
+  });
   const platformFeeRaw = swap && legBps > 0 ? deps.fees.feeFor("compound", swap.amount) : 0n;
   return { transaction: encode(transaction), lastValidBlockHeight: latest.lastValidBlockHeight, feeA, feeB, swap, platformFeeRaw, createdTokenAccounts: created, walletLamports: BigInt(walletInfo?.lamports ?? 0) };
 }

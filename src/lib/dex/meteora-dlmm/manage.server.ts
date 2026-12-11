@@ -1,7 +1,6 @@
 import "@/lib/engine-host";
 import "server-only";
 
-import { unpackAccount } from "@solana/spl-token";
 import { PublicKey, type AccountInfo, type TransactionInstruction } from "@solana/web3.js";
 import { METEORA_DLMM_PROGRAM_ID } from "@sofinance/engine/protocols/meteora/constants";
 import { meteoraBinArrayAddress, meteoraBinArrayIndexesForRange } from "@sofinance/engine/protocols/meteora/accounts";
@@ -10,19 +9,19 @@ import { meteoraBitmapExtensionAddress, meteoraClosePosition2Instruction, meteor
 import { decodeMeteoraPosition, isMeteoraPositionAccount, meteoraPositionLiquidity, meteoraRangeSide, type MeteoraPosition } from "@sofinance/engine/protocols/meteora/position";
 import { meteoraAddLiquidityByStrategy2Instruction, meteoraMaxActiveBinSlippage } from "@sofinance/engine/protocols/meteora/open";
 import { SLIPPAGE_BPS } from "@sofinance/engine/ids";
-import { assertOpenTransactionSize, compileCompactOpenTransaction } from "@sofinance/engine/open-transaction";
+import { assertOpenTransactionSize } from "@sofinance/engine/open-transaction";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
 import { assertMeteoraFeeRule } from "@/lib/dex/meteora-dlmm/fee-rule";
 import type { AddQuote, DexDepositInput, WithdrawRequest } from "../adapter";
 import { meteoraDepositMinimum, type MeteoraLegQuote, type MeteoraUsdPrices } from "./minimum.server";
 import { DexError, DexUnsupportedError } from "../errors";
-import { assertAddSolBudget } from "../add-sol-need.server";
-import { assertSimulatedInputSpend, nativeSolSpend } from "../native-sol-input";
 import {
-  accountData, compileDeposit, compileV0, cuLimit, depositIntermediateRentAllowance, encode, meteoraPoolTokenAtas, meteoraTwoTokenPool, planMeteoraOpen, publicKey,
+  accountData, compileDeposit, compileV0, cuLimit, encode, meteoraPoolTokenAtas, meteoraTwoTokenPool, planMeteoraOpen, publicKey,
   readMeteoraPool, readWallet, simulate, sol, SIGNATURE_LAMPORTS, sumRent, tokenAccount, type BuiltStep, type MeteoraOpenDeps, type MeteoraPoolState,
 } from "./open.server";
-import { assertOpenInputBalance, createMissingPoolAtas, missingPoolTokenAccountRents, type PoolTokenAtas, type PoolTokenAtasExist } from "../solana-open.server";
+import { assertOpenInputBalance, assertSimulatedDepositSpend, createMissingPoolAtas, missingPoolTokenAccountRents, type PoolTokenAtas, type PoolTokenAtasExist } from "../solana-open.server";
+import { finishAtMeasuredUnits } from "../solana-open-flow.server";
+import { assertAddFunds, assertSimulatedLiquidityGrew, simulateClaimedFees, simulatedTokenAmount } from "../solana-manage-flow.server";
 
 /**
  * Meteora DLMM add / withdraw / claim behind the shared DEX contract (DESIGN.md §3 PR6). One wallet step each.
@@ -116,12 +115,8 @@ function poolAccounts(pool: MeteoraPoolState, tokens: OwnerTokens, position: str
   };
 }
 
-/** Token amount in a simulated account (a missing account counts as 0). */
-function simulatedAmount(data: Buffer | null, address: PublicKey, program: string) {
-  if (!data) return 0n;
-  const owner = new PublicKey(program);
-  return unpackAccount(address, { data, owner, lamports: 0, executable: false }, owner).amount;
-}
+/** The simulated position account's liquidity (null when the data is not a Meteora position). */
+const meteoraSimulatedLiquidity = (data: Buffer) => (isMeteoraPositionAccount(data) ? meteoraPositionLiquidity(decodeMeteoraPosition(data)) : null);
 
 /** Withdraw share in bps: (0, 1] → 1..10,000, rounded to the nearest bps; only exactly 1 is 10,000 (close), never 0. */
 export function meteoraWithdrawBps(fraction: number) {
@@ -143,8 +138,8 @@ async function simulateAndFinish(
   const sim = await simulate(connection, compileV0(tokens.wallet, latest.blockhash, body(ATOMIC_COMPUTE_UNIT_LIMIT)),
     [positionKey, tokens.wallet, tokens.ataA, tokens.ataB], tokens.slot, what);
   const walletLamports = BigInt(sim.accounts?.[1]?.lamports ?? 0);
-  const x = simulatedAmount(accountData(sim.accounts?.[2]), tokens.ataA, pool.tokenProgramX);
-  const y = simulatedAmount(accountData(sim.accounts?.[3]), tokens.ataB, pool.tokenProgramY);
+  const x = simulatedTokenAmount(accountData(sim.accounts?.[2]), tokens.ataA, pool.tokenProgramX);
+  const y = simulatedTokenAmount(accountData(sim.accounts?.[3]), tokens.ataB, pool.tokenProgramY);
   if (x < tokens.balanceX || y < tokens.balanceY) throw new DexError("UPSTREAM", `The ${what} simulation takes pool tokens out of your wallet, so nothing was sent.`);
   if (tokens.walletLamports - walletLamports > maxSolDebit) throw new DexError("UPSTREAM", `The ${what} simulation spends more SOL than the network fee and token accounts shown, so nothing was sent.`);
   check({ position: accountData(sim.accounts?.[0]), positionLamports: BigInt(sim.accounts?.[0]?.lamports ?? 0), x, y, walletLamports });
@@ -253,28 +248,18 @@ export async function buildMeteoraAdd(deps: MeteoraOpenDeps, position: string, o
   assertOpenInputBalance(plan, state);
   const tokens = await readOwnerTokens(deps, pool, owner);
   const creates = ataCreates(pool, tokens);
-  const { lamports: ataRent } = await tokenAccountRent(deps, pool, tokens);
-  const allowance = await depositIntermediateRentAllowance(deps.connection);
-  assertAddSolBudget({ inputMint: plan.inputMint, amount: plan.amount, tokenBalance: state.inputBalance, walletLamports: state.walletLamports, allowanceLamports: allowance + ataRent });
+  const { created } = await tokenAccountRent(deps, pool, tokens);
+  const allowance = await assertAddFunds(deps.connection, { plan, tokenBalance: state.inputBalance, walletLamports: state.walletLamports, created });
   const wallet = new PublicKey(owner);
   const latest = await deps.connection.getLatestBlockhash("confirmed");
   const built = await compileDeposit(deps, plan, state, owner, position, latest.blockhash, true, creates);
   const positionKey = new PublicKey(position);
   const sim = await simulate(deps.connection, built.transaction, [positionKey, wallet, state.inputAta], state.slot, "add");
-  const after = accountData(sim.accounts?.[0]);
-  if (!after || !isMeteoraPositionAccount(after) || meteoraPositionLiquidity(decodeMeteoraPosition(after)) <= owned.liquidity) {
-    throw new DexError("UPSTREAM", "The add simulation added no liquidity to the position, so nothing was sent.");
-  }
-  const solDebit = state.walletLamports - BigInt(sim.accounts?.[1]?.lamports ?? 0);
-  if (solDebit > allowance + ataRent + nativeSolSpend(plan.inputMint, plan.amount)) throw new DexError("UPSTREAM", "The add simulation spends more SOL than allowed, so nothing was sent.");
-  const inputAfter = accountData(sim.accounts?.[2]);
-  const inputProgram = new PublicKey(plan.inputProgram);
-  const remaining = inputAfter ? unpackAccount(state.inputAta, { data: inputAfter, owner: inputProgram, lamports: 0, executable: false }, inputProgram).amount : 0n;
-  assertSimulatedInputSpend({ inputMint: plan.inputMint, amount: plan.amount, before: state.inputBalance, after: remaining, what: "add" });
-  const instructions = built.instructions.map((ix, index) => (index === 0 ? cuLimit(measuredComputeUnitLimit(sim.unitsConsumed ?? 0)) : ix));
-  assertMeteoraFeeRule(instructions, deps.feeConfig());
-  const transaction = compileCompactOpenTransaction({ payerKey: wallet, recentBlockhash: latest.blockhash, instructions }, built.tables).transaction;
-  assertOpenTransactionSize(transaction);
+  assertSimulatedLiquidityGrew(accountData(sim.accounts?.[0]), owned.liquidity, meteoraSimulatedLiquidity, "add");
+  assertSimulatedDepositSpend(plan, state, sim, allowance, "add");
+  const transaction = finishAtMeasuredUnits({
+    built, unitsConsumed: sim.unitsConsumed, wallet, blockhash: latest.blockhash, assertFeeRule: (instructions) => assertMeteoraFeeRule(instructions, deps.feeConfig()),
+  });
   return { transaction: encode(transaction), lastValidBlockHeight: latest.lastValidBlockHeight };
 }
 
@@ -318,9 +303,10 @@ export async function buildMeteoraCompound(deps: MeteoraOpenDeps, position: stri
   const latest = await deps.connection.getLatestBlockhash("confirmed");
   const claimOnly = [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...creates, claim];
   assertMeteoraFeeRule(claimOnly, deps.feeConfig());
-  const probe = await simulate(deps.connection, compileV0(tokens.wallet, latest.blockhash, claimOnly), [tokens.ataA, tokens.ataB], tokens.slot, "fee claim");
-  const claimedX = simulatedAmount(accountData(probe.accounts?.[0]), tokens.ataA, pool.tokenProgramX) - tokens.balanceX;
-  const claimedY = simulatedAmount(accountData(probe.accounts?.[1]), tokens.ataB, pool.tokenProgramY) - tokens.balanceY;
+  const { a: claimedX, b: claimedY } = await simulateClaimedFees({
+    connection: deps.connection, wallet: tokens.wallet, blockhash: latest.blockhash, instructions: claimOnly, slot: tokens.slot,
+    a: { address: tokens.ataA, program: pool.tokenProgramX, balance: tokens.balanceX }, b: { address: tokens.ataB, program: pool.tokenProgramY, balance: tokens.balanceY },
+  });
   const createdTokenAccounts = created;
   if (claimedX <= 0n && claimedY <= 0n) throw new DexError("INVALID_REQUEST", "This position has no unclaimed fees yet, so there is nothing to compound.");
 
