@@ -132,6 +132,18 @@ describe("landing page copy and routes", () => {
       "src/components/raydium-open/raydium-open-tx-status.tsx",
       "src/components/plan/hodl-vs-pool.tsx",
       "src/components/unified-pools/share-calc-dialog.tsx",
+      // The Calculate dialog's state hook and views, split out of share-calc-dialog.tsx.
+      "src/components/unified-pools/share-calc/share-calc-model.ts",
+      "src/components/unified-pools/share-calc/share-calc-style.ts",
+      "src/components/unified-pools/share-calc/share-calc-info-row.tsx",
+      "src/components/unified-pools/share-calc/share-calc-open-cta.tsx",
+      "src/components/unified-pools/share-calc/use-share-calc.ts",
+      "src/components/unified-pools/share-calc/share-calc-amount-card.tsx",
+      "src/components/unified-pools/share-calc/share-calc-result-card.tsx",
+      "src/components/unified-pools/share-calc/share-calc-assumptions.tsx",
+      "src/components/unified-pools/share-calc/share-calc-side-panel.tsx",
+      "src/components/unified-pools/share-calc/share-calc-projection-card.tsx",
+      "src/components/unified-pools/share-calc/share-calc-main-column.tsx",
       "src/lib/lp-plan-notice.ts",
       "src/lib/calc-copy.ts",
     ];
@@ -151,6 +163,13 @@ describe("landing page copy and routes", () => {
       "src/components/plan/comparison-chart/comparison-chart-model.ts",
       "src/components/plan/comparison-chart/unit-toggle.tsx",
       "src/components/plan/outcome-panel.tsx",
+      // The outcome panel's views, split out of outcome-panel.tsx.
+      "src/components/plan/outcome-panel/outcome-panel-model.ts",
+      "src/components/plan/outcome-panel/outcome-row.tsx",
+      "src/components/plan/outcome-panel/outcome-empty.tsx",
+      "src/components/plan/outcome-panel/outcome-rows.tsx",
+      "src/components/plan/outcome-panel/outcome-footer.tsx",
+      "src/components/plan/outcome-panel/outcome-ready.tsx",
       "src/components/plan/plan-app.tsx",
       // The plan page's state hook and views, split out of plan-app.tsx.
       "src/components/plan/plan-app/plan-app-model.ts",
@@ -160,6 +179,18 @@ describe("landing page copy and routes", () => {
       "src/components/plan/hodl-vs-pool.tsx",
       "src/components/plan/format.ts",
       "src/components/unified-pools/share-calc-dialog.tsx",
+      // The Calculate dialog's state hook and views, split out of share-calc-dialog.tsx.
+      "src/components/unified-pools/share-calc/share-calc-model.ts",
+      "src/components/unified-pools/share-calc/share-calc-style.ts",
+      "src/components/unified-pools/share-calc/share-calc-info-row.tsx",
+      "src/components/unified-pools/share-calc/share-calc-open-cta.tsx",
+      "src/components/unified-pools/share-calc/use-share-calc.ts",
+      "src/components/unified-pools/share-calc/share-calc-amount-card.tsx",
+      "src/components/unified-pools/share-calc/share-calc-result-card.tsx",
+      "src/components/unified-pools/share-calc/share-calc-assumptions.tsx",
+      "src/components/unified-pools/share-calc/share-calc-side-panel.tsx",
+      "src/components/unified-pools/share-calc/share-calc-projection-card.tsx",
+      "src/components/unified-pools/share-calc/share-calc-main-column.tsx",
       "src/components/unified-pools/pool-card.tsx",
       "src/components/public-pool-page.tsx",
       "src/lib/unified-pools/calculate-label.ts",
@@ -196,7 +227,7 @@ describe("landing page copy and routes", () => {
     }
     expect(copyOf("src/components/homepage-fee-estimator.tsx")).toContain("copy.estimator.feeAprLabel(copy.estimator.windowAvg(best))");
     expect(copyOf("src/components/plan/pool-plan-basis.ts")).toContain("`Est. fee APR · ${aprWindowAvgLabel(window)}`");
-    expect(copyOf("src/components/unified-pools/share-calc-dialog.tsx")).toContain("label={copy.aprLabel(best)}");
+    expect(copyOf("src/components/unified-pools/share-calc/share-calc-assumptions.tsx")).toContain("label={copy.aprLabel(best)}");
     expect(copyOf("src/lib/calc-copy.ts")).toContain("aprLabel: planAprLabel,");
     expect(copyOf("src/app/[locale]/page.tsx")).not.toMatch(/\bAPR\b/);
     expect(table).not.toMatch(/apr24h|hideApr24h|APR · 24h/i); // one APR site-wide: the 7-day estimate
