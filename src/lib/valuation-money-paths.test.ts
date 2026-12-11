@@ -16,7 +16,7 @@ const PAIR_GUARD = path.join(root, "packages/engine/src/valuation/pair-pricing.t
 const MONEY_PATH_ENTRIES = [
   "packages/engine/src/withdraw/build.ts",
   "packages/engine/src/withdraw/quote.ts",
-  "packages/engine/src/selected-state.ts",
+  "packages/engine/src/protocols/raydium/flows/selected-state.ts",
   "src/lib/dex/meteora-dlmm/minimum.server.ts",
 ].map((file) => path.join(root, file));
 

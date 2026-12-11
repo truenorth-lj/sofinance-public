@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LEGACY_PLAN_TERMS, planPoolTerms } from "@/lib/lp-plan-pool-terms";
-import { buildAndSimulateOpenPosition } from "@sofinance/engine/open-atomic";
+import { buildAndSimulateOpenPosition } from "@sofinance/engine/protocols/raydium/flows/open-atomic";
 import { getProtocolAdapter } from "@sofinance/engine/protocols/registry";
 import { uiFor } from "../ui";
 import { raydiumClmmDescriptor } from "./descriptor";

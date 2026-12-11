@@ -12,7 +12,7 @@ const root = path.resolve(import.meta.dirname, "../..");
 const engineRoot = path.join(root, "packages/engine");
 const engineExports = (JSON.parse(readFileSync(path.join(engineRoot, "package.json"), "utf8")) as { exports: Record<string, string> }).exports;
 
-const ENGINE_SPECIFIER = /["'](@sofinance\/engine(?:\/[^"'\s$]+)?)["']/g;
+const ENGINE_SPECIFIER = /["'](@sofinance\/engine(?:\/[^"'\s$]*[^"'\s$/])?)["']/g;
 const RELATIVE_ENGINE_IMPORT = /(?:\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|\bvi\.mock\s*\(\s*)["']([^"']*packages\/engine\/[^"']*)["']/g;
 const ENGINE_TEST_HELPER = /^@sofinance\/engine\/(?:.+\/)?(?:test-support|testing)\//;
 /** App-side test code: test files, fixtures and the shared test harnesses. */

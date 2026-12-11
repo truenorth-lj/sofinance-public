@@ -3,7 +3,7 @@ import "server-only";
 
 import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { PublicKey, type Connection, type ParsedAccountData, type ParsedTransactionWithMeta } from "@solana/web3.js";
-import { importVerifiedCompoundReceipt } from "@sofinance/engine/compound-recovery-import";
+import { importVerifiedCompoundReceipt } from "@sofinance/engine/protocols/raydium/flows/compound-recovery-import";
 import type { CompoundReceipt } from "@sofinance/engine/compound-attempt";
 import { compoundProtocolInstructions } from "@sofinance/engine/swap/receipt";
 

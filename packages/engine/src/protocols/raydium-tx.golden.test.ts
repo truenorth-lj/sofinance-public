@@ -13,7 +13,7 @@ type TableFixture = { tables: { key: string; length: number; entries: unknown[][
 
 /** The base64 packet a committed snapshot holds (same lookup as raydium.golden.test.ts). */
 function committedPacket(file: string, name: string): string {
-  const source = readFileSync(join(__dirname, "..", "__snapshots__", file), "utf8");
+  const source = readFileSync(join(__dirname, "raydium", "flows", "__snapshots__", file), "utf8");
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = source.match(new RegExp("exports\\[`" + escaped + " 1`\\] = `\"([A-Za-z0-9+/=]+)\"`;"));
   if (!match) throw new Error(`missing snapshot ${name} in ${file}`);

@@ -3,15 +3,15 @@ import { Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
 import nacl from "tweetnacl";
 vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ build: vi.fn(), secret: vi.fn() }));
-vi.mock("@sofinance/engine/open-atomic", async original => ({
-  ...await original<typeof import("@sofinance/engine/open-atomic")>(), buildAndSimulateOpenPosition: backend.build,
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-atomic", async original => ({
+  ...await original<typeof import("@sofinance/engine/protocols/raydium/flows/open-atomic")>(), buildAndSimulateOpenPosition: backend.build,
 }));
 vi.mock("@sofinance/engine/config/server-env", async original => ({
   ...await original<typeof import("@sofinance/engine/config/server-env")>(), getSigningSecret: backend.secret,
 }));
 import { buildTransaction, openSummaryFixture, SIGNING_SECRET, testKeypair, toBase64 } from "@/lib/test-support/send-fixtures";
 import * as tokens from "@/lib/pending-sign-token";
-import { parseClientNftMint } from "@sofinance/engine/open-atomic";
+import { parseClientNftMint } from "@sofinance/engine/protocols/raydium/flows/open-atomic";
 import { prepareOpenPosition, previewOnlyMintAddress } from "./tools";
 import { prepareOpenPositionSchema } from "./schemas";
 import { VALID_ARGS } from "./test-support/dispatch-fixtures";

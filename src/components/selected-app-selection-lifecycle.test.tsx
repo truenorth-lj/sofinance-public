@@ -8,7 +8,7 @@ import { openRowDetail, openRowTool } from "./test-support/portfolio-popups";
 import { WalletConnectionContext, type WalletConnection } from "./wallet-connection";
 import fixture from "./__fixtures__/position-performance-sample.json";
 import { USDC_MINT } from "@sofinance/engine/ids";
-import type { SelectedPositionState } from "@sofinance/engine/selected-state";
+import type { SelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 
 vi.mock("./use-sol-usdc-price", () => ({ useSolUsdcPrices: () => ({ rate: null, usdcUsd: null }) }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app" }));

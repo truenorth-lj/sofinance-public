@@ -5,7 +5,7 @@ import { Connection, Keypair, PublicKey, SystemProgram, TransactionInstruction, 
 import { expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { JUPITER_PROGRAM_ID } from "@sofinance/engine/swap/instructions";
-import { simulateAndVerifyCompound } from "@sofinance/engine/compound-simulation";
+import { simulateAndVerifyCompound } from "@sofinance/engine/protocols/raydium/flows/compound-simulation";
 import type { CompoundAccount, CompoundPositionState, CompoundPriorSource } from "@sofinance/engine/compound-types";
 
 const key = () => Keypair.generate().publicKey.toBase58();

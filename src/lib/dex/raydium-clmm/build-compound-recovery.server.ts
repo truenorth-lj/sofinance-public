@@ -2,7 +2,7 @@ import "@/lib/engine-host";
 import "server-only";
 import { PublicKey } from "@solana/web3.js";
 import { rpcConnection } from "@sofinance/engine/rpc";
-import { buildAndSimulateCompoundRecovery } from "@sofinance/engine/compound-recovery";
+import { buildAndSimulateCompoundRecovery } from "@sofinance/engine/protocols/raydium/flows/compound-recovery";
 import type { BuildCompoundRecovery } from "../compound-prepare";
 
 async function sourcesAlreadyClosed(wallet: string, descriptors: unknown, error: unknown) {

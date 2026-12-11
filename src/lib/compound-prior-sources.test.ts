@@ -6,8 +6,8 @@ import { AccountLayout, MintLayout, TOKEN_PROGRAM_ID, decodeCloseAccountInstruct
 import { Keypair, PublicKey, SystemProgram, type AccountInfo, type Connection, type ParsedTransactionWithMeta } from "@solana/web3.js";
 import type { CompoundAccount, CompoundPositionState } from "@sofinance/engine/compound-types";
 vi.mock("server-only", () => ({}));
-import { readCompoundPriorSources } from "@sofinance/engine/compound-prior-sources";
-import { importCompoundReceipt, importVerifiedCompoundReceipt } from "@sofinance/engine/compound-recovery-import";
+import { readCompoundPriorSources } from "@sofinance/engine/protocols/raydium/flows/compound-prior-sources";
+import { importCompoundReceipt, importVerifiedCompoundReceipt } from "@sofinance/engine/protocols/raydium/flows/compound-recovery-import";
 
 const rent = 2_039_280;
 const signature = bs58.encode(new Uint8Array(64).fill(3));

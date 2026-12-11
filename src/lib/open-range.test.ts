@@ -3,7 +3,7 @@ import { TickUtil } from "@raydium-io/raydium-sdk-v2";
 import { uiPriceBPerAFromTick } from "@sofinance/engine/position-performance-math";
 import {
   alignTickDown, alignTickUp, rangeInputFromFields, resolveOpenRange, ticksFromUiPriceBand,
-} from "@sofinance/engine/open-range";
+} from "@sofinance/engine/protocols/raydium/flows/open-range";
 import type { OpenRangeInput } from "@sofinance/engine/open-range-input";
 import { sameAssetRangeFor, type SameAssetPairContext } from "./range-apr/same-asset-presets";
 

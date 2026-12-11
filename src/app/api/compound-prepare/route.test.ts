@@ -13,7 +13,7 @@ vi.mock("@/lib/dex", async (original) => ({
 
 import { parseCompoundSelection } from "@/lib/compound-api";
 import { prepareCompound } from "@/lib/dex";
-import { CompoundSwapGuardError, validateCompoundSwapInstruction, type CompoundSwap, type CompoundSwapShape } from "@sofinance/engine/compound-swap";
+import { CompoundSwapGuardError, validateCompoundSwapInstruction, type CompoundSwap, type CompoundSwapShape } from "@sofinance/engine/protocols/raydium/flows/compound-swap";
 import type { CompoundAccount, CompoundPositionState } from "@sofinance/engine/compound-types";
 import { POST } from "./route";
 

@@ -1,7 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import * as compoundSwap from "../compound-swap";
+import * as compoundSwap from "../protocols/raydium/flows/compound-swap";
 import { buildCompoundSwapPlan } from "./compound";
 import type { CompoundAccount, CompoundPositionState } from "../compound-types";
 

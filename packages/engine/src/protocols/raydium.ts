@@ -1,13 +1,13 @@
 import { CLMM_PROGRAM_ID } from "@raydium-io/raydium-sdk-v2";
-import { buildAndSimulateCompound, compileCompoundTransaction } from "../compound-atomic";
-import { buildPositionExitInstructions } from "../lp-exit-instructions";
-import { buildAndSimulateOpenPosition } from "../open-atomic";
-import { getOpenPositionQuoteBundle } from "../open-quote";
-import { estimateOpenPositionRent } from "../open-rent";
-import { readOpenPoolState } from "../open-state";
-import { readSelectedPositionState } from "../selected-state";
+import { buildAndSimulateCompound, compileCompoundTransaction } from "./raydium/flows/compound-atomic";
+import { buildPositionExitInstructions } from "./raydium/flows/lp-exit-instructions";
+import { buildAndSimulateOpenPosition } from "./raydium/flows/open-atomic";
+import { getOpenPositionQuoteBundle } from "./raydium/flows/open-quote";
+import { estimateOpenPositionRent } from "./raydium/flows/open-rent";
+import { readOpenPoolState } from "./raydium/flows/open-state";
+import { readSelectedPositionState } from "./raydium/flows/selected-state";
 import { compoundProtocolInstructions } from "../swap/receipt";
-import { discoverWallet } from "../wallet-discovery";
+import { discoverWallet } from "./raydium/flows/wallet-discovery";
 import { readRaydiumPositionAccounts, readRaydiumUncollectedFees } from "./raydium/position-snapshot";
 import type { ClmmProtocolAdapter } from "./types";
 

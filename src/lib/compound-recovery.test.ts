@@ -4,7 +4,7 @@ import { Keypair, PublicKey, SystemProgram, TransactionMessage, VersionedTransac
 import type { CompoundAccount } from "@sofinance/engine/compound-types";
 import type { CompoundRecoverySummary } from "@sofinance/engine/compound-recovery-types";
 vi.mock("server-only", () => ({}));
-import { readRecoveryAccounts, simulateAndVerifyRecovery } from "@sofinance/engine/compound-recovery";
+import { readRecoveryAccounts, simulateAndVerifyRecovery } from "@sofinance/engine/protocols/raydium/flows/compound-recovery";
 
 const rent = 2_039_280;
 function tokenInfo(owner: PublicKey, amount: bigint): AccountInfo<Buffer> {

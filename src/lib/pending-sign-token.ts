@@ -5,8 +5,8 @@ import { promisify } from "util";
 const deflateAsync = promisify(deflate);
 const inflateAsync = promisify(inflate);
 
-import type { OpenPositionSelection } from "@sofinance/engine/open-state";
-import type { OpenRangeInput } from "@sofinance/engine/open-range";
+import type { OpenPositionSelection } from "@sofinance/engine/protocols/raydium/flows/open-state";
+import type { OpenRangeInput } from "@sofinance/engine/protocols/raydium/flows/open-range";
 
 export type PendingSignKind = "add-liquidity" | "compound" | "open-position" | "withdraw";
 

@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: vi.fn() }));
-vi.mock("@sofinance/engine/compound-state", () => ({ readCompoundPositionState: vi.fn() }));
-vi.mock("@sofinance/engine/compound-simulation", () => ({ simulateAndVerifyCompound: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-state", () => ({ readCompoundPositionState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-simulation", () => ({ simulateAndVerifyCompound: vi.fn() }));
 
 import { SendTransactionError, type VersionedTransaction } from "@solana/web3.js";
-import { readCompoundPositionState } from "@sofinance/engine/compound-state";
-import { simulateAndVerifyCompound } from "@sofinance/engine/compound-simulation";
+import { readCompoundPositionState } from "@sofinance/engine/protocols/raydium/flows/compound-state";
+import { simulateAndVerifyCompound } from "@sofinance/engine/protocols/raydium/flows/compound-simulation";
 import type { CompoundSummary } from "@sofinance/engine/compound-types";
 import { CompoundSendError, reverifySignedCompound, sendSignedCompoundTransaction } from "./compound-send";
 import { resolveCompoundBroadcastFailure } from "./public-error";

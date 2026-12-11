@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from "vitest";
 import { VersionedTransaction } from "@solana/web3.js";
-import type { OpenRangeInput } from "@sofinance/engine/open-range";
-import type { OpenPositionSelection } from "@sofinance/engine/open-state";
+import type { OpenRangeInput } from "@sofinance/engine/protocols/raydium/flows/open-range";
+import type { OpenPositionSelection } from "@sofinance/engine/protocols/raydium/flows/open-state";
 import type { OpenPositionSummary, OpenPositionQuote } from "@sofinance/engine/open-types";
 import type { SolSwapStepSummary } from "@sofinance/engine/sol-swap-types";
 import { OPEN_FEE_ESTIMATE_MESSAGE } from "@sofinance/engine/rpc/fee-estimate";

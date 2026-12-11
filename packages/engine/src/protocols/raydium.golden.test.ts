@@ -14,9 +14,9 @@ import compoundFixture from "../fixtures/compound-size-route.json";
 vi.mock("server-only", () => ({}));
 // Same hermetic seams as open-atomic.test.ts, so the open golden below replays its captured route.
 vi.mock("../rpc", async (importOriginal) => ({ ...await importOriginal<typeof import("../rpc")>(), rpcConnection: vi.fn() }));
-vi.mock("../open-state", () => ({ readOpenPoolState: vi.fn() }));
-vi.mock("../open-quote", () => ({ getOpenPositionQuoteBundle: vi.fn() }));
-vi.mock("../open-simulation", () => ({ simulateAndVerifyOpenTransaction: vi.fn() }));
+vi.mock("./raydium/flows/open-state", () => ({ readOpenPoolState: vi.fn() }));
+vi.mock("./raydium/flows/open-quote", () => ({ getOpenPositionQuoteBundle: vi.fn() }));
+vi.mock("./raydium/flows/open-simulation", () => ({ simulateAndVerifyOpenTransaction: vi.fn() }));
 vi.mock("../open-transaction", async importOriginal => ({ ...await importOriginal<object>(), openLookupTableReader: vi.fn() }));
 vi.mock("@raydium-io/raydium-sdk-v2", async importOriginal => ({ ...await importOriginal<object>(),
   Raydium: { load: vi.fn() }, ClmmInstrument: { ...(await importOriginal<{ ClmmInstrument: object }>()).ClmmInstrument, openPositionFromLiquidityInstructions: vi.fn() },
@@ -24,19 +24,19 @@ vi.mock("@raydium-io/raydium-sdk-v2", async importOriginal => ({ ...await import
 
 import { CLMM_PROGRAM_ID, ClmmInstrument, Raydium } from "@raydium-io/raydium-sdk-v2";
 import { rpcConnection } from "../rpc";
-import { readOpenPoolState } from "../open-state";
-import { getOpenPositionQuoteBundle } from "../open-quote";
-import { simulateAndVerifyOpenTransaction } from "../open-simulation";
+import { readOpenPoolState } from "./raydium/flows/open-state";
+import { getOpenPositionQuoteBundle } from "./raydium/flows/open-quote";
+import { simulateAndVerifyOpenTransaction } from "./raydium/flows/open-simulation";
 import { openLookupTableReader } from "../open-transaction";
-import * as openAtomic from "../open-atomic";
-import * as openQuote from "../open-quote";
-import * as openRent from "../open-rent";
-import * as openState from "../open-state";
-import * as compoundAtomic from "../compound-atomic";
-import * as lpExit from "../lp-exit-instructions";
-import * as selectedState from "../selected-state";
+import * as openAtomic from "./raydium/flows/open-atomic";
+import * as openQuote from "./raydium/flows/open-quote";
+import * as openRent from "./raydium/flows/open-rent";
+import * as openState from "./raydium/flows/open-state";
+import * as compoundAtomic from "./raydium/flows/compound-atomic";
+import * as lpExit from "./raydium/flows/lp-exit-instructions";
+import * as selectedState from "./raydium/flows/selected-state";
 import * as receipt from "../swap/receipt";
-import * as walletDiscovery from "../wallet-discovery";
+import * as walletDiscovery from "./raydium/flows/wallet-discovery";
 import { DEFAULT_SWAP_FEE_BPS, computeSwapFee, netSwapInput, readSwapFeeConfig, swapFeeTransferInstructions } from "../swap/fee";
 import { readRaydiumPositionAccounts, readRaydiumUncollectedFees } from "./raydium/position-snapshot";
 import { raydiumClmmAdapter } from "./raydium";
@@ -44,7 +44,7 @@ import { getProtocolAdapter, isProtocolId, parseProtocolId, protocolForProgramId
 import { DEFAULT_PROTOCOL, PROTOCOL_IDS } from "./types";
 
 const snapshotEntry = (file: string, name: string) => {
-  const source = readFileSync(join(__dirname, "..", "__snapshots__", file), "utf8");
+  const source = readFileSync(join(__dirname, "raydium", "flows", "__snapshots__", file), "utf8");
   const match = source.match(new RegExp("exports\\[`" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " 1`\\] = `\"([A-Za-z0-9+/=]+)\"`;"));
   if (!match) throw new Error(`missing snapshot ${name} in ${file}`);
   return match[1]!;

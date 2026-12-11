@@ -11,13 +11,13 @@ import { resetMcpRateLimit } from "@/lib/mcp-rate-limit";
 const backend = vi.hoisted(() => ({ discover: vi.fn(), selectedQuote: vi.fn(), selectedBuild: vi.fn(), compound: vi.fn(),
   openQuote: vi.fn(), openBuild: vi.fn(), withdraw: vi.fn(), pairs: vi.fn(), performance: vi.fn(), range: vi.fn(), rpc: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("@sofinance/engine/wallet-discovery", () => ({ discoverWallet: backend.discover }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/wallet-discovery", () => ({ discoverWallet: backend.discover }));
 vi.mock("@/lib/selected-quote", () => ({ searchSelectedQuoteBundle: backend.selectedQuote }));
 vi.mock("@/lib/selected-atomic", () => ({ buildAndSimulateSelectedZap: backend.selectedBuild }));
-vi.mock("@sofinance/engine/compound-atomic", () => ({ buildAndSimulateCompound: backend.compound }));
-vi.mock("@sofinance/engine/open-quote", () => ({ getOpenPositionQuoteBundle: backend.openQuote }));
-vi.mock("@sofinance/engine/open-atomic", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@sofinance/engine/open-atomic")>()),
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-atomic", () => ({ buildAndSimulateCompound: backend.compound }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-quote", () => ({ getOpenPositionQuoteBundle: backend.openQuote }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-atomic", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@sofinance/engine/protocols/raydium/flows/open-atomic")>()),
   buildAndSimulateOpenPosition: backend.openBuild,
 }));
 vi.mock("@sofinance/engine/withdraw/build", () => ({ buildWithdraw: backend.withdraw }));

@@ -6,7 +6,7 @@ import { formatAmount } from "@sofinance/engine/amount";
 import { knownTokenSymbol, NOT_ENOUGH_SOL_FOR_FEES_MESSAGE, notEnoughBalanceMessage } from "@sofinance/engine/balance-message";
 import { DEFAULT_ADD_TOLERANCE_BPS, DEFAULT_RESALE_FLOOR_BPS, NATIVE_SOL_MINT } from "@sofinance/engine/ids";
 import { isJupiterUpstreamError, asJupiterUserError } from "@sofinance/engine/jupiter";
-import { readSelectedPositionState, type PositionSelection } from "@sofinance/engine/selected-state";
+import { readSelectedPositionState, type PositionSelection } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import { readSwapFeeConfig } from "@sofinance/engine/swap/fee";
 import type { PositionKey } from "@/lib/unified-positions/model";
 import type { DexDepositInput, StepContext, StepResult } from "../adapter";

@@ -12,7 +12,7 @@ import nacl from "tweetnacl";
 vi.mock("server-only", () => ({}));
 
 // Mock modules before importing tools
-vi.mock("@sofinance/engine/wallet-discovery", () => ({
+vi.mock("@sofinance/engine/protocols/raydium/flows/wallet-discovery", () => ({
   discoverWallet: vi.fn(),
 }));
 
@@ -24,7 +24,7 @@ vi.mock("../lib/selected-atomic", () => ({
   buildAndSimulateSelectedZap: vi.fn(),
 }));
 
-vi.mock("@sofinance/engine/compound-atomic", () => ({
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-atomic", () => ({
   buildAndSimulateCompound: vi.fn(),
 }));
 
@@ -38,11 +38,11 @@ vi.mock("../lib/compound-permit", () => ({
   verifyCompoundPermit: vi.fn(() => true),
 }));
 
-vi.mock("@sofinance/engine/open-quote", () => ({
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-quote", () => ({
   getOpenPositionQuoteBundle: vi.fn(),
 }));
 
-vi.mock("@sofinance/engine/open-atomic", () => ({
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-atomic", () => ({
   buildAndSimulateOpenPosition: vi.fn(),
 }));
 
@@ -91,15 +91,15 @@ import {
   listRwaPairs,
   getPositionRangeStatus,
 } from "./tools";
-import { discoverWallet } from "@sofinance/engine/wallet-discovery";
+import { discoverWallet } from "@sofinance/engine/protocols/raydium/flows/wallet-discovery";
 import { issueSelectedPermit } from "../lib/selected-permit";
 import { issueCompoundPermit } from "../lib/compound-permit";
 import { issueOpenPositionPermit } from "../lib/open-permit";
 import { searchSelectedQuoteBundle } from "../lib/selected-quote";
 import { buildAndSimulateSelectedZap } from "../lib/selected-atomic";
-import { buildAndSimulateCompound } from "@sofinance/engine/compound-atomic";
-import { getOpenPositionQuoteBundle } from "@sofinance/engine/open-quote";
-import { buildAndSimulateOpenPosition } from "@sofinance/engine/open-atomic";
+import { buildAndSimulateCompound } from "@sofinance/engine/protocols/raydium/flows/compound-atomic";
+import { getOpenPositionQuoteBundle } from "@sofinance/engine/protocols/raydium/flows/open-quote";
+import { buildAndSimulateOpenPosition } from "@sofinance/engine/protocols/raydium/flows/open-atomic";
 import { Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { buildTransaction, testKeypair } from "@/lib/test-support/send-fixtures";
 import { discoverRwaPairs } from "../lib/rwa-pairs";

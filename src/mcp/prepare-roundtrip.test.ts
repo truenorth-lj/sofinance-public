@@ -12,18 +12,18 @@ vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ selected: vi.fn(), compound: vi.fn(), open: vi.fn(), withdraw: vi.fn(),
   selectedState: vi.fn(), compoundState: vi.fn(), openState: vi.fn(), selectedSim: vi.fn(), compoundSim: vi.fn(), openSim: vi.fn(), withdrawSim: vi.fn(), rpc: vi.fn(), send: vi.fn(), height: vi.fn(), status: vi.fn() }));
 vi.mock("@/lib/selected-atomic", () => ({ buildAndSimulateSelectedZap: backend.selected }));
-vi.mock("@sofinance/engine/compound-atomic", () => ({ buildAndSimulateCompound: backend.compound }));
-vi.mock("@sofinance/engine/open-atomic", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@sofinance/engine/open-atomic")>()),
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-atomic", () => ({ buildAndSimulateCompound: backend.compound }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-atomic", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@sofinance/engine/protocols/raydium/flows/open-atomic")>()),
   buildAndSimulateOpenPosition: backend.open,
 }));
 vi.mock("@sofinance/engine/withdraw/build", () => ({ buildWithdraw: backend.withdraw, simulateWithdraw: backend.withdrawSim }));
-vi.mock("@sofinance/engine/selected-state", () => ({ readSelectedPositionState: backend.selectedState }));
-vi.mock("@sofinance/engine/compound-state", () => ({ readCompoundPositionState: backend.compoundState }));
-vi.mock("@sofinance/engine/open-state", () => ({ readOpenPoolState: backend.openState }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/selected-state", () => ({ readSelectedPositionState: backend.selectedState }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-state", () => ({ readCompoundPositionState: backend.compoundState }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-state", () => ({ readOpenPoolState: backend.openState }));
 vi.mock("@/lib/selected-simulation", () => ({ simulateAndVerifySelectedTransaction: backend.selectedSim }));
-vi.mock("@sofinance/engine/compound-simulation", () => ({ simulateAndVerifyCompound: backend.compoundSim }));
-vi.mock("@sofinance/engine/open-simulation", () => ({ simulateAndVerifyOpenTransaction: backend.openSim }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-simulation", () => ({ simulateAndVerifyCompound: backend.compoundSim }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-simulation", () => ({ simulateAndVerifyOpenTransaction: backend.openSim }));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: backend.rpc }));
 import { POST as mcp } from "@/app/api/mcp/route";
 import { POST as verify } from "@/app/api/verify-sign-token/route";

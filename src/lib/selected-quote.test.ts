@@ -6,13 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TickUtil, SqrtPriceMath, LiquidityMathUtil } from "@raydium-io/raydium-sdk-v2";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@sofinance/engine/selected-state", () => ({ readSelectedPositionState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/selected-state", () => ({ readSelectedPositionState: vi.fn() }));
 vi.mock("@sofinance/engine/swap/jupiter", async (importOriginal) => ({
   ...await importOriginal<typeof import("@sofinance/engine/swap/jupiter")>(),
   buildRoute: vi.fn(), quoteRoute: vi.fn(),
 }));
 
-import { readSelectedPositionState, type SelectedPositionState } from "@sofinance/engine/selected-state";
+import { readSelectedPositionState, type SelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import { buildRoute, quoteRoute } from "@sofinance/engine/swap/jupiter";
 import { JupiterNoRouteError } from "@sofinance/engine/swap/jupiter";
 import { JupiterHttpError } from "@sofinance/engine/jupiter/errors";

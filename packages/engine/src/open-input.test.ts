@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "./ids";
 import { openPositionInputAllowed } from "./open-input";
-import { assertOpenInputAsset } from "./open-state";
+import { assertOpenInputAsset } from "./protocols/raydium/flows/open-state";
 
 const mintA = "mintA111111111111111111111111111111111111111";
 const mintB = "mintB111111111111111111111111111111111111111";

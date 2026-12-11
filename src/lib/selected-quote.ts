@@ -15,14 +15,14 @@ import type { JupiterRouteConstraints } from "@sofinance/engine/jupiter-route-re
 import { jupiterRelayHint, setJupiterRelayHint, type JupiterRetryBudget } from "@sofinance/engine/jupiter/client";
 import { isJupiterNoRouteError } from "@sofinance/engine/swap/jupiter";
 import { raydiumAddReadOptions } from "@/lib/dex/raydium-clmm/input-policy";
-import { readSelectedPositionState, type PositionSelection, type SelectedPositionState } from "@sofinance/engine/selected-state";
+import { readSelectedPositionState, type PositionSelection, type SelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import { selectedNoRouteError } from "./selected-no-route";
 import { AmountTooSmallError, formatAmountTooSmallMessage, formatSmallLegMovesPriceMessage, isJupiterAmountTooSmallHttp,
   minJupiterSwapAmount, SmallLegMovesPriceError } from "./selected-amount-error";
 import { balanceSymbolInSentence, tokenSymbol } from "./position-label";
 import { withSelectedRouteRetries } from "./selected-route-retry";
-import { CROSS_LIQUIDITY_BAND_MESSAGE, CROSS_POSITION_RANGE_MESSAGE } from "@sofinance/engine/liquidity-band";
-import { projectTargetPoolSqrt } from "@sofinance/engine/target-pool-projection";
+import { CROSS_LIQUIDITY_BAND_MESSAGE, CROSS_POSITION_RANGE_MESSAGE } from "@sofinance/engine/protocols/raydium/flows/liquidity-band";
+import { projectTargetPoolSqrt } from "@sofinance/engine/protocols/raydium/flows/target-pool-projection";
 
 const MIN_JUPITER_SWAP = minJupiterSwapAmount(SLIPPAGE_BPS);
 /**

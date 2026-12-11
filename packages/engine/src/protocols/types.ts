@@ -1,14 +1,14 @@
 import type { Connection, PublicKey } from "@solana/web3.js";
-import type { buildAndSimulateCompound, compileCompoundTransaction } from "../compound-atomic";
-import type { buildPositionExitInstructions } from "../lp-exit-instructions";
-import type { buildAndSimulateOpenPosition } from "../open-atomic";
-import type { getOpenPositionQuoteBundle } from "../open-quote";
-import type { estimateOpenPositionRent } from "../open-rent";
-import type { readOpenPoolState } from "../open-state";
-import type { readSelectedPositionState } from "../selected-state";
+import type { buildAndSimulateCompound, compileCompoundTransaction } from "./raydium/flows/compound-atomic";
+import type { buildPositionExitInstructions } from "./raydium/flows/lp-exit-instructions";
+import type { buildAndSimulateOpenPosition } from "./raydium/flows/open-atomic";
+import type { getOpenPositionQuoteBundle } from "./raydium/flows/open-quote";
+import type { estimateOpenPositionRent } from "./raydium/flows/open-rent";
+import type { readOpenPoolState } from "./raydium/flows/open-state";
+import type { readSelectedPositionState } from "./raydium/flows/selected-state";
 import type { compoundProtocolInstructions } from "../swap/receipt";
 import type { MultiplierHint } from "../valuation/types";
-import type { discoverWallet } from "../wallet-discovery";
+import type { discoverWallet } from "./raydium/flows/wallet-discovery";
 
 /**
  * Concentrated-liquidity protocols the engine can build for. Only Raydium CLMM

@@ -13,14 +13,12 @@ const dexRegistryOnlyFiles = ["src/app/**/*.{ts,tsx}", "src/server/**/*.{ts,tsx}
 const componentFiles = ["src/components/**/*.{ts,tsx}"];
 const dexSdkGroup = ["@raydium-io/*", "@meteora-ag/*", "@orca-so/*", "@uniswap/*"];
 // Packages and engine modules that are one DEX's code. First-party venue code needs no entry here: it lives in
-// src/lib/dex/<id>/, which the "@/lib/dex/*/**" pattern below already restricts. The AST guard
-// (src/lib/architecture-dex-boundaries.test.ts) additionally auto-classifies any lib/engine module with a runtime DEX SDK or
-// protocols/<dex>/ import and follows export-from chains; ESLint cannot, so keep the engine names in sync with it.
+// src/lib/dex/<id>/, which the "@/lib/dex/*/**" pattern below already restricts, and every engine DEX module lives under
+// protocols/<dex>/. The AST guard (src/lib/architecture-dex-boundaries.test.ts) additionally auto-classifies any lib/engine
+// module with a runtime DEX SDK or protocols/<dex>/ import and follows export-from chains; ESLint cannot.
 const dexModuleGroup = [
   ...dexSdkGroup,
-  "@sofinance/engine/protocols/**", "@sofinance/engine/open-atomic", "@sofinance/engine/compound-atomic", "@sofinance/engine/compound-state",
-  "@sofinance/engine/compound-recovery-import", "@sofinance/engine/open-state", "@sofinance/engine/open-quote", "@sofinance/engine/open-range",
-  "@sofinance/engine/selected-state", "@sofinance/engine/lp-exit-data", "@sofinance/engine/wallet-discovery",
+  "@sofinance/engine/protocols/**",
 ];
 const dexMessage = "Reach DEXes through the @/lib/dex registry (descriptors, capabilities, adapters), not a DEX module or SDK. See src/lib/architecture-dex-boundaries.test.ts.";
 const dexImportPattern = {

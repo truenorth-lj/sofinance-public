@@ -5,7 +5,7 @@ import { readRaydiumAddState } from "./read-add-state.server";
 vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ quote: vi.fn(), state: vi.fn(), readConnection: {} }));
 vi.mock("@/lib/selected-quote", () => ({ searchSelectedQuoteBundle: backend.quote }));
-vi.mock("@sofinance/engine/selected-state", () => ({ readSelectedPositionState: backend.state }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/selected-state", () => ({ readSelectedPositionState: backend.state }));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcReadConnection: () => backend.readConnection }));
 vi.mock("@sofinance/engine/config/server-env", async original => ({
   ...await original<typeof import("@sofinance/engine/config/server-env")>(),

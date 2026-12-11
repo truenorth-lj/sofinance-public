@@ -1,6 +1,6 @@
 import "@/lib/engine-host";
 import "server-only";
-import { readSelectedPositionState } from "@sofinance/engine/selected-state";
+import { readSelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import { simulateAndVerifySelectedTransaction } from "@/lib/selected-simulation";
 import { APP_SELECTED_SUBMIT, type ValidateSignedAdd } from "../add-submit";
 import { raydiumAddReadOptions } from "./input-policy";

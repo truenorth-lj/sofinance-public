@@ -8,7 +8,7 @@ import { CLMM_PROGRAM_ID, ClmmInstrument, getPdaExBitmapAccount, getPdaProtocolP
 
 vi.mock("server-only", () => ({}));
 
-import * as lpExit from "../lp-exit-instructions";
+import * as lpExit from "./raydium/flows/lp-exit-instructions";
 import { goldenDocument, renderInstructionsGolden } from "../test-support/tx-golden";
 import { getProtocolAdapter } from "./registry";
 

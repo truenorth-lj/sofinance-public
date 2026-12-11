@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@sofinance/engine/open-quote", () => ({ getOpenPositionQuoteBundle: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/open-quote", () => ({ getOpenPositionQuoteBundle: vi.fn() }));
 vi.mock("@/lib/open-pool-snapshot", () => ({ cachedOpenPoolState: vi.fn() }));
 
 import { JUPITER_MAX_ACCOUNTS } from "@sofinance/engine/jupiter-route-retry";
-import { getOpenPositionQuoteBundle } from "@sofinance/engine/open-quote";
+import { getOpenPositionQuoteBundle } from "@sofinance/engine/protocols/raydium/flows/open-quote";
 import { cachedOpenPoolState } from "@/lib/open-pool-snapshot";
 import { POST } from "./route";
 

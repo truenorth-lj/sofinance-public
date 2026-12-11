@@ -1,5 +1,5 @@
 import type { PositionSelection } from "@sofinance/engine/selected-types";
-import type { SelectedStateReadOptions } from "@sofinance/engine/selected-state";
+import type { SelectedStateReadOptions } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import { depositInputTokens } from "../add-ui";
 import { DexError } from "../errors";
 import { raydiumClmmDescriptor } from "./descriptor";

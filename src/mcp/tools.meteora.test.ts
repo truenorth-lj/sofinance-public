@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@sofinance/engine/wallet-discovery", () => ({ discoverWallet: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/wallet-discovery", () => ({ discoverWallet: vi.fn() }));
 vi.mock("../lib/position-performance", () => ({ getPositionPerformance: vi.fn() }));
 vi.mock("../lib/position-range-onchain", () => ({ readPositionRangeFacts: vi.fn() }));
 // Byreal's MCP reads are covered in byreal-clmm/position-reads.server.test.ts; here it finds nothing.
@@ -26,7 +26,7 @@ vi.mock("../lib/dex/meteora-dlmm/positions", () => ({
   positionAccountLooksLikeMeteora: vi.fn(async (id: string) => id === "pos"),
 }));
 
-const { discoverWallet } = await import("@sofinance/engine/wallet-discovery");
+const { discoverWallet } = await import("@sofinance/engine/protocols/raydium/flows/wallet-discovery");
 const { readPositionRangeFacts } = await import("../lib/position-range-onchain");
 const { getPositionPerformance: readRaydiumPerformance } = await import("../lib/position-performance");
 const orca = await import("../lib/dex/orca-whirlpool/positions");

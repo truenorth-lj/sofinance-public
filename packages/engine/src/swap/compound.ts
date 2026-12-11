@@ -3,7 +3,7 @@ import { ClmmConfigLayout, ClmmInstrument, getPdaTickArrayAddress, PoolUtils, sw
 import { Connection, PublicKey } from "@solana/web3.js";
 import { readRecentBlockTime } from "../block-time";
 import { SLIPPAGE_BPS } from "../ids";
-import { decodeOnChainPoolObservation, optimizeCompoundSwap, validateCompoundSwapInstruction, type CompoundSwap, type CompoundSwapQuote } from "../compound-swap";
+import { decodeOnChainPoolObservation, optimizeCompoundSwap, validateCompoundSwapInstruction, type CompoundSwap, type CompoundSwapQuote } from "../protocols/raydium/flows/compound-swap";
 import type { CompoundAccount, CompoundPositionState } from "../compound-types";
 import { netSwapInput, readSwapFeeConfig } from "./fee";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TickUtil } from "@raydium-io/raydium-sdk-v2";
-import { resolveOpenRange } from "@sofinance/engine/open-range";
+import { resolveOpenRange } from "@sofinance/engine/protocols/raydium/flows/open-range";
 import { uiPriceBPerAFromTick } from "@sofinance/engine/position-performance-math";
 import { exactTickFromUiPrice } from "@sofinance/engine/range-apr/tick-math";
 import { openRangeCenterPrice, unitBand, unitCenterWithCurrentFallback, tickRangeContainsCurrent } from "./open-range-center";

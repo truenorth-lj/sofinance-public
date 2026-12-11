@@ -5,14 +5,14 @@ import { TOKEN_PROGRAM_ID, createCloseAccountInstruction, getAssociatedTokenAddr
 
 vi.mock("server-only", () => ({}));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: vi.fn() }));
-vi.mock("@sofinance/engine/compound-recovery", () => ({ simulateAndVerifyRecovery: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/compound-recovery", () => ({ simulateAndVerifyRecovery: vi.fn() }));
 vi.mock("@/lib/compound-cleanup-batch", async original => ({
   ...await original<typeof import("@/lib/compound-cleanup-batch")>(), simulateAndVerifyCleanupBatch: vi.fn(),
 }));
 
 import { rpcConnection } from "@sofinance/engine/rpc";
 import { createResilientConnection } from "@sofinance/engine/rpc/connection";
-import { simulateAndVerifyRecovery } from "@sofinance/engine/compound-recovery";
+import { simulateAndVerifyRecovery } from "@sofinance/engine/protocols/raydium/flows/compound-recovery";
 import type { CompoundRecoverySummary } from "@sofinance/engine/compound-recovery-types";
 import { issueCompoundPermit } from "./compound-permit";
 import { issueCleanupBatchPermit, simulateAndVerifyCleanupBatch } from "./compound-cleanup-batch";

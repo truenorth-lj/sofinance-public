@@ -44,23 +44,37 @@ const DEX_BRANCH_LITERALS: ReadonlySet<string> = new Set([
 
 /** Third-party DEX SDKs. */
 const DEX_SDK = /^@(?:raydium-io|meteora-ag|orca-so|uniswap)\//;
-/** Engine modules that are one DEX's implementation (Raydium CLMM engine); keep in sync with eslint.config.mjs. */
-const ENGINE_DEX_MODULES = [
-  "open-atomic", "compound-atomic", "compound-state", "compound-recovery-import", "open-state", "open-quote", "open-range",
-  "selected-state", "lp-exit-data", "wallet-discovery",
-].join("|");
-const DEX_PACKAGE = new RegExp(`${DEX_SDK.source}|^@sofinance/engine/(?:protocols/|(?:${ENGINE_DEX_MODULES})$)`);
+/** Engine DEX code all lives under protocols/<dex>/ (eslint.config.mjs restricts the same prefix). */
+const ENGINE_DEX_PACKAGE = "@sofinance/engine/protocols/";
+const DEX_PACKAGE = new RegExp(`${DEX_SDK.source}|^${ENGINE_DEX_PACKAGE}`);
 /**
  * First-party files that are one specific DEX's implementation (root-relative, forward slashes): the engine's protocol code
  * and everything in a venue folder src/lib/dex/<id>/. A venue file belongs in its folder; there is no name list to keep.
  */
 const DEX_MODULE_PATH = new RegExp([
   "^packages/engine/src/protocols/",
-  `^packages/engine/src/(?:${ENGINE_DEX_MODULES})\\.ts$`,
   "^src/lib/dex/(?!__contract__/)[^/]+/",
 ].join("|"));
 /** One specific protocol's engine code (not the shared `protocols/types.ts`). */
 const ONE_PROTOCOL_PATH = /^packages\/engine\/src\/protocols\/[^/]+\//;
+/**
+ * Raydium wire-compatibility bridges: generic-named modules through which the fixed-Raydium handlers listed under
+ * "Known blind spots" reach the Raydium engine flows. Until H2 those flows sat at the engine root, where importing them
+ * did not auto-classify a module; moving them under protocols/raydium/ keeps that behavior only for these files, and
+ * only for their protocols/raydium/ imports (a DEX SDK import still classifies them). Shrink-only: each entry must still
+ * import protocols/raydium/ at runtime, and a new bridge needs a reviewed edit here. Retire them by routing the
+ * handlers through @/lib/dex capabilities.
+ */
+const RAYDIUM_WIRE_BRIDGES: ReadonlySet<string> = new Set([
+  "packages/engine/src/sol-swap-step.ts",
+  "src/lib/compound-cleanup-batch.ts",
+  "src/lib/compound-cleanup-discovery.ts",
+  "src/lib/compound-send.ts",
+  "src/lib/open-api.ts",
+  "src/lib/open-send.ts",
+  "src/lib/selected-atomic.ts",
+]);
+const RAYDIUM_PROTOCOL_PATH = /^packages\/engine\/src\/protocols\/raydium\//;
 /** Library code that may be auto-classified as a DEX module when it imports a DEX SDK or engine protocol directly. */
 const AUTO_CLASSIFIED_PATH = /^(?:src\/lib|packages\/engine\/src)\//;
 /** Files that must go through the registry: UI, routes and pages, server use cases, MCP, and the cron job. */
@@ -139,7 +153,8 @@ function dexClassifier(host: Host) {
       if (typeOnly) return false;
       if (DEX_SDK.test(text)) return true;
       const target = host.resolve(text, absolute);
-      return Boolean(target && ONE_PROTOCOL_PATH.test(rel(target)));
+      if (!target || !ONE_PROTOCOL_PATH.test(rel(target))) return false;
+      return !(RAYDIUM_WIRE_BRIDGES.has(relativeFile) && RAYDIUM_PROTOCOL_PATH.test(rel(target)));
     });
     auto.set(relativeFile, result);
     return result;
@@ -329,10 +344,22 @@ describe("DEX boundaries (shrink-only baseline)", () => {
     expect(total(baseline.branches)).toBeLessThanOrEqual(BASELINE_CEILING.branches);
   });
 
+  it("keeps the Raydium wire bridges shrink-only: each still imports protocols/raydium/ at runtime", () => {
+    const stale = [...RAYDIUM_WIRE_BRIDGES].filter((file) => {
+      const absolute = path.join(root, file);
+      let source: string;
+      try { source = readFileSync(absolute, "utf8"); } catch { return true; }
+      return !moduleSpecifiers(absolute, source).some(({ text, typeOnly }) => {
+        const target = !typeOnly && disk.resolve(text, absolute);
+        return Boolean(target && RAYDIUM_PROTOCOL_PATH.test(rel(target)));
+      });
+    });
+    expect(stale).toEqual([]);
+  });
+
   it("keeps the ESLint DEX module list in sync with this guard", () => {
     const eslintConfig = readFileSync(path.join(root, "eslint.config.mjs"), "utf8");
-    const expected = ENGINE_DEX_MODULES.split("|").map((name) => `"@sofinance/engine/${name}"`);
-    expect(expected.filter((specifier) => !eslintConfig.includes(specifier))).toEqual([]);
+    expect(eslintConfig).toContain(`"${ENGINE_DEX_PACKAGE}**"`);
     // First-party venue code is matched by path (src/lib/dex/<id>/**); the list holds only SDKs and engine modules.
     const group = /const dexModuleGroup = \[([\s\S]*?)\n\];/.exec(eslintConfig)?.[1] ?? "";
     expect(group).not.toBe("");
@@ -352,15 +379,17 @@ const PROBE_TREE: Readonly<Record<string, string>> = {
   "src/lib/pool-sources/types.ts": "export type PoolSource = {};",
   "src/lib/dex/meteora-dlmm/pool-source.ts": "export const meteora = {};",
   "packages/engine/src/protocols/meteora/open.ts": "export const open = 1;",
-  "packages/engine/src/compound-state.ts": "export const state = 1;",
-  "packages/engine/src/lp-exit-data.ts": "export const data = 1;",
-  "packages/engine/src/open-range.ts": "export const range = 1;",
-  "packages/engine/src/compound-recovery-import.ts": "export const recovery = 1;",
+  "packages/engine/src/protocols/raydium/flows/compound-state.ts": "export const state = 1;",
+  "packages/engine/src/protocols/raydium/flows/lp-exit-data.ts": "export const data = 1;",
+  "packages/engine/src/protocols/raydium/flows/open-range.ts": "export const range = 1;",
+  "packages/engine/src/protocols/raydium/flows/compound-recovery-import.ts": "export const recovery = 1;",
   "src/lib/dex/uniswap-v4-rhc/wallet/open-execute.ts": "export const run = 1;",
   "src/lib/dex/uniswap-v4-rhc/wallet/pool-view.ts": "export const view = 1;",
   "src/lib/rhc-wallet/evm-session.ts": "export const session = 1;",
   "src/lib/uses-sdk.ts": 'import { Raydium } from "@raydium-io/raydium-sdk-v2"; export const r = Raydium;',
   "src/lib/uses-protocol.ts": 'import { open } from "../../packages/engine/src/protocols/meteora/open"; export const o = open;',
+  "src/lib/uses-raydium-flow.ts": 'import { state } from "../../packages/engine/src/protocols/raydium/flows/compound-state"; export const s = state;',
+  "src/lib/open-api.ts": 'import { range } from "../../packages/engine/src/protocols/raydium/flows/open-range"; export const r = range;',
   "src/lib/barrel.ts": 'export * from "./dex/meteora-dlmm/positions";',
   "src/lib/barrel-of-barrel.ts": 'export { x as y } from "./barrel";',
   "src/lib/two-step.ts": 'import { x } from "./dex/meteora-dlmm/positions"; export { x };',
@@ -405,13 +434,14 @@ describe("DEX boundary guard negative controls", () => {
     ["src/components/probe.tsx", 'import { run } from "@/lib/dex/uniswap-v4-rhc/wallet/open-execute";'],
     ["src/app/probe/page.tsx", 'import { view } from "@/lib/dex/uniswap-v4-rhc/wallet/pool-view";'],
     // Raydium engine modules, by package name and by path.
-    ["src/server/transactions/probe.ts", 'import { state } from "@sofinance/engine/compound-state";'],
-    ["src/server/transactions/probe.ts", 'import { data } from "@sofinance/engine/lp-exit-data";'],
-    ["src/components/probe.tsx", 'import { range } from "@sofinance/engine/open-range";'],
-    ["src/components/probe.tsx", 'import { recovery } from "../../packages/engine/src/compound-recovery-import";'],
+    ["src/server/transactions/probe.ts", 'import { state } from "@sofinance/engine/protocols/raydium/flows/compound-state";'],
+    ["src/server/transactions/probe.ts", 'import { data } from "@sofinance/engine/protocols/raydium/flows/lp-exit-data";'],
+    ["src/components/probe.tsx", 'import { range } from "@sofinance/engine/protocols/raydium/flows/open-range";'],
+    ["src/components/probe.tsx", 'import { recovery } from "../../packages/engine/src/protocols/raydium/flows/compound-recovery-import";'],
     // Auto-classified: a library that imports a DEX SDK or an engine protocol is a DEX module.
     ["src/components/probe.tsx", 'import { r } from "@/lib/uses-sdk";'],
     ["src/mcp/probe.ts", 'import { o } from "@/lib/uses-protocol";'],
+    ["src/app/api/probe/route.ts", 'import { s } from "@/lib/uses-raydium-flow";'],
     // Barrels: re-exports are followed transitively.
     ["src/components/probe.tsx", 'import { x } from "@/lib/barrel";'],
     ["src/app/api/probe/route.ts", 'import { y } from "@/lib/barrel-of-barrel";'],
@@ -445,6 +475,8 @@ describe("DEX boundary guard negative controls", () => {
   it("documents the known blind spot: a DEX call wrapped in a function is not followed", () => {
     expect(probe("src/components/probe.tsx", 'import { wrapped } from "@/lib/wraps-dex";')).toEqual([]);
     expect(probe("src/components/probe.tsx", 'import type { X } from "@/lib/type-reexport";')).toEqual([]);
+    // A Raydium wire bridge is not classified by its protocols/raydium/ imports (RAYDIUM_WIRE_BRIDGES).
+    expect(probe("src/app/api/probe/route.ts", 'import { r } from "@/lib/open-api";')).toEqual([]);
   });
 
   it.each([

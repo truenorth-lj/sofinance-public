@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ticksFromUiPriceBand } from "@sofinance/engine/open-range";
+import { ticksFromUiPriceBand } from "@sofinance/engine/protocols/raydium/flows/open-range";
 import { parsePriceInput, ticksFromPriceBand } from "./price-band";
 import { uiPriceFromTick } from "@sofinance/engine/range-apr/tick-math";
 

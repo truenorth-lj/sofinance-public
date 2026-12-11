@@ -5,7 +5,7 @@ import { GET } from "./route";
 vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ readConnection: vi.fn(), discover: vi.fn(), connection: {} }));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcReadConnection: backend.readConnection }));
-vi.mock("@sofinance/engine/wallet-discovery", () => ({ discoverWallet: backend.discover }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/wallet-discovery", () => ({ discoverWallet: backend.discover }));
 const wallet = testKeypair(1).publicKey.toBase58();
 const request = (owner = wallet) => new Request(`http://localhost/api/wallet?wallet=${owner}`);
 beforeEach(() => {

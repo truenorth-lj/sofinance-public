@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@sofinance/engine/selected-state", () => ({ readSelectedPositionState: vi.fn() }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/selected-state", () => ({ readSelectedPositionState: vi.fn() }));
 vi.mock("@/lib/sentry/capture", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/sentry/capture")>(),
   captureApiRouteError: vi.fn(),
 }));
 
-import { readSelectedPositionState } from "@sofinance/engine/selected-state";
+import { readSelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import { captureApiRouteError } from "@/lib/sentry/capture";
 import { testKeypair } from "@/lib/test-support/send-fixtures";
 import { GET } from "./route";

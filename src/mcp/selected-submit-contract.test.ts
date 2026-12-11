@@ -14,7 +14,7 @@ import nacl from "tweetnacl";
 vi.mock("server-only", () => ({}));
 const backend = vi.hoisted(() => ({ rpc: vi.fn(), state: vi.fn(), sim: vi.fn(), invalidate: vi.fn() }));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: backend.rpc }));
-vi.mock("@sofinance/engine/selected-state", () => ({ readSelectedPositionState: backend.state }));
+vi.mock("@sofinance/engine/protocols/raydium/flows/selected-state", () => ({ readSelectedPositionState: backend.state }));
 vi.mock("@/lib/position-history-cache", () => ({ invalidatePositionHistoryCache: backend.invalidate }));
 vi.mock("@/lib/selected-simulation", async original => {
   const actual = await original<typeof import("@/lib/selected-simulation")>();
@@ -23,7 +23,7 @@ vi.mock("@/lib/selected-simulation", async original => {
   } };
 });
 import { createResilientConnection } from "@sofinance/engine/rpc/connection";
-import type { SelectedPositionState } from "@sofinance/engine/selected-state";
+import type { SelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
 import { POST as http } from "@/app/api/mcp/route";
 import { createMcpServer } from "./create-server";
 import { generateMcpToken } from "@/lib/mcp-auth";
