@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -43,7 +43,11 @@ describe("daily APR chart wiring", () => {
     expect(app).not.toContain("ScenarioCards");
     expect(chart).toContain("Best case from past fee data, not a forecast");
     // The pool cards plan through the share calculator dialog, which reads the same series and links the full plan.
-    const calc = readFileSync(resolve("src/components/unified-pools/share-calc-dialog.tsx"), "utf8");
+    // The dialog's state hook and views (split out of share-calc-dialog.tsx) read the series and link nowhere, so read them all.
+    const calcDir = "src/components/unified-pools/share-calc";
+    const calc = ["src/components/unified-pools/share-calc-dialog.tsx", ...readdirSync(resolve(calcDir)).map((name) => `${calcDir}/${name}`)]
+      .map((file) => readFileSync(resolve(file), "utf8"))
+      .join("\n");
     expect(pairs).toContain("ShareCalcDialog");
     expect(calc).toContain("usePoolYield(pool.poolAddress)");
     expect(calc).toContain("projectPoolPlan");
