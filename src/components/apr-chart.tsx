@@ -1,30 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import {
-  calendarizeValues,
-  formatAprPct,
-  lastCompleteUtcDayStart,
-  lineSegments,
-  maxFinite,
-  type AprRangeDays,
-} from "../lib/apr-series";
+import { AprChartLegend } from "./apr-line-chart/apr-chart-legend";
+import { AprChartSvg } from "./apr-line-chart/apr-chart-svg";
+import { AprChartTooltip } from "./apr-line-chart/apr-chart-tooltip";
+import { AprRangeButtons } from "./apr-line-chart/apr-range-buttons";
+import type { AprChartSeries } from "./apr-line-chart/apr-line-chart-model";
+import { useAprLineChart } from "./apr-line-chart/use-apr-line-chart";
 
-export type AprChartSeries = {
-  id: string;
-  label: string;
-  points: Array<{ time: number; date?: string; value: number | null }>;
-  stroke: string;
-  fillDots?: boolean;
-};
-
-const RANGES: AprRangeDays[] = [7, 30, 90];
-
-function formatAxisDate(time: number, range: AprRangeDays) {
-  const iso = new Date(time * 1000).toISOString().slice(0, 10);
-  if (range === 7) return iso.slice(5);
-  return iso.slice(5);
-}
+export type { AprChartSeries };
 
 export function AprLineChart({
   title,
@@ -39,42 +22,7 @@ export function AprLineChart({
   nowSeconds: number;
   emptyLabel?: string;
 }) {
-  const seriesEnd = lastCompleteUtcDayStart(nowSeconds);
-
-  const available = useMemo(() => {
-    const times = series.flatMap((item) => item.points.filter((p) => p.value !== null).map((p) => p.time));
-    if (times.length === 0) return { has90: false };
-    const min = Math.min(...times);
-    const spanDays = (seriesEnd - min) / 86_400;
-    return { has90: spanDays >= 30 };
-  }, [series, seriesEnd]);
-
-  const [range, setRange] = useState<AprRangeDays>(30);
-  const [hover, setHover] = useState<{ index: number; x: number; y: number } | null>(null);
-
-  const ranged = useMemo(() => {
-    return series.map((item) => {
-      const known = new Map<number, number | null>();
-      for (const point of item.points) known.set(point.time, point.value);
-      return { ...item, values: calendarizeValues(known, seriesEnd, range) };
-    });
-  }, [range, series, seriesEnd]);
-
-  const axis = ranged[0]?.values ?? [];
-  const allValues = ranged.flatMap((item) => item.values.map((p) => p.value));
-  const hasData = allValues.some((value) => value !== null);
-  const yMax = Math.max(maxFinite(allValues) * 1.1, 1);
-  const width = 640;
-  const height = 220;
-  const pad = { l: 44, r: 12, t: 16, b: 28 };
-  const innerW = width - pad.l - pad.r;
-  const innerH = height - pad.t - pad.b;
-
-  const xAt = (index: number, count: number) =>
-    pad.l + (count <= 1 ? innerW / 2 : (index / (count - 1)) * innerW);
-  const yAt = (value: number) => pad.t + (1 - value / yMax) * innerH;
-
-  const hoverPoint = hover ? axis[hover.index] : null;
+  const { range, selectRange, hover, setHover, ranged, axis, hasData, yMax, hoverPoint, has90 } = useAprLineChart(series, nowSeconds);
 
   return (
     <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
@@ -83,175 +31,28 @@ export function AprLineChart({
           <h3 className="text-sm font-semibold text-cream">{title}</h3>
           <p className="mt-1 max-w-2xl text-[11px] leading-5 text-smoke">{subtitle}</p>
         </div>
-        <div className="flex shrink-0 gap-1" role="group" aria-label="APR range">
-          {RANGES.map((days) => (
-            <button
-              key={days}
-              type="button"
-              onClick={() => {
-                setRange(days);
-                setHover(null);
-              }}
-              className={`rounded-lg border px-2 py-1 text-[11px] font-semibold ${
-                range === days
-                  ? "border-white/55 bg-white/10 text-cream"
-                  : "border-white/12 bg-transparent text-smoke hover:border-white/20 hover:text-cream/90"
-              }`}
-            >
-              {days}D
-            </button>
-          ))}
-        </div>
+        <AprRangeButtons range={range} onSelect={selectRange} />
       </div>
 
       {!hasData ? (
         <p className="mt-6 text-xs text-smoke">{emptyLabel}</p>
       ) : (
         <div className="relative mt-3">
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            className="h-auto w-full"
-            role="img"
-            aria-label={title}
-            onMouseLeave={() => setHover(null)}
-            onMouseMove={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              const x = ((event.clientX - rect.left) / rect.width) * width;
-              if (axis.length === 0) return;
-              const index = Math.min(
-                axis.length - 1,
-                Math.max(0, Math.round(((x - pad.l) / innerW) * (axis.length - 1))),
-              );
-              setHover({ index, x: event.clientX - rect.left, y: event.clientY - rect.top });
-            }}
-          >
-            <line x1={pad.l} y1={pad.t} x2={pad.l} y2={height - pad.b} stroke="#404040" strokeWidth="1" />
-            <line
-              x1={pad.l}
-              y1={height - pad.b}
-              x2={width - pad.r}
-              y2={height - pad.b}
-              stroke="#404040"
-              strokeWidth="1"
-            />
-            {[0, 0.5, 1].map((frac) => {
-              const value = yMax * frac;
-              const y = yAt(value);
-              return (
-                <g key={frac}>
-                  <line x1={pad.l} y1={y} x2={width - pad.r} y2={y} stroke="#262626" strokeWidth="1" />
-                  <text x={pad.l - 6} y={y + 3} textAnchor="end" fill="#737373" fontSize="10">
-                    {formatAprPct(value)}
-                  </text>
-                </g>
-              );
-            })}
-            {axis.filter((_, index) => {
-              const step = range === 7 ? 1 : range === 30 ? 5 : 15;
-              return index % step === 0 || index === axis.length - 1;
-            }).map((point) => {
-              const index = axis.findIndex((row) => row.time === point.time);
-              return (
-                <text
-                  key={point.time}
-                  x={xAt(index, axis.length)}
-                  y={height - 8}
-                  textAnchor="middle"
-                  fill="#737373"
-                  fontSize="10"
-                >
-                  {formatAxisDate(point.time, range)}
-                </text>
-              );
-            })}
-            {ranged.map((item) => {
-              const segments = lineSegments(item.values);
-              return (
-                <g key={item.id}>
-                  {segments.map((segment, segIndex) => {
-                    if (segment.length === 1) return null;
-                    const d = segment
-                      .map((point, index) => {
-                        const x = xAt(axis.findIndex((row) => row.time === point.time), axis.length);
-                        const y = yAt(point.value as number);
-                        return `${index === 0 ? "M" : "L"}${x} ${y}`;
-                      })
-                      .join(" ");
-                    return (
-                      <path
-                        key={`${item.id}-${segIndex}`}
-                        d={d}
-                        fill="none"
-                        stroke={item.stroke}
-                        strokeWidth="1.75"
-                        strokeLinejoin="round"
-                        strokeLinecap="round"
-                      />
-                    );
-                  })}
-                  {item.values.map((point, index) => {
-                    if (point.value === null) return null;
-                    if (!item.fillDots && !(hover && hover.index === index)) return null;
-                    return (
-                      <circle
-                        key={`${item.id}-dot-${point.time}`}
-                        cx={xAt(index, axis.length)}
-                        cy={yAt(point.value)}
-                        r={item.fillDots ? 2.5 : 3}
-                        fill={item.stroke}
-                      />
-                    );
-                  })}
-                </g>
-              );
-            })}
-            {hover && hoverPoint && (
-              <line
-                x1={xAt(hover.index, axis.length)}
-                y1={pad.t}
-                x2={xAt(hover.index, axis.length)}
-                y2={height - pad.b}
-                stroke="#737373"
-                strokeDasharray="3 3"
-              />
-            )}
-          </svg>
-          {hover && hoverPoint && (
-            <div
-              className="pointer-events-none absolute z-10 min-w-[140px] rounded-lg border border-white/20 bg-char px-2 py-1.5 text-[11px] text-cream/90 shadow-lg"
-              style={{
-                left: Math.min(hover.x + 12, 280),
-                top: Math.max(8, hover.y - 48),
-              }}
-            >
-              <div className="font-semibold text-cream">{hoverPoint.date}</div>
-              {ranged.map((item) => {
-                const point = item.values[hover.index];
-                return (
-                  <div key={item.id} className="mt-0.5 text-smoke">
-                    {item.label}:{" "}
-                    <span className="text-cream/90">
-                      {point?.value === null || point?.value === undefined ? "—" : formatAprPct(point.value)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <AprChartSvg
+            title={title}
+            ranged={ranged}
+            axis={axis}
+            range={range}
+            yMax={yMax}
+            hover={hover}
+            hoverPoint={hoverPoint}
+            onHover={setHover}
+          />
+          {hover && hoverPoint && <AprChartTooltip hover={hover} hoverPoint={hoverPoint} ranged={ranged} />}
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap gap-3 text-[10px] text-smoke">
-        {ranged.map((item) => (
-          <span key={item.id} className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-1.5 w-4 rounded-full" style={{ background: item.stroke }} />
-            {item.label}
-          </span>
-        ))}
-        {!available.has90 && range === 90 && (
-          <span>90D shows gaps before Raydium 30-day TVL history.</span>
-        )}
-      </div>
+      <AprChartLegend ranged={ranged} range={range} has90={has90} />
     </div>
   );
 }
