@@ -104,4 +104,3 @@ export const KNOWN_REVERTS = Object.freeze({
   "0x0ca968d8": "NotApproved",
   "0x12816f22": "MinimumAmountInsufficient",
 } as const);
-export type KnownRevert = (typeof KNOWN_REVERTS)[keyof typeof KNOWN_REVERTS];

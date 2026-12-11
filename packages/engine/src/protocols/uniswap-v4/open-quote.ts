@@ -23,7 +23,7 @@ export type OpenPoolState = {
 export type QuoteResult = { ok: true; amountOut: bigint } | { ok: false; reason: "pool-depth" | "quote-failed"; detail?: string };
 export type QuoteFn = (amountIn: bigint, zeroForOne: boolean) => Promise<QuoteResult>;
 
-export type OpenPlanErrorCode =
+type OpenPlanErrorCode =
   | "range-invalid" | "range-too-narrow" | "range-wrong-side" | "amount-invalid" | "pool-depth" | "quote-failed" | "split-not-found";
 
 export class OpenPlanError extends Error {
@@ -55,7 +55,7 @@ export function defaultPriceTolBps(tickLower: number, tickUpper: number): number
 }
 
 const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
-export const feeOf = (amountOut: bigint) => amountOut * OPEN_FEE_BPS / 10_000n;
+const feeOf = (amountOut: bigint) => amountOut * OPEN_FEE_BPS / 10_000n;
 
 /**
  * Exact post-swap sqrtPrice from the swap OUTPUT, walking initialised ticks (independent of the hook's dynamic
@@ -96,7 +96,7 @@ function demandRatio(sp: bigint, spl: bigint, spu: bigint): { n: bigint; d: bigi
   return { n: (sp - spl) * sp * spu, d: (spu - sp) * Q96 * Q96 };
 }
 
-export type SwapSplit = { swapIn: bigint; amountOut: bigint; sqrtPriceAfterX96: bigint; ticksCrossed: number[]; iterations: number };
+type SwapSplit = { swapIn: bigint; amountOut: bigint; sqrtPriceAfterX96: bigint; ticksCrossed: number[]; iterations: number };
 
 /** Quoter-driven split for a one-sided deposit into an in-range position (both directions). */
 export async function solveSplit(state: OpenPoolState, quote: QuoteFn, amountIn: bigint, tickLower: number, tickUpper: number, zeroForOne: boolean, maxIterations = 8): Promise<SwapSplit> {

@@ -10,7 +10,7 @@
  */
 
 /** SoFinance protocol fee on the swapped part of a deposit or exit: 10 bps. Withdrawing as the two pool tokens is 0. */
-export const SOFINANCE_SWAP_FEE_FRACTION = 0.001;
+const SOFINANCE_SWAP_FEE_FRACTION = 0.001;
 
 export interface SameStockLpInput {
   /** Deposit value in USD at entry. */
@@ -35,7 +35,7 @@ export interface SameStockLpInput {
   exitConvertedShare?: number;
 }
 
-export interface SameStockLpEstimate {
+interface SameStockLpEstimate {
   positionValueUsd: number;
   holdValueUsd: number;
   impermanentLossUsd: number;

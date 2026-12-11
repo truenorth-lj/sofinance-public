@@ -12,7 +12,7 @@ import type { OpenAmounts } from "./open-quote";
  * Unsigned only: the Permit2 signature comes from the user's wallet (PR5+). Nothing here signs or sends.
  */
 
-export const RHC_CHAIN_ID = 4663;
+const RHC_CHAIN_ID = 4663;
 
 export type PermitSingle = {
   details: { token: Address; amount: bigint; expiration: number; nonce: number };
@@ -44,7 +44,7 @@ export function permitTypedData(permit: PermitSingle) {
 
 export type OpenTxRequest = { from: Address; to: Address; data: Hex; value: 0n };
 
-export type BuildOpenArgs = {
+type BuildOpenArgs = {
   pool: Univ4AllowlistedPool;
   user: Address;
   depositIsToken0: boolean;

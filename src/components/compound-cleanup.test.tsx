@@ -10,7 +10,7 @@ import { compoundConfirmButton } from "./test-support/portfolio-popups";
 import { RowCompoundHarness } from "./test-support/row-compound";
 import { compoundAttemptKey, compoundReceiptsKey, persistCompoundAttempt, persistCompoundReceipt, type CompoundAttempt, type CompoundReceipt } from "@sofinance/engine/compound-attempt";
 import { persistCleanupBatch } from "@/lib/compound-cleanup-batch-attempt";
-import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixture";
+import { compoundHistoryFixture } from "@sofinance/engine/test-support/compound-history-fixture";
 import { testKeypair } from "@/lib/test-support/send-fixtures";
 import { findTxNotice, noticeIdFor, resetTxNotices, settleTxNotice } from "@/lib/tx-pipeline/notices";
 import { resetPositionOpLocks } from "./unified-positions/position-op-lock";

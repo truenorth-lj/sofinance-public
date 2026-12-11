@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import bs58 from "bs58";
 import type { VersionedTransaction } from "@solana/web3.js";
-import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixture";
+import { compoundHistoryFixture } from "@sofinance/engine/test-support/compound-history-fixture";
 import { raydiumCompoundPrepared } from "@/lib/test-support/raydium-compound-prepared";
 import { testKeypair } from "@/lib/test-support/send-fixtures";
 import { useCompoundController } from "../../use-compound-controller";

@@ -12,7 +12,7 @@ import bs58 from "bs58";
 import { TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { dexDescriptors } from "@/lib/dex/client";
 import { raydiumCompoundPrepared } from "@/lib/test-support/raydium-compound-prepared";
-import { compoundHistoryFixture } from "@/lib/test-support/compound-history-fixture";
+import { compoundHistoryFixture } from "@sofinance/engine/test-support/compound-history-fixture";
 import { BLOCKHASH, testKeypair } from "@/lib/test-support/send-fixtures";
 import { resetCancelChecks, TX_PREFLIGHT_POLICY, type TxWallet } from "@/lib/tx-pipeline";
 import { compoundAttemptKey, loadCompoundAttempt } from "@sofinance/engine/compound-attempt";

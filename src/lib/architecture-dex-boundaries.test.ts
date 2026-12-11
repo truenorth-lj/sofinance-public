@@ -47,7 +47,7 @@ const DEX_SDK = /^@(?:raydium-io|meteora-ag|orca-so|uniswap)\//;
 /** Engine modules that are one DEX's implementation (Raydium CLMM engine); keep in sync with eslint.config.mjs. */
 const ENGINE_DEX_MODULES = [
   "open-atomic", "compound-atomic", "compound-state", "compound-recovery-import", "open-state", "open-quote", "open-range",
-  "selected-state", "lp-exit", "lp-exit-data", "wallet-discovery",
+  "selected-state", "lp-exit-data", "wallet-discovery",
 ].join("|");
 const DEX_PACKAGE = new RegExp(`${DEX_SDK.source}|^@sofinance/engine/(?:protocols/|(?:${ENGINE_DEX_MODULES})$)`);
 /**
