@@ -325,6 +325,51 @@ describe("POST /api/dex/[dex]/[op]", () => {
     expect(listPositions).toHaveBeenCalledWith(owner.toBase58());
   });
 
+  it("pins the exact refusal bodies and headers: not JSON, a schema failure, and an unexpected adapter error", async () => {
+    const raw = await POST(new Request("http://localhost/api/dex/some-dex/quote-open", { method: "POST", body: "{not json", headers: { "x-real-ip": "203.0.113.9" } }),
+      { params: Promise.resolve({ dex: "some-dex", op: "quote-open" }) });
+    const schema = await call("quote-open", { request: { ...openRequest, slippageBps: -1, extra: 1 } });
+    fake.adapter = { ...fake.adapter, quoteOpen: vi.fn(async () => { throw new Error("boom at https://rpc.example.com/?api-key=secret"); }) };
+    const thrown = await call("quote-open", { request: openRequest });
+    const rows = [];
+    for (const response of [raw, schema, thrown]) rows.push([response.status, response.headers.get("cache-control"), await response.json()]);
+    expect(rows).toMatchInlineSnapshot(`
+      [
+        [
+          400,
+          "no-store",
+          {
+            "error": "Invalid JSON",
+          },
+        ],
+        [
+          400,
+          "no-store",
+          {
+            "error": "Invalid request",
+            "issues": [
+              {
+                "message": "Too small: expected number to be >=0",
+                "path": "request.slippageBps",
+              },
+              {
+                "message": "Unrecognized key: "extra"",
+                "path": "request",
+              },
+            ],
+          },
+        ],
+        [
+          503,
+          "no-store",
+          {
+            "error": "boom at [redacted]",
+          },
+        ],
+      ]
+    `);
+  });
+
   it("rate limits positions per IP (429 with Retry-After) without touching other IPs", async () => {
     const listPositions = vi.fn(async () => []);
     fake.adapter = { ...fake.adapter, listPositions };

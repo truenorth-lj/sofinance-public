@@ -1,3 +1,6 @@
+import * as z from "zod/mini";
+import { lenient, readJsonResponse } from "@/lib/api/read-json-response";
+
 /**
  * Stage 3 (confirm): signature polling only. It never resends: the wallet (or our one-shot
  * relay) already broadcast, and Phantom keeps rebroadcasting until the blockhash expires.
@@ -6,13 +9,16 @@ export type TxChainStatus = "confirmed" | "failed" | "expired" | "pending";
 
 export { solscanTxUrl } from "@/lib/format/explorer";
 
+/** `/api/transaction-finality` answer; any other shape reads as pending. */
+const FinalityResponse = z.object({ status: lenient(z.string()) });
+
 export async function readSignatureStatus(input: { signature: string; lastValidBlockHeight: number; fetchImpl?: typeof fetch }): Promise<TxChainStatus> {
   const response = await (input.fetchImpl ?? fetch)("/api/transaction-finality", {
     method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
     body: JSON.stringify({ signature: input.signature, lastValidBlockHeight: input.lastValidBlockHeight, commitment: "confirmed" }),
   });
   if (!response.ok) return "pending";
-  const { status } = await response.json() as { status?: string };
+  const { status } = await readJsonResponse(response, FinalityResponse);
   if (status === "confirmed" || status === "finalized") return "confirmed";
   if (status === "failed" || status === "expired") return status;
   return "pending";

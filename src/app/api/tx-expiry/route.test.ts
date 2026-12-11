@@ -12,7 +12,7 @@ vi.mock("@sofinance/engine/config/server-env", async (original) => ({
 import { rpcConnection } from "@sofinance/engine/rpc";
 import { buildTransaction, SIGNING_SECRET, testKeypair, toBase64 } from "@/lib/test-support/send-fixtures";
 import { LANDED_EXPIRY_MARGIN_BLOCKS } from "@/lib/tx-landed/lookup";
-import { PERMITTED_TX_MAX_BASE64 } from "@/lib/tx-simulate/permitted-input.server";
+import { TX_BASE64_MAX } from "@/lib/api/transaction-request-schemas";
 import { issueTxLandedPermit } from "@/lib/tx-send/permit";
 import { resetTxSendRateLimit, TX_EXPIRY_REQUESTS_PER_CHECK_PER_MINUTE } from "@/lib/tx-send/rate-limit";
 import { POST } from "./route";
@@ -72,7 +72,7 @@ describe("POST /api/tx-expiry", () => {
   });
   it("a bad or missing permit, a bad signature or oversized input is 400", async () => {
     for (const payload of [body({ landedPermit: undefined }), body({ landedPermit: "x".repeat(64) }), body({ signature: "not-a-signature" }),
-      body({ preparedAt: undefined }), body({ unsignedTransaction: "A".repeat(PERMITTED_TX_MAX_BASE64 + 1) })]) {
+      body({ preparedAt: undefined }), body({ unsignedTransaction: "A".repeat(TX_BASE64_MAX + 1) })]) {
       expect((await call(payload)).status).toBe(400);
     }
     expect(connection.getBlockHeight).not.toHaveBeenCalled();

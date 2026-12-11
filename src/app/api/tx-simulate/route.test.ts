@@ -11,7 +11,7 @@ vi.mock("@sofinance/engine/config/server-env", async (original) => ({
 import { rpcConnection } from "@sofinance/engine/rpc";
 import { buildTransaction, SIGNING_SECRET, testKeypair, toBase64 } from "@/lib/test-support/send-fixtures";
 import { SIM_EXPIRED_CAUSE } from "@/lib/tx-simulate/cause";
-import { PERMITTED_TX_MAX_BASE64 } from "@/lib/tx-simulate/permitted-input.server";
+import { TX_BASE64_MAX } from "@/lib/api/transaction-request-schemas";
 import { issueTxLandedPermit, sendPermitFor } from "@/lib/tx-send/permit";
 import { resetTxSendRateLimit, TX_SIMULATE_REQUESTS_PER_CHECK_PER_MINUTE, TX_SIMULATE_REQUESTS_PER_IP_PER_MINUTE,
   TX_SIMULATE_REQUESTS_PER_WALLET_PER_MINUTE } from "@/lib/tx-send/rate-limit";
@@ -68,7 +68,7 @@ describe("POST /api/tx-simulate", () => {
     expect(connection.simulateTransaction).not.toHaveBeenCalled();
   });
   it("rejects oversized input", async () => {
-    expect((await call(body(prepared, { unsignedTransaction: "A".repeat(PERMITTED_TX_MAX_BASE64 + 1) }))).status).toBe(400);
+    expect((await call(body(prepared, { unsignedTransaction: "A".repeat(TX_BASE64_MAX + 1) }))).status).toBe(400);
     expect(connection.simulateTransaction).not.toHaveBeenCalled();
   });
   it("is rate limited per IP (429, counted as unavailable by the browser)", async () => {
