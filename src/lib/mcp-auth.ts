@@ -56,17 +56,11 @@ export function clearUsedChallengeNonces() {
   usedChallengeNonces.clear();
 }
 
-export interface McpTokenPayload {
+interface McpTokenPayload {
   version: string;
   wallet: string;
   issuedAt: number;
   expiresAt: number;
-  nonce: string;
-}
-
-export interface TokenChallenge {
-  wallet: string;
-  issuedAt: number;
   nonce: string;
 }
 

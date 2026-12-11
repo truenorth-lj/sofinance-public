@@ -13,15 +13,15 @@
 
 export const CHUNK_SKEW_RELOAD_STORAGE_KEY = "sofi:chunk-skew-reload";
 /** When no build id can be resolved, allow this many reloads in the tab session. */
-export const CHUNK_SKEW_SESSION_RELOAD_CAP = 1;
+const CHUNK_SKEW_SESSION_RELOAD_CAP = 1;
 
-export type ChunkSkewErrorLike = {
+type ChunkSkewErrorLike = {
   name?: string;
   message?: string;
   stack?: string;
 };
 
-export type ChunkSkewReloadRecord = {
+type ChunkSkewReloadRecord = {
   ids: string[];
   count: number;
 };
@@ -36,7 +36,7 @@ function trimId(value: unknown): string | undefined {
   return trimmed || undefined;
 }
 
-export function normalizeChunkSkewError(error: unknown): ChunkSkewErrorLike {
+function normalizeChunkSkewError(error: unknown): ChunkSkewErrorLike {
   if (error && typeof error === "object") {
     const record = error as { name?: unknown; message?: unknown; stack?: unknown };
     return {
@@ -81,7 +81,7 @@ export function isChunkSkewError(error: unknown): boolean {
   return isChunkLoadFailure(error) || isMinifiedExportMismatch(error);
 }
 
-export type ChunkSkewBuildIdInput = {
+type ChunkSkewBuildIdInput = {
   buildId?: string;
   env?: Record<string, string | undefined>;
   nextData?: { buildId?: unknown };
@@ -119,7 +119,7 @@ export function resolveChunkSkewBuildId(input: ChunkSkewBuildIdInput = {}): stri
   return readGlobalNextDataBuildId();
 }
 
-export type ChunkSkewReloadStorage = {
+type ChunkSkewReloadStorage = {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 };
@@ -167,7 +167,7 @@ export function shouldReloadForChunkSkew(
   }
 }
 
-export type InstallChunkSkewReloadOptions = {
+type InstallChunkSkewReloadOptions = {
   target?: Pick<EventTarget, "addEventListener" | "removeEventListener">;
   /** Pass `null` when storage is unavailable; omit to use sessionStorage. */
   storage?: ChunkSkewReloadStorage | null;

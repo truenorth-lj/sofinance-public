@@ -4,10 +4,10 @@
  * It stops by itself once the transaction is seen, expires, or the attempt budget is spent. Pure: time and the send
  * are injected.
  */
-export const CLEANUP_REBROADCAST_INTERVAL_MS = 6_000;
-export const CLEANUP_REBROADCAST_MAX_ATTEMPTS = 12;
+const CLEANUP_REBROADCAST_INTERVAL_MS = 6_000;
+const CLEANUP_REBROADCAST_MAX_ATTEMPTS = 12;
 
-export type RebroadcastInput = {
+type RebroadcastInput = {
   signature: string;
   /** From the confirm route: `false` = Solana has not seen it, `true` = seen, `undefined` = the RPC could not answer. */
   onChain: boolean | undefined;
@@ -15,7 +15,7 @@ export type RebroadcastInput = {
   expiresAt: number;
   send: () => Promise<unknown>;
 };
-export type RebroadcastResult = "sent" | "failed" | "skipped";
+type RebroadcastResult = "sent" | "failed" | "skipped";
 
 export function createRebroadcaster(options: { intervalMs?: number; maxAttempts?: number; now?: () => number } = {}) {
   const intervalMs = options.intervalMs ?? CLEANUP_REBROADCAST_INTERVAL_MS;

@@ -2,7 +2,7 @@ import { sanitizeOpenErrorMessage } from "./errors";
 
 export type WalletConnectChain = "solana" | "rhc";
 export type WalletConnectDevice = "mobile" | "desktop";
-export type WalletConnectErrorType = "user_rejected" | "not_installed" | "timeout" | "other";
+type WalletConnectErrorType = "user_rejected" | "not_installed" | "timeout" | "other";
 
 export type WalletConnectContext = {
   wallet_name?: string;
@@ -15,9 +15,9 @@ const MOBILE_UA = /Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini
 const USER_REJECTED_CODES = new Set([4001, 5000]);
 
 /** Official Phantom browse deeplink host (docs.phantom.com: use phantom.com, not phantom.app). */
-export const PHANTOM_BROWSE_HOST = "https://phantom.com";
+const PHANTOM_BROWSE_HOST = "https://phantom.com";
 /** Official Solflare browse deeplink (docs.solflare.com/solflare/technical/deeplinks/other-methods/browse). */
-export const SOLFLARE_BROWSE_HOST = "https://solflare.com";
+const SOLFLARE_BROWSE_HOST = "https://solflare.com";
 
 export function detectConnectDevice(options?: {
   userAgent?: string;

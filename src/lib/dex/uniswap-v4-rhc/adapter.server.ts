@@ -20,7 +20,7 @@ import { uniswapV4RhcDescriptor } from "./descriptor";
  */
 const unsupported = () => Promise.reject(new DexUnsupportedError());
 
-export type UniswapV4RhcAdapterDeps = {
+type UniswapV4RhcAdapterDeps = {
   /** Test hook. Production uses `scanRhcPositions` (official public RPC, never paid `RHC_RPC_URL`). */
   listHoldings?: (owner: `0x${string}`) => Promise<readonly ScannedPosition[]>;
 };

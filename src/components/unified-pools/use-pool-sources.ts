@@ -14,7 +14,7 @@ export type UnifiedPoolFlags = {
   rhc: boolean;
 };
 
-export type PoolSourceId = "raydium" | "orca" | "meteora" | "rhc" | "byreal";
+type PoolSourceId = "raydium" | "orca" | "meteora" | "rhc" | "byreal";
 
 export const SOURCE_ERROR: Record<PoolSourceId, string> = {
   raydium: "Raydium pools could not be loaded right now. Refresh to try again.",
@@ -36,7 +36,7 @@ export type Loaded = {
   rwaList?: string[];
 };
 
-export async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal, headers: { Accept: "application/json" } });
   const body = await response.json().catch(() => null) as (T & { error?: string }) | null;
   if (!response.ok || !body) throw new Error(body?.error || `Request failed (${response.status})`);
@@ -62,7 +62,7 @@ type RhcPoolsBody = {
  * One fetchable pool list. The 6 previously inlined DEX/chain branches live in this metadata
  * (and in `CHAIN_META` for chain presentation) instead of `===` checks in the panel.
  */
-export type PoolSourceSpec = {
+type PoolSourceSpec = {
   source: PoolSourceId;
   url: string;
   enabled: (flags: UnifiedPoolFlags) => boolean;
@@ -137,12 +137,12 @@ export const POOL_SOURCES: readonly PoolSourceSpec[] = [
  * for a missing fee tier; Robinhood cards do not, and use "Dynamic". A future Solana DEX
  * inherits the right presentation without a per-protocol entry.
  */
-export type ChainMeta = {
+type ChainMeta = {
   showHighestRange?: boolean;
   nullFeeLabel: string;
 };
 
-export const CHAIN_META: Record<PoolChain, ChainMeta> = {
+const CHAIN_META: Record<PoolChain, ChainMeta> = {
   solana: { showHighestRange: true, nullFeeLabel: "—" },
   robinhood: { showHighestRange: false, nullFeeLabel: "Dynamic" },
 };

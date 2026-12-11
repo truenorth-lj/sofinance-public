@@ -44,11 +44,11 @@ export type Options = {
  * Vercel `maxDuration` of `/api/internal/rwa-refresh` (the route exports the same literal; tested). Discovery and
  * the APR job together must finish inside it, so the APR job's budget is clamped to what is left of it.
  */
-export const RWA_REFRESH_MAX_DURATION_MS = 300_000;
+const RWA_REFRESH_MAX_DURATION_MS = 300_000;
 /** 20% of `maxDuration` kept free: the whole invocation (discovery + APR) is budgeted to 240 s. */
 const RWA_REFRESH_DEADLINE_SLACK_MS = 60_000;
 
-export type JobResult = {
+type JobResult = {
   job: JobName;
   status: "skipped" | "ok" | "partial" | "error";
   processed: number;

@@ -13,7 +13,7 @@ export const CLEANUP_SCAN_HISTORY = 6;
 const MAX_HISTORY_READS = 48;
 type Cursor = { after: string | null; account?: string; before?: string };
 type Candidate = { address: string; mint: string; program: string };
-export type CleanupDiscovery = {
+type CleanupDiscovery = {
   wallet: string; receipts: CompoundReceipt[]; nextCursor: string | null;
   scanned: number; totalCandidates: number; incomplete: boolean; errors: number;
 };

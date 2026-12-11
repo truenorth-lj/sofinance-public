@@ -2,7 +2,7 @@
  * Small per-instance async cache: TTL, in-flight de-duplication and a short negative cache so a
  * failing upstream is not hammered by every caller. Safe for module-level singletons.
  */
-export type AsyncCacheOptions<T = unknown> = {
+type AsyncCacheOptions<T = unknown> = {
   ttlMs: number;
   /** How long a failure is remembered and re-thrown without calling the loader again. Default 0 (off). */
   failureTtlMs?: number;

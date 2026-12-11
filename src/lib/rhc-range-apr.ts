@@ -23,7 +23,6 @@ import { poolFeeAprPct } from "@sofinance/engine/fee-apr";
 import { takeGeckoTerminalSlot } from "./rhc-univ4-pools";
 import { isRhcApr7dEnabled } from "./protocol-flags";
 import { resolveRhcPresetRanges, sqrtPriceX96ToX64 } from "./rhc-range-apr-presets";
-export { resolveRhcPresetRanges, sqrtPriceX96ToX64 } from "./rhc-range-apr-presets";
 
 /**
  * Uniswap v4 on Robinhood Chain: 7-day range APR through the shared Solana pipeline (PM/LJ 2026-10-30 D3).
@@ -156,7 +155,7 @@ export async function rhcLiquidityAt(
 /** Shared Robinhood Chain state client (cron and dev fallback). */
 export const rhcStateClient = client;
 
-export type RhcRangeAprPayload = PoolRangeAprPayload & {
+type RhcRangeAprPayload = PoolRangeAprPayload & {
   protocol: "uniswap-v4-rhc";
   readOnly: true;
   /** Whole-pool 7d APR (hook fee × avg daily vol / TVL × 365); secondary to the range headline. */
@@ -177,7 +176,7 @@ export function assembleRhcRangeApr(
   return { ...payload, protocol: "uniswap-v4-rhc", readOnly: true, poolFeeApr7dPct };
 }
 
-export type FetchRhcRangeAprOptions = Omit<FetchPoolRangeAprOptions, "connection"> & { client?: PublicClient };
+type FetchRhcRangeAprOptions = Omit<FetchPoolRangeAprOptions, "connection"> & { client?: PublicClient };
 
 export async function fetchRhcRangeApr(poolId: string, options: FetchRhcRangeAprOptions = {}): Promise<RhcRangeAprPayload> {
   if (!isRhcApr7dEnabled()) throw new Error("RHC 7-day APR is disabled");

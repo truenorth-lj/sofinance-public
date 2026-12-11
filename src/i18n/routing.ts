@@ -13,7 +13,7 @@ const LOCALE_SEGMENTS: readonly string[] = LOCALES;
  *   root Suspense; see src/lib/flagged-pages.ts.)
  * - `page`: a page in `locale`; `path` is the locale-free public path the rest of the proxy works on.
  */
-export type LocaleRoute =
+type LocaleRoute =
   | { readonly kind: "file" }
   | { readonly kind: "redirect"; readonly to: string }
   | { readonly kind: "missing"; readonly locale: Locale }

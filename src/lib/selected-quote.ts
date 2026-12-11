@@ -31,7 +31,7 @@ const MIN_JUPITER_SWAP = minJupiterSwapAmount(SLIPPAGE_BPS);
  * fall below what Jupiter can quote; a slightly larger leg is quotable and its unused output simply stays in the
  * wallet with the price-tolerance reserve. 1 bps keeps that surplus to at most 0.01% of the deposit.
  */
-export const SMALL_LEG_FLOOR_BPS = 1n;
+const SMALL_LEG_FLOOR_BPS = 1n;
 const SMALL_LEG_FLOOR_CAP = MIN_JUPITER_SWAP * 100n;
 /** A pool token under this share of the deposit means the position is nearly one-sided. */
 const NEARLY_ONE_SIDED_BPS = 100n;

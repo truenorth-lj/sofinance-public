@@ -12,9 +12,9 @@ const OPEN_MINUTE = 9 * 60 + 30;
 const CLOSE_MINUTE = 16 * 60;
 const EARLY_CLOSE_MINUTE = 13 * 60;
 
-export type SessionFlag = "regular" | "off-hours" | "stale-nav";
+type SessionFlag = "regular" | "off-hours" | "stale-nav";
 
-export type ClassifiedHour = {
+type ClassifiedHour = {
   time: number;
   close: number;
   flag: SessionFlag;

@@ -95,7 +95,7 @@ export async function discoverOrcaPairs(
   return result;
 }
 
-export type DiscoverOrcaRwaOptions = Omit<FetchOrcaPoolsOptions, "strict"> & {
+type DiscoverOrcaRwaOptions = Omit<FetchOrcaPoolsOptions, "strict"> & {
   sortBy?: RwaPairSortBy;
   /** Solana RPC for the mint read; `null` skips it (tests: freeze risk then comes from Orca's tags). */
   connection?: Connection | null;

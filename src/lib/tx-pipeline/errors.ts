@@ -115,7 +115,7 @@ export class TxPromptExpiredError extends Error {
  */
 export const WALLET_ERROR_CATEGORIES = ["user-rejected", "simulation-failed", "blockhash", "insufficient-funds", "timeout",
   "unsupported", "disconnected", "network", "empty", "other"] as const;
-export type WalletErrorCategory = typeof WALLET_ERROR_CATEGORIES[number];
+type WalletErrorCategory = typeof WALLET_ERROR_CATEGORIES[number];
 const CATEGORY_PATTERNS: [Exclude<WalletErrorCategory, "empty" | "other">, RegExp][] = [
   ["user-rejected", /reject|denied|declin|cancel/i],
   ["simulation-failed", /simulat/i],
@@ -165,7 +165,7 @@ export class TxWalletCancelledError extends Error {
   }
 }
 
-export type WalletErrorInfo = { code?: number; message: string };
+type WalletErrorInfo = { code?: number; message: string };
 
 /**
  * A wallet's thrown value in plain parts. Wallets throw Error objects with `code`, plain `{code, message}`
@@ -197,7 +197,7 @@ export function walletErrorInfo(error: unknown): WalletErrorInfo {
  * Only an explicit rejection: code 4001 (EIP-1193 / Phantom), 5000 (WalletConnect USER_REJECTED), or rejection wording
  * on an error with no other code. Never proof that nothing was sent: after a sign request, Solana is checked first.
  */
-export const WALLET_REJECTION_CODES: readonly number[] = [4001, 5000];
+const WALLET_REJECTION_CODES: readonly number[] = [4001, 5000];
 export function isWalletRejection(error: unknown): boolean {
   const info = walletErrorInfo(error);
   if (info.code !== undefined) return WALLET_REJECTION_CODES.includes(info.code);

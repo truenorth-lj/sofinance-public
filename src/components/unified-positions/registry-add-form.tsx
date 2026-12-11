@@ -51,7 +51,7 @@ function useAddCheck(dexId: string, positionKey: string, owner: string | null, i
 
 type Send = (fields: { descriptor: DexDescriptor; positionKey: PositionKey; input: { token: string; amountRaw: string } }) => void;
 
-export type RegistryAddSend = {
+type RegistryAddSend = {
   send: Send;
   connected: boolean;
   connect: () => void;

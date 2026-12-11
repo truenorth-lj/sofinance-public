@@ -14,7 +14,7 @@ import type { RowOutcome } from "./runner";
 export const DETACHED_CHECK_UNCONFIRMED =
   "Your wallet returned an error, but this transaction may still be on Solana. We keep checking; this position will not be sent again.";
 
-export type DetachedWalletCheckOptions = {
+type DetachedWalletCheckOptions = {
   confirmLanded: (signature: string) => Promise<RowOutcome>;
   /** Called only when the lookup lands after the 20 s window (the release promise has already settled). */
   onLateLanded?: (signature: string, outcome: RowOutcome) => void;

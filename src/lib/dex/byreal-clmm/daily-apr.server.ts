@@ -18,7 +18,7 @@ import { byrealReadDeps, geckoPool, vaultBalances, vaultUsd } from "./pairs.serv
 
 const DAILY_APR_DAYS = 90;
 
-export type ByrealDailyAprDeps = {
+type ByrealDailyAprDeps = {
   fetcher?: typeof fetch;
   /** GeckoTerminal gate for the pool read (tests pass their own so cooldowns do not leak). */
   gate?: ThrottleGate;

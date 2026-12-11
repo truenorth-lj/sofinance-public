@@ -47,6 +47,3 @@ export function useWalletConnection(): WalletConnection {
   return connection;
 }
 
-export function useOptionalWalletConnection(): WalletConnection | null {
-  return useContext(WalletConnectionContext);
-}

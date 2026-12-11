@@ -110,7 +110,7 @@ async function finishSimple(deps: OrcaOpenDeps, ctx: Ctx, body: TransactionInstr
   return { transaction: encode(transaction), lastValidBlockHeight: latest.lastValidBlockHeight, sim, lamportsAfter, walletLamports: BigInt(walletInfo?.lamports ?? 0) };
 }
 
-export type OrcaWithdrawBuilt = BuiltStep & { full: boolean; bps: number; rentRefundLamports: bigint; createdTokenAccounts: NewTokenAccount[] };
+type OrcaWithdrawBuilt = BuiltStep & { full: boolean; bps: number; rentRefundLamports: bigint; createdTokenAccounts: NewTokenAccount[] };
 
 export async function buildOrcaWithdraw(deps: OrcaOpenDeps, positionMint: string, owner: string, request: WithdrawRequest): Promise<OrcaWithdrawBuilt> {
   if (request.output !== "pool-tokens") throw new DexUnsupportedError("Orca withdrawals pay out the pool's two tokens only.");
@@ -185,7 +185,7 @@ export async function buildOrcaAdd(deps: OrcaOpenDeps, positionMint: string, own
 }
 
 /** Which side to swap so the claimed fees match the range's mix at the pool price (null = close enough, no swap). */
-export function orcaCompoundSwap(pool: OrcaPoolState, range: { tickLower: number; tickUpper: number }, feeA: bigint, feeB: bigint): { from: "a" | "b"; amount: bigint } | null {
+function orcaCompoundSwap(pool: OrcaPoolState, range: { tickLower: number; tickUpper: number }, feeA: bigint, feeB: bigint): { from: "a" | "b"; amount: bigint } | null {
   const { sqrtPriceX64 } = pool.whirlpool;
   const valueA = (feeA * sqrtPriceX64 * sqrtPriceX64) >> 128n;
   const total = valueA + feeB;
@@ -203,7 +203,7 @@ export function orcaCompoundSwap(pool: OrcaPoolState, range: { tickLower: number
   return { from: "b", amount: excessB };
 }
 
-export type OrcaCompoundBuilt = BuiltStep & { feeA: bigint; feeB: bigint; swap: { from: "a" | "b"; amount: bigint } | null; platformFeeRaw: bigint; createdTokenAccounts: NewTokenAccount[];
+type OrcaCompoundBuilt = BuiltStep & { feeA: bigint; feeB: bigint; swap: { from: "a" | "b"; amount: bigint } | null; platformFeeRaw: bigint; createdTokenAccounts: NewTokenAccount[];
   /** Wallet SOL read while preparing (before this transaction), for Compound all's fee-payer budget. */
   walletLamports: bigint;
 };

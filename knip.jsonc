@@ -1,20 +1,16 @@
 // Dead-code report: `pnpm knip`. Read-only; it never edits files.
-// Entry points that Next.js does not discover on its own are listed here (CLI scripts, the MCP server and shim).
+// Entry points that Next.js does not discover on its own are listed here (CLI scripts, the MCP shim, the review-shot bundle entry).
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  // e2e/ is its own npm package (own lockfile), excluded from the root tsc / ESLint / Vitest too.
-  "ignoreWorkspaces": ["e2e"],
   "workspaces": {
     ".": {
       "entry": [
         "scripts/*.{ts,mjs,cjs}",
-        "src/mcp/server.ts",
         "src/mcp/remote-shim.ts",
         "src/**/*.type-test.ts",
-        "next.config.test.ts"
+        "scripts/compound-all-review-shot/mount.tsx"
       ],
-      "project": ["src/**/*.{ts,tsx}", "scripts/**/*.{ts,mjs,cjs}"],
-      "ignore": ["src/mcp/server-only-mock*.js"]
+      "project": ["src/**/*.{ts,tsx}", "scripts/**/*.{ts,mjs,cjs}"]
     },
     "packages/engine": {
       "project": ["src/**/*.ts"]

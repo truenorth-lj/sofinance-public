@@ -9,7 +9,7 @@
 import BN from "bn.js";
 import { LiquidityMathUtil, SqrtPriceMath } from "@sofinance/engine/protocols/raydium/liquidity-math";
 import { DEFAULT_ADD_TOLERANCE_BPS } from "@sofinance/engine/ids";
-import { allocateSpend, poolPriceRates, sizingAmountsConverged, SIZING_CONVERGE_BPS, toleranceLiquidity } from "@sofinance/engine/quote-math";
+import { allocateSpend, poolPriceRates, sizingAmountsConverged, toleranceLiquidity } from "@sofinance/engine/quote-math";
 
 export const OPEN_ALLOCATE_MODES = ["loop", "single-shot", "single-shot-adjusted"] as const;
 export type OpenAllocateMode = (typeof OPEN_ALLOCATE_MODES)[number];
@@ -26,9 +26,6 @@ export const OPEN_POSITION_ALLOCATE_MODE: OpenAllocateMode = "loop";
 export const MATERIAL_LEFTOVER_PCT = 0.5;
 
 export const ALLOCATE_MAX_ROUNDS = 5;
-/** Engine: `SIZING_CONVERGE_BPS` → 1%. */
-export const ALLOCATE_CONVERGE_NUM = BigInt(SIZING_CONVERGE_BPS);
-export const ALLOCATE_CONVERGE_DEN = 10_000n;
 
 const UNIT_LIQUIDITY = new BN("1000000000000000000");
 

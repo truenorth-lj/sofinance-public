@@ -15,7 +15,7 @@ export type RawCandle = {
   volume: number;
 };
 
-export type GeckoHourlyCandles = {
+type GeckoHourlyCandles = {
   baseAddress: string | null;
   quoteAddress: string | null;
   candles: RawCandle[];

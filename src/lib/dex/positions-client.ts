@@ -112,7 +112,7 @@ function rangeDigits(lower: number, upper: number) {
 }
 
 /** `TSLA/TSLAx · range 0.9871–1.0472` (price mode) or `ticks -10 to 10` (tick mode). */
-export function dexPositionRangeText(position: Pick<UnifiedPosition, "range">): string {
+function dexPositionRangeText(position: Pick<UnifiedPosition, "range">): string {
   const { range } = position;
   if (range.mode === "tick") return `ticks ${range.tickLower} to ${range.tickUpper}`;
   const digits = rangeDigits(range.lower, range.upper);

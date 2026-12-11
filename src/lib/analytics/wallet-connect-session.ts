@@ -8,7 +8,7 @@ import {
   type WalletConnectContext,
 } from "./wallet-connect";
 
-export type WalletConnectAttemptOutcome = "open" | "started" | "succeeded" | "failed" | "abandoned";
+type WalletConnectAttemptOutcome = "open" | "started" | "succeeded" | "failed" | "abandoned";
 
 type Attempt = { context: WalletConnectContext; outcome: WalletConnectAttemptOutcome };
 

@@ -69,7 +69,7 @@ export type PublicPoolPageModel = {
   listHref: string;
 };
 
-export function symbolSlugToken(symbol: string): string {
+function symbolSlugToken(symbol: string): string {
   return symbol.toLowerCase().replace(SLUG_TOKEN, "") || "token";
 }
 
@@ -238,12 +238,6 @@ export function listPublicPoolPageModels(snapshot: HomepagePoolsSnapshot | null)
 export function findPublicPoolPageModel(snapshot: HomepagePoolsSnapshot | null, slug: string): PublicPoolPageModel | null {
   if (!snapshot || !slug) return null;
   return listPublicPoolPageModels(snapshot).find((page) => page.slug === slug) ?? null;
-}
-
-export function slugForPool(snapshot: HomepagePoolsSnapshot | null, poolKey: string): string | null {
-  const pools = seoPublicPools(snapshot);
-  if (pools.length === 0) return null;
-  return assignPublicPoolSlugs(pools).get(poolKey) ?? null;
 }
 
 /** Server-built `pool.key → /pools/<slug>` map for card and list-row name links. Pools without a slug are omitted. */

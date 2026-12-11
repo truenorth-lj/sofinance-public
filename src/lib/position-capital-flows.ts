@@ -2,7 +2,7 @@ import "@/lib/engine-host";
 import type { CapitalFlow, CapitalTimeline } from "@sofinance/engine/position-performance-math";
 import { aggregateCashflowsForPosition, type PositionCashflowEvent } from "./position-performance-events";
 
-export type CapitalHistoryItem = {
+type CapitalHistoryItem = {
   blockTime: number | null;
   events: readonly PositionCashflowEvent[];
 };

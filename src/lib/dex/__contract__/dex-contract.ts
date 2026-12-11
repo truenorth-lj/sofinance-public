@@ -25,7 +25,7 @@ import {
   feePolicyCharges, quoteContractProblems, stepContractProblems, thrownErrorProblems, type StepCheckOptions,
 } from "./checks";
 
-export type DexContractFixtures = {
+type DexContractFixtures = {
   /** Wallet whose recorded positions the fixtures replay. */
   owner: string;
   /** Installs recorded replays (vi.mock / RPC stubs); returns an optional teardown. */

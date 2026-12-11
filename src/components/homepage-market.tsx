@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import { TOP_POOLS_ANCHOR_ID } from "@/lib/homepage-pools";
-import { homepageCopy } from "@/lib/homepage-copy";
 import { useHomepageCopy } from "@/lib/use-homepage-copy";
 import { useLocale } from "@/i18n/locale-context";
 import { localizedHref } from "@/i18n/links";
@@ -13,13 +12,6 @@ import type { HomepageStocks } from "@/lib/stock-market/public";
 import { StockCards, useHomepageStocks } from "./stocks/stock-cards";
 import { HomepageTopPools, useHomepagePools } from "./homepage-pools-table";
 import { HomepageFeeEstimator } from "./homepage-fee-estimator";
-
-const EN = homepageCopy("en");
-export const HERO_H1 = EN.hero.h1;
-export const HERO_SUBLINE = EN.hero.subline;
-export const HERO_SEE_POOLS = EN.hero.seePools;
-export const HERO_HOW_IT_WORKS = EN.hero.howItWorks;
-export const HERO_TRUST = EN.hero.trust;
 
 const primaryBtn =
   "inline-flex h-12 items-center justify-center rounded-full bg-lemon px-6 text-sm font-semibold text-ink outline-none transition-colors hover:bg-[#fff27f] focus-visible:shadow-[0_0_0_3px_var(--color-lilac)]";

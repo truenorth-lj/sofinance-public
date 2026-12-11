@@ -25,10 +25,7 @@ export function poolDailyAprAssumptions(input: { feesNetted: boolean } = { feesN
   ].join(" ");
 }
 
-/** Raydium series assumptions with the LP share applied (the path `/api/pool-daily-apr` uses for Raydium pools). */
-export const POOL_DAILY_APR_ASSUMPTIONS = poolDailyAprAssumptions({ feesNetted: true });
-
-export type RaydiumLiquidityLinePoint = {
+type RaydiumLiquidityLinePoint = {
   time: number;
   tvlUsd: number;
 };

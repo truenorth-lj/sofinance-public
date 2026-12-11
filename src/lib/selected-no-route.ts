@@ -21,7 +21,7 @@ export class SelectedNoRouteError extends Error {
   }
 }
 
-export type SelectedNoRouteState = {
+type SelectedNoRouteState = {
   inputMint: string;
   inputKind: "native" | "token";
   mintA: string;

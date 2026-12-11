@@ -19,8 +19,8 @@ export type CostBasisPosition = {
 };
 /** A transaction that put outside money in: it needs a deposit-time price. */
 export type CostBasisDeposit = { signature: string; slot: number; blockTime: number | null; shares: number };
-export type CostBasisStep = CostBasisDeposit | { signature: string; slot: number; blockTime: number | null; shares: number; withdrawal: true };
-export type CostBasis = { sharesIn: number; entryPriceUsd: number | null; missing: string[] };
+type CostBasisStep = CostBasisDeposit | { signature: string; slot: number; blockTime: number | null; shares: number; withdrawal: true };
+type CostBasis = { sharesIn: number; entryPriceUsd: number | null; missing: string[] };
 /** What the stock view shows for the shares put in: average recorded deposit-time price, or why there is none. */
 export type StockEntry = { sharesIn: number | null; entryPriceUsd: number | null; source: string | null; reason: string | null };
 

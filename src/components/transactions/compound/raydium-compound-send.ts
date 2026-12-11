@@ -20,7 +20,7 @@ export type RaydiumSendTarget =
   | { kind: "recovery"; wallet: string; receipt: CompoundReceipt };
 export type AlreadyClosedRecovery = { alreadyClosed: true; wallet: string; accounts: string[] };
 export type RaydiumPrepareResponse = CompoundPrepared | RecoveryPrepared | AlreadyClosedRecovery;
-export type RaydiumLoaded = { prepared: CompoundPrepared | RecoveryPrepared; summary: CompoundSummary | CompoundRecoverySummary; unsigned: VersionedTransaction };
+type RaydiumLoaded = { prepared: CompoundPrepared | RecoveryPrepared; summary: CompoundSummary | CompoundRecoverySummary; unsigned: VersionedTransaction };
 
 export function requestRaydiumPrepare(target: RaydiumSendTarget): Promise<RaydiumPrepareResponse> {
   return target.kind === "recovery"
@@ -42,7 +42,7 @@ export function acceptRaydiumPrepared(target: RaydiumSendTarget, prepared: Compo
   return { prepared, summary, unsigned };
 }
 
-export type RaydiumSendOptions = {
+type RaydiumSendOptions = {
   signer: Pick<TxWallet, "signTransaction" | "signAndSendTransaction">;
   storage: NonNullable<RunTxOptions["storage"]>;
   isCurrent: () => boolean;

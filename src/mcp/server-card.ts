@@ -5,7 +5,7 @@ import { listToolDefinitions, PUBLIC_TOOL_NAMES } from "./tool-definitions";
 
 const MCP_ENDPOINT = `${CANONICAL_SITE_URL}/api/mcp`;
 /** The registry entry (repo-root server.json) is the one source for the short description. */
-export const SERVER_DESCRIPTION: string = serverJson.description;
+const SERVER_DESCRIPTION: string = serverJson.description;
 export { serverJson };
 
 /**

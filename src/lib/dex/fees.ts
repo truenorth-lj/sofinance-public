@@ -2,7 +2,7 @@ import type { DexFeeStrategy } from "./adapter";
 import { feeRuleBps, NO_FEE, type FeeOp, type FeePolicy, type FeeRule } from "./types";
 
 /** Highest rate any rule may declare (same ceiling as the engine's MAX_SWAP_FEE_BPS). */
-export const MAX_DEX_FEE_BPS = 100;
+const MAX_DEX_FEE_BPS = 100;
 
 /** A policy that charges nothing anywhere (the default for a DEX until its rules are decided). */
 export const NO_FEE_POLICY: FeePolicy = Object.freeze({

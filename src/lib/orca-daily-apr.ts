@@ -9,7 +9,7 @@ import type { ByrealTvlBasis } from "./byreal-daily-apr";
  * protocol fee, read from Orca's API). Orca publishes no TVL history, so a day with a stored daily TVL uses it and every
  * other day uses the pool's TVL today.
  */
-export type OrcaTvlBasis = ByrealTvlBasis & { adaptiveFee?: boolean };
+type OrcaTvlBasis = ByrealTvlBasis & { adaptiveFee?: boolean };
 
 export function orcaDailyAprAssumptions(basis: OrcaTvlBasis = { storedDays: 0, days: 0 }): string {
   const tvl = basis.storedDays > 0

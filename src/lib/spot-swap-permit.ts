@@ -7,4 +7,3 @@ import { createPermit } from "@sofinance/engine/auth/permit";
 const spotSwapPermit = createPermit("sofinance:spot-swap:v1");
 
 export const issueSpotSwapPermit = spotSwapPermit.issue;
-export const verifySpotSwapPermit = spotSwapPermit.verify;

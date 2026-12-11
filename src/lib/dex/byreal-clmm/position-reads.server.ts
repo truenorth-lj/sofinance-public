@@ -27,11 +27,11 @@ import { parseByrealPositionCashflowEvents } from "./position-events";
  */
 
 export const BYREAL_PROTOCOL = "byreal-clmm" as const;
-export const BYREAL_POOL_NOT_SUPPORTED = "This Byreal position is in a pool SoFinance does not support yet.";
+const BYREAL_POOL_NOT_SUPPORTED = "This Byreal position is in a pool SoFinance does not support yet.";
 const allowlisted = (poolId: string) => BYREAL_ALLOWLISTED_POOLS.find((pool) => pool.poolAddress === poolId);
 
 type ByrealConnection = Pick<Connection, "getAccountInfo" | "getMultipleAccountsInfo" | "getTokenAccountsByOwner">;
-export type ByrealReadOptions = { connection?: ByrealConnection };
+type ByrealReadOptions = { connection?: ByrealConnection };
 
 export type ByrealListedPosition = {
   protocol: typeof BYREAL_PROTOCOL;

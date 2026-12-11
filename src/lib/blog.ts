@@ -45,7 +45,7 @@ export type BlogHero = {
   alt: string;
 };
 
-export type BlogImageSize = {
+type BlogImageSize = {
   width: number;
   height: number;
 };

@@ -41,7 +41,7 @@ export const cleanupRejectedMessage = (reason: string) =>
 /** Codes that are worth a Sentry event: a result the user could not have caused or fixed. Declines and still-confirming are not. */
 export const REPORTABLE_CLEANUP_REASONS: readonly CleanupFailureReason[] = ["expired-unlanded", "chain-failed", "rejected-before-send", "needs-review", "partial-unsent"];
 
-export type CleanupOutcomeInput = {
+type CleanupOutcomeInput = {
   durable: CleanupBatchAttempt | null;
   /** Exception text (wallet, fence, preparation). Used only when nothing sent has a definite or still-pending result. */
   thrown?: string;

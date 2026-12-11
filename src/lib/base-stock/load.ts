@@ -25,7 +25,7 @@ const LIST_STALE_MS = 6 * 60 * 60_000;
 const LIST_REVALIDATE_SECONDS = 6 * 60 * 60;
 const CANDLE_TTL_MS = 30 * 60_000;
 const FAILURE_TTL_MS = 15_000;
-export const DEFAULT_MIN_TVL_USD = 1_000;
+const DEFAULT_MIN_TVL_USD = 1_000;
 const POOL_ID = /^0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
 
 type Deps = {
@@ -42,7 +42,7 @@ type Deps = {
 export const BASE_STOCK_GECKO_SPACING_MS = 6_000;
 export const GECKO_FAILURE_BACKOFF_BASE_MS = 1_000;
 /** After a Gecko failure, later requests serve the last list or skip the ticker fallback until this elapses. */
-export const LIST_FAILURE_COOLDOWN_MS = 60_000;
+const LIST_FAILURE_COOLDOWN_MS = 60_000;
 const GECKO_FAILURE_BACKOFF_CAP_MS = 20_000;
 /** GeckoTerminal's keyless API stops at this dex page. A full page here means later pages were not read. */
 const FREE_TIER_PAGE_CAP = 10;
@@ -333,7 +333,7 @@ function poolFromDetail(body: unknown): ListedPool | null {
   return pools[0] ?? null;
 }
 
-export type SuggestPoolInput = {
+type SuggestPoolInput = {
   poolId: string;
   window?: HistoryWindow;
   priceMin?: number;

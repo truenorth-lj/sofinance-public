@@ -9,7 +9,7 @@ import { RELAY_DEADLINE_MS, selectionKey, type Preflight, type Preview } from ".
 
 type ApiError = { error: string; code?: string; outputMint?: string; minimumInput?: string; majorityMint?: string };
 /** Extra facts for a genuine amount-too-small error, so the panel can name the tokens and the minimum. */
-export type QuoteErrorAmount = { minimumInput: string; majorityMint?: string };
+type QuoteErrorAmount = { minimumInput: string; majorityMint?: string };
 type SelectedPreviewOptions = {
   wallet?: string;
   selection: PositionSelection | null;

@@ -9,7 +9,7 @@ import { computeFairPriceBPerA, computePremiumBps, type SameAssetPairContext } f
  * `pool.currentPrice` is UI price (B per 1 A). `model.currentSqrt` is a float sqrt of the raw
  * price, not a Q64.64 integer — passing it to `BN` throws.
  */
-export type SameAssetRangeApr = {
+type SameAssetRangeApr = {
   pool: {
     tickCurrent: number;
     currentPrice: number;

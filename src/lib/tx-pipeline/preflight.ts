@@ -27,7 +27,7 @@ export const TX_PREFLIGHT_POLICY: TxPreflightPolicy = { maxQuoteAgeMs: 30_000, m
 export type PreflightSimulation = { ok: true } | { ok: false; cause: string } | { ok: null; unavailable: true };
 export type SimulatePrepared = (transaction: VersionedTransaction, permit: { landedPermit?: string; lastValidBlockHeight: number }) => Promise<PreflightSimulation>;
 
-export const PREFLIGHT_SIM_TIMEOUT_MS = 10_000;
+const PREFLIGHT_SIM_TIMEOUT_MS = 10_000;
 
 const toBase64 = (bytes: Uint8Array) => {
   let binary = "";
@@ -73,7 +73,7 @@ export type WaitVoided = (transaction: VersionedTransaction, check: {
 
 export const VOIDED_POLL_INTERVAL_MS = 4_000;
 /** Stop waiting (answer "unknown") after this; a blockhash expires in ~1 min, so this is only for a stuck RPC. */
-export const VOIDED_MAX_WAIT_MS = 5 * 60_000;
+const VOIDED_MAX_WAIT_MS = 5 * 60_000;
 const SLOT_MS = 400;
 
 const sleepFor = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) => {

@@ -1,5 +1,5 @@
 /** Ticks that will be signed for an RHC open. Always centered on the current on-chain tick. */
-export type RhcOpenTickPool = {
+type RhcOpenTickPool = {
   tick: number | null;
   token0: { symbol: string; decimals: number };
   token1: { symbol: string; decimals: number };

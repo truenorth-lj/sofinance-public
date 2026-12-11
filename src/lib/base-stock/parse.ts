@@ -9,7 +9,7 @@ export type GeckoToken = {
   coingeckoCoinId: string | null;
 };
 
-export type RawPool = {
+type RawPool = {
   address: string;
   name: string;
   dexId: string | null;
@@ -98,7 +98,7 @@ export function isCoinbaseStock(token: GeckoToken): boolean {
   return canonicalStockSymbol(token.symbol) !== null && COINBASE_STOCK_ID.test(token.coingeckoCoinId ?? "");
 }
 
-export type AssembleInput = {
+type AssembleInput = {
   pages: { body: unknown; fallbackDexId?: string }[];
   /** Lowercased token address → on-chain symbol. Missing key means that read did not run. */
   onchainSymbols: ReadonlyMap<string, string | null>;

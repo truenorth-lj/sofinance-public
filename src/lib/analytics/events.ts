@@ -12,9 +12,7 @@ export const GROWTH_EVENTS = {
   openFailed: "open_position_failed",
 } as const;
 
-export type GrowthEventName = (typeof GROWTH_EVENTS)[keyof typeof GROWTH_EVENTS];
-
-export type OpenEventProperties = {
+type OpenEventProperties = {
   /** Surface that broadcast the open. Web routes are `web`; /api/mcp sends `mcp` server-side (src/mcp/analytics.ts). */
   source: "web";
   /** Web open started from an MCP agent's sign link (`/app/sign/<token>`): broadcast by the app, initiated by an agent. */
@@ -29,7 +27,7 @@ export type OpenEventProperties = {
   open_resumed?: boolean;
 };
 
-export type OpenEventContext = {
+type OpenEventContext = {
   /** Connected wallet's public address (internal/test wallets are filtered in PostHog, not here). */
   wallet?: string | null;
   inputKind?: "native" | "token" | null;

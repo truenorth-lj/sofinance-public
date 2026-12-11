@@ -1,43 +1,37 @@
 import { scrubSensitiveText } from "../sentry/scrub";
 
-export const OPEN_ERROR_CLASSES = [
-  "user_rejected",
-  "expired",
-  "insufficient_funds",
-  "simulation_failed",
-  "authorization",
-  "network",
-  "onchain_failed",
-  "unconfirmed",
-  "unknown",
-] as const;
-
-export type OpenErrorClass = (typeof OPEN_ERROR_CLASSES)[number];
+type OpenErrorClass =
+  | "user_rejected"
+  | "expired"
+  | "insufficient_funds"
+  | "simulation_failed"
+  | "authorization"
+  | "network"
+  | "onchain_failed"
+  | "unconfirmed"
+  | "unknown";
 
 /** Finer `error_reason` for open_position_failed. `error_class` stays for continuity with older events. */
-export const OPEN_ERROR_REASONS = [
-  "sol_input_disabled",
-  "phantom_blocked",
-  "wallet_error",
-  "stale_quote",
-  "no_route",
-  "tx_too_large",
-  "invalid_input",
-  "local_history",
-  "user_rejected",
-  "expired",
-  "insufficient_funds",
-  "price_impact",
-  "simulation_failed",
-  "authorization",
-  "broadcast_failed",
-  "network",
-  "onchain_failed",
-  "unconfirmed",
-  "unknown",
-] as const;
-
-export type OpenErrorReason = (typeof OPEN_ERROR_REASONS)[number];
+type OpenErrorReason =
+  | "sol_input_disabled"
+  | "phantom_blocked"
+  | "wallet_error"
+  | "stale_quote"
+  | "no_route"
+  | "tx_too_large"
+  | "invalid_input"
+  | "local_history"
+  | "user_rejected"
+  | "expired"
+  | "insufficient_funds"
+  | "price_impact"
+  | "simulation_failed"
+  | "authorization"
+  | "broadcast_failed"
+  | "network"
+  | "onchain_failed"
+  | "unconfirmed"
+  | "unknown";
 
 const ERROR_MESSAGE_LIMIT = 120;
 // Wallet-standard / EIP-1193 style "user rejected" code (Phantom uses it).
@@ -123,7 +117,7 @@ export function sanitizeOpenErrorMessage(error: unknown): string | undefined {
   return scrubbed.length > ERROR_MESSAGE_LIMIT ? `${scrubbed.slice(0, ERROR_MESSAGE_LIMIT - 1)}…` : scrubbed;
 }
 
-export type OpenFailureProperties = {
+type OpenFailureProperties = {
   error_class: OpenErrorClass;
   error_reason: OpenErrorReason;
   error_message?: string;

@@ -9,7 +9,7 @@ export const withdrawSigner = testKeypair(71);
 export const withdrawWallet = withdrawSigner.publicKey.toBase58();
 export const withdrawPosition = testKeypair(72).publicKey.toBase58();
 export const withdrawKey = `sofinance:withdraw:${withdrawWallet}:${withdrawPosition}`;
-export const withdrawRequest: WithdrawRequest = { wallet: withdrawWallet, positionMint: withdrawPosition, percent: 100, receive: "usdc" };
+const withdrawRequest: WithdrawRequest = { wallet: withdrawWallet, positionMint: withdrawPosition, percent: 100, receive: "usdc" };
 
 // Complete builder-shaped records, with real disposable message bytes and test-only HMAC permits.
 // This is a storage/runner fixture, not a real withdrawal instruction or financial receipt.

@@ -30,7 +30,7 @@ export const PUBLIC_POOLS_INTRO =
 /** The only time the phrase "7d APR" may appear on this page (column header). */
 export const PUBLIC_POOLS_APR_COLUMN = "7d APR";
 
-export type PublicPoolRow = {
+type PublicPoolRow = {
   key: string;
   pairLabel: string;
   chain: string;

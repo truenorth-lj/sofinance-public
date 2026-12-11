@@ -17,7 +17,7 @@ export type EvmWalletInfo = { uuid: string; name: string; rdns: string; icon?: s
 export type DiscoveredWallet = { info: EvmWalletInfo; provider: Eip1193Provider };
 
 export const RHC_CHAIN_ID = 4663;
-export const RHC_CHAIN_ID_HEX = "0x1237";
+const RHC_CHAIN_ID_HEX = "0x1237";
 
 /** `wallet_addEthereumChain` params (docs.robinhood.com/chain/connecting). Public RPC only; no keys. */
 export const RHC_ADD_CHAIN_PARAMS = Object.freeze({

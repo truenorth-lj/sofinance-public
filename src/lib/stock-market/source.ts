@@ -22,7 +22,7 @@ import { spotSwapRouteCheck, type SpotSwapRouteCheck } from "@sofinance/engine/s
 import { PublicKey } from "@solana/web3.js";
 import { upstreamUnavailable } from "@/lib/upstream-errors";
 import { buildStockMarket, cardRankings, parseJupiterStockRow, STOCK_CARD_ROWS, type JupiterStockRow, type StockMarket } from "./build";
-import { computeStockBuyEligibility, spotSwapAllowlistFor, type SpotSwapStockContext, type StockBuyEligibility } from "./buy";
+import { computeStockBuyEligibility, type SpotSwapStockContext, type StockBuyEligibility } from "./buy";
 import { STOCK_UNIVERSE } from "./universe";
 
 const STOCK_MARKET_REVALIDATE_SECONDS = 600;
@@ -149,5 +149,4 @@ export async function loadSpotSwapStockContext(underlying: string): Promise<Spot
   return candidates.length ? { underlying, candidates } : null;
 }
 
-export { spotSwapAllowlistFor };
 export type { SpotSwapStockContext };

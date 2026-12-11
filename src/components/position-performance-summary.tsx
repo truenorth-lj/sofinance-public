@@ -18,7 +18,7 @@ import type { PositionPerformanceReport } from "../lib/position-performance-repo
 /** The report shape both panels draw (see `@/lib/position-performance-report`). */
 export type PerformanceResponse = PositionPerformanceReport;
 
-export const pct = formatPct2dp;
+const pct = formatPct2dp;
 export const money = formatUsd4dp;
 
 const tok = (value: number | null | undefined, digits = 6) => {

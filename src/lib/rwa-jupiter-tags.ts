@@ -8,10 +8,8 @@ import "server-only";
  */
 
 import { jupiterRequest } from "@sofinance/engine/jupiter";
-import { JUPITER_TOKENS_SEARCH, JUPITER_TOKENS_SEARCH_PATH } from "@sofinance/engine/jupiter/urls";
+import { JUPITER_TOKENS_SEARCH_PATH } from "@sofinance/engine/jupiter/urls";
 import { getJupiterApiKey } from "@sofinance/engine/config/server-env";
-
-export { JUPITER_TOKENS_SEARCH };
 
 const BATCH_SIZE = 100;
 const CACHE_TTL_MS = 10 * 60_000;
@@ -19,7 +17,7 @@ const CACHE_TTL_MS = 10 * 60_000;
 type CacheEntry = { observed: Map<string, string>; expiresAt: number; tagsByMint: Map<string, string[]> };
 let cache: CacheEntry | null = null;
 
-export type FetchJupiterTagsOptions = {
+type FetchJupiterTagsOptions = {
   fetcher?: typeof fetch;
   signal?: AbortSignal;
   apiKey?: string | undefined;

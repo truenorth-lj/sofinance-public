@@ -7,7 +7,7 @@ import { sleep } from "@sofinance/engine/async";
  *    immediately instead of burning more of the quota;
  *  - lets the cooldown end on its own, so the next call after it goes through (self-healing).
  */
-export type ThrottleGateOptions = {
+type ThrottleGateOptions = {
   /** Minimum time between the starts of two calls. */
   minSpacingMs?: number;
   /** Cooldown when the upstream gives no Retry-After. */

@@ -13,7 +13,7 @@ const MAX_POSITIONS = 64;
 const MAX_SIGNATURES = 8;
 const pubkey = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const signaturePattern = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
-export type PositionHistoryRefresh = { signatures: string[]; version: string };
+type PositionHistoryRefresh = { signatures: string[]; version: string };
 /** `addedAt[i]` is when `signatures[i]` was added (ms since epoch). */
 type Entry = PositionHistoryRefresh & { positionMint: string; addedAt: number[] };
 let fallback: Entry[] = [];

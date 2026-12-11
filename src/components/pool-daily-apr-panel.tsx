@@ -6,7 +6,7 @@ import type { DailyAprPoint } from "../lib/apr-series";
 import { GeckoTerminalAttribution } from "./gecko-terminal-attribution";
 import { dailySeriesUsesGeckoTerminal } from "@/lib/gecko-attribution";
 
-export type PoolDailyAprResponse = {
+type PoolDailyAprResponse = {
   poolId: string;
   label: string;
   assumptions: string;
@@ -22,7 +22,7 @@ export type PoolDailyAprResponse = {
   error?: string;
 };
 
-export type OverlayAprPoint = {
+type OverlayAprPoint = {
   time: number;
   date: string;
   value: number | null;

@@ -54,7 +54,7 @@ export type RangeSuggestionData = {
 };
 
 /** `maxUnits`: the venue's cap on tick spacings (bins) per position (Meteora 70); null or absent when uncapped. */
-export type SuggestionGrid = { decimalsA: number; decimalsB: number; tickSpacing: number; maxUnits?: number | null };
+type SuggestionGrid = { decimalsA: number; decimalsB: number; tickSpacing: number; maxUnits?: number | null };
 
 /** A suggestion must have covered at least this share of the closes, or it is rejected whatever its APR. */
 export const MIN_SUGGESTION_COVERAGE = 0.5;

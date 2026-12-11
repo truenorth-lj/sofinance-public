@@ -10,7 +10,7 @@ import zhHansChrome from "./messages/zh-hans/chrome.json";
  */
 export type ChromeMessages = typeof enChrome;
 
-export const CHROME: Readonly<Record<Locale, ChromeMessages>> = { en: enChrome, "zh-hans": zhHansChrome };
+const CHROME: Readonly<Record<Locale, ChromeMessages>> = { en: enChrome, "zh-hans": zhHansChrome };
 
 export function chromeMessages(locale: Locale): ChromeMessages {
   return CHROME[locale];

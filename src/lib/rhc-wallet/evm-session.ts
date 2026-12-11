@@ -25,7 +25,7 @@ export const EVM_SESSION_STORAGE_KEY = "sofi:evm-wallet:v1";
 type Stored = { disconnected?: boolean; rdns?: string };
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
 
-export type EvmSessionDeps = {
+type EvmSessionDeps = {
   discover?: () => Promise<DiscoveredWallet[]>;
   storage?: () => StorageLike | null;
 };

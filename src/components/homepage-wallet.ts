@@ -12,7 +12,7 @@ import type { StockBuyOption } from "@/lib/stock-market/public";
 import { APPKIT_CONNECTIONS, APPKIT_SOLANA_CONNECTOR } from "@/lib/wallet-restore";
 import { safeLocalStorage } from "@/lib/safe-storage";
 
-export type HomepageWalletState = {
+type HomepageWalletState = {
   /** The providers are (being) loaded. Set by the first Connect wallet or Buy, or on load for a remembered wallet. */
   mounted: boolean;
   /** The providers have finished restoring their session and report the wallet below. */

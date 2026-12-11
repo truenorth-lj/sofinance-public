@@ -57,9 +57,9 @@ export type BestButton = {
   estimate: RangeAprEstimate;
 };
 
-export type PresetButton = { id: OpenRangeUiPreset["id"]; label: string; estimate: RangeAprEstimate | null };
+type PresetButton = { id: OpenRangeUiPreset["id"]; label: string; estimate: RangeAprEstimate | null };
 
-export type PresetList = {
+type PresetList = {
   /** Leftmost button; null while loading, on error, or when no candidate has an estimate. */
   best: BestButton | null;
   /**

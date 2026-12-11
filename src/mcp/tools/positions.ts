@@ -1,7 +1,6 @@
 import "@/lib/engine-host";
 import { listNativeWalletPositions, nativePositionPerformance, nativePositionRangeStatus } from "@/lib/dex";
 export { nativePositionSourceFor as performanceSourceFor } from "@/lib/dex";
-export type { NativePositionSource as PerformanceSource } from "@/lib/dex";
 import type {
   GetPositionPerformanceInput,
   GetPositionRangeStatusInput,

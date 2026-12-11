@@ -30,7 +30,7 @@ export const ISR_REVALIDATE_TARGETS: Readonly<Record<(typeof ISR_WARMUP_PATHS)[n
   "/sitemap.xml": { path: "/sitemap.xml" },
 };
 
-export type IsrWarmupResult = "warmed" | "skipped" | "failed";
+type IsrWarmupResult = "warmed" | "skipped" | "failed";
 
 export interface IsrWarmupDeps {
   /** Loopback base of the local server, e.g. `http://127.0.0.1:8080`. */

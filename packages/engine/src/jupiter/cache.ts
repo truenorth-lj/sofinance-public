@@ -1,41 +1,25 @@
-import { MemoryRpcCache, type RpcCacheStore } from "../rpc/cache";
+import { createCacheScope, type RpcCacheStore } from "../rpc/cache";
 
-let store: RpcCacheStore = new MemoryRpcCache();
-const inflight = new Map<string, Promise<unknown>>();
+const jupiterScope = createCacheScope();
 
 export function getJupiterCache(): RpcCacheStore {
-  return store;
+  return jupiterScope.get();
 }
 
 export function setJupiterCache(next: RpcCacheStore | null): void {
-  store = next ?? new MemoryRpcCache();
+  jupiterScope.set(next);
 }
 
 export function resetJupiterCache(): void {
-  store.clear();
-  inflight.clear();
+  jupiterScope.reset();
 }
 
-export async function withJupiterCache<T>(
+export function withJupiterCache<T>(
   key: string | null,
   ttlMs: number | null,
   run: () => Promise<T>,
 ): Promise<{ value: T; cacheHit: boolean }> {
-  if (!key || ttlMs === null || ttlMs === undefined) {
-    return { value: await run(), cacheHit: false };
-  }
-  const cached = store.get(key);
-  if (cached) return { value: cached.value as T, cacheHit: true };
-  const existing = inflight.get(key);
-  if (existing) return { value: await (existing as Promise<T>), cacheHit: false };
-  const pending = run().then((value) => {
-    store.set(key, value, ttlMs);
-    return value;
-  }).finally(() => {
-    inflight.delete(key);
-  });
-  inflight.set(key, pending);
-  return { value: await pending, cacheHit: false };
+  return jupiterScope.run(key, ttlMs, run);
 }
 
 export function quoteCacheKey(input: {

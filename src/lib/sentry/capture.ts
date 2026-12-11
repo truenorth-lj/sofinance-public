@@ -138,7 +138,7 @@ export function captureApiRouteError(
   }
 }
 
-export type QuoteSettleFailureExtras = {
+type QuoteSettleFailureExtras = {
   pair?: string;
   amount?: string;
   rangeWidth?: string;
@@ -184,7 +184,7 @@ export function captureQuoteSettleFailure(error: unknown, extras: QuoteSettleFai
   }
 }
 
-export type CleanupFailureExtras = { stage: string; transactions: number; sources: number; elapsedMs: number; rebroadcasts: number; detail?: string };
+type CleanupFailureExtras = { stage: string; transactions: number; sources: number; elapsedMs: number; rebroadcasts: number; detail?: string };
 
 /**
  * The compound cleanup batch ended without closing the harvest accounts (expired unlanded, failed, refused before send,

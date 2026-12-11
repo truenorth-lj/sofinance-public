@@ -24,7 +24,7 @@ async function post<T>(url: string, body: unknown, timeoutMs = 15_000): Promise<
   return value;
 }
 export type CleanupBatchStage = "preparing" | "wallet" | "broadcasting" | "confirming";
-export type CleanupConfirmTiming = { intervalMs?: number; maxWaitMs?: number; sleep?: (ms: number) => Promise<void> };
+type CleanupConfirmTiming = { intervalMs?: number; maxWaitMs?: number; sleep?: (ms: number) => Promise<void> };
 /** `refused`: nothing was prepared (another operation, an unsettled earlier transaction, or unreadable records). */
 export type { CleanupBatchOutcome };
 export const CLEANUP_NOT_READY = "The cleanup can't start yet: another transaction is still being checked or local records need verification.";

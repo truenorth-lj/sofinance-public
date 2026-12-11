@@ -132,7 +132,7 @@ export const LEGAL_ROUTES = {
 } as const;
 
 /** Public, indexable per-pool pages (SSR facts; the app still opens via ?openPool=). */
-export const POOLS_PATH = "/pools";
+const POOLS_PATH = "/pools";
 
 export function publicPoolPath(slug: string): string {
   return `${POOLS_PATH}/${slug}`;

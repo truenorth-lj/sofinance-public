@@ -14,7 +14,7 @@ import { DexError } from "../errors";
 const DAILY_APR_DAYS = 90;
 const ORCA_READ_TIMEOUT_MS = 15_000;
 
-export type OrcaDailyAprDeps = {
+type OrcaDailyAprDeps = {
   fetcher?: typeof fetch;
   nowSeconds?: number;
   /** Stored daily TVL (`date` → USD) for the pool between two UTC days; a throw means "unavailable", never a failure. */

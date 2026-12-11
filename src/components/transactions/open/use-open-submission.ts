@@ -21,7 +21,7 @@ import { clearSolSwapReceipt, isSolSwapReceiptExpired, receiptStorage, saveSolSw
 export type OpenSubmitStage = SolSwapStage | "preparing" | "wallet" | "checking" | "broadcasting" | "pending" | "confirmed" | "failed" | "expired" | "manual-review" | null;
 
 /** Two-transaction SOL deposit: 1 = SOL -> pool token swap, 2 = token-input open. */
-export type OpenStep = 1 | 2 | null;
+type OpenStep = 1 | 2 | null;
 
 export function solSwapReceiptLabel(receipt: SolSwapReceipt, fallbackSymbol?: string) {
   return `${formatAmount(receipt.delivered, receipt.decimals, receipt.decimals)} ${receipt.outputSymbol ?? fallbackSymbol ?? "pool tokens"}`;

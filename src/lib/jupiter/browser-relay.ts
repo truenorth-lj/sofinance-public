@@ -21,7 +21,7 @@ import { safeLocalStorage } from "@/lib/safe-storage";
  * binary search before we stop.
  */
 export const JUPITER_BROWSER_ORIGIN = "https://api.jup.ag";
-export const JUPITER_RELAY_NEEDED_CODE = "jupiter_relay_needed";
+const JUPITER_RELAY_NEEDED_CODE = "jupiter_relay_needed";
 /** Responses older than this are re-fetched (quotes are short-lived). */
 const RELAY_RESPONSE_MAX_AGE_MS = 30_000;
 const MAX_RELAY_ROUNDS = 8;
@@ -53,7 +53,7 @@ const RESET_JITTER_MS = 250;
 const RAYDIUM_CLMM_DEX = "Raydium CLMM";
 const PREFETCH_MAX_ACCOUNTS = "48";
 
-export type RelayNeed = { id: string; method: "GET" | "POST"; url: string; body?: unknown };
+type RelayNeed = { id: string; method: "GET" | "POST"; url: string; body?: unknown };
 type StoredResponse = { status: number; body: unknown; retryAfterMs: number | null; at: number };
 /** Per-flow state: fetched Jupiter responses plus the server's sizing hints. */
 export type JupiterRelayStore = {
@@ -74,7 +74,7 @@ function keepHints(store: JupiterRelayStore, hints: unknown) {
   store.hints = Object.fromEntries(Object.entries(merged).filter(([, value]) => typeof value === "string").slice(-MAX_HINTS));
 }
 
-export type JupiterQuotePath = "server" | "browser" | "server_fallback";
+type JupiterQuotePath = "server" | "browser" | "server_fallback";
 
 /** Counters for diagnostics/verification (also exposed as `window.__sofiJupiter`). */
 export const jupiterBrowserStats = {

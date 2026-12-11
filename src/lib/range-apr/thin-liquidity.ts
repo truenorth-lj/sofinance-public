@@ -9,7 +9,7 @@
  */
 
 /** A bin is thin when its liquidity is below this fraction of the current bin's liquidity. */
-export const THIN_BIN_LIQUIDITY_RATIO = 0.01;
+const THIN_BIN_LIQUIDITY_RATIO = 0.01;
 
 /** More than this share of a range's attributed fees from thin bins means the number is not an estimate. */
 export const THIN_FEE_SHARE_LIMIT = 0.5;

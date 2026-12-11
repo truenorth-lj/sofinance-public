@@ -43,10 +43,10 @@ import {
  * Nothing here signs or sends.
  */
 
-export type OwnedMeteoraPosition = { address: string; decoded: MeteoraPosition; info: AccountInfo<Buffer>; liquidity: bigint };
+type OwnedMeteoraPosition = { address: string; decoded: MeteoraPosition; info: AccountInfo<Buffer>; liquidity: bigint };
 
 /** The position, read fresh, owned by `owner` (the decoded on-chain owner, not a claim from the request). */
-export function assertOwnedPosition(info: AccountInfo<Buffer> | null, address: string, owner: string): OwnedMeteoraPosition {
+function assertOwnedPosition(info: AccountInfo<Buffer> | null, address: string, owner: string): OwnedMeteoraPosition {
   if (!info || info.owner.toBase58() !== METEORA_DLMM_PROGRAM_ID || !isMeteoraPositionAccount(info.data)) {
     throw new DexError("POSITION_NOT_FOUND", "That Meteora position was not found on chain. It may already be closed.");
   }
@@ -165,7 +165,7 @@ async function tokenAccountRent(deps: MeteoraOpenDeps, pool: MeteoraPoolState, t
   return { created, lamports: sumRent(created) };
 }
 
-export type MeteoraWithdrawBuilt = BuiltStep & { full: boolean; bps: number; rentRefundLamports: bigint };
+type MeteoraWithdrawBuilt = BuiltStep & { full: boolean; bps: number; rentRefundLamports: bigint };
 
 export async function buildMeteoraWithdraw(deps: MeteoraOpenDeps, position: string, owner: string, request: WithdrawRequest): Promise<MeteoraWithdrawBuilt> {
   if (request.output !== "pool-tokens") {
@@ -211,7 +211,7 @@ export async function buildMeteoraWithdraw(deps: MeteoraOpenDeps, position: stri
   return { ...built, full, bps, rentRefundLamports };
 }
 
-export type MeteoraClaimBuilt = BuiltStep;
+type MeteoraClaimBuilt = BuiltStep;
 
 export async function buildMeteoraClaim(deps: MeteoraOpenDeps, position: string, owner: string): Promise<MeteoraClaimBuilt> {
   const owned = await readOwned(deps, position, owner);
@@ -283,7 +283,7 @@ export async function buildMeteoraAdd(deps: MeteoraOpenDeps, position: string, o
 }
 
 
-export type MeteoraCompoundBuilt = BuiltStep & {
+type MeteoraCompoundBuilt = BuiltStep & {
   /** Raw fee amounts put back into the position. */
   compoundX: bigint; compoundY: bigint;
   /**

@@ -33,8 +33,8 @@ import {
 
 // Generic step helpers moved to ../solana-step.server (shared with Orca); re-exported for this DEX's callers and tests.
 export {
-  OPEN_NETWORK_FEE_LAMPORTS, SIGNATURE_LAMPORTS, accountData, compileV0, cuLimit, depositIntermediateRentAllowance, encode, publicKey, short, simulate,
-  sol, sumRent, tokenAccount, type BuiltStep, type NewTokenAccount,
+   SIGNATURE_LAMPORTS, accountData, compileV0, cuLimit, depositIntermediateRentAllowance, encode, publicKey, simulate,
+  sol, sumRent, tokenAccount, type BuiltStep,
 };
 import { openSolNeed, type OpenSolParts } from "../sol-need";
 import { SOLANA_DEPOSIT_EXTRA_INPUTS } from "../deposit-inputs";
@@ -116,7 +116,7 @@ const RESTRICTION_TEXT: Record<MeteoraMintRestriction, string> = {
  * declares and carry no transfer hook, pause or transfer fee. Runs before open (here) and before add / withdraw
  * (PR6, same helper).
  */
-export function assertMeteoraPoolMintsUsable(
+function assertMeteoraPoolMintsUsable(
   lbPair: LbPairState, mintX: AccountInfo<Buffer> | null, mintY: AccountInfo<Buffer> | null,
 ) {
   const { tokenProgramX, tokenProgramY } = meteoraPoolTokenPrograms(lbPair);
@@ -193,7 +193,7 @@ export function meteoraRequestRange(request: OpenRequest, pool: MeteoraPoolState
 }
 
 /** Range rules shared by quote and every step: ≤70 bins, existing bin arrays, bitmap extension when needed. */
-export async function checkMeteoraOpenRange(connection: Connection, pool: MeteoraPoolState, lowerBinId: number, upperBinId: number) {
+async function checkMeteoraOpenRange(connection: Connection, pool: MeteoraPoolState, lowerBinId: number, upperBinId: number) {
   const width = upperBinId - lowerBinId + 1;
   if (width > MAX_OPEN_BINS) {
     throw new DexError("RANGE_UNSUPPORTED", `This range spans ${width} bins, but one Meteora position holds at most ${MAX_OPEN_BINS}, so it's not available to open yet. Pick a narrower range.`);
@@ -214,7 +214,7 @@ function inputProgramFor(pool: MeteoraPoolState, inputMint: string) {
   return SPL_TOKEN_PROGRAM_ID; // USDC
 }
 
-export function assertMeteoraOpenInput(request: OpenRequest, pool: MeteoraPoolState) {
+function assertMeteoraOpenInput(request: OpenRequest, pool: MeteoraPoolState) {
   const { token } = request.input;
   if (![pool.lbPair.tokenXMint, pool.lbPair.tokenYMint, ...SOLANA_DEPOSIT_EXTRA_INPUTS.map((item) => item.id)].includes(token)) {
     throw new DexError("INPUT_TOKEN_UNSUPPORTED", "This token can't be used to open this Meteora position. Use SOL, USDC, USDT or one of the pool's two tokens.");
@@ -266,7 +266,7 @@ export async function missingPoolTokenAccounts(connection: Connection, pool: Met
   return missingTokenAccountRents(connection, mints);
 }
 
-export type MeteoraOpenRent = { positionLamports: bigint; tokenAccounts: NewTokenAccount[]; tokenAccountLamports: bigint; totalLamports: bigint };
+type MeteoraOpenRent = { positionLamports: bigint; tokenAccounts: NewTokenAccount[]; tokenAccountLamports: bigint; totalLamports: bigint };
 
 export async function meteoraOpenRent(connection: Connection, plan: MeteoraOpenPlan, exists: { ataXExists: boolean; ataYExists: boolean }): Promise<MeteoraOpenRent> {
   const tokenAccounts = await missingPoolTokenAccounts(connection, plan.pool, exists);
@@ -293,7 +293,7 @@ export const meteoraOpenSolParts = (rentLamports: bigint, swapAccountsLamports: 
 });
 
 
-export type WalletState = {
+type WalletState = {
   walletLamports: bigint;
   ataX: PublicKey; ataY: PublicKey; inputAta: PublicKey;
   ataXExists: boolean; ataYExists: boolean;
@@ -347,7 +347,7 @@ async function swapLegs(plan: MeteoraOpenPlan, owner: string, constraints: Jupit
   return { amountX: legs.amountOf("x"), amountY: legs.amountOf("y"), routes: legs.routes };
 }
 
-export function addInstruction(plan: MeteoraOpenPlan, state: WalletState, owner: string, position: string, amountX: bigint, amountY: bigint) {
+function addInstruction(plan: MeteoraOpenPlan, state: WalletState, owner: string, position: string, amountX: bigint, amountY: bigint) {
   const { lbPair } = plan.pool;
   return meteoraAddLiquidityByStrategy2Instruction({
     position: new PublicKey(position), lbPair: new PublicKey(plan.pool.poolId), sender: new PublicKey(owner),
@@ -387,7 +387,7 @@ export async function compileDeposit(deps: MeteoraOpenDeps, plan: MeteoraOpenPla
   throw lastError;
 }
 
-export type MeteoraSetupBuilt = BuiltStep & { rent: MeteoraOpenRent };
+type MeteoraSetupBuilt = BuiltStep & { rent: MeteoraOpenRent };
 
 /** 1/2: the wallet's own ATAs + initialize_position, simulated; 2/2 is drafted first so rent is never paid for a dead end. */
 export async function buildMeteoraSetup(deps: MeteoraOpenDeps, plan: MeteoraOpenPlan, owner: string, position: string): Promise<MeteoraSetupBuilt> {

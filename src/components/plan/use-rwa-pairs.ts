@@ -18,7 +18,7 @@ type RwaPairsResponse = {
   error?: string;
 };
 
-export type RwaPairsState =
+type RwaPairsState =
   | { status: "loading" }
   | { status: "ready"; rows: PlanPairOption[] }
   | { status: "unavailable"; reason: string };

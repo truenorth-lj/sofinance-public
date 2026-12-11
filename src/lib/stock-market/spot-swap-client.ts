@@ -7,8 +7,8 @@ import { VersionedTransaction } from "@solana/web3.js";
 import { postWithJupiterRelay, type JupiterRelayStore } from "@/lib/jupiter/browser-relay";
 import { TX_PREFLIGHT_POLICY, TxNotSentError, TxTermsChangedError, type PreparedTx, type TxAdapter } from "@/lib/tx-pipeline";
 
-export const SPOT_SWAP_PREPARE_TIMEOUT_MS = 45_000;
-export const SPOT_SWAP_QUOTE_TIMEOUT_MS = 30_000;
+const SPOT_SWAP_PREPARE_TIMEOUT_MS = 45_000;
+const SPOT_SWAP_QUOTE_TIMEOUT_MS = 30_000;
 const GENERIC_QUOTE_ERROR = "We couldn't get a price right now. Please try again in a moment.";
 const MISMATCH = "The prepared purchase does not match your request. Nothing was sent; please try again.";
 const NO_PRICE = "Wait for the price to load, then press Buy. Nothing was sent.";
@@ -54,9 +54,9 @@ export type SpotSwapTerms = { mint: string; amount: string; minOut: string };
  * notice, its own re-prepare), and the price on screen may have refreshed since Buy; with `shown`, every prepare
  * confirms what the user sees now, never the older terms. Null when no price is shown: nothing is prepared.
  */
-export type SpotSwapInput = SpotSwapTerms & { underlying: string; store: JupiterRelayStore;
+type SpotSwapInput = SpotSwapTerms & { underlying: string; store: JupiterRelayStore;
   onQuoteChanged?: (terms: SpotSwapChangedTerms) => void; shown?: () => SpotSwapTerms | null };
-export type SpotSwapPrepared = PreparedTx & { summary: { outputMint: string; amount: string; quotedOut: string; minOut: string; outputDecimals: number; outputSymbol: string } };
+type SpotSwapPrepared = PreparedTx & { summary: { outputMint: string; amount: string; quotedOut: string; minOut: string; outputDecimals: number; outputSymbol: string } };
 
 const RAW = /^\d{1,20}$/;
 const raw = (value: unknown): bigint | null => typeof value === "string" && RAW.test(value) ? BigInt(value) : null;

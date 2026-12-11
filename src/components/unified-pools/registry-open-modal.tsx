@@ -54,7 +54,7 @@ export const NO_RANGE_FITS_COPY = "No range of this pool fits one position, so i
 /** Exact text of a preset's APR when the volume / APR feed has no estimate for it (never 0% or a guess). */
 export const APR_UNAVAILABLE = "APR unavailable";
 
-export type PresetOption = { id: RangeAprPresetId; units: number; priceLower: number; priceUpper: number; available: boolean; reason: string | null; apr: string };
+type PresetOption = { id: RangeAprPresetId; units: number; priceLower: number; priceUpper: number; available: boolean; reason: string | null; apr: string };
 
 /**
  * APR of one server-worked-out preset from the range APR payload. Prefer the same preset id over the same bounds
@@ -66,7 +66,7 @@ const formatOkApr = (estimate: { status: string; aprPct?: number } | undefined):
   estimate?.status === "ok" && typeof estimate.aprPct === "number" && Number.isFinite(estimate.aprPct)
     ? `Est. APR ${formatAprPct(estimate.aprPct)}` : null;
 
-export function presetApr(preset: OpenRangePreset, apr: PoolRangeAprPayload | Error | null): string {
+function presetApr(preset: OpenRangePreset, apr: PoolRangeAprPayload | Error | null): string {
   if (!apr || apr instanceof Error || apr.sample?.degraded) return APR_UNAVAILABLE;
   const spacing = Math.max(1, apr.pool.tickSpacing);
   const sameBounds = apr.presets?.find((item) => item.id === preset.id && item.tickLower / spacing === preset.lowerUnit && item.tickUpper / spacing - 1 === preset.upperUnit);
@@ -146,7 +146,7 @@ function useWalletBalances(wallet: string | null): Balances | null {
   return balances && balances.wallet === wallet ? balances.value : null;
 }
 
-export type RegistryOpenModalProps = {
+type RegistryOpenModalProps = {
   pool: UnifiedPool;
   descriptor: DexDescriptor;
   /** The server's preset ranges (POST /api/dex/[dex]/open-ranges); null while they load, an Error when they could not be worked out. */

@@ -26,12 +26,12 @@ import { positionPerformanceOf } from "../performance-report";
 import { orcaWhirlpoolDescriptor } from "./descriptor";
 
 /** What an Orca `UnifiedPosition.native` carries: the position NFT, its PDA, pool and ticks. */
-export type OrcaWhirlpoolNative = {
+type OrcaWhirlpoolNative = {
   positionMint: string; positionAccount: string; poolId: string; mintA: string; mintB: string;
   tickLower: number; tickUpper: number; tickCurrent: number; tickSpacing: number; liquidity: string;
 };
 
-export type OrcaWhirlpoolAdapterOptions = {
+type OrcaWhirlpoolAdapterOptions = {
   connection?: () => Connection;
   /** Reads a position's performance report (default `getOrcaPositionPerformance`: chain history + Jupiter prices). */
   readPerformance?: typeof getOrcaPositionPerformance;

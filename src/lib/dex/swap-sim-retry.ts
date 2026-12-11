@@ -13,7 +13,7 @@ export const JUPITER_V6_PROGRAM_ID = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV
  * AMM programs seen inside our Jupiter legs → Jupiter's `excludeDexes` label. A program not listed here is not
  * "identifiable": the retry still re-quotes, it just excludes nothing.
  */
-export const JUPITER_DEX_LABELS: Readonly<Record<string, string>> = Object.freeze({
+const JUPITER_DEX_LABELS: Readonly<Record<string, string>> = Object.freeze({
   whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc: "Whirlpool",
   CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK: "Raydium CLMM",
   CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C: "Raydium CP",
@@ -52,7 +52,7 @@ export function failingAmmProgram(logs: readonly string[]): string | null {
   return null;
 }
 
-export type SwapLegFailure = { instructionIndex: number; ammProgram: string | null; excludeDex: string | null };
+type SwapLegFailure = { instructionIndex: number; ammProgram: string | null; excludeDex: string | null };
 
 /**
  * Whether a failed simulation failed on a Jupiter swap leg of `programIds` (the transaction's top-level program per
@@ -81,7 +81,7 @@ export function simulationFailureLog(error: SimulationFailedError, context: { de
   };
 }
 
-export type SwapSimAttempt<B> = { built: B; programIds: readonly string[] };
+type SwapSimAttempt<B> = { built: B; programIds: readonly string[] };
 
 /**
  * Build → simulate; when the simulation fails on a Jupiter swap leg, build once more with a fresh quote (excluding the

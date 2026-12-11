@@ -12,7 +12,7 @@ import { decodePreparedTransaction } from "./shared";
 /** Hard cap so prepare cannot spin past a Jupiter 429 wait with no UI error. */
 export const OPEN_PREPARE_TIMEOUT_MS = 45_000;
 
-export type OpenInput = {
+type OpenInput = {
   poolId: string; inputMint: string; inputKind: "native" | "token"; amount: string; requested: string;
   rangePreset: OpenRangePreset; minPrice: string; maxPrice: string; relayStore: JupiterRelayStore;
   centerOnParity?: boolean;
@@ -23,7 +23,7 @@ export type OpenInput = {
   /** Last-moment gate (e.g. a pending SOL swap appeared in another tab). Throw to stop before the wallet. */
   beforeWallet?: () => void;
 };
-export type OpenPrepared = PreparedTx & { summary: OpenPositionSummary };
+type OpenPrepared = PreparedTx & { summary: OpenPositionSummary };
 
 /**
  * Open a new Meteora/Raydium position. The position NFT mint is a fresh browser keypair

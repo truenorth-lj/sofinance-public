@@ -103,7 +103,7 @@ export type MeteoraScanStats = {
   blocked: number;
 };
 
-export type DiscoverMeteoraRwaOptions = {
+type DiscoverMeteoraRwaOptions = {
   minTvl?: number;
   sortBy?: RwaPairSortBy;
   /** Extra seed mints (the Raydium feed's). */
@@ -118,7 +118,7 @@ export type DiscoverMeteoraRwaOptions = {
   apiBase?: string;
 };
 
-export type DiscoverMeteoraRwaResult = DiscoverRwaPairsResult & { meteora: MeteoraScanStats };
+type DiscoverMeteoraRwaResult = DiscoverRwaPairsResult & { meteora: MeteoraScanStats };
 
 async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(items.length);

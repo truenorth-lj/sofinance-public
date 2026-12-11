@@ -9,7 +9,7 @@ const D = Decimal.clone({ precision: 60 });
 export const PLAN_APR_WINDOWS = [7, 30, 90] as const;
 
 /** One UTC day of the pool's fee APR. `aprPct` is null for a gap (missing volume or TVL). */
-export type DatedAprSample = {
+type DatedAprSample = {
   /** Unix seconds at 00:00 UTC of the day. */
   time: number;
   aprPct: number | null;

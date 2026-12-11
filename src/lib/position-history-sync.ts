@@ -10,6 +10,7 @@ import { mapPositionHistoryWorkers } from "./position-history-workers";
 import { MAX_POSITION_HISTORY_TRANSACTIONS, POSITION_HISTORY_PARSER_VERSION, type PositionHistorySnapshot, type PositionHistoryStore,
   type StoredPositionTransaction } from "./position-history-store-types";
 import type { RpcProvider } from "@sofinance/engine/rpc/types";
+import type { HistoryRpcMetric } from "./position-history-rpc";
 
 export type SyncPositionHistoryOptions = {
   context: PositionEventContext; store: PositionHistoryStore; connection: HistoryConnection;
@@ -18,7 +19,7 @@ export type SyncPositionHistoryOptions = {
   /** Paced transports bound foreground detail work independently of the API history limit. */
   maxDetailRequests?: number;
   receiptProvider?: (signature: string) => RpcProvider | undefined;
-  rpcMetrics?: () => import("./position-history-rpc").HistoryRpcMetric;
+  rpcMetrics?: () => HistoryRpcMetric;
 };
 export type SyncedPositionHistory = {
   history: { signature: string; slot: number; blockTime: number | null; events: PositionCashflowEvent[] }[];

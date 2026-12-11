@@ -34,7 +34,7 @@ function presetLabel(value: string): string {
 }
 
 /** Hint + Connect, shown only when no wallet is connected. */
-export function PoolPagePreviewConnect({ hint, connectLabel }: { hint: string; connectLabel: string }) {
+function PoolPagePreviewConnect({ hint, connectLabel }: { hint: string; connectLabel: string }) {
   return (
     <div className="flex flex-col gap-2" data-testid="pool-page-preview-connect">
       <p className="text-sm leading-6 text-cream/80" data-testid="pool-page-preview-hint">{hint}</p>

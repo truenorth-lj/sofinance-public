@@ -8,7 +8,7 @@ import { loadPoolRangeApr, type RangeAprProtocol } from "../range-apr/pool-range
 import { poolAprUnavailableReason } from "@/lib/unified-pools/apr-read-policy";
 import { POOL_NOT_TRACKED_MESSAGE } from "@/lib/range-apr/not-clmm-pool";
 
-export type { Apr7dState, AprFreshness } from "@/lib/unified-pools/apr7d";
+export type { Apr7dState } from "@/lib/unified-pools/apr7d";
 
 /**
  * Estimated highest range APR (7-day average) for every pool in the list (Solana + RHC when the flag is on),

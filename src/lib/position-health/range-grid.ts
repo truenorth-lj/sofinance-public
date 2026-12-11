@@ -1,6 +1,6 @@
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
 
-export type RangeGrid = {
+type RangeGrid = {
   tickCurrent?: number;
   tickSpacing?: number;
 };

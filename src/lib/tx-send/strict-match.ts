@@ -16,9 +16,9 @@ import {
  *   lookups exactly, slots are compared as slots (same table, same index, same address); otherwise
  *   every table is resolved and accounts are compared as addresses, and an unresolvable table is refused.
  */
-export type ResolveLookupTable = (table: PublicKey) => Promise<readonly PublicKey[] | null>;
+type ResolveLookupTable = (table: PublicKey) => Promise<readonly PublicKey[] | null>;
 
-export class RelayMismatchError extends Error {}
+class RelayMismatchError extends Error {}
 
 type Key = { label: string; isStatic: boolean };
 type Ix = { program: Key; data: string; accounts: string[] };

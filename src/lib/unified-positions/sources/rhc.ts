@@ -9,7 +9,7 @@ import { shortAddress } from "@/lib/format/address";
 
 /** One Robinhood Chain row: a wallet holding from the scan, or an NFT id opened in this browser / added by hand. */
 export type RhcNative = { lookup: PositionLookup; held: ScannedPosition | null; priceRange: PriceRange | null };
-export type RhcDiscovery = { scanned: readonly ScannedPosition[]; lookups: readonly PositionLookup[] };
+type RhcDiscovery = { scanned: readonly ScannedPosition[]; lookups: readonly PositionLookup[] };
 
 const specFor = (poolId: string | null | undefined) =>
   poolId ? UNIV4_RHC_ALLOWLISTED_POOLS.find((spec) => spec.poolId.toLowerCase() === poolId.toLowerCase()) ?? null : null;

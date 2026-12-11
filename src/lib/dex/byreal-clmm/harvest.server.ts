@@ -125,7 +125,7 @@ export function byrealCompoundSwap(sqrtPriceX64: bigint, range: { tickLower: num
   return { from: "b", amount: excess1 };
 }
 
-export type ByrealCompoundBuilt = BuiltStep & {
+type ByrealCompoundBuilt = BuiltStep & {
   feeA: bigint; feeB: bigint; swap: { from: "a" | "b"; amount: bigint } | null; platformFeeRaw: bigint; createdTokenAccounts: NewTokenAccount[];
   /** Wallet SOL read while preparing (before this transaction), for Compound all's fee-payer budget. */
   walletLamports: bigint;

@@ -9,7 +9,7 @@ import type { VolumeProfile } from "./pool-range-apr";
 import type { Univ4PoolSummary } from "@sofinance/engine/protocols/uniswap-v4/discovery";
 import { trustedIcon } from "@sofinance/engine/token-metadata";
 import { DEFAULT_PROTOCOL, POOL_PROTOCOL_IDS, type PoolProtocolId } from "@sofinance/engine/protocols/types";
-import { iconAddress, validIconAddress, type TokenIconMap, type TokenIconRow } from "./token-icons/map";
+import { iconAddress, validIconAddress, type TokenIconMap } from "./token-icons/map";
 
 export const FEED_KEY = "raydium-clmm-rwa-v1";
 export const FEED_KEY_RHC = "uniswap-v4-rhc-v1";
@@ -225,15 +225,9 @@ const tokenIconWriteSchema = z.array(z.object({
   source: z.enum(["jupiter", "raydium", "dexscreener", "geckoterminal", "manual"]),
 }).refine((row) => validIconAddress(row.chain, row.address) && row.address === iconAddress(row.chain, row.address)
   && trustedIcon(row.image) === row.image, "Untrusted token icon")).max(500);
-export type TokenIconWrite = TokenIconRow[];
 
 /** A UTC calendar day, `YYYY-MM-DD`. */
 const utcDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-/**
- * Meteora DLMM pool TVL as the Meteora datapi reported it at the first APR refresh of a UTC day (one row per pool and
- * day, the first write of the day wins). Meteora publishes no TVL history, so these rows are the daily APR's TVL.
- */
-export type MeteoraTvlWrite = { date: string; rows: { poolId: string; tvlUsd: number }[] };
 const meteoraTvlWriteSchema = z.object({
   date: utcDaySchema,
   rows: z.array(z.object({ poolId: solanaPoolSchema, tvlUsd: z.number().finite().min(0).max(1e12) })).min(1).max(200),

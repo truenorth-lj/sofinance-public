@@ -31,7 +31,7 @@ export const SOL_NEED_UNKNOWN_COPY =
   "Can't work out how much SOL this open needs (the quote did not include network fees, temporary swap accounts and the reserve), so it is blocked to avoid running out of SOL midway. Try again in a moment.";
 
 /** Either every part of the open's SOL need, or why it can't be computed (never a partial, underestimated sum). */
-export type OpenSolPartsResult = { ok: true; parts: OpenSolParts } | { ok: false; reason: string };
+type OpenSolPartsResult = { ok: true; parts: OpenSolParts } | { ok: false; reason: string };
 
 const lamports = (value: string | undefined): bigint | null => (typeof value === "string" && /^\d+$/.test(value) ? BigInt(value) : null);
 

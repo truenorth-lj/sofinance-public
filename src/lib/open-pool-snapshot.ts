@@ -7,7 +7,7 @@ import { readOpenPoolState, type OpenPoolState, type OpenPositionSelection } fro
 const MAX_SNAPSHOTS = 32;
 const snapshots = new Map<string, OpenPoolState>();
 
-export function openPoolSnapshotKey(wallet: string, selection: OpenPositionSelection) {
+function openPoolSnapshotKey(wallet: string, selection: OpenPositionSelection) {
   return `${wallet}:${selection.poolId}:${selection.inputMint}:${selection.inputKind}`;
 }
 

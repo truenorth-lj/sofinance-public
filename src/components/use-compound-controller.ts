@@ -29,7 +29,6 @@ import { recoveryMayProceed } from "./transactions/compound/compound-admission";
 
 export type { CompoundConfirmation } from "./transactions/compound/use-compound-attempt";
 export type { CompoundSubmitFeedback };
-export { confirmedStateFor } from "./transactions/compound/compound-controller-state";
 export { COMPOUND_STATE_RPC_RETRY_DELAYS_MS } from "./transactions/compound/use-compound-position-snapshot";
 
 type Options = { wallet?: string; positionMint?: string; externalBlocked: boolean; onConfirmed?: () => void };

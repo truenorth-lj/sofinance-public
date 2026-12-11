@@ -6,7 +6,7 @@ import { safeLocalStorage } from "@/lib/safe-storage";
  */
 export const METEORA_PENDING_KEY = "sofinance:meteora-pending-position:v1";
 export const meteoraPendingKey = (wallet: string) => `${METEORA_PENDING_KEY}:${wallet}`;
-export const METEORA_HISTORY_ERROR = "Unable to verify saved Meteora transactions. Restore browser storage and check the original transaction before continuing.";
+const METEORA_HISTORY_ERROR = "Unable to verify saved Meteora transactions. Restore browser storage and check the original transaction before continuing.";
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const EVENT = "sofinance:meteora-pending";
 
@@ -101,8 +101,3 @@ export function writeMeteoraPending(wallet: string, value: MeteoraPending | null
   finally { if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENT)); }
 }
 
-export function subscribeMeteoraPending(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  window.addEventListener(EVENT, onChange);
-  return () => { window.removeEventListener("storage", onChange); window.removeEventListener(EVENT, onChange); };
-}

@@ -20,7 +20,7 @@ import { SIGNATURE_BASE_FEE_LAMPORTS, CLEANUP_PRIORITY_FLOOR_MICROLAMPORTS, CLEA
  * transaction.
  */
 export const COMPOUND_ALL_DEFAULT_SKIP_UNDER_USD = 0.1;
-export const COMPOUND_ALL_SKIP_PREF_KEY = "sofinance:compound-all-skip-under:v1";
+const COMPOUND_ALL_SKIP_PREF_KEY = "sofinance:compound-all-skip-under:v1";
 export const COMPOUND_ALL_SKIP_AMOUNT_MAX_USD = 1_000_000;
 
 /** Raydium and Meteora each compound in one signed transaction today. */

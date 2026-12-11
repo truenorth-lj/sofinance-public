@@ -34,11 +34,11 @@ export const NEW_POSITION_MINT = seeded(43);
 /** NFT mint of OWNER's existing position (ticks 6–26, liquidity HELD_LIQUIDITY, fee owed HELD_FEES). */
 export const HELD_MINT = seeded(44);
 export const STRANGER = seeded(45);
-export const BLOCKHASH = seeded(46);
-export const OWNER_LAMPORTS = 2_000_000_000n;
+const BLOCKHASH = seeded(46);
+const OWNER_LAMPORTS = 2_000_000_000n;
 export const OWNER_CBBTC_RAW = 10_000_000n;
 export const DEPOSIT_RAW = "1000000";
-export const HELD_RANGE = { tickLower: 6, tickUpper: 26 } as const;
+const HELD_RANGE = { tickLower: 6, tickUpper: 26 } as const;
 export const HELD_LIQUIDITY = 50_000_000_000n;
 export const HELD_FEES = { a: 1_500n, b: 9_000n } as const;
 /** Mainnet rent rate: (128 + size) × 6,960 lamports. */
@@ -90,7 +90,7 @@ function mintAccount(decimals: number): Account {
 }
 
 /** A token account (SPL 165 bytes, or Token-2022 `size` bytes with the AccountType byte). */
-export function tokenAccount(mint: string, owner: string, amount: bigint, program = TOKEN_PROGRAM_ID, size = 165): Account {
+function tokenAccount(mint: string, owner: string, amount: bigint, program = TOKEN_PROGRAM_ID, size = 165): Account {
   const data = Buffer.alloc(size);
   AccountLayout.encode({
     mint: new PublicKey(mint), owner: new PublicKey(owner), amount, delegateOption: 0, delegate: PublicKey.default, state: 1,
@@ -101,7 +101,7 @@ export function tokenAccount(mint: string, owner: string, amount: bigint, progra
 }
 
 /** A Position account in `pool` for the NFT `mint` over [lower, upper] holding `liquidity` and `fees` owed. */
-export function positionAccount(pool: string, mint: string, lower: number, upper: number, liquidity = 0n, fees = { a: 0n, b: 0n }): Account {
+function positionAccount(pool: string, mint: string, lower: number, upper: number, liquidity = 0n, fees = { a: 0n, b: 0n }): Account {
   const data = Buffer.alloc(216);
   Buffer.from(ORCA_POSITION_DISCRIMINATOR, "hex").copy(data, 0);
   new PublicKey(pool).toBuffer().copy(data, 8);

@@ -34,7 +34,7 @@ function splitByChain(pools: readonly HomepagePool[] | undefined): ChainPools {
   return out;
 }
 
-export type HomepagePoolsData = {
+type HomepagePoolsData = {
   /** Every pool of both chains (null until the first list arrives when there was no server snapshot). */
   pools: HomepagePool[] | null;
   apr: Readonly<Record<string, Apr7dState | undefined>>;

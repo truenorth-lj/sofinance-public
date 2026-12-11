@@ -1,5 +1,5 @@
 import { rangeAprRequestTarget, type RangeAprProtocol, type RangeAprOptions } from "@/lib/dex/client";
-export type { RangeAprProtocol, RangeAprOptions } from "@/lib/dex/client";
+export type { RangeAprProtocol } from "@/lib/dex/client";
 import { AsyncCache } from "@/lib/async-cache";
 import { createConcurrencyLimit } from "@/lib/concurrency-limit";
 import type { PoolRangeAprPayload } from "@/lib/range-apr/types";

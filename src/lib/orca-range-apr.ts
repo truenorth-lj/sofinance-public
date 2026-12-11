@@ -57,7 +57,7 @@ export function assembleOrcaRangeApr(
   };
 }
 
-export type FetchOrcaRangeAprOptions = Omit<FetchPoolRangeAprOptions, "connection"> & { connection?: Connection };
+type FetchOrcaRangeAprOptions = Omit<FetchPoolRangeAprOptions, "connection"> & { connection?: Connection };
 
 export async function fetchOrcaRangeApr(poolId: string, options: FetchOrcaRangeAprOptions = {}): Promise<OrcaRangeAprPayload> {
   if (!isAllowlistedOrcaPool(poolId)) throw new Error("Orca pool is not allowlisted");

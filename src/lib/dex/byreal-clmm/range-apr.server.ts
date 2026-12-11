@@ -95,12 +95,12 @@ export function clearByrealRangeAprCache() {
 }
 
 /** Pure: shared assembly plus Byreal wording and sources. */
-export function assembleByrealRangeApr(poolId: string, profile: VolumeProfile, chain: OnchainPoolLiquidity, nowSeconds: number): ByrealRangeAprPayload {
+function assembleByrealRangeApr(poolId: string, profile: VolumeProfile, chain: OnchainPoolLiquidity, nowSeconds: number): ByrealRangeAprPayload {
   const payload = assemblePoolRangeApr(poolId, profile, chain, nowSeconds, { assumptions: BYREAL_RANGE_APR_ASSUMPTIONS, chainSource: BYREAL_CHAIN_SOURCE });
   return { ...payload, protocol: "byreal-clmm", readOnly: true };
 }
 
-export type FetchByrealRangeAprOptions = Omit<FetchPoolRangeAprOptions, "connection"> & { connection?: Connection };
+type FetchByrealRangeAprOptions = Omit<FetchPoolRangeAprOptions, "connection"> & { connection?: Connection };
 
 export async function fetchByrealRangeApr(poolId: string, options: FetchByrealRangeAprOptions = {}): Promise<ByrealRangeAprPayload> {
   if (!isAllowlistedByrealPool(poolId)) throw new Error("Byreal pool is not allowlisted");

@@ -14,7 +14,7 @@ const CACHE_TTL_MS = 30 * 60_000;
 type CacheEntry = { observedAt: string; expiresAt: number; mints: Set<string> };
 let cache: CacheEntry | null = null;
 
-export type FetchXstocksWhitelistOptions = {
+type FetchXstocksWhitelistOptions = {
   fetcher?: typeof fetch;
   signal?: AbortSignal;
   bypassCache?: boolean;

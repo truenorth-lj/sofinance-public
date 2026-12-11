@@ -17,7 +17,7 @@ export function isAllowedGatewayUrl(base: URL, isVercel: boolean): boolean {
   return base.protocol === "http:" && !isVercel && LOCAL_HOSTS.includes(base.hostname as (typeof LOCAL_HOSTS)[number]);
 }
 
-export type RoutedStoreOptions<TStore extends StoreRequest> = {
+type RoutedStoreOptions<TStore extends StoreRequest> = {
   path: string;
   ErrorClass: StoreError;
   unavailableCode: string;

@@ -1,4 +1,4 @@
-export type SentryEnv = {
+type SentryEnv = {
   NEXT_PUBLIC_SENTRY_DSN?: string;
   SENTRY_DSN?: string;
   NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE?: string;

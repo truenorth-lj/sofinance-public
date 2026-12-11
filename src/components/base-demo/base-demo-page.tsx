@@ -31,7 +31,7 @@ function bestPool(pools: ListedPool[], token: string, venue: BaseVenue): ListedP
   return candidates.sort((left, right) => right.tvlUsd - left.tvlUsd)[0] ?? null;
 }
 
-export type BaseDemoViewProps = {
+type BaseDemoViewProps = {
   pools: ListedPool[];
   selectedToken: string;
   selectedPoolId: string;

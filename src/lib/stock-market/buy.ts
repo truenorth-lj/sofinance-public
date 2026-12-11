@@ -38,8 +38,8 @@ export type StockBuyEligibility = {
   unsupported: Record<string, string>;
 };
 
-export type ReadMintAccounts = (mints: string[]) => Promise<(AccountInfo<Buffer> | null)[]>;
-export type CheckRoute = (mint: string, usdcRaw: bigint) => Promise<SpotSwapRouteCheck>;
+type ReadMintAccounts = (mints: string[]) => Promise<(AccountInfo<Buffer> | null)[]>;
+type CheckRoute = (mint: string, usdcRaw: bigint) => Promise<SpotSwapRouteCheck>;
 
 /** Engine allowlist for one stock, in candidate order (xStocks first). */
 export function spotSwapAllowlistFor(candidates: readonly StockBuyCandidate[]): SpotSwapToken[] {

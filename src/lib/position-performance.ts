@@ -21,7 +21,6 @@ import {
 } from "@sofinance/engine/position-performance-math";
 import { matchWrapPairShape } from "./rwa-pairing";
 import { capitalTimelineFromHistory } from "./position-capital-flows";
-import { JUPITER_PRICE_V3 } from "@sofinance/engine/jupiter/urls";
 import type { PositionPricingReport, StockPerformance } from "./position-performance-report";
 import { type RealizedFeeAprSeries } from "./realized-fee-apr-series";
 import { getRwaConfig } from "./config/rwa-env";
@@ -46,9 +45,7 @@ import { createHistoryRpcConnections } from "./position-history-rpc";
 const MAX_PACED_HISTORY_DETAILS = 100;
 // Two Portfolio readers share a public RPC pacer; small checkpoints fit the 12-second row deadline.
 const PORTFOLIO_HISTORY_DETAILS = 8;
-export { DEFAULT_MAX_SIGNATURES, MAX_PERFORMANCE_SIGNATURES, PERFORMANCE_READ_TIMEOUT_MS, describePositionPricing } from "./position-performance-assemble";
-export { JUPITER_PRICE_V3 };
-export const RAYDIUM_POOL_IDS = "https://api-v3.raydium.io/pools/info/ids";
+const RAYDIUM_POOL_IDS = "https://api-v3.raydium.io/pools/info/ids";
 
 
 export type PositionHistoryEvent = {

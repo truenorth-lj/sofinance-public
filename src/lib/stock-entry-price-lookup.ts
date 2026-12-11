@@ -48,7 +48,7 @@ export function entryPriceRpc(connection: Connection): EntryPriceRpc {
   };
 }
 
-export type EntryPriceLookup = EntryPriceResult & { rpcCalls: number };
+type EntryPriceLookup = EntryPriceResult & { rpcCalls: number };
 
 function inHour(item: PoolSignature, depositBlockTime: number): item is PoolSignature & { blockTime: number } {
   return !item.err && typeof item.blockTime === "number"

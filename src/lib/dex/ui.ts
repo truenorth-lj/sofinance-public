@@ -11,11 +11,9 @@ import { DEX_DESCRIPTORS } from "./descriptors";
 import type { Capability } from "@/lib/unified-positions/model";
 import { normalizeDexId, type DexDescriptor, type DexUi } from "./types";
 
-export type { DexOpenUi, DexUi } from "./types";
-
 const DEFAULT_UI: DexUi = Object.freeze({ openUi: "none", useDescriptorPlanTerms: false });
 
-export type UiForDeps = {
+type UiForDeps = {
   descriptorFor?: (id: string) => { ui?: DexUi } | null;
 };
 

@@ -9,7 +9,7 @@ export const AMOUNT_TOO_SMALL_MESSAGE =
 export const JUPITER_CLIENT_ERROR_CODE = "jupiter_client_error";
 
 /** What the server knows about a genuine too-small amount; the UI turns it into a sentence with token names. */
-export type AmountTooSmallDetail = {
+type AmountTooSmallDetail = {
   /** Smallest input (raw units of the input asset) that can cover every swap leg this position needs. */
   minimumInput: string;
   inputDecimals: number;
@@ -19,7 +19,7 @@ export type AmountTooSmallDetail = {
   majorityMint?: string;
 };
 
-export type AmountTooSmallLabels = { input: string; minority: string; majority?: string; minimum: string };
+type AmountTooSmallLabels = { input: string; minority: string; majority?: string; minimum: string };
 
 /** Plain-English real cause for a genuine too-small amount, with the computed minimum. */
 export function formatAmountTooSmallMessage(labels: AmountTooSmallLabels): string {

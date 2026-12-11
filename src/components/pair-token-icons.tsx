@@ -7,7 +7,7 @@ import { TokenIcon } from "./token-icon";
 /** Fallback icon for a Solana mint the database has no icon for: Raydium serves listed mints' icons at this path. */
 const raydiumIcon = (mint: string) => `https://img-v1.raydium.io/icon/${mint}.png`;
 
-export type PairTokenIconsPair = {
+type PairTokenIconsPair = {
   mintA: string;
   mintB: string;
   symbolA: string;

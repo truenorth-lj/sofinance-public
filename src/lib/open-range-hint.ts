@@ -6,7 +6,7 @@ export const SMALL_OPEN_AMOUNT_USDC = 10;
 export const SMALL_AMOUNT_NARROW_RANGE_HINT =
   "Small amounts in a narrow range may not settle. Try Standard or Wide.";
 
-export function isNarrowOpenRangePreset(preset: OpenRangePreset | string): boolean {
+function isNarrowOpenRangePreset(preset: OpenRangePreset | string): boolean {
   return preset === "micro" || preset === "tight";
 }
 

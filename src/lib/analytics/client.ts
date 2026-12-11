@@ -8,7 +8,7 @@ import { GROWTH_EVENTS } from "./events";
 import { POSTHOG_RELAY_PATH, posthogUpstream } from "./relay";
 import { safeLocalStorage } from "@/lib/safe-storage";
 
-export type GrowthClient = {
+type GrowthClient = {
   init?: (key: string, options: Record<string, unknown>) => void;
   capture: (event: string, properties?: Record<string, unknown>) => void;
   register: (properties: Record<string, unknown>) => void;

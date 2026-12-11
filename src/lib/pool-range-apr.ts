@@ -61,7 +61,6 @@ const HOURLY_REVALIDATE_S = 30 * 60;
 const DAILY_REVALIDATE_S = 60 * 60;
 const ECONOMICS_REVALIDATE_S = 5 * 60;
 /** The shared GeckoTerminal gate (one per instance for every pool-metrics path, see `pool-metrics/gecko.ts`). */
-export { geckoGate };
 
 export type VolumeProfile = {
   observedAt?: { economics: string; daily: string | null; hourly: string | null };
@@ -307,7 +306,7 @@ function pickVolume(profile: Pick<VolumeProfile, "daily" | "economics" | "protoc
   return week === null ? null : { avgDailyVolumeUsd: week / 7, days: 7, source: "protocol-7d", protocol: profile.protocol ?? "raydium-clmm" };
 }
 
-export type AssembleOptions = {
+type AssembleOptions = {
   rebase?: boolean;
   /** Candidate ranges to price; defaults to the Solana CLMM presets (`resolvePresetRanges`). */
   presets?: readonly PresetTickRange[];

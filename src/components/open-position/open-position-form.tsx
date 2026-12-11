@@ -13,17 +13,17 @@ import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
 
 /** Shared subtitle: pair first, then the venue name. */
-export function venueSubtitle(pairLabel: string, venueName: string): string {
+function venueSubtitle(pairLabel: string, venueName: string): string {
   return `${pairLabel} · ${venueName}`;
 }
 
-export type OpenFormAsset = {
+type OpenFormAsset = {
   id: string;
   label: string;
   disabled?: boolean;
 };
 
-export type OpenFormRange = {
+type OpenFormRange = {
   presets: readonly OpenRangeUiPreset[];
   selected: OpenRangePreset;
   onSelect: (preset: OpenRangePreset) => void;
@@ -268,7 +268,7 @@ const RANGE_CELL = "flex h-12 min-w-0 flex-col items-center justify-center gap-0
 const RANGE_BAND = "text-[10px] tabular-nums text-smoke leading-3";
 
 /** Robinhood Chain's on-chain range choices (±10 / ±30 / ±100 ticks). Same button grid as Raydium. */
-export const RHC_TICK_PRESETS = [10, 30, 100] as const;
+const RHC_TICK_PRESETS = [10, 30, 100] as const;
 
 export function RhcRangeButtons({
   halfWidth, onChange, disabled = false,

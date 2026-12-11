@@ -54,7 +54,7 @@ export function ttlMemo<T>(ttlMs: number, maxEntries: number, now: () => number 
   return memo;
 }
 
-export type ListedPairs = {
+type ListedPairs = {
   pairs: RwaPairRow[];
   fetchedAt: string;
   source: string;

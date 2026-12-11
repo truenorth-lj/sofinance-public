@@ -4,7 +4,7 @@ import { formatFeeTier } from "./parse";
 import type { ListedPool } from "./types";
 
 /** Uniswap v4 StateView on Base mainnet. `getSlot0` returns the current LP fee. */
-export const BASE_STATE_VIEW = "0xa3c0c9b65bad0b08107aa264b0f3db444b867a71";
+const BASE_STATE_VIEW = "0xa3c0c9b65bad0b08107aa264b0f3db444b867a71";
 
 const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11";
 const PIPS_PER_PERCENT = 10_000;
@@ -56,7 +56,7 @@ const multicallAbi = [
   },
 ] as const;
 
-export type FeeLabel = { feeTier: string; feeTierPct: number };
+type FeeLabel = { feeTier: string; feeTierPct: number };
 
 /** Aerodrome `fee()` is the live swap fee. It is dynamic when it differs from the factory's base fee. */
 export function labelAerodromeFee(currentPips: number, basePips: number | null): FeeLabel | null {

@@ -27,7 +27,7 @@ export type DailyAprPoint = {
   feesNetOfProtocol?: boolean;
 };
 
-export type ChartValuePoint = {
+type ChartValuePoint = {
   time: number;
   date: string;
   value: number | null;

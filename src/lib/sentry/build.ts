@@ -1,4 +1,4 @@
-export type SentryUploadInput = {
+type SentryUploadInput = {
   authToken?: string;
   org?: string;
   project?: string;

@@ -10,7 +10,7 @@ import { MANUAL_TOKEN_ICONS } from "@/lib/token-icons/map";
 /** One coin: pop out, fall, bounce, settle and fade (long enough for the character to be knocked over first). */
 export const FALL_MS = 2800;
 /** Fading starts at this fraction of a coin's play. */
-export const FADE_FROM = 0.8;
+const FADE_FROM = 0.8;
 /** Last coin leaves this long after the first. With FALL_MS, a whole number of SAMPLE_MS (so the last sample is the end). */
 export const STAGGER_MS = 75;
 /** Whole play: the overlay is removed after this. */
@@ -28,7 +28,7 @@ export const REDUCED_MS = 700;
 export const REDUCED_COINS = 3;
 /** How many coins pop out, and how many of them are the position's own stock (when it has an xStock logo). */
 export const COIN_COUNT = { wide: 14, narrow: 9 } as const;
-export const OWN_SHARE = 0.5;
+const OWN_SHARE = 0.5;
 /**
  * One pixel size for the whole scene, so the coins line up with the character's pixels: every sprite pixel is this many
  * CSS px (4 on a wide screen, 3 on a phone).
@@ -77,9 +77,9 @@ export function coinFace(grid: number): { x: number; y: number; size: number } {
   return { x: left, y: top, size: grid - left * 2 };
 }
 
-export type Rand = () => number;
+type Rand = () => number;
 export type Point = { x: number; y: number };
-export type Viewport = { width: number; height: number };
+type Viewport = { width: number; height: number };
 
 const clamp = (value: number, min: number, max: number) => (value < min ? min : value > max ? max : value);
 

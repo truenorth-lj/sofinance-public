@@ -28,12 +28,12 @@ export class SpotSwapNoRouteError extends Error {
   }
 }
 
-export type SpotSwapWalletCheck = {
+type SpotSwapWalletCheck = {
   walletLamports: string; outputAccountExists: boolean; requiredLamports: string; solSufficient: boolean;
   usdcBalance: string; usdcSufficient: boolean;
 };
 
-export type SpotSwapQuoteResponse = {
+type SpotSwapQuoteResponse = {
   underlying: string;
   quote: SpotSwapQuote & { outputDecimals: number; slippageBps: number };
   wallet: SpotSwapWalletCheck | null;

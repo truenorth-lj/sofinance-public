@@ -230,7 +230,7 @@ function mintTags(tags: unknown): string[] {
   return Array.isArray(tags) ? tags.filter((t): t is string => typeof t === "string") : [];
 }
 
-export type MintQualifierLookup = {
+type MintQualifierLookup = {
   jupiterTagsByMint: Map<string, string[]>;
   xstocksMints: Set<string>;
 };

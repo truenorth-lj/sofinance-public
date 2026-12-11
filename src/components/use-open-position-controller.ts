@@ -44,9 +44,8 @@ export type OpenPositionPair = {
 };
 
 type ApiError = { error: string };
-export type { OpenSubmitStage } from "./transactions/open/use-open-submission";
 
-export type OpenInputAsset = WalletAsset & { supported: boolean };
+type OpenInputAsset = WalletAsset & { supported: boolean };
 
 /** Supported assets first (eligible, then ineligible). Other wallet tokens stay, but cannot be chosen. */
 export function listOpenInputAssets(assets: readonly WalletAsset[], pair: { mintA: string; mintB: string }): OpenInputAsset[] {
@@ -69,7 +68,7 @@ function pickInput(assets: readonly OpenInputAsset[], pair: { mintA: string; min
   return null;
 }
 
-export { QUOTE_ERROR_POLL_PAUSE_MS, QUOTE_POLL_MS, RELAY_QUOTE_POLL_MS, OPEN_QUOTE_TIMEOUT_MS } from "./transactions/open/use-open-preview";
+export { QUOTE_ERROR_POLL_PAUSE_MS, RELAY_QUOTE_POLL_MS, OPEN_QUOTE_TIMEOUT_MS } from "./transactions/open/use-open-preview";
 export { OPEN_PREPARE_TIMEOUT_MS } from "./transactions/open/use-open-submission";
 
 export function useOpenPositionController(pair: OpenPositionPair | null) {

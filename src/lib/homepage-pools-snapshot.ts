@@ -15,7 +15,10 @@ import { buildHomepagePools, collectedApr7d, toHomepagePoolsSnapshot, type Homep
 
 /** Give up on one server snapshot read after this long; the page then falls back to the client fetch. */
 const SNAPSHOT_TIMEOUT_MS = 8_000;
-/** Same window as the homepage's ISR `revalidate`. */
+/**
+ * Same window as the homepage's ISR `revalidate`.
+ * @public Kept exported: src/app/seo-metadata.test.ts reads this declaration from source to pin it to the sitemap window.
+ */
 export const HOMEPAGE_POOLS_REVALIDATE_SECONDS = 900;
 
 type SolanaSource = { pairs: HomepageSolanaRow[]; tokenIcons?: TokenIconMap; fetchedAt: string; stale: boolean };

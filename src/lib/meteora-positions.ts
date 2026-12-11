@@ -48,7 +48,7 @@ type MeteoraConnection = Pick<Connection, "getAccountInfo" | "getMultipleAccount
   getProgramAccounts(programId: PublicKey, config: GetProgramAccountsConfig): Promise<ReadonlyArray<{ pubkey: PublicKey; account: { data: Uint8Array } }>>;
 };
 /** How a pool is listed for SoFinance: its two mints (any order) and, for static allowlist entries, a pinned bin step. */
-export type MeteoraPoolListing = { mints: readonly [string, string]; binStep: number | null };
+type MeteoraPoolListing = { mints: readonly [string, string]; binStep: number | null };
 export type MeteoraPoolListingLookup = (poolId: string) => Promise<MeteoraPoolListing | null>;
 
 export type MeteoraReadOptions = {
@@ -66,7 +66,7 @@ const staticListing: MeteoraPoolListingLookup = async (poolId) => {
   return pool ? { mints: [pool.mintX, pool.mintY], binStep: pool.binStep } : null;
 };
 
-export type MeteoraPositionSnapshot = {
+type MeteoraPositionSnapshot = {
   positionAccount: string;
   poolId: string;
   position: MeteoraPosition;

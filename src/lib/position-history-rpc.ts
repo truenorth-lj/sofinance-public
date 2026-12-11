@@ -19,8 +19,8 @@ export type HistoryRpcMetric = {
   /** Decoded response-body bytes actually consumed; not compressed wire/header bytes. */
   responseBytes: number;
 };
-export type HistoryRpcObserver = { snapshot(): HistoryRpcMetric; receiptProvider(signature: string): RpcProvider | undefined };
-export type HistoryRpcOptions = { fetch?: typeof fetch; retry?: Partial<RetryConfig> | null;
+type HistoryRpcObserver = { snapshot(): HistoryRpcMetric; receiptProvider(signature: string): RpcProvider | undefined };
+type HistoryRpcOptions = { fetch?: typeof fetch; retry?: Partial<RetryConfig> | null;
   onMetric?: (metric: HistoryRpcMetric) => void };
 type Work = { weight: number; signal: AbortSignal; start: (queuedMs: number) => Promise<Response>;
   queuedAt: number; resolve: (value: Response) => void; reject: (reason: unknown) => void; abort: () => void };

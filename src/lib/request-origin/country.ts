@@ -23,7 +23,7 @@ export const GEO_PROVIDERS: readonly GeoProvider[] = [
   { id: "vercel", header: "x-vercel-ip-country", trusted: (edges) => edges.vercel, unknownCodes: [] },
 ];
 
-export interface RequestCountry {
+interface RequestCountry {
   /** Upper-cased country code as sent by the edge (normally ISO 3166-1 alpha-2). */
   readonly country: string;
   readonly provider: GeoProviderId;

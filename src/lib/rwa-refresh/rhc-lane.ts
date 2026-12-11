@@ -27,5 +27,5 @@ export async function prepareRhcAprLane(input: {
   return { rhc, issues, failed };
 }
 
-export type { RhcAprRunStats, RhcRun };
+export type { RhcAprRunStats };
 export type { RhcDiscoveryResult };

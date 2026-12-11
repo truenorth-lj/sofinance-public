@@ -1,6 +1,6 @@
 import bs58 from "bs58";
 
-export type ObsoleteAttempt = { key: string; signature: string; lastValidBlockHeight: number };
+type ObsoleteAttempt = { key: string; signature: string; lastValidBlockHeight: number };
 
 // Only these former app keys are migration targets. Current selected-position attempts use a separate key.
 const prefixes = ["sofinance:atomic:", "usdc-position-zap:atomic:"];

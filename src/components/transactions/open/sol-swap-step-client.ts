@@ -32,8 +32,8 @@ export type SolSwapReceipt = {
 type Prepared = { unsignedTransaction: string; permit: string; sendPermit?: string; landedPermit?: string; summary: SolSwapStepSummary };
 type Delivery = { status: "pending" | "expired" | "failed" } | { status: "confirmed"; delivered: string; decimals: number };
 
-export const SOL_SWAP_POLL_MS = 1_500;
-export const SOL_SWAP_CONFIRM_TIMEOUT_MS = 90_000;
+const SOL_SWAP_POLL_MS = 1_500;
+const SOL_SWAP_CONFIRM_TIMEOUT_MS = 90_000;
 
 /** Exact decimal string of a raw amount (no rounding), for the step 2/2 `amount` field. */
 export function rawToDecimalString(raw: string, decimals: number): string {

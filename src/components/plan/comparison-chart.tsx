@@ -14,7 +14,7 @@ const labelPill =
   "inline-flex h-6 items-center whitespace-nowrap rounded-full border border-ink/70 px-2.5 font-data text-[10px] font-normal uppercase tracking-[0.14em]";
 
 export type ChartStatus = "idle" | "loading" | "ready" | "unavailable";
-export type ChartUnit = "shares" | "usdc";
+type ChartUnit = "shares" | "usdc";
 
 const CORAL = "#ff9c85";
 const INK = "#0d0d0c";
