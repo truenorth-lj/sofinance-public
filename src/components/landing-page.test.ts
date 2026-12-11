@@ -315,7 +315,9 @@ describe("landing page copy and routes", () => {
   });
 
   it("keeps public copy free of repo, location, education, prototype, Turnkey and 0-SOL wording", () => {
-    for (const file of [...copyFiles, "src/components/mcp-connection-card.tsx"]) {
+    const mcpCard = ["mcp-connection-card.tsx", "mcp-connection/mcp-connection-model.ts", "mcp-connection/mcp-connection-details.tsx",
+      "mcp-connection/mcp-config-option.tsx", "mcp-connection/mcp-usage-steps.tsx", "mcp-connection/mcp-token-status.tsx"];
+    for (const file of [...copyFiles, ...mcpCard.map((file) => "src/components/" + file)]) {
       const text = readFileSync(resolve(file), "utf8");
       expect(text, file).not.toMatch(/\brepo(sitory)?\b|github|open[- ]source|sofinance-public/i);
       expect(text, file).not.toMatch(/Turnkey|prototype|0[- ]SOL|zero SOL|fee wallet/i);

@@ -1,9 +1,10 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { MCP_INSTALL_DIR_PLACEHOLDER, McpConnectionCard } from "./mcp-connection-card";
+import { McpConnectionCard } from "./mcp-connection-card";
+import { MCP_INSTALL_DIR_PLACEHOLDER } from "./mcp-connection/mcp-connection-model";
 import { WalletConnectionContext, type WalletConnection } from "./wallet-connection";
 
 const wallet = "11111111111111111111111111111111";
@@ -55,10 +56,13 @@ describe("McpConnectionCard", () => {
   });
 
   it("shows a generic local-install placeholder in the stdio (Option B) example, not a project checkout path", () => {
-    const src = readFileSync(resolve("src/components/mcp-connection-card.tsx"), "utf8");
+    const read = (path: string) => readFileSync(resolve(path), "utf8");
+    const dir = "src/components/mcp-connection";
+    const modules = readdirSync(dir).filter((file) => !file.includes(".test.")).map((file) => read(`${dir}/${file}`));
+    const src = [read("src/components/mcp-connection-card.tsx"), ...modules].join("\n");
     expect(MCP_INSTALL_DIR_PLACEHOLDER).toBe("<folder of your local SoFinance MCP install>");
-    expect(src).toContain("cwd: MCP_INSTALL_DIR_PLACEHOLDER");
+    expect(read(`${dir}/mcp-connection-model.ts`)).toContain("cwd: MCP_INSTALL_DIR_PLACEHOLDER");
     expect(src).not.toMatch(/absolute\/path|sofinance-public|\brepo\b|pnpm install/i);
-    expect(src).toContain("Requires your local SoFinance MCP install");
+    expect(read(`${dir}/mcp-connection-details.tsx`)).toContain("Requires your local SoFinance MCP install");
   });
 });
