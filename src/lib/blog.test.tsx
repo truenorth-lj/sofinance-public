@@ -369,8 +369,10 @@ describe("blog content", () => {
     const slug = "fed-broadcom-cpi-what-stock-token-holders-can-do";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
-    expect(articles[0]?.slug).toBe(slug);
-    expect(articles[1]?.slug).toBe("boxabl-bxbl-tokenized-stock-solana");
+    expect(articles[0]?.slug).toBe("wall-street-23x5-first-week-weekend-gap");
+    expect(articles[0]?.datePublished).toBe("2026-12-12");
+    const fedIndex = articles.findIndex((item) => item.slug === slug);
+    expect(articles[fedIndex + 1]?.slug).toBe("boxabl-bxbl-tokenized-stock-solana");
     expect(article?.title).toBe(
       "Fed, Broadcom and CPI in 18 Hours: What's Confirmed, What's Noise, What Stock-Token Holders Can Do",
     );
@@ -423,7 +425,7 @@ describe("blog content", () => {
       changeFrequency: "monthly",
     });
     expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
-      lastModified: "2026-12-10",
+      lastModified: "2026-12-12",
     });
     const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
     const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
@@ -479,8 +481,9 @@ describe("blog content", () => {
     const slug = "boxabl-bxbl-tokenized-stock-solana";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
-    expect(articles[1]?.slug).toBe(slug);
-    expect(articles[2]?.slug).toBe("bitcoin-quantum-scare-what-holders-can-do");
+    const boxablIndex = articles.findIndex((item) => item.slug === slug);
+    expect(articles[boxablIndex - 1]?.slug).toBe("fed-broadcom-cpi-what-stock-token-holders-can-do");
+    expect(articles[boxablIndex + 1]?.slug).toBe("bitcoin-quantum-scare-what-holders-can-do");
     expect(article?.title).toBe("BOXABL ($BXBL) lands on Solana: one share, two tokens");
     expect(article?.description).toBe(
       "Tokenized BOXABL (BXBL) is live on Solana via Sunrise, issued by Backpack Securities. With xStocks' BXBLx already onchain, one Nasdaq share now has two Solana tokens.",
