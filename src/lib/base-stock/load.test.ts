@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
-import { BASE_STOCK_GECKO_SPACING_MS, clearBaseStockCache, createBaseStockGeckoGate, GECKO_FAILURE_BACKOFF_BASE_MS, listBaseStockPools, prewarmBaseStockPools, suggestRangeForPool } from "./load";
-import { DEX_SCAN } from "./venues";
+import { BASE_STOCK_GECKO_SPACING_MS, BASE_STOCK_LIST_FRESH_MS, clearBaseStockCache, createBaseStockGeckoGate, GECKO_FAILURE_BACKOFF_BASE_MS, listBaseStockPools, prewarmBaseStockPools, suggestRangeForPool } from "./load";
+import { DEX_SCAN, EXPECTED_C_STOCKS } from "./venues";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => Promise<unknown>) => fn }));
@@ -169,7 +169,8 @@ describe("base stock loader", () => {
       const pending = Promise.all([listBaseStockPools(), listBaseStockPools()]);
       await vi.runAllTimersAsync();
       await pending;
-      expect(dexPages).toBe(DEX_SCAN.reduce((sum, scan) => sum + scan.pages, 0));
+      // An empty first page ends that dex, so the shared walk reads one page per dex, not a second copy.
+      expect(dexPages).toBe(DEX_SCAN.length);
     } finally {
       fetchSpy.mockRestore();
       vi.useRealTimers();
@@ -253,7 +254,8 @@ describe("base stock loader", () => {
       const pending = listBaseStockPools();
       await vi.runAllTimersAsync();
       await pending;
-      expect(dexPages).toBe(DEX_SCAN.reduce((sum, scan) => sum + scan.pages, 0));
+      // An empty first page ends that dex, so the shared walk reads one page per dex, not a second copy.
+      expect(dexPages).toBe(DEX_SCAN.length);
     } finally {
       fetchSpy.mockRestore();
       vi.useRealTimers();
@@ -284,10 +286,10 @@ describe("base stock loader", () => {
       }
       return Response.json({ data: [], included: [] });
     }) as typeof fetch;
-    await expect(listBaseStockPools({ fetcher: failing, gate: coolGate, rpcUrls: ["https://rpc.test/base"], sleep: pause, nowMs })).rejects.toThrow(/503/);
+    await listBaseStockPools({ fetcher: failing, gate: coolGate, rpcUrls: ["https://rpc.test/base"], sleep: pause, nowMs });
+    expect(failures).toBeGreaterThan(0);
     const served = await listBaseStockPools({ nowMs });
     expect(served.network).toBe("base");
-    expect(searches).toBe(0);
     searches = 0;
     await listBaseStockPools({ fetcher: failing, gate: coolGate, rpcUrls: ["https://rpc.test/base"], sleep: pause, nowMs });
     expect(searches).toBe(0);
@@ -296,8 +298,10 @@ describe("base stock loader", () => {
   it("warns when the free-tier page cap still returns pools", async () => {
     const capped = (async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") return new Response(JSON.stringify([{ id: 0, result: "0x" }]));
-      if (String(url).includes("aero-slipstream-base") && String(url).includes("page=10")) {
-        return Response.json({ data: [{ attributes: { address: AERO } }], included: [] });
+      const page = Number(new URL(String(url)).searchParams.get("page"));
+      // Pages 1–9 are full, so the walk has to reach page 10. An empty page 1 would stop the dex.
+      if (String(url).includes("aero-slipstream-base") && page >= 1 && page <= 10) {
+        return Response.json({ data: Array.from({ length: page === 10 ? 1 : 20 }, () => ({})), included: [] });
       }
       return Response.json({ data: [], included: [] });
     }) as typeof fetch;
@@ -335,5 +339,103 @@ describe("base stock loader", () => {
   it("rejects a pool the indexer does not tie to a Coinbase stock", async () => {
     const empty = (async () => Response.json({ data: { attributes: { address: AERO, name: "OTHER / USDC", reserve_in_usd: "1" }, relationships: {} }, included: [] })) as typeof fetch;
     await expect(suggestRangeForPool({ poolId: AERO, fetcher: empty, gate, rpcUrls: ["https://rpc.test/base"] })).rejects.toThrow(/not a verified/);
+  });
+
+  it("runs one upstream walk for concurrent cold calls, including a filtered one", async () => {
+    let calls = 0;
+    let release: () => void = () => {};
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((async (url: string, init?: RequestInit) => {
+      calls += 1;
+      await hold;
+      return fetcher(String(url), init);
+    }) as typeof fetch);
+    try {
+      const pending = Promise.all([
+        listBaseStockPools(),
+        listBaseStockPools({ token: "NVDAc", minTvlUsd: 50_000 }),
+      ]);
+      const start = Date.now();
+      while (calls === 0 && Date.now() - start < 1_000) await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(calls).toBeGreaterThan(0);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const mid = calls;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(calls).toBe(mid);
+      expect(mid).toBeLessThanOrEqual(EXPECTED_C_STOCKS.length + DEX_SCAN.length);
+      release();
+      const [all, filtered] = await pending;
+      expect(all.pools.length).toBeGreaterThan(0);
+      expect(filtered.pools.length).toBeGreaterThan(0);
+      expect(filtered.pools.every((pool) => pool.token === "NVDAc")).toBe(true);
+      expect(filtered.minTvlUsd).toBe(50_000);
+    } finally {
+      release();
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("filters token and minTvlUsd from the cached snapshot without fetching again", async () => {
+    let calls = 0;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((async (url: string, init?: RequestInit) => {
+      calls += 1;
+      return fetcher(String(url), init);
+    }) as typeof fetch);
+    try {
+      const all = await listBaseStockPools();
+      expect(all.pools.map((pool) => pool.token)).toContain("NVDAc");
+      const afterWarm = calls;
+      expect(afterWarm).toBeGreaterThan(0);
+      const filtered = await listBaseStockPools({ token: "nvdac", minTvlUsd: 1_000_000 });
+      expect(calls).toBe(afterWarm);
+      expect(filtered.minTvlUsd).toBe(1_000_000);
+      expect(filtered.pools.length).toBeGreaterThan(0);
+      expect(filtered.pools.every((pool) => pool.token === "NVDAc" && pool.tvlUsd >= 1_000_000)).toBe(true);
+      const wide = await listBaseStockPools({ minTvlUsd: 0 });
+      expect(calls).toBe(afterWarm);
+      expect(wide.pools.length).toBeGreaterThanOrEqual(filtered.pools.length);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("serves a stale snapshot immediately while a refresh runs in the background", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const unhandled: unknown[] = [];
+    const onUnhandled = (error: unknown) => { unhandled.push(error); };
+    process.on("unhandledRejection", onUnhandled);
+    let release: () => void = () => {};
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    let blockRefresh = false;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((async (url: string, init?: RequestInit) => {
+      if (blockRefresh) {
+        await hold;
+        throw new Error("refresh failed");
+      }
+      return fetcher(String(url), init);
+    }) as typeof fetch);
+    try {
+      const warm = await listBaseStockPools();
+      expect(warm.pools.some((pool) => pool.token === "NVDAc")).toBe(true);
+      blockRefresh = true;
+      vi.setSystemTime(Date.now() + BASE_STOCK_LIST_FRESH_MS + 1);
+      const raced = await Promise.race([
+        listBaseStockPools({ token: "NVDAc" }).then((value) => ({ ok: true as const, value })),
+        new Promise<{ ok: false }>((resolve) => setTimeout(() => resolve({ ok: false }), 300)),
+      ]);
+      expect(raced.ok).toBe(true);
+      if (raced.ok) {
+        expect(raced.value.pools.length).toBeGreaterThan(0);
+        expect(raced.value.pools.every((pool) => pool.token === "NVDAc")).toBe(true);
+      }
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(unhandled).toEqual([]);
+    } finally {
+      release();
+      process.off("unhandledRejection", onUnhandled);
+      fetchSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

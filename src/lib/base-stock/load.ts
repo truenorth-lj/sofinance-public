@@ -2,59 +2,54 @@ import "@/lib/engine-host";
 import "server-only";
 
 import { AsyncCache } from "@/lib/async-cache";
-import {
-  geckoDexPoolsUrl, geckoGate, geckoOhlcvUrl, geckoPoolUrl, geckoSearchPoolsUrl,
-} from "@/lib/pool-metrics/gecko";
+import { geckoGate, geckoOhlcvUrl, geckoPoolUrl } from "@/lib/pool-metrics/gecko";
 import { parseGeckoHourlyCandles } from "@/lib/range-apr/gecko-candles";
 import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 import { fetchJsonOnce } from "@/lib/range-apr/upstream-http";
 import { FEE_NOTE } from "./copy";
 import { readOnchainSymbols } from "./erc20-symbol";
+import {
+  collectBaseStockBodies, fetchSearchBodies, FREE_TIER_PAGE_CAP, GECKO_FAILURE_BACKOFF_BASE_MS, GECKO_FAILURE_BACKOFF_CAP_MS,
+  WALK_DEADLINE_MS, type WalkDeps,
+} from "./gecko-walk";
 import type { HistoryWindow, HourlyClose } from "./historical-coverage";
 import { assembleListedPools, isCoinbaseStock, parseGeckoPoolPage, type GeckoToken } from "./parse";
 import { readSwapFees } from "./swap-fee";
 import { suggestFromCloses } from "./suggest-range";
 import type { ListedPool, PoolListResult, RangeSuggestion } from "./types";
-import { canonicalStockSymbol, DEX_SCAN, EXPECTED_C_STOCKS, QUOTE_ASSETS, venueForDex } from "./venues";
+import { canonicalStockSymbol, EXPECTED_C_STOCKS, QUOTE_ASSETS, venueForDex } from "./venues";
 
 const HOURLY_LIMIT = 1000;
 /** A fresh list is served as-is. After this, the last list is served while a refresh runs. */
-const LIST_FRESH_MS = 30 * 60_000;
-/** Drop a list only after this age, and only when a refresh has not replaced it. */
-const LIST_STALE_MS = 6 * 60 * 60_000;
+export const BASE_STOCK_LIST_FRESH_MS = 30 * 60_000;
+const LIST_FRESH_MS = BASE_STOCK_LIST_FRESH_MS;
+/** A walk that missed calls stays fresh only this long, then the next request refreshes in the background. */
+const PARTIAL_RETRY_MS = 15_000;
 const LIST_REVALIDATE_SECONDS = 6 * 60 * 60;
 const CANDLE_TTL_MS = 30 * 60_000;
 const FAILURE_TTL_MS = 15_000;
 const DEFAULT_MIN_TVL_USD = 1_000;
 const POOL_ID = /^0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
 
-type Deps = {
-  fetcher?: typeof fetch;
+type Deps = WalkDeps & {
   gate?: ThrottleGate;
   nowSeconds?: number;
   rpcUrls?: readonly string[];
-  sleep?: (ms: number) => Promise<void>;
-  /** Test clock. Production uses `Date.now`. */
-  nowMs?: number;
 };
 
-/** 10 calls/min. GeckoTerminal's keyless quota is about 30/min per IP, shared with Solana range APR. */
+/** Candle and pool-detail reads. The pool list does not use this spacing; see `gecko-walk.ts`. */
 export const BASE_STOCK_GECKO_SPACING_MS = 6_000;
-export const GECKO_FAILURE_BACKOFF_BASE_MS = 1_000;
+export { GECKO_FAILURE_BACKOFF_BASE_MS };
 /** After a Gecko failure, later requests serve the last list or skip the ticker fallback until this elapses. */
 const LIST_FAILURE_COOLDOWN_MS = 60_000;
-const GECKO_FAILURE_BACKOFF_CAP_MS = 20_000;
-/** GeckoTerminal's keyless API stops at this dex page. A full page here means later pages were not read. */
-const FREE_TIER_PAGE_CAP = 10;
 
 type CandleSeries = { candles: HourlyClose[]; baseSymbol: string | null; quoteSymbol: string | null };
 type StoredList = PoolListResult & { fetchedAt: number };
 
 const candleCache = new AsyncCache<CandleSeries>({ ttlMs: CANDLE_TTL_MS, failureTtlMs: FAILURE_TTL_MS });
 /**
- * Base stock pages do not use the shared GeckoTerminal gate. A 429 here cools only this gate,
- * so a pool-list walk cannot pause Solana range APR. Calls still wait when that shared gate is busy.
- * Spacing stays at 10/min so the walk leaves room in the shared ~30/min IP quota.
+ * Candle and pool-detail reads do not use the shared GeckoTerminal gate. A 429 here cools only this
+ * gate, so one pool read cannot pause Solana range APR. The pool list walk does not use this gate.
  */
 export function createBaseStockGeckoGate(options: { now?: () => number; sleep?: (ms: number) => Promise<void> } = {}): ThrottleGate {
   return new ThrottleGate({ minSpacingMs: BASE_STOCK_GECKO_SPACING_MS, defaultCooldownMs: 20_000, ...options });
@@ -68,6 +63,7 @@ let failureCooldownUntil = 0;
 /** Tickers seen on a previous walk, seeded with the known c-stocks. A new ticker joins after it is read. */
 const rememberedTickers = new Set<string>(EXPECTED_C_STOCKS);
 let persisted: (() => Promise<StoredList>) | null = null;
+let persistedReady: Promise<void> | null = null;
 
 export function clearBaseStockCache(): void {
   memory = null;
@@ -155,54 +151,41 @@ async function applySwapFees(pools: ListedPool[], deps: Deps): Promise<ListedPoo
   }
 }
 
-function pageEntryCount(body: unknown): number {
-  if (!body || typeof body !== "object" || !("data" in body)) return 0;
-  const data = (body as { data?: unknown }).data;
-  return Array.isArray(data) ? data.length : 0;
-}
-
 function rememberTicker(symbol: string): void {
   const ticker = canonicalStockSymbol(symbol);
   if (ticker) rememberedTickers.add(ticker);
 }
 
-async function loadPoolList(minTvlUsd: number, deps: Deps): Promise<PoolListResult> {
-  const pages: { body: unknown; fallbackDexId?: string }[] = [];
-  for (const scan of DEX_SCAN) {
-    for (let page = 1; page <= scan.pages; page += 1) {
-      const body = await geckoJson(geckoDexPoolsUrl("base", scan.dexId, page), deps);
-      pages.push({ body, fallbackDexId: scan.dexId });
-      if (scan.pages >= FREE_TIER_PAGE_CAP && page === scan.pages && pageEntryCount(body) > 0) {
-        // eslint-disable-next-line no-console -- the free-tier page cap can hide a c-stock that has not been seen yet
-        console.warn(`[base-stock] ${scan.dexId} page ${page} is the free-tier cap and still returned pools, so a c-stock past this page can be missing`);
-      }
-    }
+/** Full verified snapshot (min TVL 0). Callers filter `token` and `minTvlUsd` in memory. */
+async function loadPoolList(deps: Deps): Promise<PoolListResult> {
+  const started = clock(deps);
+  const walkDeps: WalkDeps = { ...deps, deadlineAt: deps.deadlineAt ?? started + (deps.walkDeadlineMs ?? WALK_DEADLINE_MS) };
+  // During a failure cooldown the page walk still runs, but ticker search does not. Search is what
+  // finds the other venue; hammering it after a 429 is how a cold call used to blow the timeout.
+  const queries = failureCooldownActive(started) ? [] : [...rememberedTickers].map((ticker) => ticker.toLowerCase());
+  const collected = await collectBaseStockBodies(walkDeps, queries);
+  let failed = collected.failed;
+  if (failed) noteListFailure(clock(deps));
+  for (const dexId of collected.cappedDexIds) {
+    // eslint-disable-next-line no-console -- the free-tier page cap can hide a c-stock that has not been seen yet
+    console.warn(`[base-stock] ${dexId} page ${FREE_TIER_PAGE_CAP} is the free-tier cap and still returned pools, so a c-stock past this page can be missing`);
   }
+  const pages = collected.pages;
   const discovered = stockTokens(pages);
-  const seen = new Set<string>();
-  for (const token of discovered) rememberTicker(token.symbol);
+  const queried = new Set(queries);
+  const extra: string[] = [];
   for (const token of discovered) {
-    const ticker = canonicalStockSymbol(token.symbol);
-    if (ticker) seen.add(ticker);
+    rememberTicker(token.symbol);
+    const query = token.symbol.toLowerCase();
+    if (!queried.has(query)) extra.push(query);
   }
-  for (const token of discovered) {
-    try {
-      // Dex pages already include Aerodrome pools. Search adds the other venue for this ticker.
-      pages.push({ body: await geckoJson(geckoSearchPoolsUrl("base", token.symbol.toLowerCase()), deps) });
-    } catch {
-      // Keep the pools already read. This token's other venue is absent until the next read.
+  if (extra.length > 0 && !failureCooldownActive(clock(deps))) {
+    const more = await fetchSearchBodies(extra, walkDeps);
+    if (more.failed) {
+      failed = true;
+      noteListFailure(clock(deps));
     }
-  }
-  const now = clock(deps);
-  const missing = [...rememberedTickers].filter((ticker) => !seen.has(ticker));
-  if (!failureCooldownActive(now)) {
-    for (const ticker of missing) {
-      try {
-        pages.push({ body: await geckoJson(geckoSearchPoolsUrl("base", ticker.toLowerCase()), deps) });
-      } catch {
-        // The warning below covers a ticker that the search could not add.
-      }
-    }
+    for (const body of more.bodies) pages.push({ body });
   }
   const listedTokens = stockTokens(pages);
   for (const token of listedTokens) rememberTicker(token.symbol);
@@ -211,14 +194,21 @@ async function loadPoolList(minTvlUsd: number, deps: Deps): Promise<PoolListResu
     // eslint-disable-next-line no-console -- a page-cap miss must be visible; the message is tickers only
     console.warn(`[base-stock] expected tickers missing from the pool list: ${stillMissing.join(", ")}`);
   }
+  if (pages.length === 0) {
+    noteListFailure(clock(deps));
+    throw new Error("Pool data is temporarily unavailable.");
+  }
   const chain = await readOnchainSymbols(listedTokens.map((token) => token.address), deps.fetcher ?? fetch, deps.rpcUrls);
-  let pools = assembleListedPools({ pages, onchainSymbols: chain.symbols, minTvlUsd })
+  let pools = assembleListedPools({ pages, onchainSymbols: chain.symbols, minTvlUsd: 0 })
     .filter((pool) => QUOTE_ASSETS.has(pool.quote));
   pools = await applySwapFees(pools, deps);
   const withSymbol = pools.filter((pool) => pool.verification.onchainSymbol).length;
   const onchainCheck = !chain.checked ? "unavailable" as const : withSymbol === pools.length ? "matched" as const : "partial" as const;
-  const loaded = { network: "base" as const, note: FEE_NOTE, volumeWindow: "24h" as const, minTvlUsd, onchainCheck, pools };
-  remember(loaded);
+  const loaded = { network: "base" as const, note: FEE_NOTE, volumeWindow: "24h" as const, minTvlUsd: 0, onchainCheck, pools };
+  // A partial read must not replace a richer snapshot already in memory.
+  if (failed && memory && memory.value.pools.length > loaded.pools.length) return memory.value;
+  const finished = clock(deps);
+  remember(loaded, failed ? finished - LIST_FRESH_MS + PARTIAL_RETRY_MS : finished);
   return loaded;
 }
 
@@ -238,77 +228,106 @@ function remember(value: PoolListResult, at = Date.now()): void {
   memory = { at, value };
 }
 
-/** One walk at a time. A second caller, including the persisted cache and the prewarm, waits on this promise. */
+/** Read through a function so a prior null check in the caller does not freeze this as null. */
+function cachedList(): PoolListResult | null {
+  return memory?.value ?? null;
+}
+
+/**
+ * One walk at a time. A second caller, including the persisted cache and the prewarm, waits on this promise.
+ * The promise is published before the walk runs: an async function does not pause until its first await,
+ * which is after the first fetch, so assigning `refreshing` afterwards let a prewarm inside that fetch
+ * start a second walk.
+ */
 function startWalk(deps: Deps): Promise<PoolListResult | null> {
   if (refreshing) return refreshing;
   if (failureCooldownActive(clock(deps))) return Promise.resolve(memory?.value ?? null);
-  refreshing = (async () => {
+  let resolveWalk: (value: PoolListResult | null) => void = () => {};
+  const walk = new Promise<PoolListResult | null>((resolve) => { resolveWalk = resolve; });
+  refreshing = walk;
+  void (async () => {
     try {
-      return await loadPoolList(0, deps);
+      resolveWalk(await loadPoolList(deps));
     } catch {
       noteListFailure(clock(deps));
-      return null;
+      resolveWalk(null);
     } finally {
-      refreshing = null;
+      if (refreshing === walk) refreshing = null;
     }
   })();
-  return refreshing;
+  return walk;
 }
 
-async function refreshPoolList(): Promise<void> {
-  await startWalk({});
+/** Fire-and-forget refresh. A rejected walk must not become an unhandled rejection. */
+function refreshInBackground(): void {
+  void startWalk({}).catch(() => {});
 }
 
-async function persistedPoolList(): Promise<StoredList> {
-  if (!persisted) {
-    const { unstable_cache } = await import("next/cache");
-    persisted = unstable_cache(
-      async () => {
-        const loaded = await startWalk({});
-        if (!loaded) throw new Error("Pool data is temporarily unavailable.");
-        return { ...loaded, fetchedAt: Date.now() };
-      },
-      ["base-stock-pool-list-v2"],
-      { revalidate: LIST_REVALIDATE_SECONDS },
-    );
+function ensurePersisted(): Promise<void> {
+  if (persisted) return Promise.resolve();
+  if (!persistedReady) {
+    persistedReady = import("next/cache").then(({ unstable_cache }) => {
+      persisted = unstable_cache(
+        async () => {
+          const loaded = await startWalk({});
+          if (!loaded) throw new Error("Pool data is temporarily unavailable.");
+          // Keep a partial walk's short freshness. `Date.now()` here would mark a failed read fresh for 30 min.
+          return { ...loaded, fetchedAt: memory?.at ?? Date.now() };
+        },
+        ["base-stock-pool-list-v2"],
+        { revalidate: LIST_REVALIDATE_SECONDS },
+      );
+    });
   }
-  return persisted();
+  return persistedReady;
+}
+
+async function serveRefreshing(minTvlUsd: number, token: string | undefined): Promise<PoolListResult> {
+  const loaded = await refreshing;
+  if (loaded) return present(loaded, minTvlUsd, token);
+  if (memory) return present(memory.value, minTvlUsd, token);
+  throw new Error("Pool data is temporarily unavailable.");
 }
 
 /** Start a list read without blocking startup. The production build, unit tests, and the hermetic server do not fetch from here. */
 export function prewarmBaseStockPools(): void {
   // SOFINANCE_STOCK_MARKET_LIVE=0 is the hermetic server. Its egress guard records every non-local fetch.
+  // `register()` must return before the server accepts traffic, so this does not await the walk.
   if (process.env.SOFINANCE_STOCK_MARKET_LIVE === "0" || process.env.NEXT_PHASE === "phase-production-build" || process.env.VITEST) return;
-  void refreshPoolList();
+  refreshInBackground();
 }
 
 export async function listBaseStockPools(options: { token?: string; minTvlUsd?: number } & Deps = {}): Promise<PoolListResult> {
   const minTvlUsd = options.minTvlUsd ?? DEFAULT_MIN_TVL_USD;
   if (!Number.isFinite(minTvlUsd) || minTvlUsd < 0) throw new Error("minTvlUsd must be zero or greater");
+  // Injected transports re-walk so unit tests can observe one read. Production never passes them:
+  // every token / minTvlUsd filter is applied to the one cached snapshot below.
   if (options.fetcher || options.gate || options.rpcUrls) {
-    return present(await loadPoolList(minTvlUsd, options), minTvlUsd, options.token);
+    return present(await loadPoolList(options), minTvlUsd, options.token);
   }
   const now = clock(options);
-  if (failureCooldownActive(now) && memory) return present(memory.value, minTvlUsd, options.token);
-  if (memory && now - memory.at < LIST_FRESH_MS) return present(memory.value, minTvlUsd, options.token);
-  if (memory && now - memory.at < LIST_STALE_MS) {
-    void refreshPoolList();
+  if (memory) {
+    if (now - memory.at >= LIST_FRESH_MS && !failureCooldownActive(now)) refreshInBackground();
     return present(memory.value, minTvlUsd, options.token);
   }
-  if (refreshing) {
-    await refreshing;
-    if (memory) return present(memory.value, minTvlUsd, options.token);
-  }
+  if (refreshing) return serveRefreshing(minTvlUsd, options.token);
+  if (failureCooldownActive(now)) throw new Error("Pool data is temporarily unavailable.");
+  await ensurePersisted();
+  if (refreshing) return serveRefreshing(minTvlUsd, options.token);
+  const readPersisted = persisted;
+  if (!readPersisted) throw new Error("Pool data is temporarily unavailable.");
   try {
-    const stored = await persistedPoolList();
+    const stored = await readPersisted();
     const { fetchedAt, ...loaded } = stored;
     remember(loaded, fetchedAt);
-    if (clock(options) - fetchedAt >= LIST_FRESH_MS && !failureCooldownActive(clock(options))) void refreshPoolList();
+    if (clock(options) - fetchedAt >= LIST_FRESH_MS && !failureCooldownActive(clock(options))) refreshInBackground();
     return present(loaded, minTvlUsd, options.token);
   } catch {
-    await refreshPoolList();
-    if (!memory) throw new Error("Pool data is temporarily unavailable.");
-    return present(memory.value, minTvlUsd, options.token);
+    const loaded = await startWalk({});
+    if (loaded) return present(loaded, minTvlUsd, options.token);
+    const snapshot = cachedList();
+    if (snapshot) return present(snapshot, minTvlUsd, options.token);
+    throw new Error("Pool data is temporarily unavailable.");
   }
 }
 
