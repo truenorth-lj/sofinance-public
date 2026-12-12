@@ -4,11 +4,6 @@ import type { AddLiquidityTx } from "@/lib/base-stock/add-liquidity";
 import { US_STOCK_LP_MESSAGE } from "@/lib/base-stock/geoblock";
 import type { BaseVenue } from "@/lib/base-stock/venues";
 
-function poolTick(tx: AddLiquidityTx): number | null {
-  const tick = (tx as AddLiquidityTx & { priceTick?: number | null }).priceTick;
-  return typeof tick === "number" ? tick : null;
-}
-
 export function TxPanel({
   txBlocked, mode, listedVenue, unsigned, txError, recipient, amount0, amount1, tickLower, tickUpper,
   preparing, signing, signNote, onRecipient, onAmount0, onAmount1, onTickLower, onTickUpper, onPrepare, onSign,
@@ -88,7 +83,7 @@ export function TxPanel({
       {unsigned && !txBlocked ? (
         <div className="mt-4 flex flex-col gap-2 text-sm text-cream/80" data-testid="unsigned-tx">
           <p>{unsigned.summary}</p>
-          {poolTick(unsigned) !== null ? <p data-testid="pool-tick">Current pool tick {poolTick(unsigned)}.</p> : null}
+          {unsigned.priceTick !== null ? <p data-testid="pool-tick">Current pool tick {unsigned.priceTick}.</p> : null}
           <p className="break-all font-mono text-xs text-cream/60">to {unsigned.to}</p>
           <p className="break-all font-mono text-xs text-cream/60">data {unsigned.data}</p>
           <p>value {unsigned.value} · chain {unsigned.chainId}</p>
