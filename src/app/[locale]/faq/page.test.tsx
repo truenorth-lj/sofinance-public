@@ -74,21 +74,24 @@ describe("/faq", () => {
     const custody = answer("Is SoFinance custodial? What if the site goes offline?");
     expect(custody).toContain("solscan.io");
     expect(custody).toContain(new URL(RHC_EXPLORER_TX).host);
-    // Writes stay on Solana. The two Base stock tools are read-only and may name Uniswap v4.
+    // Solana writes stay Solana. The two Base stock reads may name Uniswap v4.
+    // build_add_liquidity_tx prepares an unsigned Base transaction and is not read-only.
     // Robinhood Chain still has no MCP tool.
     const tools = [...listToolDefinitions("http"), ...listToolDefinitions("stdio")];
-    const baseStock = new Set(["list_base_stock_pools", "suggest_range"]);
-    const baseTools = tools.filter((tool) => baseStock.has(tool.name));
-    const other = JSON.stringify(tools.filter((tool) => !baseStock.has(tool.name)));
+    const baseRead = new Set(["list_base_stock_pools", "suggest_range"]);
+    const basePrepare = new Set(["build_add_liquidity_tx"]);
+    const baseTools = tools.filter((tool) => baseRead.has(tool.name) || basePrepare.has(tool.name));
+    const other = JSON.stringify(tools.filter((tool) => !baseRead.has(tool.name) && !basePrepare.has(tool.name)));
     expect(other).not.toMatch(/robinhood|uniswap|univ4|rhc/i);
-    expect([...new Set(baseTools.map((tool) => tool.name))].sort()).toEqual(["list_base_stock_pools", "suggest_range"]);
+    expect([...new Set(baseTools.map((tool) => tool.name))].sort()).toEqual(["build_add_liquidity_tx", "list_base_stock_pools", "suggest_range"]);
     for (const tool of baseTools) {
-      expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);
+      expect(tool.annotations?.readOnlyHint, tool.name).toBe(baseRead.has(tool.name));
       expect(JSON.stringify(tool), tool.name).not.toMatch(/robinhood|univ4|\brhc\b/i);
     }
     const agent = answer("Can an AI agent use SoFinance for me?");
     expect(agent).toContain("two read-only Base tools");
     expect(agent).toContain("They do not prepare a transaction");
+    expect(agent).toContain("third Base tool");
     expect(agent).toContain("Robinhood Chain pools are not available through the MCP server");
   });
 

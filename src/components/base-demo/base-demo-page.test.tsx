@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { FEE_NOTE } from "@/lib/base-stock/copy";
+import { US_STOCK_LP_MESSAGE } from "@/lib/base-stock/geoblock";
 import type { ListedPool, RangeSuggestion } from "@/lib/base-stock/types";
 import { BaseDemoView } from "./base-demo-view";
 
@@ -49,6 +50,52 @@ describe("base demo page", () => {
     expect(html).toContain("You keep the tokens in your own wallet.");
     expect(html).toContain("24h volume");
     expect(html).toContain("Stale Chainlink NAV");
+    expect(html).toContain("0.30% while the US session is open");
+    expect(html).toContain("1% while the US session is closed");
+    expect(html).toContain("3% when the price feed is stale");
+    expect(html).toContain('data-testid="tx-panel"');
+    expect(html).toContain("Aerodrome Slipstream has no transaction on this page.");
+    expect(html).not.toContain('data-testid="sign-testnet"');
     expect(html).not.toMatch(/backtest|\byield\b|\bAPY\b|auto-rebalance|open source/i);
+  });
+
+  it("hides the transaction builder for a US visitor", () => {
+    const html = renderToStaticMarkup(createElement(BaseDemoView, {
+      pools: [aero, v4], selectedToken: "NVDAc", selectedPoolId: v4.poolId, window: "7d", range,
+      poolsError: null, rangeError: null, loadingPools: false, loadingRange: false,
+      customMin: "", customMax: "", onToken: noop, onPool: noop, onWindow: noop, onCustomMin: noop, onCustomMax: noop, onCheckRange: noop,
+      txBlocked: true, mode: "hook",
+    }));
+    expect(html).toContain('data-testid="tx-blocked"');
+    expect(html).toContain(US_STOCK_LP_MESSAGE);
+    expect(html).not.toContain('data-testid="tx-recipient"');
+    expect(html).not.toContain('data-testid="sign-testnet"');
+    expect(html).not.toContain('data-testid="unsigned-tx"');
+  });
+
+  it("shows the API refusal in the transaction panel", () => {
+    const html = renderToStaticMarkup(createElement(BaseDemoView, {
+      pools: [aero, v4], selectedToken: "NVDAc", selectedPoolId: v4.poolId, window: "7d", range,
+      poolsError: null, rangeError: null, loadingPools: false, loadingRange: false,
+      customMin: "", customMax: "", onToken: noop, onPool: noop, onWindow: noop, onCustomMin: noop, onCustomMax: noop, onCheckRange: noop,
+      mode: "hook", txError: US_STOCK_LP_MESSAGE,
+    }));
+    expect(html).toContain('data-testid="tx-error"');
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(US_STOCK_LP_MESSAGE);
+    expect(html).not.toContain('data-testid="unsigned-tx"');
+  });
+
+  it("shows the unsigned-transaction form for the Stock Hours Hook", () => {
+    const html = renderToStaticMarkup(createElement(BaseDemoView, {
+      pools: [aero, v4], selectedToken: "NVDAc", selectedPoolId: v4.poolId, window: "7d", range,
+      poolsError: null, rangeError: null, loadingPools: false, loadingRange: false,
+      customMin: "", customMax: "", onToken: noop, onPool: noop, onWindow: noop, onCustomMin: noop, onCustomMax: noop, onCheckRange: noop,
+      mode: "hook",
+    }));
+    expect(html).toContain('data-testid="tx-recipient"');
+    expect(html).toContain("Base Sepolia test tokens");
+    expect(html.match(/Showing this pool/g)).toHaveLength(1);
+    expect(html).not.toContain('data-testid="sign-testnet"');
   });
 });

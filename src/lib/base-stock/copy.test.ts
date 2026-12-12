@@ -21,6 +21,7 @@ describe("base stock copy", () => {
       path.resolve(root, "../../app/[locale]/base-demo/page.tsx"),
       path.resolve(root, "../../app/api/base-stock/pools/route.ts"),
       path.resolve(root, "../../app/api/base-stock/range/route.ts"),
+      path.resolve(root, "../../app/api/base-stock/tx/route.ts"),
     ];
     const relevant = paths.filter((file) => file.includes(`${path.sep}base-stock${path.sep}`) || file.endsWith(`${path.sep}base-stock.ts`) || file.includes(`${path.sep}base-demo${path.sep}`));
     expect(relevant.length).toBeGreaterThan(3);

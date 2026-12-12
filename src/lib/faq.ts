@@ -99,7 +99,7 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
       {
         question: "Can an AI agent use SoFinance for me?",
         answer:
-          "Yes, with limits. SoFinance runs an MCP server. After you connect a Solana wallet at sofinancelab.xyz/app/ai and sign a message to create a short-lived access token, an AI assistant can list Solana same-stock pools, quote a position, and prepare unsigned, simulated transactions to open, add to, compound or withdraw a Raydium position. Your wallet still has to sign each one. The same server has two read-only Base tools that list Coinbase tokenized-stock pools (Aerodrome Slipstream and Uniswap v4) and suggest a range from past hourly closes. They do not prepare a transaction. Robinhood Chain pools are not available through the MCP server.",
+          "Yes, with limits. SoFinance runs an MCP server. After you connect a Solana wallet at sofinancelab.xyz/app/ai and sign a message to create a short-lived access token, an AI assistant can list Solana same-stock pools, quote a position, and prepare unsigned, simulated transactions to open, add to, compound or withdraw a Raydium position. Your wallet still has to sign each one. The same server has two read-only Base tools that list Coinbase tokenized-stock pools (Aerodrome Slipstream and Uniswap v4) and suggest a range from past hourly closes. They do not prepare a transaction. A third Base tool prepares an unsigned Uniswap v4 add-liquidity transaction for your wallet to sign. It does not sign or broadcast, and it refuses a request geolocated in the US. Robinhood Chain pools are not available through the MCP server.",
       },
     ],
   },

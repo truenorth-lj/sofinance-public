@@ -10,7 +10,7 @@ vi.mock("@/mcp/tools", () => Object.fromEntries([
   "listPositions", "quoteAddLiquidity", "prepareTransaction", "quoteCompound", "prepareCompoundTransaction",
   "submitSignedTransaction", "submitCompoundTransaction", "listRwaPairs", "getPositionPerformance", "getPositionRangeStatus",
   "quoteOpenPosition", "prepareOpenPosition", "submitOpenPosition", "prepareWithdraw", "submitWithdrawTransaction",
-  "getPoolRangeApr", "txStatus", "listBaseStockPools", "suggestRange",
+  "getPoolRangeApr", "txStatus", "listBaseStockPools", "suggestRange", "buildAddLiquidityTx",
 ].map((name) => [name, vi.fn(async () => ({ ok: true }))])));
 import { NextRequest } from "next/server";
 import * as tools from "@/mcp/tools";
@@ -54,7 +54,7 @@ describe("hidden pre-0.3 tool aliases", () => {
     });
     const { json } = await send({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     const listed = json.result.tools.map((tool: { name: string }) => tool.name);
-    expect(listed).toHaveLength(19);
+    expect(listed).toHaveLength(20);
     for (const alias of Object.keys(TOOL_ALIASES)) expect(listed).not.toContain(alias);
   });
 
