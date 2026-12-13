@@ -9,7 +9,7 @@ import type { HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import { poolsCopy } from "@/lib/pools-copy";
 import { findPublicPoolPageModel, localizedPoolPageModel } from "@/lib/public-pool-pages";
 import { unifiedPoolFlags } from "@/lib/unified-pools/flags";
-import { rhcPool, solanaPool, type RhcPoolSummary, type SolanaPoolRow } from "@/lib/unified-pools/rows";
+import { basePool, rhcPool, solanaPool, type BasePoolRow, type RhcPoolSummary, type SolanaPoolRow } from "@/lib/unified-pools/rows";
 
 /**
  * Used when the server snapshot could not be loaded (the saved store is down, or this build has no gateway).
@@ -26,6 +26,10 @@ export function PublicPoolPageFallback({ slug, locale }: { slug: string; locale:
       ...loaded.rows.map((row) => solanaPool(row as SolanaPoolRow)),
       ...loaded.rhc.flatMap((row) => {
         const pool = rhcPool(row as RhcPoolSummary);
+        return pool ? [pool] : [];
+      }),
+      ...loaded.base.flatMap((row) => {
+        const pool = basePool(row as BasePoolRow);
         return pool ? [pool] : [];
       }),
     ];

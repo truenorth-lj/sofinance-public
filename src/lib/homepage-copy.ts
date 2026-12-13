@@ -1,4 +1,5 @@
 import type { Locale } from "@/i18n/config";
+import type { PoolChain } from "@/lib/unified-pools/model";
 import type { SnapshotSourceTime } from "@/lib/snapshot-updated";
 import { utcMinuteLabel } from "@/lib/snapshot-updated";
 import { aprWindowAvgLabel } from "@/lib/lp-plan-best-apr";
@@ -69,7 +70,7 @@ export type HomepageCopy = {
   };
 };
 
-const CHAIN_NAMES = { solana: "Solana", robinhood: "Robinhood Chain" } as const;
+const CHAIN_NAMES: Readonly<Record<PoolChain, string>> = { solana: "Solana", robinhood: "Robinhood Chain", base: "Base" };
 
 const EN: HomepageCopy = {
   meta: {

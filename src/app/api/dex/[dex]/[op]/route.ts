@@ -34,7 +34,7 @@ const notFound = () => json({ error: "Not found" }, 404);
 const solanaOrEvmAddress = z.string().trim().min(32).max(64);
 const rawAmount = z.string().regex(/^\d{1,40}$/, "amountRaw must be a whole number of raw units");
 const OpenRequestSchema = z.object({
-  poolId: z.string().trim().min(1).max(64),
+  poolId: z.string().trim().min(1).max(80),
   owner: solanaOrEvmAddress,
   range: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("preset"), presetId: z.string().min(1).max(32) }),
@@ -89,7 +89,7 @@ const positionOpBody = (adapter: DexAdapter) => {
 const BODY = {
   "quote-open": z.object({ request: OpenRequestSchema, jupiterRelay: z.unknown().optional() }).strict(),
   /** Read-only: the pool's preset ranges from on-chain state (no volume / APR feed). Builds nothing. */
-  "open-ranges": z.object({ poolId: z.string().trim().min(1).max(64) }).strict(),
+  "open-ranges": z.object({ poolId: z.string().trim().min(1).max(80) }).strict(),
   open: z.object({ request: OpenRequestSchema, ...StepSchema, jupiterRelay: z.unknown().optional() }).strict(),
   /** Read-only: the wallet's positions in this DEX (the pools it lists), for My positions. Builds nothing. The owner is
    * checked per wallet type by `positionsBody`; this entry only names the op. */

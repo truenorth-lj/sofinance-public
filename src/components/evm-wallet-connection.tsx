@@ -29,6 +29,8 @@ export type EvmWalletConnection = EvmSessionState & {
   dismissError: () => void;
   /** `ensureRobinhoodChain`: switch (or add, then switch) to Robinhood Chain. */
   switchNetwork: () => Promise<void>;
+  /** Switch to Robinhood Chain (4663) or Base (8453). */
+  switchTo: (chainId: 4663 | 8453) => Promise<void>;
 };
 
 /** Exported for `TermsGate`, which re-provides it with a terms-gated `connect`. */
@@ -66,7 +68,7 @@ export function EvmWalletProvider({ children, enabled = isRhcUniv4TradingEnabled
     };
     return {
       ...state, status, enabled, wrongNetwork: Boolean(state.wallet) && state.chainId !== RHC_CHAIN_ID,
-      connect, disconnect: session.disconnect, dismissError: session.dismissError, switchNetwork: session.switchNetwork,
+      connect, disconnect: session.disconnect, dismissError: session.dismissError, switchNetwork: session.switchNetwork, switchTo: session.switchTo,
     };
   }, [state, status, enabled, session]);
   return <EvmWalletContext.Provider value={value}>

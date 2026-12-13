@@ -81,7 +81,7 @@ describe("positionDescriptorsFor and Meteora client requests", () => {
     expect(dexDescriptors.descriptorFor("meteora-dlmm")!.ui?.listPositions).not.toBe(false);
     expect(dexDescriptors.descriptorFor("orca-whirlpool")!.ui?.listPositions).not.toBe(false);
     expect(dexDescriptors.descriptorFor("uniswap-v4-rhc")!.ui?.listPositions).toBe(true);
-    expect(positionDescriptorsFor(dexDescriptors.descriptors, "evm-wallet").map((entry) => entry.id)).toEqual(["uniswap-v4-rhc"]);
+    expect(positionDescriptorsFor(dexDescriptors.descriptors, "evm-wallet").map((entry) => entry.id)).toEqual(["uniswap-v4-rhc", "aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"]);
   });
 
   it("Meteora positions and performance client requests are identical to before", async () => {

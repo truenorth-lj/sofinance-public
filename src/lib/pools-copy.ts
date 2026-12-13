@@ -36,6 +36,7 @@ export type PoolsCopy = {
     tvlCustom: string; tvlCustomSr: string; duplicatesTitle: string; showingDuplicates: string; showDuplicates: (count: number) => string;
     sortBy: string; view: string; cards: string; list: string; viewTitle: (label: string) => string; refresh: string;
     searchLabel: string; searchPlaceholder: string; loading: string; noMatch: string; shown: (count: number) => string;
+    chainLabels: Record<"solana" | "robinhood" | "base", string>;
   };
   columns: { name: string; chain: string; protocol: string; apr7d: string; apr7dShort: string; tvl: string; volume: string; about: (label: string) => string; open: string };
   apr: {
@@ -89,13 +90,13 @@ const ZH_OPEN_REASONS: Readonly<Record<string, string>> = {
 
 const EN: PoolsCopy = {
   meta: {
-    title: "Liquidity pools on Solana and Robinhood Chain",
-    description: "Live list of liquidity pools: Raydium CLMM and Meteora DLMM on Solana, and Uniswap v4 on Robinhood Chain, with fee tier, TVL and 24h volume.",
+    title: "Liquidity pools on Solana, Robinhood Chain and Base",
+    description: "Live liquidity pools on Solana, Robinhood Chain and Base, with fee tier, TVL and 24h volume.",
   },
   h1: "Pools",
-  heading: "Liquidity pools on Solana and Robinhood Chain",
+  heading: "Liquidity pools on Solana, Robinhood Chain and Base",
   listName: "Liquidity pools",
-  intro: `Raydium CLMM and Meteora DLMM on Solana, and Uniswap v4 on Robinhood Chain. ${HIGHEST_RANGE_APR_7D_HELP}`,
+  intro: `Raydium CLMM and Meteora DLMM on Solana, Uniswap v4 on Robinhood Chain, and Aerodrome, Uniswap v3 and Uniswap v4 on Base. ${HIGHEST_RANGE_APR_7D_HELP}`,
   learn: "Learn",
   docsLink: HOMEPAGE_APR_DOCS_LINK_LABEL,
   unavailable: "The live list is temporarily unavailable. The interactive list below loads when JavaScript is on.",
@@ -108,6 +109,7 @@ const EN: PoolsCopy = {
     sortBy: "Sort by", view: "View", cards: "Cards", list: "List", viewTitle: (label) => `${label} view`, refresh: "Refresh",
     searchLabel: "Search token", searchPlaceholder: "Search tokens, e.g. SPCX or Tesla", loading: "Loading pools…",
     noMatch: "No pools match these filters.", shown: (count) => `${count} pools shown`,
+    chainLabels: { solana: "Solana", robinhood: "Robinhood Chain", base: "Base" },
   },
   columns: { name: "Pool", chain: "Chain", protocol: "Protocol", apr7d: "Est. APR · 7d", apr7dShort: "Est. APR 7d", tvl: "TVL", volume: "24h vol", about: (label) => `About ${label}`, open: "Open" },
   apr: {
@@ -164,13 +166,13 @@ const EN: PoolsCopy = {
 
 const ZH_HANS: PoolsCopy = {
   meta: {
-    title: "Solana 与 Robinhood Chain 上的流动性池",
-    description: "实时流动性池列表：Solana 上的 Raydium CLMM 和 Meteora DLMM，以及 Robinhood Chain 上的 Uniswap v4，含费率档位、TVL 和 24h 交易量。",
+    title: "Solana、Robinhood Chain 与 Base 上的流动性池",
+    description: "Solana、Robinhood Chain 与 Base 上的实时流动性池，含费率档位、TVL 和 24h 交易量。",
   },
   h1: "流动性池",
-  heading: "Solana 与 Robinhood Chain 上的流动性池",
+  heading: "Solana、Robinhood Chain 与 Base 上的流动性池",
   listName: "流动性池",
-  intro: "Solana 上的 Raydium CLMM 和 Meteora DLMM，以及 Robinhood Chain 上的 Uniswap v4。根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。不是预测。手续费不保证。",
+  intro: "Solana 上的 Raydium CLMM 和 Meteora DLMM，Robinhood Chain 上的 Uniswap v4，以及 Base 上的 Aerodrome、Uniswap v3 和 Uniswap v4。根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。不是预测。手续费不保证。",
   learn: "教程",
   docsLink: "估算方法",
   unavailable: "实时列表暂时无法加载。开启 JavaScript 后，下方的交互式列表会加载。",
@@ -183,6 +185,7 @@ const ZH_HANS: PoolsCopy = {
     sortBy: "排序方式", view: "视图", cards: "卡片", list: "列表", viewTitle: (label) => `${label}视图`, refresh: "刷新",
     searchLabel: "搜索代币", searchPlaceholder: "搜索代币，例如 SPCX 或 Tesla", loading: "正在加载流动性池…",
     noMatch: "没有符合这些筛选条件的流动性池。", shown: (count) => `显示 ${count} 个流动性池`,
+    chainLabels: { solana: "Solana", robinhood: "Robinhood Chain", base: "Base" },
   },
   columns: { name: "流动性池", chain: "链", protocol: "协议", apr7d: "估算 APR · 7 天", apr7dShort: "估算 APR 7 天", tvl: "TVL", volume: "24h 交易量", about: (label) => `关于${label}`, open: "开仓" },
   apr: {

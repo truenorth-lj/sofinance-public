@@ -126,7 +126,7 @@ describe("/zh-hans/pools (list)", () => {
     expect(zh.alternates).toEqual({ canonical: "/zh-hans/pools", languages: { en: "/pools", "zh-Hans": "/zh-hans/pools", "x-default": "/pools" } });
     expect(zh).not.toHaveProperty("robots");
     const en = await poolsListMetadata({ params: Promise.resolve({ locale: "en" }) });
-    expect(en.title).toBe("Liquidity pools on Solana and Robinhood Chain");
+    expect(en.title).toBe("Liquidity pools on Solana, Robinhood Chain and Base");
     expect(en.alternates).toEqual({ ...zh.alternates, canonical: "/pools" });
   });
 

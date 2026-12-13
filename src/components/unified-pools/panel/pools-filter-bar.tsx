@@ -1,7 +1,7 @@
 import { ArrowDownUp, LayoutGrid, List, LoaderCircle, RefreshCw, Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
-  CHAIN_LABELS, PROTOCOL_LABELS,
+  PROTOCOL_LABELS,
   type PoolChain, type PoolFilters, type SortKey, type UnifiedProtocol,
 } from "@/lib/unified-pools/model";
 import type { usePoolsCopy } from "@/lib/use-pools-copy";
@@ -37,7 +37,7 @@ export function PoolsFilterBar({
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <PillSelect label={t.chain} value={filters.chain} active={filters.chain !== "all"} onChange={(value) => setFilter("chain", value)}
-          options={[{ value: "all", label: t.chain }, ...chains.map((chain) => ({ value: chain, label: CHAIN_LABELS[chain] }))] as { value: PoolChain | "all"; label: string }[]} />
+          options={[{ value: "all", label: t.chain }, ...chains.map((chain) => ({ value: chain, label: t.chainLabels[chain] }))] as { value: PoolChain | "all"; label: string }[]} />
         <PillSelect label={t.protocol} value={filters.protocol} active={filters.protocol !== "all"} onChange={(value) => setFilter("protocol", value)}
           options={[{ value: "all", label: t.protocol }, ...protocols.map((protocol) => ({ value: protocol, label: PROTOCOL_LABELS[protocol] }))] as { value: UnifiedProtocol | "all"; label: string }[]} />
         <TvlFilter onChange={(minTvl) => setFilter("minTvl", minTvl)} />

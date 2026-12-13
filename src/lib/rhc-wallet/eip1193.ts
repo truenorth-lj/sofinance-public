@@ -17,7 +17,17 @@ export type EvmWalletInfo = { uuid: string; name: string; rdns: string; icon?: s
 export type DiscoveredWallet = { info: EvmWalletInfo; provider: Eip1193Provider };
 
 export const RHC_CHAIN_ID = 4663;
+export const BASE_CHAIN_ID = 8453;
 const RHC_CHAIN_ID_HEX = "0x1237";
+const BASE_CHAIN_ID_HEX = "0x2105";
+
+export const BASE_ADD_CHAIN_PARAMS = Object.freeze({
+  chainId: BASE_CHAIN_ID_HEX,
+  chainName: "Base",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: ["https://base-rpc.publicnode.com"],
+  blockExplorerUrls: ["https://basescan.org"],
+});
 
 /** `wallet_addEthereumChain` params (docs.robinhood.com/chain/connecting). Public RPC only; no keys. */
 export const RHC_ADD_CHAIN_PARAMS = Object.freeze({
@@ -72,23 +82,31 @@ export async function currentChainId(provider: Eip1193Provider): Promise<number 
   return typeof id === "string" ? Number.parseInt(id, 16) : null;
 }
 
-/** Switch to 4663; add it first when the wallet does not know it (4902, or -32603 on some mobile wallets). */
-export async function ensureRobinhoodChain(provider: Eip1193Provider): Promise<void> {
-  if (await currentChainId(provider) === RHC_CHAIN_ID) return;
+/** Switch to Robinhood Chain (4663) or Base (8453). Adds the chain when the wallet does not know it. */
+export async function ensureEvmChain(provider: Eip1193Provider, chainId: typeof RHC_CHAIN_ID | typeof BASE_CHAIN_ID): Promise<void> {
+  const chain = chainId === BASE_CHAIN_ID
+    ? { hex: BASE_CHAIN_ID_HEX, name: "Base", add: BASE_ADD_CHAIN_PARAMS }
+    : { hex: RHC_CHAIN_ID_HEX, name: "Robinhood Chain", add: RHC_ADD_CHAIN_PARAMS };
+  if (await currentChainId(provider) === chainId) return;
   try {
-    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: RHC_CHAIN_ID_HEX }] });
+    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: chain.hex }] });
   } catch (error) {
     const code = errorCode(error);
     if (isWalletRejection(error)) throw new WalletRequestError("rejected", "Network switch was rejected in the wallet");
-    if (code !== 4902 && code !== -32603) throw new WalletRequestError("chain", "Could not switch to Robinhood Chain");
+    if (code !== 4902 && code !== -32603) throw new WalletRequestError("chain", `Could not switch to ${chain.name}`);
     try {
-      await provider.request({ method: "wallet_addEthereumChain", params: [RHC_ADD_CHAIN_PARAMS] });
+      await provider.request({ method: "wallet_addEthereumChain", params: [chain.add] });
     } catch (addError) {
-      if (isWalletRejection(addError)) throw new WalletRequestError("rejected", "Adding Robinhood Chain was rejected in the wallet");
-      throw new WalletRequestError("chain", "Could not add Robinhood Chain");
+      if (isWalletRejection(addError)) throw new WalletRequestError("rejected", `Adding ${chain.name} was rejected in the wallet`);
+      throw new WalletRequestError("chain", `Could not add ${chain.name}`);
     }
   }
-  if (await currentChainId(provider) !== RHC_CHAIN_ID) throw new WalletRequestError("chain", "Wallet is not on Robinhood Chain");
+  if (await currentChainId(provider) !== chainId) throw new WalletRequestError("chain", `Wallet is not on ${chain.name}`);
+}
+
+/** Switch to 4663; add it first when the wallet does not know it (4902, or -32603 on some mobile wallets). */
+export async function ensureRobinhoodChain(provider: Eip1193Provider): Promise<void> {
+  await ensureEvmChain(provider, RHC_CHAIN_ID);
 }
 
 /** Wallet methods that sign or send. Only reachable through `guardedWalletRequest`. */
@@ -100,14 +118,15 @@ export const SIGNING_DISABLED_MESSAGE = "Wallet signing is currently disabled he
  * The only path to a signing/sending wallet request. Refuses (without touching the wallet) while
  * `RHC_UNIV4_WALLET_SIGNING_ENABLED` is off.
  */
-export async function guardedWalletRequest(provider: Eip1193Provider, method: string, params: unknown[]): Promise<unknown> {
+export async function guardedWalletRequest(provider: Eip1193Provider, method: string, params: unknown[], chainName = "Robinhood Chain"): Promise<unknown> {
   if (!SIGNING_METHODS.has(method)) throw new WalletRequestError("unknown", `Not a signing method: ${method}`);
   if (!isRhcUniv4WalletSigningEnabled()) throw new WalletRequestError("signing-disabled", SIGNING_DISABLED_MESSAGE);
   try { return await provider.request({ method, params }); } catch (error) {
     if (isWalletRejection(error)) throw new WalletRequestError("rejected", "You rejected the request in your wallet. Nothing was sent.");
     if (method === "eth_sendTransaction" || method === "wallet_sendCalls") {
-      const gas = plainWalletError(error) === NOT_ENOUGH_GAS_MESSAGE
-        ? "Not enough ETH on Robinhood Chain to pay for gas. Add some ETH only after checking wallet activity. " : "";
+      const gasMessage = chainName === "Robinhood Chain" ? NOT_ENOUGH_GAS_MESSAGE : `Not enough ETH on ${chainName} to pay for gas. Add some ETH to this wallet, then try again.`;
+      const gas = plainWalletError(error) === gasMessage || plainWalletError(error) === NOT_ENOUGH_GAS_MESSAGE
+        ? `Not enough ETH on ${chainName} to pay for gas. Add some ETH only after checking wallet activity. ` : "";
       throw new WalletRequestError("unknown", gas + RHC_UNKNOWN_SEND);
     }
     throw new WalletRequestError("unknown", plainWalletError(error));

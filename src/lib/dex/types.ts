@@ -13,7 +13,7 @@ import type { NativeEvmPoolPresentation } from "./pool-presentation";
 import type { Capability, ChainId, SourceCapabilities, TokenRef, UnifiedPosition } from "@/lib/unified-positions/model";
 
 /** The single canonical spelling of each DEX id (PM decision 8: "uniswap-v4-rhc", matching pool/feed/DB ids). */
-export const DEX_IDS = ["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "byreal-clmm"] as const;
+export const DEX_IDS = ["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "byreal-clmm", "aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"] as const;
 export type DexId = (typeof DEX_IDS)[number];
 
 export function isDexId(value: unknown): value is DexId {
@@ -167,7 +167,7 @@ export type DexCapabilities = SourceCapabilities & {
 /**
  * Which open shell the pools page / deep link uses. Data on `DexUi`, never a `protocol === "…"` at the call site.
  */
-export type DexOpenUi = "registry" | "native-modal" | "rhc-dialog" | "none";
+export type DexOpenUi = "registry" | "native-modal" | "rhc-dialog" | "evm-dialog" | "none";
 
 /**
  * Client-safe UI record (Phase E, docs/refactor/phase-e-dex-registry.md §2.2).

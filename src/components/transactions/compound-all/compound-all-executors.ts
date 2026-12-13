@@ -2,7 +2,9 @@
 import "@/lib/engine-host";
 
 import type { AtomicStatus } from "@/lib/attempt-status";
+import { sendEvmCalls } from "@/lib/base-clmm/evm-steps-client";
 import { dexTxAdapter, type DexDescriptor } from "@/lib/dex/client";
+import type { Eip1193Provider } from "@/lib/rhc-wallet/eip1193";
 import { createJupiterRelayStore } from "@/lib/jupiter/browser-relay";
 import { loadCleanupBatch } from "@/lib/compound-cleanup-batch-attempt";
 import { ApiRequestError, resolveCompoundBroadcastFailure } from "@/lib/public-error";
@@ -36,6 +38,21 @@ type Storage = NonNullable<RunTxOptions["storage"]>;
 const stageOf = (stage: TxStage): RowStage =>
   stage === "preparing" ? "preparing" : stage === "wallet" ? "awaiting-wallet" : stage === "checking" ? "checking" : "confirming";
 const text = (error: unknown) => error instanceof Error && error.message ? error.message : "The transaction did not complete.";
+
+async function compoundEvmPosition(row: CompoundAllRow, context: RowContext, evm: { provider: Eip1193Provider; from: `0x${string}`; switchTo: (chainId: 4663 | 8453) => Promise<void> } | null): Promise<RowOutcome> {
+  if (!evm) return { status: "failed", error: "Connect an EVM wallet on Base to compound this position.", retryable: true, notSigned: true };
+  if (!context.isCurrent()) return { status: "failed", error: "Cancelled before signing, so nothing was sent.", retryable: false, notSigned: true };
+  context.onStage("preparing");
+  const response = await fetch(`/api/dex/${encodeURIComponent(row.dex)}/compound`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ owner: evm.from, positionKey: row.key, step: 1, priorSignatures: [] }),
+  });
+  const prepared = await response.json() as { error?: string; done?: boolean; prepared?: { kind: string; to: `0x${string}`; data: `0x${string}`; value: string; chainId: number } };
+  if (!response.ok || prepared.prepared?.kind !== "evm-tx") return { status: "failed", error: prepared.error || "This compound could not be prepared.", retryable: true, notSigned: true };
+  context.onStage("awaiting-wallet");
+  const [hash] = await sendEvmCalls({ provider: evm.provider, from: evm.from, switchTo: evm.switchTo, calls: [prepared.prepared] });
+  return { status: "done", signature: hash! };
+}
 
 /**
  * Fresh fee-payer SOL for the gate: the `walletLamports` the server read while preparing this row (Raydium: the
@@ -353,6 +370,8 @@ type CompoundAllExecutorOptions = {
   confirm?: ConfirmTiming;
   /** Injected fee-payer SOL read for a Raydium prepare summary without walletLamports (tests only; no default, so the browser never reads the balance). */
   getFeePayerLamports?: () => Promise<bigint>;
+  /** Base compound. Absent when no EVM wallet is connected; those rows fail before a prompt. */
+  evm?: { provider: Eip1193Provider; from: `0x${string}`; switchTo: (chainId: 4663 | 8453) => Promise<void> } | null;
 };
 
 /** The runner's dependencies: every row takes the position's op lock for its whole send, like the row's buttons. */
@@ -395,8 +414,10 @@ export function createCompoundAllExecutors(options: CompoundAllExecutorOptions):
         if (!descriptor || compoundAllFlowFor(descriptor) !== row.flow) return { status: "failed", error: "Compound is not available for this position.", retryable: false, notSigned: true };
         const outcome = row.flow === "native-harvest"
           ? await raydiumRow(row, context)
-          : await compoundRegistryPosition({ wallet: options.wallet, descriptor, positionKey: row.key, storage: options.storage, context,
-            detachChecking: true, overlapConfirm: true, reserves });
+          : row.flow === "evm-registry"
+            ? await compoundEvmPosition(row, context, options.evm ?? null)
+            : await compoundRegistryPosition({ wallet: options.wallet, descriptor, positionKey: row.key, storage: options.storage, context,
+              detachChecking: true, overlapConfirm: true, reserves });
         if (outcome.status === "check-pending" || outcome.status === "confirm-pending") {
           detached = true;
           const release = outcome.release.finally(() => {

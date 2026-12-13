@@ -37,6 +37,46 @@ export type SolanaPoolRow = {
 };
 
 const SOLANA_PROTOCOLS = new Set<UnifiedProtocol>(["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "byreal-clmm"]);
+const BASE_PROTOCOLS = new Set<UnifiedProtocol>(["aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"]);
+
+/** A Base protocol-pools row. Kept here so the list mapper does not import a venue module. */
+export type BasePoolRow = {
+  poolAddress: string;
+  protocol?: string;
+  mintA: string;
+  mintB: string;
+  symbolA: string;
+  symbolB: string;
+  nameA: string;
+  nameB: string;
+  feeTierBps: number | null;
+  adaptiveFee?: boolean;
+  tvlUsd: number | null;
+  volume24hUsd: number | null;
+  estimatedFeeAprPct: number | null;
+};
+
+export function basePool(row: BasePoolRow): UnifiedPool | null {
+  if (!row.protocol || !BASE_PROTOCOLS.has(row.protocol as UnifiedProtocol)) return null;
+  return {
+    key: `base:${row.poolAddress.toLowerCase()}`,
+    chain: "base",
+    protocol: row.protocol as UnifiedProtocol,
+    poolAddress: row.poolAddress,
+    pairLabel: `${row.symbolA}/${row.symbolB}`,
+    symbolA: row.symbolA,
+    symbolB: row.symbolB,
+    nameA: row.nameA,
+    nameB: row.nameB,
+    mintA: row.mintA,
+    mintB: row.mintB,
+    feeTierBps: row.feeTierBps,
+    ...(row.adaptiveFee === true ? { adaptiveFee: true as const } : {}),
+    tvlUsd: row.tvlUsd,
+    volume24hUsd: row.volume24hUsd,
+    poolFeeApr24hPct: row.estimatedFeeAprPct,
+  };
+}
 
 export function solanaPool(row: SolanaPoolRow): UnifiedPool {
   const protocol = (SOLANA_PROTOCOLS.has(row.protocol as UnifiedProtocol) ? row.protocol : "raydium-clmm") as UnifiedProtocol;

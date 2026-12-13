@@ -45,6 +45,7 @@
     "./open-types": "./src/open-types.ts",
     "./plan": "./src/plan.ts",
     "./position-performance-math": "./src/position-performance-math.ts",
+    "./protocols/base-cl": "./src/protocols/base-cl/index.ts",
     "./protocols/byreal/amounts": "./src/protocols/byreal/amounts.ts",
     "./protocols/byreal/constants": "./src/protocols/byreal/constants.ts",
     "./protocols/byreal/instructions": "./src/protocols/byreal/instructions.ts",

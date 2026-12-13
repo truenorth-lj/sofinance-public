@@ -3,7 +3,7 @@ import {
   DEFAULT_FILTERS, DEFAULT_SORT, findDeepLinkedPool, selectPools,
   type PoolFilters, type SortKey, type UnifiedPool,
 } from "@/lib/unified-pools/model";
-import { rhcPool, rhcPoolView, solanaPool, type RhcPoolSummary, type SolanaPoolRow } from "@/lib/unified-pools/rows";
+import { basePool, rhcPool, rhcPoolView, solanaPool, type BasePoolRow, type RhcPoolSummary, type SolanaPoolRow } from "@/lib/unified-pools/rows";
 import { poolSupportsCalculator } from "@/lib/unified-pools/plan-support";
 import { rankGroupLookup } from "@/lib/unified-pools/apr7d";
 import { usePoolsCopy } from "@/lib/use-pools-copy";
@@ -43,7 +43,11 @@ export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkC
 
   const pools = useMemo(() => {
     const seen = new Set<string>();
-    const all = [...loaded.rows.map((row) => solanaPool(row as SolanaPoolRow)), ...loaded.rhc.map((summary) => rhcPool(summary as RhcPoolSummary)).filter((pool): pool is UnifiedPool => pool !== null)];
+    const all = [
+      ...loaded.rows.map((row) => solanaPool(row as SolanaPoolRow)),
+      ...loaded.rhc.map((summary) => rhcPool(summary as RhcPoolSummary)).filter((pool): pool is UnifiedPool => pool !== null),
+      ...loaded.base.flatMap((row) => { const pool = basePool(row as BasePoolRow); return pool ? [pool] : []; }),
+    ];
     return all.filter((pool) => (seen.has(pool.key) ? false : (seen.add(pool.key), true)));
   }, [loaded]);
   const rowsByKey = useMemo(() => new Map(loaded.rows.map((row) => [`solana:${row.poolAddress}`, row as SolanaPoolRow])), [loaded.rows]);
@@ -74,6 +78,7 @@ export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkC
   }, [connected, connect, onOpenRhc, rhcByKey, rowsByKey]);
 
   const [registryOpen, setRegistryOpen] = useState<UnifiedPool | null>(null);
+  const [baseOpen, setBaseOpen] = useState<UnifiedPool | null>(null);
   const [calcPool, setCalcPool] = useState<UnifiedPool | null>(null);
   const closeCalc = useCallback(() => setCalcPool(null), []);
   const actionFor = useCallback((pool: UnifiedPool): OpenAction => {
@@ -81,6 +86,7 @@ export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkC
     if (button.handler === "unsupported") return { kind: "unsupported", reason: button.reason! };
     if (button.handler === "none") return { kind: "none", reason: button.reason! };
     if (button.handler === "registry") return { kind: "open", onOpen: () => { if (!connected) connect(); setRegistryOpen(pool); } };
+    if (button.handler === "evm-dialog") return { kind: "open", onOpen: () => setBaseOpen(pool) };
     return { kind: "open", onOpen: () => openPool(pool) };
   }, [openPool, connected, connect]);
 
@@ -95,6 +101,7 @@ export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkC
       const { deepLink } = resolveOpenDispatch(pool);
       // No auto-connect for a deep link: each dialog shows its own Connect wallet button.
       if (deepLink.handler === "registry") setRegistryOpen(pool);
+      else if (deepLink.handler === "evm-dialog") setBaseOpen(pool);
       else if (deepLink.handler === "native-modal" || deepLink.handler === "rhc-dialog") openPool(pool, false);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -128,7 +135,7 @@ export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkC
 
   return {
     loaded, loading, view, setView, filters, setFilter, showAll, setShowAll, sort, setSort, onSort, openPair, setOpenPair,
-    pools, rwaListKeys, apr, selected, actionFor, registryOpen, setRegistryOpen, calcPool, setCalcPool, closeCalc,
+    pools, rwaListKeys, apr, selected, actionFor, registryOpen, setRegistryOpen, baseOpen, setBaseOpen, calcPool, setCalcPool, closeCalc,
     refresh, chains, protocols, errorList, copy, t,
   };
 }

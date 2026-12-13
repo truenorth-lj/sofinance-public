@@ -95,6 +95,7 @@ export async function refreshAprPools(input: {
     ...(rhc?.pools ?? []),
   ]);
   const selected = all.slice(0, APR_POOLS_PER_RUN);
+  const catalogAprIds = ["aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"] as const;
   const queue: AprQueueStats = { pools: all.length, selected: selected.length, done: 0, stoppedBy: null };
   let processed = 0, degraded = 0;
   // Started before the GeckoTerminal queue and awaited after it: the two lanes share only the job deadline. The Meteora
@@ -135,6 +136,22 @@ export async function refreshAprPools(input: {
     if (outcome === "error") failed = true;
     if (outcome === "degraded") degraded += 1;
     if (throttled()) { queue.stoppedBy = "429"; break; }
+  }
+  // Catalog fee series for Base venues. Kept out of `selected` so these pools never take a slot from the shared GeckoTerminal queue.
+  if (!signal.aborted && queue.stoppedBy !== "time") {
+    for (const id of catalogAprIds) {
+      const prepared = await dexRegistry.prepareNativeAprRun(id, {
+        store, lease, fetcher, clock, signal, gate, client: null as never,
+      });
+      if (!prepared) continue;
+      issues.push(...prepared.issues);
+      for (const pool of prepared.pools) {
+        if (signal.aborted) break;
+        const { outcome, issue } = await pool.refresh();
+        if (issue) issues.push(issue);
+        if (outcome === "error") failed = true;
+      }
+    }
   }
   if (queue.stoppedBy === "429") issues.push(`GeckoTerminal 429: run ended after ${queue.done} of ${queue.selected} pools; the rest go first next run`);
   // A time-budget stop is the normal end of a run (the guard, not APR_POOLS_PER_RUN, ends it): no issue, status stays

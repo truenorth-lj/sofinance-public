@@ -2,7 +2,7 @@ import { unsupportedTokenReason } from "@/lib/unified-pools/model";
 import { dexDescriptors, uiFor, openCapabilityFor, type DexDescriptor } from "@/lib/dex/client";
 
 /** The shell the pools-page Open button or a `?openPool=` deep link actually invokes. */
-export type OpenHandlerKind = "unsupported" | "none" | "registry" | "native-modal" | "rhc-dialog";
+export type OpenHandlerKind = "unsupported" | "none" | "registry" | "native-modal" | "rhc-dialog" | "evm-dialog";
 export type OpenHandler = { handler: OpenHandlerKind; reason?: string };
 
 /** Enough of a pool to decide the open path; `protocol` is a string so unknown spellings can be tested. */
@@ -42,6 +42,11 @@ export function resolveOpenDispatch(pool: PoolOpenRef, deps: OpenDispatchDeps = 
     return both({ handler: "registry" });
   }
   if (ui.openUi === "rhc-dialog") return both({ handler: "rhc-dialog" });
+  if (ui.openUi === "evm-dialog") {
+    const open = openCapabilityFor(descriptorFor(pool.protocol));
+    if (!open?.supported) return both({ handler: "none", reason: open?.reason ?? "Opening is not available yet" });
+    return both({ handler: "evm-dialog" });
+  }
   if (ui.openUi === "native-modal") {
     const open = openCapabilityFor(descriptorFor(pool.protocol));
     if (open && !open.supported) return both({ handler: "none", reason: open.reason });
