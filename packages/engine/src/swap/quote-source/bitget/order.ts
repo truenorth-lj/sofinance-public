@@ -2,6 +2,7 @@ import { SLIPPAGE_BPS } from "../../../ids";
 import type { ApiInstruction } from "../../jupiter";
 import { bitgetAmount, bitgetResponseData, bitgetSwapOrderPayload, BITGET_SOLANA_CHAIN, type BitgetRequestOptions, type BitgetSwapBody } from "./client";
 import { BitgetQuoteError } from "./errors";
+import type { BitgetPartnerFee } from "./route";
 
 /** A Bitget Instruction Mode order (`/pro/swap`, v0, smallest units), validated but not yet checked against a request. */
 export type BitgetOrder = {
@@ -18,6 +19,11 @@ export type BitgetOrder = {
   providerFee: { bps: number; mint: string } | null;
   /** Raw `priceImpact`; Bitget does not document whether it is a fraction or a percent, so it is not used for limits. */
   priceImpact: string | null;
+  /**
+   * Partner-fee fields echoed on the order (`feeRate`, `feeRecipientAddress`, `feeAmount`).
+   * Null when Bitget omitted all of them. `swapFee` is Bitget's own platform fee and is not this.
+   */
+  partnerFee: BitgetPartnerFee | null;
 };
 
 const fail = (message: string): never => { throw new BitgetQuoteError("invalid_response", message); };
@@ -33,6 +39,22 @@ function readInstruction(value: unknown): ApiInstruction {
     return { pubkey: key.pubkey, isSigner: key.isSigner, isWritable: key.isWritable };
   });
   return { programId: ix!.programId as string, accounts, data: ix!.data as string };
+}
+
+function optionalText(value: unknown): string | null {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "string" && value.trim()) return value.trim();
+  return null;
+}
+
+/** Top-level partner-fee echo. Absent fields stay null; `swapFee` is not read here. */
+export function readBitgetPartnerFee(data: Record<string, unknown>): BitgetPartnerFee | null {
+  const feeRate = optionalText(data.feeRate);
+  const recipient = optionalText(data.feeRecipientAddress);
+  const amountRaw = optionalText(data.feeAmount);
+  const amount = amountRaw && /^\d+$/.test(amountRaw) ? amountRaw : null;
+  if (feeRate === null && recipient === null && amount === null) return null;
+  return { feeRate, recipient, amount };
 }
 
 function readProviderFee(value: unknown): BitgetOrder["providerFee"] {
@@ -61,6 +83,7 @@ export function readBitgetOrder(payload: unknown, receivedAt: number): BitgetOrd
     lookupTables: tables as string[],
     providerFee: readProviderFee(data.swapFee),
     priceImpact: typeof data.priceImpact === "string" ? data.priceImpact : null,
+    partnerFee: readBitgetPartnerFee(data),
   };
 }
 

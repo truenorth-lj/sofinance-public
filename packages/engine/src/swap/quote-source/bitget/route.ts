@@ -1,4 +1,5 @@
-import { ComputeBudgetProgram } from "@solana/web3.js";
+import { ComputeBudgetProgram, TransactionInstruction } from "@solana/web3.js";
+import { WALLET_PRIORITY_FEE_CEILING_LAMPORTS } from "../../../wallet-priority-fee";
 import { SLIPPAGE_BPS } from "../../../ids";
 import type { BuildRoute } from "../../jupiter";
 import type { BitgetOrder } from "./order";
@@ -23,8 +24,15 @@ export class BitgetRouteError extends Error {
   }
 }
 
-/** Partner fee we asked Bitget to pay to the main fee wallet. Null when the order was not given one. */
-export type BitgetPartnerFee = { feeRate: string; recipient: string; bps: number; amount: string };
+/**
+ * Partner-fee fields Bitget echoed on the order. Null fields were omitted.
+ * This is not copied from our request: a missing echo is not proof the fee was applied.
+ */
+export type BitgetPartnerFee = { feeRate: string | null; recipient: string | null; amount: string | null };
+
+/** Signed priority fee ceiling for a Bitget Buy, the same 0.01 SOL cap as a wallet-raised priority fee. */
+export const BITGET_PRIORITY_FEE_CAP_LAMPORTS = WALLET_PRIORITY_FEE_CEILING_LAMPORTS;
+const SET_COMPUTE_UNIT_PRICE = 3;
 
 /** A Bitget order in the BuildRoute shape our transaction builders and guards consume. */
 export type BitgetRoute = BuildRoute & {
@@ -32,7 +40,7 @@ export type BitgetRoute = BuildRoute & {
   orderId: string;
   expiresAt: number;
   providerFee: BitgetOrder["providerFee"];
-  /** Set from the order request. Bitget does not echo this on the instruction list. */
+  /** Echoed by Bitget when present. A missing echo is not proof the fee was applied. */
   partnerFee: BitgetPartnerFee | null;
 };
 
@@ -46,8 +54,6 @@ export type BitgetRouteRequest = {
   outputAccount: string;
   /** Lowest on-chain minimum we accept (the minimum the user confirmed, or our slippage floor). */
   minOutAtLeast: bigint;
-  /** Partner fee sent on the order. Omitted or null means the route cannot execute. */
-  partnerFee?: { feeRate: string; recipient: string; bps: number; amount: bigint } | null;
   now?: number;
 };
 
@@ -89,10 +95,9 @@ export function bitgetOrderRoute(order: BitgetOrder, request: BitgetRouteRequest
     throw new BitgetRouteError("recipient", "Bitget swap does not use the wallet's own input and output accounts");
   }
   assertBitgetOrderFresh(order, request.now);
-  const partner = request.partnerFee;
   return {
     provider: "bitget", orderId: order.id, expiresAt: order.expiresAt, providerFee: order.providerFee,
-    partnerFee: partner ? { feeRate: partner.feeRate, recipient: partner.recipient, bps: partner.bps, amount: partner.amount.toString() } : null,
+    partnerFee: order.partnerFee,
     platformFee: null, inputMint: request.inputMint, outputMint: request.outputMint,
     inAmount: request.inAmount.toString(), outAmount: order.outAmount.toString(), otherAmountThreshold: order.minAmount.toString(),
     swapMode: "ExactIn", slippageBps: SLIPPAGE_BPS,
@@ -109,4 +114,39 @@ export function bitgetOrderRoute(order: BitgetOrder, request: BitgetRouteRequest
 /** Bitget refuses an order after its deadline (120 s on Solana). Rebuild or use Jupiter instead of signing a stale one. */
 export function assertBitgetOrderFresh(order: Pick<BitgetOrder, "expiresAt">, now = Date.now(), minRemainingMs = BITGET_ORDER_MIN_REMAINING_MS) {
   if (order.expiresAt - now < minRemainingMs) throw new BitgetRouteError("expired", "Bitget order is about to expire");
+}
+
+function readU64LE(data: Uint8Array, offset: number): bigint {
+  let value = 0n;
+  for (let index = 0; index < 8; index++) value += BigInt(data[offset + index]!) << BigInt(8 * index);
+  return value;
+}
+
+/** Micro-lamports on a SetComputeUnitPrice instruction. Malformed price data is refused. */
+export function readBitgetComputeUnitPrice(data: Uint8Array): bigint | null {
+  if (data[0] !== SET_COMPUTE_UNIT_PRICE) return null;
+  if (data.length < 9) throw new BitgetRouteError("route_shape", "Bitget compute unit price is malformed");
+  return readU64LE(data, 1);
+}
+
+/**
+ * Largest micro-lamport price whose priority fee stays within the cap:
+ * `ceil(units * price / 1_000_000) <= capLamports`.
+ */
+export function maxBitgetComputeUnitPrice(units: number, capLamports = BITGET_PRIORITY_FEE_CAP_LAMPORTS): bigint {
+  if (!Number.isInteger(units) || units <= 0) throw new BitgetRouteError("route_shape", "Bitget compute unit limit is missing");
+  return capLamports * 1_000_000n / BigInt(units);
+}
+
+/** Replace a SetComputeUnitPrice above the cap. A price already within the cap is left unchanged. */
+export function capBitgetComputeUnitPrice(ix: TransactionInstruction, units: number, capLamports = BITGET_PRIORITY_FEE_CAP_LAMPORTS): TransactionInstruction {
+  if (!ix.programId.equals(ComputeBudgetProgram.programId)) return ix;
+  const price = readBitgetComputeUnitPrice(ix.data);
+  if (price === null) return ix;
+  const max = maxBitgetComputeUnitPrice(units, capLamports);
+  if (price <= max) return ix;
+  const data = Buffer.alloc(9);
+  data[0] = SET_COMPUTE_UNIT_PRICE;
+  data.writeBigUInt64LE(max, 1);
+  return new TransactionInstruction({ programId: ix.programId, keys: ix.keys, data });
 }

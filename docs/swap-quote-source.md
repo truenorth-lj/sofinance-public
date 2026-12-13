@@ -16,8 +16,10 @@ Default is Jupiter only; with the default nothing changes and no Bitget request 
 
 - `jupiter`: today's behaviour, Jupiter only. The homepage Buy build does not call Bitget.
 - `bitget`: the homepage Buy build executes a Bitget order when it is executable; any Bitget failure falls back to Jupiter.
-- `best`: Jupiter is built and Bitget is quoted in parallel. Bitget is executed only when its quote output is strictly
-  larger; ties and any Bitget failure keep the Jupiter transaction.
+- `best`: Jupiter is built and Bitget is quoted in parallel. The Jupiter promise is settled as soon as it is created,
+  so a Jupiter rejection while Bitget is in flight is not an unhandled rejection. Bitget is executed when its quote is
+  executable and either Jupiter failed or Bitget's output is strictly larger. Ties keep Jupiter. If Bitget then fails
+  and Jupiter succeeded, the Buy keeps the Jupiter transaction. If both fail, the Jupiter error is raised.
 
 ## What the homepage Buy does
 
@@ -47,12 +49,18 @@ fee twice). Bitget's own platform fee stays inside its output: about 3 bps (`swa
 from the partner fee.
 
 `assertNoDirectFeeWalletInstructions` still refuses a separate transfer instruction to the fee wallet. The partner fee
-is collected inside the router instruction, so the Jupiter fee ATA is not a writable swap account and its balance must
-not move in simulation (`feeCollection: "partner"`).
+is collected inside the router instruction. The mapped swap must still list our fee wallet or its input-mint ATA
+(`swapFeeRecipientAta`) as writable. Copying `feeRate` off our own request is not a check. When Bitget echoes
+`feeRate`, `feeRecipientAddress`, or `feeAmount`, each present field must match; a missing echo is not itself a
+failure, because the public order response does not document those fields.
 
-A missing `SOFINANCE_FEE_WALLET`, a fee of 0 bps, or an order whose recorded partner fee does not match the wallet,
-the rate and the amount, fails closed (`partner_fee_not_applied`) and the Buy uses Jupiter. No Bitget order is
-requested in that case.
+Simulation is the amount check. For a USDC buy the fee wallet's USDC account must increase by exactly
+`floor(amount * 10 / 10_000)`. A missing, smaller, or larger delta fails closed. A native-SOL input is a separate
+check on the fee wallet's lamports and is not used for USDC. A SOL credit is not accepted as the USDC fee.
+
+A missing `SOFINANCE_FEE_WALLET`, a fee of 0 bps, a swap that does not write the fee wallet or its ATA, or an echoed
+fee that disagrees, fails closed (`partner_fee_not_applied`) and the Buy uses Jupiter. No Bitget order is requested
+when the wallet or the rate is missing. An order that comes back without the writable fee account is discarded.
 
 ## Execution
 
@@ -64,12 +72,19 @@ Bitget v0 transaction when the source is `bitget` or `best` and the route is exe
 2. `bitgetOrderRoute` refuses more than one swap instruction, a token Approve / SetAuthority / ApproveChecked, any
    signer other than the wallet, a minimum below the confirmed minimum, and a swap that does not write the wallet's
    own input and output accounts.
-3. `bitgetRouteBlockers` requires the partner fee, the allowlist, and `assertBitgetOrderFresh` (at least 45 s left of
-   the 120 s deadline), checked again after simulation.
+3. `bitgetRouteBlockers` requires the swap instruction to write the fee wallet or its input-mint ATA, refuses an echoed
+   fee that disagrees, requires the allowlist, and requires `assertBitgetOrderFresh` (at least 45 s left of the 120 s
+   deadline), checked again after simulation.
 4. Compute-budget instructions plus the router instruction only. Lookup tables, transaction size, wallet-only signer,
-   no direct fee-wallet transfer, and the same unselected-token-account guard as Jupiter.
+   no direct fee-wallet transfer, and the same unselected-token-account guard as Jupiter. Every
+   `SetComputeUnitPrice` (`data[0] === 3`) is capped so `ceil(units * price / 1_000_000)` stays within
+   `BITGET_PRIORITY_FEE_CAP_LAMPORTS` (0.01 SOL, the wallet priority-fee ceiling). A price already under the cap is
+   left unchanged. Malformed price data is refused.
 5. Simulation: wallet USDC debited by the full input, output at least the minimum, SOL debit within rent plus
-   headroom, and the Jupiter fee ATA unchanged. The measured compute-unit limit replaces Bitget's limit.
+   headroom, and the fee wallet's USDC account increased by exactly the 10 bps fee. The user's USDC account and
+   output account are decoded before and after the simulation. A new or changed `delegate` or `closeAuthority`
+   (including one set by CPI) fails closed. An authority that was already set and is unchanged is allowed. The
+   measured compute-unit limit replaces Bitget's limit.
 6. Any error, timeout, rate limit or blocker discards the Bitget transaction and builds Jupiter instead.
 
 `bitgetExecutionBlockers()` is empty when the fee wallet is configured at a positive bps and the router is allowlisted.
@@ -90,7 +105,8 @@ Reviewed from unsigned `/pro/swap` orders for USDC → NVDAx (an unfunded addres
   (`signBgwSolTx` exists for a separate fee-exempt flow we do not use).
 - **Wallet accounts written.** The wallet (rent for the output account, network fee), its USDC account (debited the
   input), its NVDAx account (created if missing, credited). No `Approve` / delegate instruction and no close-authority
-  change at the top level; the router moves the input with the wallet's signature inside the same instruction.
+  change at the top level. After simulation the Buy also decodes the user's input and output token accounts and
+  refuses a delegate or close authority that was not already there, because the router can set those by CPI.
 - **Other writable accounts.** Router state `Dh6ji16D…` (owned by the router), a router vault `35dszeQQ…` with its
   USDC / NVDAx accounts, Bitget's fee account `3G793TQ7…` (and a second system account `4iZ2v3rJ…` with a USDC
   account), and the venues' pools, vaults and observation accounts.

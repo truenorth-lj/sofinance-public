@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { AccountLayout, getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import {
   AddressLookupTableProgram, ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, TransactionMessage,
   type AccountInfo, type Connection, type VersionedTransaction,
@@ -9,9 +9,9 @@ vi.mock("./rpc/fee-estimate", () => ({ estimateFeeForMessage: vi.fn(async () => 
 import { feeSwapLeg } from "./swap/leg";
 import { USDC_MINT } from "./ids";
 import { resetBitgetRateGate } from "./swap/quote-source/bitget/client";
-import { BITGET_ROUTER_PROGRAM_ID } from "./swap/quote-source/bitget/route";
+import { BITGET_ROUTER_PROGRAM_ID, maxBitgetComputeUnitPrice } from "./swap/quote-source/bitget/route";
 import { assertNoDirectFeeWalletInstructions, swapFeeRecipientAta } from "./swap/fee";
-import { buildAndSimulateSpotSwap, verifySpotSwapSimulation, type SpotSwapAllowlist } from "./spot-swap";
+import { assertTokenControlUnchanged, buildAndSimulateSpotSwap, verifySpotSwapSimulation, type SpotSwapAllowlist } from "./spot-swap";
 
 const key = () => Keypair.generate().publicKey;
 const JUP = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
@@ -37,9 +37,14 @@ const info = (data: Buffer, owner: PublicKey = TOKEN_PROGRAM_ID, lamports = 2_03
 function mint(decimals = 8) {
   const data = Buffer.alloc(82); data.writeBigUInt64LE(1000n, 36); data[44] = decimals; data[45] = 1; return data;
 }
-function token(mintKey: PublicKey, owner: PublicKey, amount: bigint) {
-  const data = Buffer.alloc(165); mintKey.toBuffer().copy(data); owner.toBuffer().copy(data, 32);
-  data.writeBigUInt64LE(amount, 64); data[108] = 1; return data;
+function token(mintKey: PublicKey, owner: PublicKey, amount: bigint, delegate: PublicKey | null = null, closeAuthority: PublicKey | null = null) {
+  const data = Buffer.alloc(AccountLayout.span);
+  AccountLayout.encode({
+    mint: mintKey, owner, amount, delegateOption: delegate ? 1 : 0, delegate: delegate ?? PublicKey.default,
+    state: 1, isNativeOption: 0, isNative: 0n, delegatedAmount: delegate ? 1n : 0n,
+    closeAuthorityOption: closeAuthority ? 1 : 0, closeAuthority: closeAuthority ?? PublicKey.default,
+  }, data);
+  return data;
 }
 function lookupTable(addresses: PublicKey[]) {
   const data = Buffer.alloc(56 + 32 * addresses.length);
@@ -67,10 +72,17 @@ let includeTable = true;
 let seedTable = true;
 let badBitgetUsdc = false;
 let badBitgetOutput = false;
+let omitFeeDestination = false;
+let excessivePrice = false;
+let unpaidFee = false;
+let usdcDelegate: PublicKey | null = null;
+let outputCloseAuthority: PublicKey | null = null;
+let holdQuote: Promise<void> | null = null;
+let quoteFails = false;
 let fetchCalls: string[] = [];
 
 const jupiterPost = { lamports: 50_000_000 - RENT - 5_000, usdc: 3_000_000n, output: 522_844n, fee: 9_000n };
-const bitgetPost = { lamports: 50_000_000 - RENT - 5_000, usdc: 3_000_000n, output: QUOTE_OUT, fee: 7_000n };
+const bitgetPost = { lamports: 50_000_000 - RENT - 5_000, usdc: 3_000_000n, output: QUOTE_OUT, fee: 9_000n };
 
 function orderPayload() {
   const cu = ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 });
@@ -78,7 +90,7 @@ function orderPayload() {
     { pubkey: wallet.toBase58(), isSigner: true, isWritable: true },
     { pubkey: usdcAta.toBase58(), isSigner: false, isWritable: true },
     { pubkey: outputAta.toBase58(), isSigner: false, isWritable: true },
-    { pubkey: feeWallet.toBase58(), isSigner: false, isWritable: true },
+    ...(omitFeeDestination ? [] : [{ pubkey: feeWallet.toBase58(), isSigner: false, isWritable: true }]),
     ...(extraSigner ? [{ pubkey: key().toBase58(), isSigner: true, isWritable: false }] : []),
   ];
   const transfer = SystemProgram.transfer({ fromPubkey: wallet, toPubkey: feeWallet, lamports: 1 });
@@ -97,6 +109,7 @@ function orderPayload() {
       addressLookupTableAccount: includeTable ? [table.toBase58()] : [],
       instructionLists: [
         apiIx(cu.programId.toBase58(), [], cu.data),
+        ...(excessivePrice ? [apiIx(ComputeBudgetProgram.programId.toBase58(), [], ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 50_000_000_000 }).data)] : []),
         swap,
       ],
     },
@@ -115,13 +128,14 @@ const connection = {
     const post = bitget ? { ...bitgetPost } : { ...jupiterPost };
     if (bitget && badBitgetUsdc) post.usdc = 4_000_000n;
     if (bitget && badBitgetOutput) post.output = MIN_OUT - 1n;
+    if (bitget && unpaidFee) post.fee = 7_000n;
     return {
       context: { slot: 101 },
       value: {
         err: null, unitsConsumed: 90_000, accounts: [
           { data: ["", "base64"], owner: SystemProgram.programId.toBase58(), lamports: post.lamports, executable: false },
-          sim(token(usdc, wallet, post.usdc), TOKEN_PROGRAM_ID, 2_039_280),
-          sim(token(tsla, wallet, post.output), TOKEN_2022_PROGRAM_ID, RENT),
+          sim(token(usdc, wallet, post.usdc, bitget ? usdcDelegate : null), TOKEN_PROGRAM_ID, 2_039_280),
+          sim(token(tsla, wallet, post.output, null, bitget ? outputCloseAuthority : null), TOKEN_2022_PROGRAM_ID, RENT),
           sim(token(usdc, feeWallet, post.fee), TOKEN_PROGRAM_ID, 2_039_280),
         ],
       },
@@ -180,10 +194,19 @@ beforeEach(() => {
   seedTable = true;
   badBitgetUsdc = false;
   badBitgetOutput = false;
+  omitFeeDestination = false;
+  excessivePrice = false;
+  unpaidFee = false;
+  usdcDelegate = null;
+  outputCloseAuthority = null;
+  holdQuote = null;
+  quoteFails = false;
   fetchCalls = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     fetchCalls.push(String(url));
     if (String(url).endsWith("/quote")) {
+      if (holdQuote) await holdQuote;
+      if (quoteFails) return new Response(JSON.stringify({ status: 1, error_code: 1, data: null }), { status: 200 });
       return new Response(JSON.stringify({
         status: 0, error_code: 0, data: { toAmount: quoteOut, amountUnit: "wei", market: "bgwaggregator", estimateRevert: false },
       }), { status: 200 });
@@ -199,22 +222,35 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 
 describe("verifySpotSwapSimulation partner fee", () => {
   const pre = { lamports: 10_000_000n, usdc: 5_000_000n, output: 0n, fee: 7_000n };
-  const good = { lamports: 9_000_000n, usdc: 3_000_000n, output: 800_000n, fee: 7_000n };
-  it("requires the Jupiter fee account to stay put while the wallet debit and credit match", () => {
-    expect(verifySpotSwapSimulation({
-      amount: AMOUNT, feeAmount: 2_000n, minOut: MIN_OUT, maxSolDebit: 7_000_000n, pre, post: good, feeCollection: "partner",
-    }).feeReceived).toBe(0n);
+  const good = { lamports: 9_000_000n, usdc: 3_000_000n, output: 800_000n, fee: 9_000n };
+  const check = (post = good, extra: Parameters<typeof verifySpotSwapSimulation>[0] = {
+    amount: AMOUNT, feeAmount: 2_000n, minOut: MIN_OUT, maxSolDebit: 7_000_000n, pre, post, feeCollection: "partner",
+  }) => verifySpotSwapSimulation({ ...extra, post });
+  it("requires the fee account to gain exactly floor(amount * 10 / 10_000)", () => {
+    expect(check().feeReceived).toBe(2_000n);
   });
-  it("rejects a fee-account change, a wrong USDC debit, and output below the minimum", () => {
-    expect(() => verifySpotSwapSimulation({
-      amount: AMOUNT, feeAmount: 2_000n, minOut: MIN_OUT, maxSolDebit: 7_000_000n, pre, post: { ...good, fee: 9_000n }, feeCollection: "partner",
-    })).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
-    expect(() => verifySpotSwapSimulation({
-      amount: AMOUNT, feeAmount: 2_000n, minOut: MIN_OUT, maxSolDebit: 7_000_000n, pre, post: { ...good, usdc: 2_999_999n }, feeCollection: "partner",
-    })).toThrow(expect.objectContaining({ code: "spot_swap_usdc_mismatch" }));
-    expect(() => verifySpotSwapSimulation({
-      amount: AMOUNT, feeAmount: 2_000n, minOut: MIN_OUT, maxSolDebit: 7_000_000n, pre, post: { ...good, output: MIN_OUT - 1n }, feeCollection: "partner",
-    })).toThrow(expect.objectContaining({ code: "spot_swap_min_out" }));
+  it("rejects a missing, underpaid, or overpaid partner fee, a wrong USDC debit, and output below the minimum", () => {
+    expect(() => check({ ...good, fee: 7_000n })).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
+    expect(() => check({ ...good, fee: 8_999n })).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
+    expect(() => check({ ...good, fee: 9_001n })).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
+    expect(() => check({ ...good, usdc: 2_999_999n })).toThrow(expect.objectContaining({ code: "spot_swap_usdc_mismatch" }));
+    expect(() => check({ ...good, output: MIN_OUT - 1n })).toThrow(expect.objectContaining({ code: "spot_swap_min_out" }));
+  });
+  it("counts lamports on the fee wallet only when the input itself is native SOL", () => {
+    const native = { amount: AMOUNT, feeAmount: 2_000n, minOut: MIN_OUT, maxSolDebit: 7_000_000n, pre, post: { ...good, fee: 7_000n }, feeCollection: "partner" as const, partnerFeeKind: "native" as const, nativeFeeLamports: { pre: 1_000_000n, post: 1_002_000n } };
+    expect(verifySpotSwapSimulation(native).feeReceived).toBe(2_000n);
+    expect(() => verifySpotSwapSimulation({ ...native, post: good, nativeFeeLamports: { pre: 1_000_000n, post: 1_001_000n } })).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
+  });
+});
+
+describe("token delegate and close authority", () => {
+  const none = { delegate: null, closeAuthority: null };
+  it("allows an account that stays undelegated and refuses one a swap newly delegates or can close", () => {
+    expect(() => assertTokenControlUnchanged("USDC", none, none)).not.toThrow();
+    const delegate = key().toBase58();
+    expect(() => assertTokenControlUnchanged("USDC", none, { delegate, closeAuthority: null })).toThrow(expect.objectContaining({ code: "spot_swap_delegate" }));
+    expect(() => assertTokenControlUnchanged("USDC", { delegate, closeAuthority: null }, { delegate, closeAuthority: null })).not.toThrow();
+    expect(() => assertTokenControlUnchanged("Output", none, { delegate: null, closeAuthority: key().toBase58() })).toThrow(expect.objectContaining({ code: "spot_swap_close_authority" }));
   });
 });
 
@@ -363,5 +399,75 @@ describe("buildAndSimulateSpotSwap Bitget execution", () => {
     const { transaction } = await build();
     expect(uses(transaction, JUP)).toBe(true);
     expect(logs().some(line => line.includes("\"executed\":\"jupiter\"") && line.includes("http"))).toBe(true);
+  });
+
+  it("falls back when the fee account is missing, the fee is unpaid, or a token account gains a delegate or close authority", async () => {
+    if (seedTable) accounts.set(table.toBase58(), lookupTable([key(), key()]));
+    vi.stubEnv("SWAP_QUOTE_SOURCE", "bitget");
+    omitFeeDestination = true;
+    expect(uses((await build()).transaction, JUP)).toBe(true);
+    expect(logs().some(line => line.includes("partner_fee_not_applied"))).toBe(true);
+
+    resetBitgetRateGate();
+    omitFeeDestination = false;
+    unpaidFee = true;
+    expect(uses((await build()).transaction, JUP)).toBe(true);
+    expect(logs().some(line => line.includes("spot_swap_fee_mismatch"))).toBe(true);
+
+    resetBitgetRateGate();
+    unpaidFee = false;
+    usdcDelegate = key();
+    expect(uses((await build()).transaction, JUP)).toBe(true);
+    expect(logs().some(line => line.includes("spot_swap_delegate"))).toBe(true);
+
+    resetBitgetRateGate();
+    usdcDelegate = null;
+    outputCloseAuthority = key();
+    expect(uses((await build()).transaction, JUP)).toBe(true);
+    expect(logs().some(line => line.includes("spot_swap_close_authority"))).toBe(true);
+  });
+
+  it("caps an excessive SetComputeUnitPrice before the transaction is returned", async () => {
+    vi.stubEnv("SWAP_QUOTE_SOURCE", "bitget");
+    includeTable = false;
+    excessivePrice = true;
+    const { transaction } = await build();
+    const price = TransactionMessage.decompile(transaction.message).instructions
+      .find(ix => ix.programId.equals(ComputeBudgetProgram.programId) && ix.data[0] === 3);
+    expect(price?.data.readBigUInt64LE(1)).toBe(maxBitgetComputeUnitPrice(140_000));
+  });
+
+  it("does not surface an unhandled rejection when Jupiter fails before Bitget resolves", async () => {
+    vi.stubEnv("SWAP_QUOTE_SOURCE", "best");
+    includeTable = false;
+    let release = () => {};
+    holdQuote = new Promise<void>(resolve => { release = resolve; });
+    vi.mocked(feeSwapLeg).mockRejectedValue(new Error("jupiter down"));
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const pending = build();
+      await Promise.resolve();
+      release();
+      const bought = await pending;
+      await new Promise(resolve => setImmediate(resolve));
+      expect(unhandled).toEqual([]);
+      expect(uses(bought.transaction, BITGET_ROUTER_PROGRAM_ID)).toBe(true);
+
+      resetBitgetRateGate();
+      quoteFails = true;
+      let releaseFailure = () => {};
+      holdQuote = new Promise<void>(resolve => { releaseFailure = resolve; });
+      const failing = build();
+      const observed = expect(failing).rejects.toThrow("jupiter down");
+      await Promise.resolve();
+      releaseFailure();
+      await observed;
+      await new Promise(resolve => setImmediate(resolve));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
   });
 });

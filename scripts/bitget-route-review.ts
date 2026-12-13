@@ -14,7 +14,7 @@ import { Connection, Keypair, PublicKey, VersionedTransaction } from "@solana/we
 import bs58 from "bs58";
 import { configureEngine } from "@sofinance/engine/host";
 import { USDC_MINT } from "@sofinance/engine/ids";
-import { DEFAULT_SWAP_FEE_BPS, computeSwapFee } from "@sofinance/engine/swap/fee";
+import { DEFAULT_SWAP_FEE_BPS, computeSwapFee, swapFeeRecipientAta } from "@sofinance/engine/swap/fee";
 import { bitgetQuote, bitgetSwapOrderPayload, BITGET_SOLANA_CHAIN } from "@sofinance/engine/swap/quote-source/bitget/client";
 import { bitgetPartnerFeeFields, bitgetSwapBody, readBitgetOrder } from "@sofinance/engine/swap/quote-source/bitget/order";
 import { bitgetOrderRoute } from "@sofinance/engine/swap/quote-source/bitget/route";
@@ -47,11 +47,14 @@ async function main() {
   const order = readBitgetOrder(payload, receivedAt);
   const inputAccount = getAssociatedTokenAddressSync(new PublicKey(USDC_MINT), wallet, true, TOKEN_PROGRAM_ID).toBase58();
   const outputAccount = getAssociatedTokenAddressSync(new PublicKey(NVDAX), wallet, true, TOKEN_2022_PROGRAM_ID).toBase58();
+  const feeAta = swapFeeRecipientAta(FEE_WALLET, new PublicKey(USDC_MINT), TOKEN_PROGRAM_ID).toBase58();
   const route = bitgetOrderRoute(order, {
     wallet: wallet.toBase58(), inputMint: USDC_MINT, outputMint: NVDAX, inAmount: amount, inputAccount, outputAccount, minOutAtLeast: minOut,
-    partnerFee: { feeRate: partnerFee.feeRate, recipient: FEE_WALLET.toBase58(), bps: DEFAULT_SWAP_FEE_BPS, amount: feeAmount },
   });
-  const role = (key: string) => key === wallet.toBase58() ? "wallet" : key === inputAccount ? "wallet USDC" : key === outputAccount ? "wallet NVDAx" : "";
+  const writableFee = new Set(route.swapInstruction.accounts.filter(account => account.isWritable).map(account => account.pubkey));
+  const role = (key: string) => key === wallet.toBase58() ? "wallet"
+    : key === inputAccount ? "wallet USDC" : key === outputAccount ? "wallet NVDAx"
+    : key === FEE_WALLET.toBase58() ? "fee wallet" : key === feeAta ? "fee USDC ATA" : "";
 
   console.log(`order ${order.id} market ${order.market} out ${order.outAmount} min ${order.minAmount} expires in ${Math.round((order.expiresAt - Date.now()) / 1000)} s`);
   console.log(`Bitget own fee: ${order.providerFee ? `${order.providerFee.bps} bps in ${order.providerFee.mint}` : "not reported"}; priceImpact ${order.priceImpact}`);
@@ -61,24 +64,38 @@ async function main() {
   for (const key of touched.values()) {
     console.log(`  ${key.isSigner ? "S" : " "}${key.isWritable ? "W" : " "} ${key.pubkey} ${role(key.pubkey)}`);
   }
-  console.log("execution blockers:", bitgetRouteBlockers(route, { recipient: FEE_WALLET.toBase58(), feeBps: DEFAULT_SWAP_FEE_BPS, feeAmount }).join(", ") || "none");
+  const echoed = order.partnerFee;
+  console.log(`partner fee expected ${partnerFee.feeRate} (${feeAmount} raw) to ${FEE_WALLET.toBase58()}`);
+  console.log(`fee wallet writable ${writableFee.has(FEE_WALLET.toBase58())}; fee USDC ATA ${feeAta} writable ${writableFee.has(feeAta)}`);
+  console.log(`echoed partner fee: rate ${echoed?.feeRate ?? "-"} recipient ${echoed?.recipient ?? "-"} amount ${echoed?.amount ?? "-"}`);
+  console.log("execution blockers:", bitgetRouteBlockers(route, {
+    recipient: FEE_WALLET.toBase58(), feeAccount: feeAta, feeBps: DEFAULT_SWAP_FEE_BPS, feeAmount,
+  }).join(", ") || "none");
   if (!process.argv[2]) return;
 
   const data = (payload as { data: { calldata: string } }).data;
   const transaction = VersionedTransaction.deserialize(bs58.decode(data.calldata));
   console.log(`unsigned v${transaction.message.version} tx: ${transaction.message.header.numRequiredSignatures} signer(s), fee payer ${transaction.message.staticAccountKeys[0]!.toBase58()}`);
   const connection = new Connection(process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com", "confirmed");
-  const writable = [...new Set(route.swapInstruction.accounts.filter(key => key.isWritable).map(key => key.pubkey))];
+  const watched = [...new Set([
+    ...route.swapInstruction.accounts.filter(key => key.isWritable).map(key => key.pubkey),
+    FEE_WALLET.toBase58(), feeAta,
+  ])];
   const tokenAmount = (raw: Buffer | null | undefined) => raw && raw.length >= 165 ? raw.readBigUInt64LE(64) : null;
-  const before = await connection.getMultipleAccountsInfo(writable.map(key => new PublicKey(key)));
+  const before = await connection.getMultipleAccountsInfo(watched.map(key => new PublicKey(key)));
   const simulation = await connection.simulateTransaction(transaction, { sigVerify: false, replaceRecentBlockhash: true,
-    accounts: { encoding: "base64", addresses: writable } });
+    accounts: { encoding: "base64", addresses: watched } });
   console.log(`simulation err ${JSON.stringify(simulation.value.err)} units ${simulation.value.unitsConsumed}`);
-  writable.forEach((key, index) => {
+  watched.forEach((key, index) => {
     const after = simulation.value.accounts?.[index];
-    const pre = tokenAmount(before[index]?.data);
-    const post = tokenAmount(after ? Buffer.from(after.data[0]!, "base64") : null);
-    if (pre !== post) console.log(`  ${key} ${role(key)} token ${pre ?? "-"} -> ${post ?? "-"}`);
+    const preInfo = before[index];
+    const postRaw = after ? Buffer.from(after.data[0] ?? "", "base64") : null;
+    const pre = tokenAmount(preInfo?.data);
+    const post = tokenAmount(postRaw);
+    const lamportDelta = BigInt(after?.lamports ?? 0) - BigInt(preInfo?.lamports ?? 0);
+    if (key === FEE_WALLET.toBase58() || key === feeAta || pre !== post) {
+      console.log(`  ${key} ${role(key)} token ${pre ?? "-"} -> ${post ?? "-"} (delta ${pre != null && post != null ? post - pre : "-"}) lamports ${lamportDelta}`);
+    }
   });
 }
 
