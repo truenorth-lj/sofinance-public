@@ -41,8 +41,8 @@ export function planAssetSymbol(pair: { wrappedSymbol?: string; plainSymbol?: st
 const BTC_WRAP_SYMBOLS: ReadonlySet<string> = new Set(["WBTC", "CBBTC", "BTC"]);
 
 /**
- * Quick amounts and the default for an amount counted in the pool's asset (SP-2), shared by the Calculate dialog and
- * the homepage estimator: shares of the stock (1 / 10 / 100, default 10), or USDC for the stablecoin pool (100 / 1K /
+ * Quick amounts and the default for an amount counted in the pool's asset (SP-2), used by the Calculate dialog:
+ * shares of the stock (1 / 10 / 100, default 10), or USDC for the stablecoin pool (100 / 1K /
  * 10K, default 1,000).
  */
 export function planAssetAmounts(shareSymbol: string | null): { presets: readonly [string, string, string]; defaultAmount: string } {

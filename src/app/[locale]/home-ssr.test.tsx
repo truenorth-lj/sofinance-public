@@ -117,6 +117,8 @@ describe("homepage server render", () => {
     expect(html).toMatch(/href="\/docs"/);
     expect(html).toContain("Solana + Robinhood Chain");
     expect(sectionOrder(html)).toEqual(["landing-hero", "top-pools", "stock-card-gainers", "stock-card-stocks"]);
+    expect(html).not.toContain("homepage-fee-estimator");
+    expect(html).not.toContain("Estimated fees collected");
     expect(html).not.toContain("hero-search");
     expect(html).not.toContain('role="search"');
     expect(html).toContain('"@type":"SoftwareApplication"');
@@ -225,6 +227,7 @@ describe("zh-hans homepage server render", () => {
     expect(html).toContain("Solana + Robinhood Chain");
     expect(html).not.toContain("Zero performance fee");
     expect(html).not.toContain("only when we swap");
+    expect(html).not.toContain("估算可收取的手续费");
     expect(html).not.toContain("Hold the stock");
     expect(html).not.toContain("See pools");
     expect(html).not.toContain("How it works");

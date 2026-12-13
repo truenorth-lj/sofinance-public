@@ -261,7 +261,7 @@ describe("closing cost", () => {
   });
 });
 
-describe("buildPlanComparison growth: simple (the Calculate dialog and the homepage estimator)", () => {
+describe("buildPlanComparison growth: simple (the Calculate dialog)", () => {
   const base = { capital: "1000", aprPct: "36.5", sampleDays: 30, aprWindowDays: 30 } as const;
 
   it("earns the same fees every day: a week is seven days, a year is the APR, nothing compounds", () => {
