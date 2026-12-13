@@ -21,7 +21,8 @@ export async function baseRangeApr(venue: BaseVenueId, poolId: string, nowMs = D
   if (price1 === null || !(price1 > 0)) return null;
   const nowSeconds = Math.floor(nowMs / 1000);
   const complete = (saved?.days ?? []).filter((day) => !isIncompleteUtcDay(day.time, nowSeconds) && day.tvlUsd !== null && day.tvlUsd > 0 && day.volumeUsd >= 0);
-  if (!saved || !complete.length) return null;
+  // 7d is withheld until seven complete UTC days exist. A 24h figure is never shown in its place.
+  if (!saved || complete.length < 7) return null;
   let state;
   try { state = await readBasePoolState(pool); }
   catch { return null; }

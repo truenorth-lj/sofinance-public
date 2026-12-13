@@ -89,9 +89,13 @@ export function feeLine(rule: FeeRule, swapNoun: string): string {
   return englishFeeLine(rule, swapNoun);
 }
 
-/** The descriptor's own fee copy for an op when it declares one (`meta.feeCopy`), else the generic `feeLine`. */
-export function feeCopyFor(descriptor: DexDescriptor, op: FeeOp, swapNoun: string): string {
-  return descriptor.meta.feeCopy?.[op] ?? feeLine(descriptor.meta.feePolicy[op], swapNoun);
+/** The descriptor's own fee copy for an op when it declares one, else the generic fee line for that locale. */
+export function feeCopyFor(descriptor: DexDescriptor, op: FeeOp, swapNoun: string, locale: "en" | "zh-hans" = "en"): string {
+  const dedicated = locale === "zh-hans" ? descriptor.meta.feeCopyZh?.[op] : descriptor.meta.feeCopy?.[op];
+  if (dedicated) return dedicated;
+  return locale === "zh-hans"
+    ? OPEN_COPY["zh-hans"].modal.feeLine(descriptor.meta.feePolicy[op], swapNoun)
+    : feeLine(descriptor.meta.feePolicy[op], swapNoun);
 }
 
 /** The rent line shown before a full withdraw is signed. */
@@ -230,14 +234,16 @@ async function sendEvmPosition<Op extends DexStepOp>(
     if (chainId && evm.chainId !== chainId) await evm.switchTo(chainId);
     if (!wallet) throw new Error("Connect an EVM wallet on Base to use this position.");
     const signatures: string[] = [];
+    let planToken: string | undefined;
     for (let step = 1; step <= 8; step += 1) {
       setState({ status: step === 1 ? "preparing" : "wallet", signature: null, error: null });
       const response = await fetch(`/api/dex/${encodeURIComponent(fields.descriptor.id)}/${op}`, {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify(evmRequestBody(op, fields, wallet.address, step, signatures)),
+        body: JSON.stringify(evmRequestBody(op, fields, wallet.address, step, signatures, planToken)),
       });
-      const prepared = await response.json() as { error?: string; done?: boolean; prepared?: { kind: string; to: `0x${string}`; data: `0x${string}`; value: string; chainId: number } };
+      const prepared = await response.json() as { error?: string; done?: boolean; planToken?: string; prepared?: { kind: string; to: `0x${string}`; data: `0x${string}`; value: string; chainId: number } };
       if (!response.ok || prepared.prepared?.kind !== "evm-tx") throw new Error(prepared.error || "This transaction could not be prepared.");
+      planToken = prepared.planToken;
       setState({ status: "wallet", signature: null, error: null });
       const [hash] = await sendEvmCalls({ provider: wallet.provider, from: wallet.address, switchTo: evm.switchTo, calls: [prepared.prepared] });
       signatures.push(hash!);
@@ -253,8 +259,8 @@ async function sendEvmPosition<Op extends DexStepOp>(
   }
 }
 
-function evmRequestBody(op: DexStepOp, fields: { descriptor: DexDescriptor; request?: { poolId: string }; positionKey?: string; input?: { token: string; amountRaw: string }; fraction?: number; output?: string }, owner: string, step: number, priorSignatures: string[]) {
-  const common = { step, priorSignatures };
+function evmRequestBody(op: DexStepOp, fields: { descriptor: DexDescriptor; request?: { poolId: string }; positionKey?: string; input?: { token: string; amountRaw: string }; fraction?: number; output?: string }, owner: string, step: number, priorSignatures: string[], planToken?: string) {
+  const common = { step, priorSignatures, ...(planToken ? { planToken } : {}) };
   if (fields.request) return { request: { ...fields.request, owner }, ...common };
   return {
     owner, positionKey: fields.positionKey, ...common,

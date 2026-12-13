@@ -4,7 +4,8 @@ vi.mock("server-only", () => ({}));
 
 import { basePoolById } from "@sofinance/engine/protocols/base-cl";
 import { publishedFromDays, refreshBasePoolApr } from "./apr-refresh";
-import { readBasePoolApr } from "./apr-store";
+import { readBasePoolApr, saveBasePoolApr } from "./apr-store";
+import { isShortAprWindow } from "@/lib/min-data-days";
 import { resetLiveBaseMarketsForTests } from "./live";
 import { setBasePoolStateReader } from "./pool-state";
 import { baseRangeApr } from "./range-apr";
@@ -71,6 +72,24 @@ describe("Base APR refresh", () => {
     const failed = await refreshBasePoolApr(pool, dayTwo + 31 * 60_000, (async () => { throw new Error("down"); }) as typeof fetch);
     expect(failed.outcome).toBe("error");
     expect((await readBasePoolApr(pool.poolId))?.fetchedAt).toBe(saved?.fetchedAt);
+  });
+
+  it("withholds the 7d range APR until seven complete UTC days exist", async () => {
+    vi.stubGlobal("fetch", (async () => { throw new Error("down"); }) as typeof fetch);
+    const day = (index: number) => Date.parse("2026-01-01T00:00:00Z") / 1000 + index * 86_400;
+    const days = (count: number) => Array.from({ length: count }, (_, index) => ({
+      time: day(index), volumeUsd: 1000, tvlUsd: 1_000_000, aprPct: 1,
+    }));
+    const record = {
+      poolId: pool.poolId, fetchedAt: "2026-01-08T00:00:00.000Z", tvlUsd: 1_000_000, volume24hUsd: 1000,
+      price0Usd: 48586, price1Usd: 48510, tick: pool.tickCurrent, sqrtPriceX96: pool.sqrtPriceX96.toString(),
+    };
+    await saveBasePoolApr({ ...record, days: days(6) });
+    expect(await baseRangeApr(pool.venue, pool.poolId, Date.parse("2026-01-08T12:00:00Z"))).toBeNull();
+    await saveBasePoolApr({ ...record, days: days(7) });
+    const ready = await baseRangeApr(pool.venue, pool.poolId, Date.parse("2026-01-09T12:00:00Z"));
+    expect(ready?.sample.days).toBe(7);
+    expect(ready && isShortAprWindow(ready.sample.days)).toBe(false);
   });
 
   it("returns no range APR when live data and saved history are both missing", async () => {

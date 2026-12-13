@@ -99,13 +99,15 @@ export function useRegistryOpen({ pool, descriptor, ranges, apr }: RegistryOpenI
         const signer = evm.wallet ?? await evm.connect(evmChain);
         if (evm.chainId !== evmChain) await evm.switchTo(evmChain);
         const signatures: string[] = [];
+        let planToken: string | undefined;
         for (let step = 1; step <= descriptor.meta.openSteps.max; step += 1) {
           const response = await fetch(`/api/dex/${encodeURIComponent(descriptor.id)}/open`, {
             method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ request: { ...request, owner: signer.address }, step, priorSignatures: signatures }),
+            body: JSON.stringify({ request: { ...request, owner: signer.address }, step, priorSignatures: signatures, ...(planToken ? { planToken } : {}) }),
           });
-          const preparedStep = await response.json() as { error?: string; done?: boolean; prepared?: { kind: string; to: `0x${string}`; data: `0x${string}`; value: string; chainId: number } };
+          const preparedStep = await response.json() as { error?: string; done?: boolean; planToken?: string; prepared?: { kind: string; to: `0x${string}`; data: `0x${string}`; value: string; chainId: number } };
           if (!response.ok || preparedStep.prepared?.kind !== "evm-tx") throw new Error(preparedStep.error || "This open could not be prepared.");
+          planToken = preparedStep.planToken;
           const [hash] = await sendEvmCalls({ provider: signer.provider, from: signer.address, switchTo: evm.switchTo, calls: [preparedStep.prepared] });
           signatures.push(hash!);
           if (preparedStep.done) return;

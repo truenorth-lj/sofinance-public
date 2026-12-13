@@ -1,11 +1,13 @@
-import { decodeFunctionData, getAddress } from "viem";
+import { decodeAbiParameters, decodeFunctionData, getAddress, parseAbi, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
+import { POSITION_MANAGER_ABI, UR_PARAMS } from "../uniswap-v4/open-abi";
 import { liquidityFromAmount0 } from "../uniswap-v4/tick-math";
 import { sqrtPriceAtTick } from "../uniswap-v4/tick-math";
 import { AERODROME_POSITION_MANAGER, PERMIT2, USDC, UNISWAP_V3_POSITION_MANAGER, UNISWAP_V4_POSITION_MANAGER } from "./addresses";
 import { basePoolById } from "./catalog";
 import { planCollect, planCompound, planDeposit, positionManager, v4Actions } from "./calldata";
-import { liquidityForAmounts } from "./liquidity";
+import { swappedLegRaw } from "./fee";
+import { liquidityForAmounts, minimumOut } from "./liquidity";
 
 const lbtc = basePoolById("0xa44d3bb767d953711ea4bce8c0f01f4d7d299af6")!;
 const v3 = basePoolById("0xd56da2b74ba826f19015e6b7dd9dae1903e85da1")!;
@@ -51,7 +53,7 @@ describe("Base deposit calldata", () => {
     const params = mint.args[0] as { amount1Min: bigint; sqrtPriceX96: bigint; amount0Min: bigint };
     expect(params.sqrtPriceX96).toBe(0n);
     expect(params.amount0Min).toBe(0n);
-    expect(params.amount1Min).toBe(995_000n);
+    expect(params.amount1Min).toBe(994_999n);
     expect(plan.calls.every((call) => call.to !== feeWallet)).toBe(true);
   });
 
@@ -65,7 +67,7 @@ describe("Base deposit calldata", () => {
   it("quotes a non-pool deposit in the output token and takes the fee after the swap", () => {
     const plan = deposit(lbtc, USDC, 1_000_000n, -30, -14, {
       hops: [{
-        tokenIn: USDC, tokenOut: lbtc.token0.address, venue: "uniswap-v3-base", feeOrSpacing: 500, amountOut: 900_000n,
+        tokenIn: USDC, tokenOut: lbtc.token1.address, venue: "uniswap-v3-base", feeOrSpacing: 500, amountOut: 900_000n,
       }],
     });
     expect(plan.platformFeeRaw).toBe(1_000n);
@@ -89,7 +91,7 @@ describe("Base deposit calldata", () => {
   it("refuses a swapped deposit when the fee wallet is missing", () => {
     expect(() => deposit(lbtc, USDC, 1_000_000n, -30, -14, {
       feeRecipient: null,
-      hops: [{ tokenIn: USDC, tokenOut: lbtc.token0.address, venue: "uniswap-v3-base", feeOrSpacing: 500, amountOut: 900_000n }],
+      hops: [{ tokenIn: USDC, tokenOut: lbtc.token1.address, venue: "uniswap-v3-base", feeOrSpacing: 500, amountOut: 900_000n }],
     })).toThrow(/Fee wallet/);
   });
 
@@ -101,10 +103,17 @@ describe("Base deposit calldata", () => {
     expect(plan.platformFeeRaw).toBe(0n);
   });
 
-  it("swaps half of an in-range pool-token deposit and collects the fee after that swap", () => {
-    const plan = deposit(lbtc, lbtc.token1.address, 1_000_000n, -20, 0);
-    expect(plan.feeBaseRaw).toBe(500_000n);
-    expect(plan.platformFeeRaw).toBe(500n);
+  it("swaps the range's share of an in-range pool-token deposit and collects the fee after that swap", () => {
+    const amount = 1_000_000n;
+    const plan = deposit(lbtc, lbtc.token1.address, amount, -20, 0);
+    const feeBase = swappedLegRaw({
+      token: lbtc.token1.address, amountRaw: amount, pool: lbtc, tickCurrent: lbtc.tickCurrent,
+      sqrtPriceX96: lbtc.sqrtPriceX96, tickLower: -20, tickUpper: 0,
+    });
+    expect(plan.feeBaseRaw).toBe(feeBase);
+    expect(feeBase).toBeGreaterThan(0n);
+    expect(feeBase).toBeLessThan(amount);
+    expect(plan.platformFeeRaw).toBe(feeBase * 10n / 10_000n);
     const swapAt = plan.calls.findIndex((call) => call.label === "Swap into the pool token");
     const feeAt = plan.calls.findIndex((call) => call.label === "Platform fee on the swapped part");
     expect(feeAt).toBeGreaterThan(swapAt);
@@ -149,12 +158,116 @@ describe("Base collect and compound", () => {
     expect(calls.at(-1)!.to).toBe(UNISWAP_V3_POSITION_MANAGER);
   });
 
+  it("does not require 99.5% of both collected amounts when the fees do not match the range", () => {
+    const calls = planCompound({
+      pool: v3, owner, tokenId: 7n, amount0: 1_000_000n, amount1: 1_000n,
+      tickLower: 4, tickUpper: 20, sqrtPriceX96: v3.sqrtPriceX96, slippageBps, nowSeconds: now,
+    });
+    const increase = decodeFunctionData({
+      abi: parseAbi(["function increaseLiquidity((uint256 tokenId, uint256 amount0Desired, uint256 amount1Desired, uint256 amount0Min, uint256 amount1Min, uint256 deadline) params)"]),
+      data: calls.at(-1)!.data,
+    });
+    const params = increase.args[0] as { amount0Desired: bigint; amount1Desired: bigint; amount0Min: bigint; amount1Min: bigint };
+    expect(params.amount0Desired).toBe(1_000_000n);
+    expect(params.amount1Desired).toBe(1_000n);
+    expect(params.amount0Min).toBeLessThan(1_000_000n * 9950n / 10_000n);
+    expect(params.amount1Min).toBeLessThanOrEqual(1_000n);
+  });
+
   it("compounds v4 by decreasing zero liquidity and then increasing", () => {
     const [call] = planCompound({
       pool: v4, owner, tokenId: 7n, amount0: 1000n, amount1: 0n,
       tickLower: 12, tickUpper: 24, sqrtPriceX96: v4.sqrtPriceX96, slippageBps, nowSeconds: now,
     });
     expect(call!.to).toBe(UNISWAP_V4_POSITION_MANAGER);
-    expect(v4Actions(call!.data)).toBe("0x01000d");
+    expect(v4Actions(call!.data)).toBe("0x01001212");
+    const decoded = decodeFunctionData({ abi: POSITION_MANAGER_ABI, data: call!.data });
+    const [unlock] = decoded.args as [Hex, bigint];
+    const [actions, params] = decodeAbiParameters(UR_PARAMS.posmUnlockData, unlock);
+    expect(actions).toBe("0x01001212");
+    expect(actions).not.toContain("0d");
+    const currencies = params.slice(2).map((param) => decodeAbiParameters([{ type: "address" }], param)[0]);
+    expect(currencies).toEqual([v4.token0.address, v4.token1.address]);
+  });
+});
+
+const AERO_MINT = [{
+  type: "function", name: "mint", stateMutability: "payable",
+  inputs: [{
+    name: "params", type: "tuple", components: [
+      { name: "token0", type: "address" }, { name: "token1", type: "address" }, { name: "tickSpacing", type: "int24" },
+      { name: "tickLower", type: "int24" }, { name: "tickUpper", type: "int24" },
+      { name: "amount0Desired", type: "uint256" }, { name: "amount1Desired", type: "uint256" },
+      { name: "amount0Min", type: "uint256" }, { name: "amount1Min", type: "uint256" },
+      { name: "recipient", type: "address" }, { name: "deadline", type: "uint256" }, { name: "sqrtPriceX96", type: "uint160" },
+    ],
+  }],
+  outputs: [],
+}] as const;
+
+function aeroMint(data: Hex) {
+  const mint = decodeFunctionData({ abi: AERO_MINT, data });
+  return mint.args[0] as {
+    amount0Desired: bigint; amount1Desired: bigint; amount0Min: bigint; amount1Min: bigint;
+  };
+}
+
+describe("Base deposit ratio", () => {
+  it("buys both pool tokens in ratio when a non-pool token opens an in-range position", () => {
+    const amount = 1_000_000n;
+    const fee = amount * 10n / 10_000n;
+    const budget = amount - fee;
+    const in0 = budget / 3n;
+    const plan = deposit(lbtc, USDC, amount, -20, 0, {
+      routes: [
+        { amountIn: in0, hops: [{ tokenIn: USDC, tokenOut: lbtc.token0.address, venue: "uniswap-v3-base", feeOrSpacing: 500, amountOut: 400_000n }] },
+        { amountIn: budget - in0, hops: [{ tokenIn: USDC, tokenOut: lbtc.token1.address, venue: "uniswap-v3-base", feeOrSpacing: 100, amountOut: 500_000n }] },
+      ],
+    });
+    expect(plan.feeBaseRaw).toBe(amount);
+    expect(plan.platformFeeRaw).toBe(fee);
+    const swaps = plan.calls.filter((call) => call.label === "Swap into the pool token");
+    expect(swaps).toHaveLength(2);
+    const feeAt = plan.calls.findIndex((call) => call.label === "Platform fee on the swapped part");
+    expect(feeAt).toBeGreaterThan(plan.calls.lastIndexOf(swaps[1]!));
+    const mint = aeroMint(plan.calls.at(-1)!.data);
+    expect(mint.amount0Desired).toBe(minimumOut(400_000n, slippageBps));
+    expect(mint.amount1Desired).toBe(minimumOut(500_000n, slippageBps));
+    expect(mint.amount0Min).toBeGreaterThan(0n);
+    expect(mint.amount1Min).toBeGreaterThan(0n);
+    const approved = plan.calls.filter((call) => call.label === "Approve the position manager").map((call) => call.to);
+    expect(approved).toEqual([lbtc.token0.address, lbtc.token1.address]);
+  });
+
+  it("splits an off-center in-range pool-token deposit by the range ratio and does not demand a 50/50 minimum", () => {
+    const amount = 1_000_000n;
+    const plan = deposit(lbtc, lbtc.token1.address, amount, -100, -11);
+    expect(plan.feeBaseRaw).toBeGreaterThan(0n);
+    expect(plan.feeBaseRaw).toBeLessThan(amount / 2n);
+    const mint = aeroMint(plan.calls.at(-1)!.data);
+    expect(mint.amount0Desired).toBeGreaterThan(0n);
+    expect(mint.amount1Desired).toBeGreaterThan(mint.amount0Desired);
+    const halfMin = (amount / 2n) * 9950n / 10_000n;
+    expect(mint.amount0Min).toBeLessThan(halfMin);
+    expect(mint.amount0Min).toBeLessThanOrEqual(mint.amount0Desired * 9950n / 10_000n);
+    expect(mint.amount1Min).toBeLessThanOrEqual(mint.amount1Desired);
+    expect(mint.amount1Min).not.toBe(halfMin);
+  });
+
+  it("spends hop 1's minimum output as hop 2's input", () => {
+    const mid = getAddress("0x4444444444444444444444444444444444444444");
+    const firstOut = 2_000_000n;
+    const plan = deposit(lbtc, USDC, 1_000_000n, -30, -14, {
+      hops: [
+        { tokenIn: USDC, tokenOut: mid, venue: "uniswap-v3-base", feeOrSpacing: 500, amountOut: firstOut },
+        { tokenIn: mid, tokenOut: lbtc.token1.address, venue: "uniswap-v3-base", feeOrSpacing: 500, amountOut: 900_000n },
+      ],
+    });
+    const swaps = plan.calls.filter((call) => call.label === "Swap into the pool token");
+    const abi = parseAbi(["function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params)"]);
+    const second = decodeFunctionData({ abi, data: swaps[1]!.data });
+    const params = second.args[0] as { amountIn: bigint };
+    expect(params.amountIn).toBe(minimumOut(firstOut, slippageBps));
+    expect(params.amountIn).toBeLessThan(firstOut);
   });
 });

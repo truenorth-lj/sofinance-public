@@ -51,7 +51,7 @@ const OpenRequestSchema = z.object({
 const StepSchema = {
   step: z.number().int().min(1).max(16),
   priorSignatures: z.array(z.string().min(1).max(128)).max(16),
-  planToken: z.string().min(1).max(512).optional(),
+  planToken: z.string().min(1).max(8192).optional(),
 };
 /**
  * The `positions` owner, by the DEX's wallet type (descriptor `capabilities.signer`, never a DEX id): a Solana wallet is

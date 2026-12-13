@@ -1,4 +1,6 @@
-import { createPublicClient, getAddress, http, parseAbi, type Address, type PublicClient } from "viem";
+import {
+  createPublicClient, decodeFunctionResult, encodeFunctionData, getAddress, http, parseAbi, type Address, type Hex, type PublicClient,
+} from "viem";
 import { baseChain } from "../../chains/base";
 import { decodePositionInfo } from "../uniswap-v4/exit-flow";
 import { POSITION_MANAGER_READ_ABI } from "../uniswap-v4/open-abi";
@@ -6,7 +8,7 @@ import { positionSalt, STATE_VIEW_POSITION_ABI, unclaimedFee } from "../uniswap-
 import { AERODROME_POSITION_MANAGER, UNISWAP_V3_POSITION_MANAGER, UNISWAP_V4_POSITION_MANAGER, UNISWAP_V4_STATE_VIEW } from "./addresses";
 import { basePoolsFor, type BasePool, type BaseVenueId } from "./catalog";
 
-type Reader = Pick<PublicClient, "readContract">;
+type Reader = Pick<PublicClient, "readContract" | "call">;
 
 export type ScannedPosition = {
   tokenId: string;
@@ -50,7 +52,8 @@ export async function readVenuePosition(venue: BaseVenueId, tokenId: bigint, cli
     : await client.readContract({ address: manager, abi: V3_POSITIONS, functionName: "positions", args: [tokenId] });
   const pool = basePoolsFor(venue).find((item) => item.token0.address === getAddress(position[2]) && item.token1.address === getAddress(position[3]));
   if (!pool) return null;
-  return row(pool, owner, tokenId, position[5], position[6], position[7], position[10], position[11]);
+  const owed = await uncollectedFees(client, manager, tokenId, owner);
+  return row(pool, owner, tokenId, position[5], position[6], position[7], owed.amount0, owed.amount1);
 }
 
 /** Wallet positions in the verified pools of one venue. An RPC failure returns an empty list. */
@@ -70,7 +73,8 @@ export async function scanVenuePositions(venue: BaseVenueId, owner: Address, cli
     const token1 = getAddress(position[3]);
     const pool = pools.find((item) => item.token0.address === token0 && item.token1.address === token1);
     if (!pool || position[7] === 0n) continue;
-    found.push(row(pool, owner, tokenId, position[5], position[6], position[7], position[10], position[11]));
+    const owed = await uncollectedFees(client, manager, tokenId, owner);
+    found.push(row(pool, owner, tokenId, position[5], position[6], position[7], owed.amount0, owed.amount1));
   }
   return found;
 }
@@ -102,6 +106,25 @@ async function scanV4(owner: Address, client: Reader): Promise<ScannedPosition[]
     found.push(row(pool, owner, tokenId, tickLower, tickUpper, liquidity, owed0, owed1));
   }
   return found;
+}
+
+const COLLECT = parseAbi([
+  "function collect((uint256 tokenId, address recipient, uint128 amount0Max, uint128 amount1Max) params) returns (uint256 amount0, uint256 amount1)",
+]);
+const UINT128_MAX = (1n << 128n) - 1n;
+
+/**
+ * `positions().tokensOwed` stays 0 until the position is poked. A `collect` eth_call from the owner
+ * pokes and returns the fees that collect would pay. Nothing is sent.
+ */
+async function uncollectedFees(client: Reader, manager: Address, tokenId: bigint, owner: Address): Promise<{ amount0: bigint; amount1: bigint }> {
+  const data = encodeFunctionData({
+    abi: COLLECT, functionName: "collect",
+    args: [{ tokenId, recipient: owner, amount0Max: UINT128_MAX, amount1Max: UINT128_MAX }],
+  });
+  const result = await client.call({ to: manager, data, account: owner });
+  const decoded = decodeFunctionResult({ abi: COLLECT, functionName: "collect", data: (result.data ?? "0x") as Hex });
+  return { amount0: decoded[0], amount1: decoded[1] };
 }
 
 function defaultClient(): Reader {

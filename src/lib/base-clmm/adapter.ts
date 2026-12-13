@@ -1,7 +1,7 @@
 import { getAddress } from "viem";
 import {
-  basePoolById, BASE_RANGE_PRESETS, displayToken, planCollect, planCompound, planDeposit, planWithdraw,
-  NATIVE_ETH, tickBand, WETH, type BasePool, type BaseVenueId, type QuotedHop,
+  basePoolById, BASE_RANGE_PRESETS, depositTargets, displayToken, planCollect, planCompound, planDeposit, planWithdraw,
+  platformFeeRaw, NATIVE_ETH, tickBand, WETH, type BasePool, type BaseVenueId, type DepositRoute, type QuotedHop,
 } from "@sofinance/engine/protocols/base-cl";
 import { parseRhcFeeRecipient, RHC_FEE_WALLET_ENV } from "@sofinance/engine/protocols/uniswap-v4/fee-recipient";
 import type { DexAdapter, DexDepositInput, OpenQuote, OpenRequest, StepContext, StepResult } from "@/lib/dex/adapter";
@@ -54,7 +54,8 @@ export function createBaseClmmAdapter(descriptor: DexDescriptor, holdings: BaseH
   }
 
   async function quoteFor(pool: BasePool, request: OpenRequest, range: { tickLower: number; tickUpper: number }): Promise<OpenQuote> {
-    const plan = await depositPlan(pool, request.owner, request.input.token, request.input.amountRaw, range, request.slippageBps);
+    const planned = await depositPlan(pool, request.owner, request.input.token, request.input.amountRaw, range, request.slippageBps);
+    const current = planned.tick;
     return {
       poolId: pool.poolId,
       range: {
@@ -64,19 +65,28 @@ export function createBaseClmmAdapter(descriptor: DexDescriptor, holdings: BaseH
         tickLower: range.tickLower,
         tickUpper: range.tickUpper,
       },
-      rangeSide: pool.tickCurrent < range.tickLower ? "below" : pool.tickCurrent >= range.tickUpper ? "above" : "inside",
-      steps: plan.calls.length,
+      rangeSide: current < range.tickLower ? "below" : current >= range.tickUpper ? "above" : "inside",
+      steps: planned.plan.calls.length,
       rent: null,
-      platformFeeRaw: plan.platformFeeRaw.toString(),
+      platformFeeRaw: planned.plan.platformFeeRaw.toString(),
     };
   }
 
-  function toPosition(holding: BaseHolding): UnifiedPosition | null {
+  const liveTicks = new Map<string, Promise<number>>();
+  function liveTick(pool: BasePool): Promise<number> {
+    const hit = liveTicks.get(pool.poolId);
+    if (hit) return hit;
+    const read = readBasePoolState(pool).then((state) => state.tick);
+    liveTicks.set(pool.poolId, read);
+    return read;
+  }
+
+  async function toPosition(holding: BaseHolding): Promise<UnifiedPosition | null> {
     const pool = poolOf(holding.poolId);
     if (!pool) return null;
     const tokenA = displayToken(pool, "A");
     const tokenB = displayToken(pool, "B");
-    const current = pool.tickCurrent;
+    const current = await liveTick(pool);
     const status = current < holding.tickLower ? "below" : current >= holding.tickUpper ? "above" : "in";
     const id = holding.tokenId;
     return {
@@ -119,26 +129,49 @@ export function createBaseClmmAdapter(descriptor: DexDescriptor, holdings: BaseH
     };
   }
 
-  async function depositPlan(pool: BasePool, owner: string, token: string, amountRaw: string, range: { tickLower: number; tickUpper: number }, slippageBps: number, tokenId?: bigint) {
+  async function depositPlan(pool: BasePool, owner: string, token: string, amountRaw: string, range: { tickLower: number; tickUpper: number }, slippageBps: number, tokenId?: bigint, pinned?: OpenPin | null) {
     let amount: bigint;
     try { amount = BigInt(amountRaw); } catch { throw new DexError("INVALID_REQUEST", "Amount must be a whole number of token units."); }
     if (amount <= 0n) throw new DexError("INVALID_REQUEST", "Amount must be greater than zero.");
-    let state;
-    try { state = await readBasePoolState(pool); }
-    catch { throw new DexError("UPSTREAM", "The pool price could not be read. Try again in a moment."); }
+    if (pinned && (pinned.amount !== amountRaw || asAddress(pinned.token) !== asAddress(token) || pinned.lower !== range.tickLower || pinned.upper !== range.tickUpper)) {
+      throw new DexError("INVALID_REQUEST", "This open changed while it was being signed. Start again.");
+    }
+    let state: { tick: number; sqrtPriceX96: bigint };
+    if (pinned) state = { tick: pinned.tick, sqrtPriceX96: BigInt(pinned.sqrt) };
+    else {
+      try { state = await readBasePoolState(pool); }
+      catch { throw new DexError("UPSTREAM", "The pool price could not be read. Try again in a moment."); }
+    }
     const asPool = asAddress(token) === NATIVE_ETH ? WETH : asAddress(token);
     const poolToken = asPool === pool.token0.address || asPool === pool.token1.address;
-    let hops: QuotedHop[] | undefined;
+    let routes: DepositRoute[] | undefined;
     if (!poolToken) {
-      try { hops = await quoteDepositHops(pool, asAddress(token), amount); }
-      catch { throw new DexError("UPSTREAM", "This deposit could not be quoted. Try again in a moment."); }
+      if (pinned) routes = decodeRoutes(pinned);
+      else {
+        try { routes = await quoteRoutes(pool, asAddress(token), amount, range, slippageBps, state.sqrtPriceX96); }
+        catch (error) {
+          if (error instanceof DexError) throw error;
+          throw new DexError("UPSTREAM", "This deposit could not be quoted. Try again in a moment.");
+        }
+      }
     }
     try {
-      return planDeposit({
-        pool, owner: asAddress(owner), token, amountRaw: amount, ...range, tokenId, hops,
+      const plan = planDeposit({
+        pool, owner: asAddress(owner), token, amountRaw: amount, ...range, tokenId, routes,
         tickCurrent: state.tick, sqrtPriceX96: state.sqrtPriceX96, slippageBps,
         feeRecipient: feeRecipient(), nowSeconds: Math.floor(Date.now() / 1000),
       });
+      const pin: OpenPin = pinned ?? {
+        tick: state.tick, sqrt: state.sqrtPriceX96.toString(), amount: amountRaw, token: asAddress(token),
+        lower: range.tickLower, upper: range.tickUpper,
+        routes: routes?.map((route) => ({
+          amountIn: route.amountIn.toString(),
+          hops: route.hops.map((hop) => ({
+            tokenIn: hop.tokenIn, tokenOut: hop.tokenOut, venue: hop.venue, feeOrSpacing: hop.feeOrSpacing, amountOut: hop.amountOut.toString(),
+          })),
+        })),
+      };
+      return { plan, tick: state.tick, pin };
     } catch (error) {
       if (error instanceof DexError) throw error;
       const message = error instanceof Error ? error.message : "This deposit could not be prepared.";
@@ -153,10 +186,11 @@ export function createBaseClmmAdapter(descriptor: DexDescriptor, holdings: BaseH
     fees,
     async listPositions(owner) {
       const rows = await holdings.listHoldings(owner);
-      return rows.flatMap((row) => {
-        const position = row.owner.toLowerCase() === owner.toLowerCase() ? toPosition(row) : null;
-        return position ? [position] : [];
-      });
+      const positions = await Promise.all(rows.map(async (row) => {
+        if (row.owner.toLowerCase() !== owner.toLowerCase()) return null;
+        return toPosition(row);
+      }));
+      return positions.flatMap((position) => position ? [position] : []);
     },
     async readPosition(key) {
       const tokenId = key.slice(descriptor.id.length + 1);
@@ -218,15 +252,15 @@ export function createBaseClmmAdapter(descriptor: DexDescriptor, holdings: BaseH
       const pool = poolOf(request.poolId);
       const range = pool ? await resolveRange(pool, request) : null;
       if (!pool || !range || !accepted(pool, request.input.token)) throw new DexError("INPUT_TOKEN_UNSUPPORTED", ACCEPTED);
-      const plan = await depositPlan(pool, request.owner, request.input.token, request.input.amountRaw, range, request.slippageBps);
-      return stepOf(plan.calls, context);
+      const planned = await depositPlan(pool, request.owner, request.input.token, request.input.amountRaw, range, request.slippageBps, undefined, pinFor(context));
+      return { ...stepOf(planned.plan.calls, context), planToken: context.planToken ?? encodePin(planned.pin) };
     },
     async prepareAdd(key, owner, input, context) {
       const holding = await owned(key, owner);
       const pool = poolOf(holding.poolId)!;
       if (!accepted(pool, input.token)) throw new DexError("INPUT_TOKEN_UNSUPPORTED", ACCEPTED);
-      const plan = await depositPlan(pool, owner, input.token, input.amountRaw, { tickLower: holding.tickLower, tickUpper: holding.tickUpper }, ADD_SLIPPAGE_BPS, BigInt(holding.tokenId));
-      return stepOf(plan.calls, context);
+      const planned = await depositPlan(pool, owner, input.token, input.amountRaw, { tickLower: holding.tickLower, tickUpper: holding.tickUpper }, ADD_SLIPPAGE_BPS, BigInt(holding.tokenId), pinFor(context));
+      return { ...stepOf(planned.plan.calls, context), planToken: context.planToken ?? encodePin(planned.pin) };
     },
     async quoteAdd(key, owner, input: DexDepositInput) {
       await owned(key, owner);
@@ -267,6 +301,84 @@ export function createBaseClmmAdapter(descriptor: DexDescriptor, holdings: BaseH
       return stepOf(calls, context);
     },
   };
+}
+
+type PinnedHop = { tokenIn: string; tokenOut: string; venue: QuotedHop["venue"]; feeOrSpacing: number; amountOut: string };
+type OpenPin = {
+  tick: number;
+  sqrt: string;
+  amount: string;
+  token: string;
+  lower: number;
+  upper: number;
+  routes?: { amountIn: string; hops: PinnedHop[] }[];
+};
+
+const PLAN_CHANGED = "This open changed while it was being signed. Start again.";
+
+function pinFor(context: StepContext): OpenPin | null {
+  if (!context.planToken) {
+    if (context.step > 1) throw new DexError("INVALID_REQUEST", PLAN_CHANGED);
+    return null;
+  }
+  const pin = decodePin(context.planToken);
+  if (!pin) throw new DexError("INVALID_REQUEST", PLAN_CHANGED);
+  return pin;
+}
+
+function encodePin(pin: OpenPin): string {
+  return Buffer.from(JSON.stringify(pin), "utf8").toString("base64url");
+}
+
+function decodePin(token: string): OpenPin | null {
+  try {
+    const parsed = JSON.parse(Buffer.from(token, "base64url").toString("utf8")) as OpenPin;
+    if (!Number.isInteger(parsed.tick) || typeof parsed.sqrt !== "string" || typeof parsed.amount !== "string") return null;
+    if (typeof parsed.token !== "string" || !Number.isInteger(parsed.lower) || !Number.isInteger(parsed.upper)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function decodeRoutes(pin: OpenPin): DepositRoute[] | undefined {
+  if (!pin.routes?.length) return undefined;
+  return pin.routes.map((route) => ({
+    amountIn: BigInt(route.amountIn),
+    hops: route.hops.map((hop) => ({
+      tokenIn: asAddress(hop.tokenIn),
+      tokenOut: asAddress(hop.tokenOut),
+      venue: hop.venue,
+      feeOrSpacing: hop.feeOrSpacing,
+      amountOut: BigInt(hop.amountOut),
+    })),
+  }));
+}
+
+async function quoteRoutes(
+  pool: BasePool, token: `0x${string}`, amount: bigint, range: { tickLower: number; tickUpper: number }, slippageBps: number, sqrtPriceX96: bigint,
+): Promise<DepositRoute[]> {
+  const targets = depositTargets(sqrtPriceX96, range.tickLower, range.tickUpper);
+  const budget = amount - platformFeeRaw(amount);
+  if (budget <= 0n) throw new Error("The amount is too small to swap");
+  const one = async (tokenOut: `0x${string}`, amountIn: bigint): Promise<DepositRoute> => ({
+    amountIn,
+    hops: await quoteDepositHops(pool, token, amountIn, tokenOut, slippageBps),
+  });
+  if (targets.only === 0) return [await one(pool.token0.address, budget)];
+  if (targets.only === 1) return [await one(pool.token1.address, budget)];
+  const probe0 = await quoteDepositHops(pool, token, budget, pool.token0.address, slippageBps);
+  const probe1 = await quoteDepositHops(pool, token, budget, pool.token1.address, slippageBps);
+  const out0 = probe0.at(-1)?.amountOut ?? 0n;
+  const out1 = probe1.at(-1)?.amountOut ?? 0n;
+  if (out0 <= 0n || out1 <= 0n) throw new Error("A swap quote is required");
+  const cost0 = (budget * targets.amount0) / out0;
+  const cost1 = (budget * targets.amount1) / out1;
+  if (cost0 + cost1 <= 0n) throw new Error("A swap quote is required");
+  let in0 = (budget * cost0) / (cost0 + cost1);
+  if (in0 <= 0n) in0 = 1n;
+  if (in0 >= budget) in0 = budget - 1n;
+  return [await one(pool.token0.address, in0), await one(pool.token1.address, budget - in0)];
 }
 
 function accepted(pool: BasePool, token: string): boolean {

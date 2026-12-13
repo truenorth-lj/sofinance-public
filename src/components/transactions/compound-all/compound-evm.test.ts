@@ -6,6 +6,7 @@ const sendEvmCalls = vi.hoisted(() => vi.fn(async () => ["0xhash"]));
 vi.mock("@/lib/base-clmm/evm-steps-client", () => ({ sendEvmCalls }));
 vi.mock("@/lib/engine-host", () => ({}));
 
+import { createCompoundAllRunner } from "@/lib/compound-all/runner";
 import { compoundEvmPosition } from "./compound-all-executors";
 
 function row(key: string, dex: CompoundAllRow["dex"]): CompoundAllRow {
@@ -46,6 +47,26 @@ describe("compoundEvmPosition", () => {
     const second = await compoundEvmPosition(row("uniswap-v3-base:2", "uniswap-v3-base"), context, evm);
     expect(first.status).toBe("done");
     expect(second.status).toBe("done");
+    expect(sendEvmCalls).toHaveBeenCalledTimes(2);
+  });
+
+  it("compounds two Base positions through the compound-all runner", async () => {
+    const keys: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+      keys.push(String(JSON.parse(String(init?.body)).positionKey));
+      return { ok: true, json: async () => ({ done: true, prepared: { kind: "evm-tx", to: "0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1", data: "0x03", value: "0", chainId: 8453 } }) };
+    }));
+    const runner = createCompoundAllRunner(
+      [
+        { key: "uniswap-v3-base:1" as CompoundAllRow["key"], dex: "uniswap-v3-base", flow: "evm-registry", positionId: "1" },
+        { key: "aerodrome-slipstream:2" as CompoundAllRow["key"], dex: "aerodrome-slipstream", flow: "evm-registry", positionId: "2" },
+      ],
+      { runRow: (row, ctx) => compoundEvmPosition(row, ctx, evm), runCleanup: async () => ({ status: "done" }) },
+    );
+    const state = await runner.start();
+    expect(state.phase).toBe("finished");
+    expect(state.rows.map((row) => row.status)).toEqual(["done", "done"]);
+    expect(keys).toEqual(["uniswap-v3-base:1", "aerodrome-slipstream:2"]);
     expect(sendEvmCalls).toHaveBeenCalledTimes(2);
   });
 });

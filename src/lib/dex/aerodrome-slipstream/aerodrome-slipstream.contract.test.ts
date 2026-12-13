@@ -74,4 +74,18 @@ describe("Aerodrome deposit fee", () => {
     expect(blocked.platformFeeRaw).toBe("0");
     await expect(adapter.prepareOpen(swapped, { step: 1, priorSignatures: [] })).rejects.toMatchObject({ code: "MISCONFIGURED" });
   });
+
+  it("keeps the first open plan when a later step would otherwise re-read the price", async () => {
+    const adapter = await aerodromeSlipstreamModule.adapter!();
+    const first = await adapter.prepareOpen(request, { step: 1, priorSignatures: [] });
+    expect(first.planToken).toEqual(expect.any(String));
+    setBasePoolStateReader(async () => { throw new Error("rpc down"); });
+    await expect(adapter.prepareOpen(request, { step: 2, priorSignatures: ["0xabc"] })).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    const second = await adapter.prepareOpen(request, { step: 2, priorSignatures: ["0xabc"], planToken: first.planToken });
+    expect(second.prepared.kind).toBe("evm-tx");
+    await expect(adapter.prepareOpen(
+      { ...request, input: { ...request.input, amountRaw: "2" } },
+      { step: 2, priorSignatures: ["0xabc"], planToken: first.planToken },
+    )).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+  });
 });

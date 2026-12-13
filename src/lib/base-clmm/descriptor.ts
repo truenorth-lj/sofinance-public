@@ -1,14 +1,20 @@
 import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
-import { SOLANA_SWAP_FEE_BPS, SOLANA_SWAP_FEE_POLICY } from "@/lib/dex/fees";
-import { conversionFeeLine, solanaDepositFeeHelp } from "@/lib/solana-fee-copy";
+import { SOLANA_SWAP_FEE_POLICY } from "@/lib/dex/fees";
+import { NO_FEE } from "@/lib/dex/types";
 import type { DexDescriptor, DexId } from "@/lib/dex/types";
 import { BASE_DEPOSIT_EXTRA_INPUTS } from "./deposit-inputs";
+import { BASE_DEPOSIT_FEE_HELP } from "./fee-copy";
 
 const NOT_YET = NOT_AVAILABLE_MESSAGE;
+/** Base pays the pool's two tokens. There is no USDC withdrawal, so that fee line is absent. */
+const BASE_FEE_POLICY = Object.freeze({ ...SOLANA_SWAP_FEE_POLICY, withdrawUsdc: NO_FEE });
 const FEE_COPY = Object.freeze({
-  open: solanaDepositFeeHelp(SOLANA_SWAP_FEE_BPS),
-  add: solanaDepositFeeHelp(SOLANA_SWAP_FEE_BPS),
-  withdrawUsdc: conversionFeeLine(SOLANA_SWAP_FEE_BPS),
+  open: BASE_DEPOSIT_FEE_HELP.en,
+  add: BASE_DEPOSIT_FEE_HELP.en,
+});
+const FEE_COPY_ZH = Object.freeze({
+  open: BASE_DEPOSIT_FEE_HELP["zh-hans"],
+  add: BASE_DEPOSIT_FEE_HELP["zh-hans"],
 });
 
 /** One Base concentrated-liquidity venue. Money operations stay on; the fee policy is the shared 10 bps swap rule. */
@@ -27,8 +33,9 @@ export function baseClmmDescriptor(id: DexId, displayName: string, approvals: "e
       positionCosigner: "none" as const,
       addressCase: "lowercase" as const,
       evmChainId: 8453 as const,
-      feePolicy: SOLANA_SWAP_FEE_POLICY,
+      feePolicy: BASE_FEE_POLICY,
       feeCopy: FEE_COPY,
+      feeCopyZh: FEE_COPY_ZH,
       depositInputs: Object.freeze({ poolTokens: true, extra: BASE_DEPOSIT_EXTRA_INPUTS }),
     }),
     capabilities: Object.freeze({

@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { BASE_POOLS } from "@sofinance/engine/protocols/base-cl";
 import { compoundAllFlowFor } from "@/lib/compound-all/state";
 import { dexDescriptors } from "./client";
-import { SOLANA_SWAP_FEE_BPS } from "@/lib/dex/fees";
-import { conversionFeeLine, solanaDepositFeeHelp } from "@/lib/solana-fee-copy";
+import { feeCopyFor } from "@/components/unified-positions/registry-tools";
+import { NO_FEE } from "@/lib/dex/types";
+import { BASE_DEPOSIT_FEE_HELP } from "@/lib/base-clmm/fee-copy";
 
 const VENUES = ["aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"] as const;
 const BANNED = [/backtest/i, /回測/, /\bearn\b/i, /\byield\b/i, /\bAPY\b/, /open source/i, /auto-rebalance/i, /零费用/, /免费/, /免手续费/, /收益率/, /保证/, /自動管理/];
@@ -41,7 +42,7 @@ describe("Base venue parity", () => {
       expect(policy.open).toEqual({ kind: "swap-input-bps", bps: 10 });
       expect(policy.add).toEqual({ kind: "swap-input-bps", bps: 10 });
       expect(policy.compound).toEqual({ kind: "swap-input-bps", bps: 10 });
-      expect(policy.withdrawUsdc).toEqual({ kind: "swap-output-bps", bps: 10 });
+      expect(policy.withdrawUsdc).toEqual(NO_FEE);
       expect(policy.claim).toEqual({ kind: "none" });
     }
   });
@@ -61,15 +62,21 @@ describe("Base venue parity", () => {
     ]);
   });
 
-  it("reuses the approved Solana fee copy and no banned public words", () => {
+  it("describes the Base fee as a transfer after the swap, in English and Chinese, with no banned public words", () => {
     for (const id of VENUES) {
-      const copy = dexDescriptors.descriptorFor(id)!.meta.feeCopy;
-      expect(copy).toBeDefined();
-      if (!copy) return;
-      expect(copy.open).toBe(solanaDepositFeeHelp(SOLANA_SWAP_FEE_BPS));
-      expect(copy.add).toBe(solanaDepositFeeHelp(SOLANA_SWAP_FEE_BPS));
-      expect(copy.withdrawUsdc).toBe(conversionFeeLine(SOLANA_SWAP_FEE_BPS));
-      for (const text of [copy.open, copy.add, copy.withdrawUsdc]) {
+      const meta = dexDescriptors.descriptorFor(id)!.meta;
+      expect(meta.feeCopy?.open).toBe(BASE_DEPOSIT_FEE_HELP.en);
+      expect(meta.feeCopy?.add).toBe(BASE_DEPOSIT_FEE_HELP.en);
+      expect(meta.feeCopy?.withdrawUsdc).toBeUndefined();
+      expect(meta.feeCopyZh?.open).toBe(BASE_DEPOSIT_FEE_HELP["zh-hans"]);
+      expect(meta.feeCopyZh?.add).toBe(BASE_DEPOSIT_FEE_HELP["zh-hans"]);
+      const descriptor = dexDescriptors.descriptorFor(id)!;
+      expect(feeCopyFor(descriptor, "open", "into the pool tokens")).toBe(BASE_DEPOSIT_FEE_HELP.en);
+      expect(feeCopyFor(descriptor, "open", "into the pool tokens", "zh-hans")).toBe(BASE_DEPOSIT_FEE_HELP["zh-hans"]);
+      expect(feeCopyFor(descriptor, "add", "into the pool tokens", "zh-hans")).toBe(BASE_DEPOSIT_FEE_HELP["zh-hans"]);
+      expect(feeCopyFor(descriptor, "open", "into the pool tokens")).not.toMatch(/Jupiter/);
+      for (const text of [meta.feeCopy?.open, meta.feeCopy?.add, meta.feeCopyZh?.open, meta.feeCopyZh?.add]) {
+        expect(text).toBeTruthy();
         for (const pattern of BANNED) expect(text).not.toMatch(pattern);
       }
     }

@@ -151,6 +151,11 @@ export type DexMeta = {
    * Omitted ops keep the generic line. Data only: the UI never branches on a DEX id.
    */
   feeCopy?: Readonly<Partial<Record<FeeOp, string>>>;
+  /**
+   * The same lines in zh-Hans. The registry UI prefers this when the locale is zh-Hans and falls back to the
+   * generic Chinese fee line when an op is omitted.
+   */
+  feeCopyZh?: Readonly<Partial<Record<FeeOp, string>>>;
 };
 
 /** Unified-positions capabilities plus the two this contract adds. */

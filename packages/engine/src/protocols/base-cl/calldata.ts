@@ -5,12 +5,12 @@ import { POSITION_MANAGER_ABI, UR_PARAMS, V4_ACTION } from "../uniswap-v4/open-a
 import { amountsForLiquidityFloor } from "../uniswap-v4/position-value";
 import { sqrtPriceAtTick } from "../uniswap-v4/tick-math";
 import {
-  AERODROME_POSITION_MANAGER, AERODROME_SWAP_ROUTER, BASE_CHAIN_ID, NATIVE_ETH, PERMIT2,
+  AERODROME_POSITION_MANAGER, AERODROME_SWAP_ROUTER, BASE_CHAIN_ID, BASE_SWAP_FEE_BPS, NATIVE_ETH, PERMIT2,
   UNISWAP_V3_POSITION_MANAGER, UNISWAP_V3_SWAP_ROUTER, UNISWAP_V4_POSITION_MANAGER, WETH,
 } from "./addresses";
 import { platformFeeRaw, type BasePool } from "./catalog";
 import { swappedLegRaw } from "./fee";
-import { liquidityForAmounts, minimumOut } from "./liquidity";
+import { depositTargets, liquidityForAmounts, minimumOut, slippageFloor, swappedInput } from "./liquidity";
 
 export type EvmCall = { to: Address; data: Hex; value: string; label: string };
 
@@ -28,6 +28,12 @@ export type QuotedHop = {
   /** Uniswap v3 fee pips, or Slipstream tick spacing. */
   feeOrSpacing: number;
   amountOut: bigint;
+};
+
+/** One quoted route from the deposit token to one pool token. `amountIn` is what this route spends. */
+export type DepositRoute = {
+  amountIn: bigint;
+  hops: readonly QuotedHop[];
 };
 
 const ERC20 = parseAbi([
@@ -60,7 +66,6 @@ const AERO_ROUTER = parseAbi([
 const UINT128_MAX = (1n << 128n) - 1n;
 const DEADLINE_SECONDS = 20 * 60;
 const INCREASE_LIQUIDITY = 0x00;
-const Q192 = 1n << 192n;
 
 export type DepositArgs = {
   pool: BasePool;
@@ -78,10 +83,13 @@ export type DepositArgs = {
   feeRecipient: Address | null;
   nowSeconds: number;
   /**
-   * Quoted route when the input is not a pool token. Required for that deposit.
-   * Each hop's `amountOut` is in the hop's output token. The last hop buys a pool token.
+   * Quoted route when the input is not a pool token and the range needs one pool token.
+   * Prefer `routes` when the range needs both. Each hop's `amountOut` is for that hop's input.
+   * Hop 2's `amountOut` must be quoted against hop 1's slippage floor, not its unslipped output.
    */
   hops?: readonly QuotedHop[];
+  /** Quoted routes to the pool tokens this range needs. Their `amountIn` values sum to the post-fee budget. */
+  routes?: readonly DepositRoute[];
 };
 
 export function planDeposit(args: DepositArgs): DepositPlan {
@@ -93,14 +101,14 @@ export function planDeposit(args: DepositArgs): DepositPlan {
   const sqrtPriceX96 = args.sqrtPriceX96;
   const asToken = token === NATIVE_ETH ? WETH : token;
   const side = poolSide(asToken, pool);
-  const only0 = tickCurrent < args.tickLower;
-  const only1 = tickCurrent >= args.tickUpper;
-  const inside = side !== null && !only0 && !only1;
-  const wrongSide = (only0 && side === 1) || (only1 && side === 0);
-  const needsSwap = side === null || inside || wrongSide;
-  const feeBase = needsSwap
-    ? swappedLegRaw({ token: asToken, amountRaw: amount, pool, tickLower: args.tickLower, tickUpper: args.tickUpper })
-    : 0n;
+  const targets = depositTargets(sqrtPriceX96, args.tickLower, args.tickUpper);
+  const split = side === null ? null : swappedInput({
+    side, amount, targets, sqrtPriceX96, feePips: pool.feePips, platformFeeBps: BASE_SWAP_FEE_BPS,
+  });
+  const feeBase = swappedLegRaw({
+    token: asToken, amountRaw: amount, pool, tickCurrent, sqrtPriceX96, tickLower: args.tickLower, tickUpper: args.tickUpper,
+  });
+  if (split && split.swapped !== feeBase) throw new Error("The fee base does not match the swap");
   const fee = platformFeeRaw(feeBase);
   if (fee > 0n && !args.feeRecipient) throw new Error("Fee wallet is not configured");
   const calls: EvmCall[] = [];
@@ -113,42 +121,53 @@ export function planDeposit(args: DepositArgs): DepositPlan {
   }
   const spender = positionManager(pool);
   const expiration = args.nowSeconds + DEADLINE_SECONDS;
-  if (!needsSwap) {
-    const amounts = withMins(desiredAmounts(pool, asToken, amount, tickCurrent), null, args.slippageBps);
+  if (feeBase === 0n) {
+    const amounts = consumedMins({ amount0: side === 0 ? amount : 0n, amount1: side === 1 ? amount : 0n }, sqrtPriceX96, args, args.slippageBps);
     allowPositionManager(calls, pool, asToken, spender, amount, expiration);
     calls.push(mintOrIncrease(args, amounts, sqrtPriceX96, expiration));
     return { feeBaseRaw: 0n, platformFeeRaw: 0n, calls };
   }
-  const swapIn = amount - fee;
-  if (swapIn <= 0n) throw new Error("The amount is too small to swap");
+  const budget = amount - fee;
+  if (budget <= 0n) throw new Error("The amount is too small to swap");
   if (side === null) {
-    const hops = args.hops ?? [];
-    if (!hops.length || hops[0]!.tokenIn !== asToken) throw new Error("A swap quote is required");
-    const last = hops[hops.length - 1]!;
-    if (poolSide(last.tokenOut, pool) === null) throw new Error("The swap must buy one of this pool's tokens");
-    pushSwap(calls, hops, swapIn, args.slippageBps, args.owner, args.nowSeconds);
+    const routes = depositRoutes(args, asToken, budget);
+    const needed = neededSides(targets);
+    const bought = new Map<Address, bigint>();
+    for (const route of routes) {
+      const last = route.hops[route.hops.length - 1]!;
+      const outSide = poolSide(last.tokenOut, pool);
+      if (outSide === null || !needed.has(outSide)) throw new Error("The swap must buy the token this range needs");
+      if ((bought.get(last.tokenOut) ?? 0n) > 0n) throw new Error("The swap quotes the same pool token twice");
+      pushSwap(calls, route.hops, route.amountIn, args.slippageBps, args.owner, args.nowSeconds);
+      bought.set(last.tokenOut, minimumOut(last.amountOut, args.slippageBps));
+    }
+    for (const required of needed) {
+      const tokenOut = required === 0 ? pool.token0.address : pool.token1.address;
+      if ((bought.get(tokenOut) ?? 0n) <= 0n) throw new Error("The swap must buy the token this range needs");
+    }
     pushFee(calls, asToken, fee, args.feeRecipient);
-    const bought = minimumOut(last.amountOut, args.slippageBps);
-    const amounts = withMins(desiredAmounts(pool, last.tokenOut, bought, tickCurrent), bought);
-    allowPositionManager(calls, pool, last.tokenOut, spender, bought, expiration);
+    const amount0 = bought.get(pool.token0.address) ?? 0n;
+    const amount1 = bought.get(pool.token1.address) ?? 0n;
+    const amounts = consumedMins({ amount0, amount1 }, sqrtPriceX96, args, args.slippageBps);
+    if (amount0 > 0n) allowPositionManager(calls, pool, pool.token0.address, spender, amount0, expiration);
+    if (amount1 > 0n) allowPositionManager(calls, pool, pool.token1.address, spender, amount1, expiration);
     calls.push(mintOrIncrease(args, amounts, sqrtPriceX96, expiration));
     return { feeBaseRaw: feeBase, platformFeeRaw: fee, calls };
   }
   const other = side === 0 ? pool.token1.address : pool.token0.address;
-  const swapped = inside ? amount / 2n : amount;
-  const hopIn = swapped - (inside ? fee : fee);
-  const stay = amount - swapped;
-  const quoted = quoteSamePool(hopIn, sqrtPriceX96, side === 0, pool.feePips);
-  const minOut = minimumOut(quoted, args.slippageBps);
+  const hopIn = split!.hopIn;
+  const stay = split!.stay;
+  if (hopIn <= 0n) throw new Error("The amount is too small to swap");
+  const minOut = minimumOut(split!.quotedOut, args.slippageBps);
   calls.push(tokenApprove(asToken, swapRouter(pool), hopIn, "Approve the swap"));
   calls.push(swapCall(pool, asToken, other, hopIn, minOut, args.owner, args.nowSeconds));
   pushFee(calls, asToken, fee, args.feeRecipient);
-  const bought = minOut;
-  const amounts = side === 0
-    ? { amount0: stay, amount1: bought, amount0Min: minimumOut(stay, args.slippageBps), amount1Min: bought }
-    : { amount0: bought, amount1: stay, amount0Min: bought, amount1Min: minimumOut(stay, args.slippageBps) };
+  const amounts = consumedMins(
+    side === 0 ? { amount0: stay, amount1: minOut } : { amount0: minOut, amount1: stay },
+    sqrtPriceX96, args, args.slippageBps,
+  );
   if (stay > 0n) allowPositionManager(calls, pool, asToken, spender, stay, expiration);
-  allowPositionManager(calls, pool, other, spender, bought, expiration);
+  allowPositionManager(calls, pool, other, spender, minOut, expiration);
   calls.push(mintOrIncrease(args, amounts, sqrtPriceX96, expiration));
   return { feeBaseRaw: feeBase, platformFeeRaw: fee, calls };
 }
@@ -191,7 +210,13 @@ export function planCompound(input: {
   if (input.amount0 > 0n) calls.push(tokenApprove(input.pool.token0.address, spender, input.amount0, "Approve the position manager"));
   if (input.amount1 > 0n) calls.push(tokenApprove(input.pool.token1.address, spender, input.amount1, "Approve the position manager"));
   const deadline = input.nowSeconds + DEADLINE_SECONDS;
-  calls.push(increaseCall(input.pool, input.tokenId, withMins({ amount0: input.amount0, amount1: input.amount1 }, null, input.slippageBps), input.sqrtPriceX96, input.tickLower, input.tickUpper, deadline));
+  const amounts = consumedMins(
+    { amount0: input.amount0, amount1: input.amount1 },
+    input.sqrtPriceX96,
+    { tickLower: input.tickLower, tickUpper: input.tickUpper },
+    input.slippageBps,
+  );
+  calls.push(increaseCall(input.pool, input.tokenId, amounts, input.sqrtPriceX96, input.tickLower, input.tickUpper, deadline));
   return calls;
 }
 
@@ -231,8 +256,16 @@ function v4Compound(input: {
     [{ type: "uint256" }, { type: "uint256" }, { type: "uint128" }, { type: "uint128" }, { type: "bytes" }],
     [input.tokenId, liquidity, cap128(input.amount0), cap128(input.amount1), "0x"],
   );
-  const settle = encodeAbiParameters([{ type: "address" }, { type: "address" }], [input.pool.token0.address, input.pool.token1.address]);
-  return modify(input.pool, input.nowSeconds, [V4_ACTION.DECREASE_LIQUIDITY, INCREASE_LIQUIDITY, V4_ACTION.SETTLE_PAIR], [decrease, increase, settle], "Compound fees into the position");
+  // SETTLE_PAIR reverts when uncollected fees leave a credit (the pool owes the user). CLOSE_CURRENCY
+  // pays a deficit and returns a credit to the caller, for each currency.
+  const close0 = encodeAbiParameters([{ type: "address" }], [input.pool.token0.address]);
+  const close1 = encodeAbiParameters([{ type: "address" }], [input.pool.token1.address]);
+  return modify(
+    input.pool, input.nowSeconds,
+    [V4_ACTION.DECREASE_LIQUIDITY, INCREASE_LIQUIDITY, V4_ACTION.CLOSE_CURRENCY, V4_ACTION.CLOSE_CURRENCY],
+    [decrease, increase, close0, close1],
+    "Compound fees into the position",
+  );
 }
 
 function v4Withdraw(input: {
@@ -293,7 +326,7 @@ function pushSwap(calls: EvmCall[], hops: readonly QuotedHop[], firstIn: bigint,
       });
       calls.push({ to: UNISWAP_V3_SWAP_ROUTER, data, value: "0", label: "Swap into the pool token" });
     }
-    amountIn = hop.amountOut;
+    amountIn = minOut;
   });
 }
 
@@ -320,30 +353,52 @@ function poolSide(token: Address, pool: BasePool): 0 | 1 | null {
   return null;
 }
 
-type Amounts = { amount0: bigint; amount1: bigint; amount0Min: bigint; amount1Min: bigint };
-
-function desiredAmounts(pool: BasePool, token: Address, amount: bigint, tickCurrent: number): { amount0: bigint; amount1: bigint } {
-  const side = poolSide(token, pool);
-  if (side === 0) return { amount0: amount, amount1: 0n };
-  if (side === 1) return { amount0: 0n, amount1: amount };
-  void pool;
-  void tickCurrent;
-  throw new Error("The deposit token is not a pool token");
+function neededSides(targets: { only: 0 | 1 | null }): Set<0 | 1> {
+  if (targets.only === 0) return new Set([0]);
+  if (targets.only === 1) return new Set([1]);
+  return new Set([0, 1]);
 }
 
-/** `locked` is an output that slippage was already applied to. Otherwise both sides take `slippageBps`. */
-function withMins(amounts: { amount0: bigint; amount1: bigint }, locked: bigint | null, slippageBps = 0): Amounts {
-  if (locked !== null) {
-    return {
-      ...amounts,
-      amount0Min: amounts.amount0 === locked ? locked : minimumOut(amounts.amount0, slippageBps),
-      amount1Min: amounts.amount1 === locked ? locked : minimumOut(amounts.amount1, slippageBps),
-    };
+function depositRoutes(args: DepositArgs, tokenIn: Address, budget: bigint): readonly DepositRoute[] {
+  const routes = args.routes ?? (args.hops?.length ? [{ amountIn: budget, hops: args.hops }] : []);
+  if (!routes.length) throw new Error("A swap quote is required");
+  let spent = 0n;
+  for (const route of routes) {
+    const first = route.hops[0];
+    if (!first || first.tokenIn !== tokenIn || route.amountIn <= 0n) throw new Error("A swap quote is required");
+    if (route.hops.some((hop, index) => index > 0 && hop.tokenIn !== route.hops[index - 1]!.tokenOut)) {
+      throw new Error("A swap quote is required");
+    }
+    spent += route.amountIn;
   }
+  if (spent !== budget) throw new Error("The swap routes do not use the deposit");
+  return routes;
+}
+
+type Amounts = { amount0: bigint; amount1: bigint; amount0Min: bigint; amount1Min: bigint };
+
+/**
+ * Mint minimums from the liquidity the desired amounts can actually form.
+ * The floor is on the amounts that liquidity consumes, so an off-center range does not
+ * demand 99.5% of a token the mint will barely touch.
+ */
+function consumedMins(
+  desired: { amount0: bigint; amount1: bigint },
+  sqrtPriceX96: bigint,
+  range: { tickLower: number; tickUpper: number },
+  slippageBps: number,
+): Amounts {
+  const liquidity = liquidityForAmounts({
+    sqrtPriceX96, tickLower: range.tickLower, tickUpper: range.tickUpper,
+    amount0: desired.amount0, amount1: desired.amount1,
+  });
+  if (liquidity <= 0n) throw new Error("The deposit does not add liquidity");
+  const expected = amountsForLiquidityFloor(liquidity, sqrtPriceX96, sqrtPriceAtTick(range.tickLower), sqrtPriceAtTick(range.tickUpper));
   return {
-    ...amounts,
-    amount0Min: minimumOut(amounts.amount0, slippageBps),
-    amount1Min: minimumOut(amounts.amount1, slippageBps),
+    amount0: desired.amount0,
+    amount1: desired.amount1,
+    amount0Min: slippageFloor(expected.amount0, slippageBps),
+    amount1Min: slippageFloor(expected.amount1, slippageBps),
   };
 }
 
@@ -367,10 +422,11 @@ function mintCall(args: DepositArgs, amounts: Amounts, sqrtPriceX96: bigint, dea
       currency0: pool.token0.address, currency1: pool.token1.address, fee: pool.feePips,
       tickSpacing: pool.tickSpacing, hooks: pool.hooks,
     }, args.tickLower, args.tickUpper, liquidity, cap128(amounts.amount0), cap128(amounts.amount1), args.owner, "0x"]);
-    const settle = encodeAbiParameters([{ type: "address" }, { type: "address" }], [pool.token0.address, pool.token1.address]);
+    const close0 = encodeAbiParameters([{ type: "address" }], [pool.token0.address]);
+    const close1 = encodeAbiParameters([{ type: "address" }], [pool.token1.address]);
     const packed = encodeAbiParameters(UR_PARAMS.posmUnlockData, [
-      toHex(Uint8Array.from([V4_ACTION.MINT_POSITION, V4_ACTION.SETTLE_PAIR])),
-      [mint, settle],
+      toHex(Uint8Array.from([V4_ACTION.MINT_POSITION, V4_ACTION.CLOSE_CURRENCY, V4_ACTION.CLOSE_CURRENCY])),
+      [mint, close0, close1],
     ]);
     const data = encodeFunctionData({
       abi: POSITION_MANAGER_ABI, functionName: "modifyLiquidities", args: [packed, deadline],
@@ -412,10 +468,11 @@ function increaseCall(pool: BasePool, tokenId: bigint, amounts: Amounts, sqrtPri
       [{ type: "uint256" }, { type: "uint256" }, { type: "uint128" }, { type: "uint128" }, { type: "bytes" }],
       [tokenId, liquidity, cap128(amounts.amount0), cap128(amounts.amount1), "0x"],
     );
-    const settle = encodeAbiParameters([{ type: "address" }, { type: "address" }], [pool.token0.address, pool.token1.address]);
+    const close0 = encodeAbiParameters([{ type: "address" }], [pool.token0.address]);
+    const close1 = encodeAbiParameters([{ type: "address" }], [pool.token1.address]);
     const packed = encodeAbiParameters(UR_PARAMS.posmUnlockData, [
-      toHex(Uint8Array.from([INCREASE_LIQUIDITY, V4_ACTION.SETTLE_PAIR])),
-      [increase, settle],
+      toHex(Uint8Array.from([INCREASE_LIQUIDITY, V4_ACTION.CLOSE_CURRENCY, V4_ACTION.CLOSE_CURRENCY])),
+      [increase, close0, close1],
     ]);
     const data = encodeFunctionData({
       abi: POSITION_MANAGER_ABI, functionName: "modifyLiquidities",
@@ -431,19 +488,6 @@ function increaseCall(pool: BasePool, tokenId: bigint, amounts: Amounts, sqrtPri
     }],
   });
   return { to: positionManager(pool), data, value: "0", label: "Add to the position" };
-}
-
-/** Spot output of `amountIn` through this pool, after the pool fee, before slippage. */
-function quoteSamePool(amountIn: bigint, sqrtPriceX96: bigint, zeroForOne: boolean, feePips: number): bigint {
-  if (amountIn <= 0n || sqrtPriceX96 <= 0n) throw new Error("A swap quote is required");
-  const fee = (amountIn * BigInt(feePips)) / 1_000_000n;
-  const net = amountIn - fee;
-  if (net <= 0n) throw new Error("The amount is too small to swap");
-  const out = zeroForOne
-    ? (net * sqrtPriceX96 * sqrtPriceX96) / Q192
-    : (net * Q192) / (sqrtPriceX96 * sqrtPriceX96);
-  if (out <= 0n) throw new Error("The swap quotes no output");
-  return out;
 }
 
 function liquidityMins(liquidity: bigint, sqrtPriceX96: bigint, tickLower: number, tickUpper: number, slippageBps: number): { amount0Min: bigint; amount1Min: bigint } {

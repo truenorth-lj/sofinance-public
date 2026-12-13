@@ -1,5 +1,6 @@
-import { getAddress, type Address } from "viem";
+import { encodeFunctionResult, getAddress, parseAbi, type Address } from "viem";
 import { describe, expect, it } from "vitest";
+import { AERODROME_POSITION_MANAGER, UNISWAP_V3_POSITION_MANAGER } from "./addresses";
 import { basePoolById } from "./catalog";
 import { scanVenuePositions } from "./scan";
 
@@ -32,5 +33,41 @@ describe("Uniswap v4 Base position scan", () => {
     }]);
     expect(rows[0]?.tickLower).not.toBe(pool.tickCurrent - pool.tickSpacing);
     expect(rows[0]?.owed0).not.toBe("0");
+  });
+});
+
+const COLLECT = parseAbi([
+  "function collect((uint256 tokenId, address recipient, uint128 amount0Max, uint128 amount1Max) params) returns (uint256 amount0, uint256 amount1)",
+]);
+
+function npmClient(pool: ReturnType<typeof basePoolById> & object, owed0: bigint, owed1: bigint) {
+  return {
+    readContract: async ({ functionName }: { functionName: string }) => {
+      if (functionName === "balanceOf") return 1n;
+      if (functionName === "tokenOfOwnerByIndex") return 9n;
+      if (functionName === "positions") {
+        return [0n, owner, pool.token0.address, pool.token1.address, 100, pool.tickCurrent - 8, pool.tickCurrent + 8, 1000n, 0n, 0n, 0n, 0n] as const;
+      }
+      throw new Error(functionName);
+    },
+    call: async ({ account, to }: { account?: Address; to: Address }) => {
+      expect(account).toBe(owner);
+      expect(to === AERODROME_POSITION_MANAGER || to === UNISWAP_V3_POSITION_MANAGER).toBe(true);
+      return { data: encodeFunctionResult({ abi: COLLECT, functionName: "collect", result: [owed0, owed1] }) };
+    },
+  };
+}
+
+describe("v3 and Aerodrome uncollected fees", () => {
+  it("reads Aerodrome fees from a collect static call when tokensOwed is still zero", async () => {
+    const aero = basePoolById("0xa44d3bb767d953711ea4bce8c0f01f4d7d299af6")!;
+    const rows = await scanVenuePositions("aerodrome-slipstream", owner, npmClient(aero, 321n, 654n) as never);
+    expect(rows[0]).toMatchObject({ poolId: aero.poolId, owed0: "321", owed1: "654" });
+  });
+
+  it("reads Uniswap v3 fees from a collect static call when tokensOwed is still zero", async () => {
+    const v3 = basePoolById("0xd56da2b74ba826f19015e6b7dd9dae1903e85da1")!;
+    const rows = await scanVenuePositions("uniswap-v3-base", owner, npmClient(v3, 11n, 22n) as never);
+    expect(rows[0]).toMatchObject({ poolId: v3.poolId, owed0: "11", owed1: "22" });
   });
 });

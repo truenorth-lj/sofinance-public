@@ -22,7 +22,7 @@ export function RegistryOpenNotes({ descriptor, state }: { descriptor: DexDescri
       {quoted ? <p>{copy.modal.range(priceText(quoted.range.lowerPrice), priceText(quoted.range.upperPrice), quoted.range.units, descriptor.meta.rangeUnit)}</p> : null}
       {quoted?.rangeSide ? <p data-testid="registry-open-range-status" title={copy.modal.statusTitle}>{copy.modal.status(quoted.rangeSide)}</p> : null}
       {rent.lines.length ? rent.lines.map((line) => <p key={line}>{copy.modal.rent(line)}</p>) : descriptor.meta.rent ? <p>{copy.modal.rent(descriptor.meta.rent.disclosure)}</p> : null}
-      <p>{copy === OPEN_COPY.en ? feeCopyFor(descriptor, "open", "into the pool tokens") : copy.modal.feeLine(descriptor.meta.feePolicy.open, "into the pool tokens")}{quoted && token && /^\d+$/.test(quoted.platformFeeRaw) && quoted.platformFeeRaw !== "0" ? copy.modal.feeAbout(formatAmount(quoted.platformFeeRaw, token.decimals), String(token.symbol)) : ""}</p>
+      <p data-testid="registry-open-fee">{feeCopyFor(descriptor, "open", "into the pool tokens", copy === OPEN_COPY.en ? "en" : "zh-hans")}{quoted && token && /^\d+$/.test(quoted.platformFeeRaw) && quoted.platformFeeRaw !== "0" ? copy.modal.feeAbout(formatAmount(quoted.platformFeeRaw, token.decimals), String(token.symbol)) : ""}</p>
       {evm ? null : <p>{copy === OPEN_COPY.en ? `${NETWORK_FEE_COPY} ${SOL_RESERVE_COPY}` : `${copy.modal.networkFee}${copy.modal.solReserve}`}</p>}
       {steps > 1 ? <p>{copy.modal.approveSteps(steps)}</p> : null}
       {!evm && sol.solUnknown ? <p role="alert" data-testid="registry-open-sol-unknown">{copy.reason(sol.solUnknown)}</p> : null}

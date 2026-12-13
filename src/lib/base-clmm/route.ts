@@ -2,7 +2,7 @@ import "server-only";
 
 import { encodeFunctionData, parseAbi, type Address } from "viem";
 import {
-  AERODROME_QUOTER, BASE_POOLS, isAerodromeHopVenue, isAerodromePool, isV4Pool, NATIVE_ETH, UNISWAP_V3_QUOTER_V2, WETH, USDC, type BasePool, type QuotedHop,
+  AERODROME_QUOTER, BASE_POOLS, isAerodromeHopVenue, isAerodromePool, isV4Pool, minimumOut, NATIVE_ETH, UNISWAP_V3_QUOTER_V2, WETH, USDC, type BasePool, type QuotedHop,
 } from "@sofinance/engine/protocols/base-cl";
 import { basePublicClient } from "./pool-state";
 
@@ -17,23 +17,29 @@ type Edge = { tokenOut: Address; venue: QuotedHop["venue"]; feeOrSpacing: number
 
 const BRIDGE_FEES = [500, 3000];
 
-/** Quoted hops from `tokenIn` to one of the pool's tokens. At most two hops. Throws when nothing quotes. */
-export async function quoteDepositHops(pool: BasePool, tokenIn: Address, amountIn: bigint): Promise<QuotedHop[]> {
+/**
+ * Quoted hops from `tokenIn` to `tokenOut` (one of the pool's tokens). At most two hops.
+ * Hop 2 is quoted against hop 1's slippage floor, which is what the swap will spend.
+ * Throws when nothing quotes.
+ */
+export async function quoteDepositHops(pool: BasePool, tokenIn: Address, amountIn: bigint, tokenOut: Address, slippageBps: number): Promise<QuotedHop[]> {
   const start = tokenIn === NATIVE_ETH ? WETH : tokenIn;
-  const goals = new Set([pool.token0.address, pool.token1.address]);
-  if (goals.has(start)) return [];
-  const direct = edges(start).filter((edge) => goals.has(edge.tokenOut));
+  const goal = tokenOut === NATIVE_ETH ? WETH : tokenOut;
+  if (goal !== pool.token0.address && goal !== pool.token1.address) throw new Error("A swap quote is required");
+  if (goal === start) return [];
+  const direct = edges(start).filter((edge) => edge.tokenOut === goal);
   for (const edge of direct) {
     const amountOut = await quoteEdge(start, edge, amountIn);
     if (amountOut > 0n) return [{ tokenIn: start, tokenOut: edge.tokenOut, venue: edge.venue, feeOrSpacing: edge.feeOrSpacing, amountOut }];
   }
   for (const first of edges(start)) {
-    if (goals.has(first.tokenOut)) continue;
+    if (first.tokenOut === goal || first.tokenOut === start) continue;
     const mid = await quoteEdge(start, first, amountIn);
     if (mid <= 0n) continue;
+    const midMin = minimumOut(mid, slippageBps);
     for (const second of edges(first.tokenOut)) {
-      if (!goals.has(second.tokenOut) || second.tokenOut === start) continue;
-      const amountOut = await quoteEdge(first.tokenOut, second, mid);
+      if (second.tokenOut !== goal || second.tokenOut === start) continue;
+      const amountOut = await quoteEdge(first.tokenOut, second, midMin);
       if (amountOut <= 0n) continue;
       return [
         { tokenIn: start, tokenOut: first.tokenOut, venue: first.venue, feeOrSpacing: first.feeOrSpacing, amountOut: mid },

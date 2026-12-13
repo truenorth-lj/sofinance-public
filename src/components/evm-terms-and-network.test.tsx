@@ -180,6 +180,19 @@ describe("wrong network", () => {
     return q("[data-testid=rhc-withdraw] [data-testid=rhc-wrong-network] button");
   }
 
+  it("still shows the Robinhood Chain wrong-network prompt when the wallet is on Base", async () => {
+    recordTermsAcceptance();
+    wallet.shared = true;
+    wallet.chain = "0x2105";
+    stubServer();
+    panels.scan.mockImplementation(async () => ({ positions: [held("9")], error: null }));
+    await render(navAndClose());
+    expect(live.evm.chainId).toBe(8453);
+    expect(live.evm.wrongNetwork).toBe(true);
+    await click(closeButton());
+    expect(q("[data-testid=rhc-withdraw] [data-testid=rhc-wrong-network]")).not.toBeNull();
+  });
+
   it("the nav keeps the address button with no Wrong network tag, no chain tag and no switch on another network", async () => {
     await onOtherNetwork(nav());
     const chrome = q("[data-testid=nav-wallets]")!;
