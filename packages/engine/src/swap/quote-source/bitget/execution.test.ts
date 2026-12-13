@@ -128,7 +128,12 @@ describe("bitget execution blockers", () => {
   const feeWallet = { toBase58: () => feeAccount };
 
   it("fails closed when the fee wallet is missing, and the router is allowlisted", () => {
-    expect(bitgetExecutionBlockers()).toEqual(["partner_fee_not_applied"]);
+    vi.stubEnv("SOFINANCE_FEE_WALLET", "");
+    try {
+      expect(bitgetExecutionBlockers()).toEqual(["partner_fee_not_applied"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
     expect(bitgetExecutionBlockers(ALLOWED_SWAP_PROGRAM_IDS, { wallet: null, bps: 0 })).toEqual(["partner_fee_not_applied"]);
     expect(ALLOWED_SWAP_PROGRAM_IDS.has(BITGET_ROUTER_PROGRAM_ID)).toBe(true);
   });
