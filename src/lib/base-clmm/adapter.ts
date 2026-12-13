@@ -289,16 +289,29 @@ export function createBaseClmmAdapter(descriptor: DexDescriptor, holdings: BaseH
       return stepOf(calls, context);
     },
     async prepareCompound(key, owner, context) {
+      const pinned = compoundPinFor(context);
+      const tokenId = key.slice(descriptor.id.length + 1);
+      if (pinned) {
+        if (pinned.tokenId !== tokenId || pinned.owner.toLowerCase() !== owner.toLowerCase()) {
+          throw new DexError("INVALID_REQUEST", COMPOUND_CHANGED);
+        }
+        const pool = poolOf(pinned.poolId);
+        if (!pool) throw new DexError("INVALID_REQUEST", COMPOUND_CHANGED);
+        const calls = compoundCalls(pool, owner, pinned);
+        return { ...stepOf(calls, context), planToken: context.planToken };
+      }
       const holding = await owned(key, owner);
       const pool = poolOf(holding.poolId)!;
-      const state = await readBasePoolState(pool);
-      const calls = planCompound({
-        pool, owner: asAddress(owner), tokenId: BigInt(holding.tokenId),
-        amount0: BigInt(holding.owed0), amount1: BigInt(holding.owed1),
-        tickLower: holding.tickLower, tickUpper: holding.tickUpper,
-        sqrtPriceX96: state.sqrtPriceX96, slippageBps: ADD_SLIPPAGE_BPS, nowSeconds: Math.floor(Date.now() / 1000),
-      });
-      return stepOf(calls, context);
+      let state;
+      try { state = await readBasePoolState(pool); }
+      catch { throw new DexError("UPSTREAM", "The pool price could not be read. Try again in a moment."); }
+      const pin: CompoundPin = {
+        kind: "compound", tokenId: holding.tokenId, poolId: holding.poolId, owner: asAddress(owner),
+        amount0: holding.owed0, amount1: holding.owed1, sqrt: state.sqrtPriceX96.toString(), tick: state.tick,
+        lower: holding.tickLower, upper: holding.tickUpper,
+      };
+      const calls = compoundCalls(pool, owner, pin);
+      return { ...stepOf(calls, context), planToken: encodeJson(pin) };
     },
   };
 }
@@ -327,7 +340,57 @@ function pinFor(context: StepContext): OpenPin | null {
 }
 
 function encodePin(pin: OpenPin): string {
-  return Buffer.from(JSON.stringify(pin), "utf8").toString("base64url");
+  return encodeJson(pin);
+}
+
+function encodeJson(value: unknown): string {
+  return Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
+}
+
+type CompoundPin = {
+  kind: "compound";
+  tokenId: string;
+  poolId: string;
+  owner: string;
+  amount0: string;
+  amount1: string;
+  sqrt: string;
+  tick: number;
+  lower: number;
+  upper: number;
+};
+
+const COMPOUND_CHANGED = "This compound changed while it was being signed. Start again.";
+
+function compoundPinFor(context: StepContext): CompoundPin | null {
+  if (!context.planToken) {
+    if (context.step > 1) throw new DexError("INVALID_REQUEST", COMPOUND_CHANGED);
+    return null;
+  }
+  const pin = decodeCompoundPin(context.planToken);
+  if (!pin) throw new DexError("INVALID_REQUEST", COMPOUND_CHANGED);
+  return pin;
+}
+
+function decodeCompoundPin(token: string): CompoundPin | null {
+  try {
+    const parsed = JSON.parse(Buffer.from(token, "base64url").toString("utf8")) as CompoundPin;
+    if (parsed.kind !== "compound" || typeof parsed.tokenId !== "string" || typeof parsed.poolId !== "string") return null;
+    if (typeof parsed.owner !== "string" || !/^\d+$/.test(parsed.amount0) || !/^\d+$/.test(parsed.amount1)) return null;
+    if (!/^\d+$/.test(parsed.sqrt) || !Number.isInteger(parsed.tick) || !Number.isInteger(parsed.lower) || !Number.isInteger(parsed.upper)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function compoundCalls(pool: BasePool, owner: string, pin: CompoundPin) {
+  return planCompound({
+    pool, owner: asAddress(owner), tokenId: BigInt(pin.tokenId),
+    amount0: BigInt(pin.amount0), amount1: BigInt(pin.amount1),
+    tickLower: pin.lower, tickUpper: pin.upper, sqrtPriceX96: BigInt(pin.sqrt),
+    slippageBps: ADD_SLIPPAGE_BPS, nowSeconds: Math.floor(Date.now() / 1000),
+  });
 }
 
 function decodePin(token: string): OpenPin | null {
