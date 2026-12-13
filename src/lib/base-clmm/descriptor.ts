@@ -1,13 +1,18 @@
 import { NOT_AVAILABLE_MESSAGE, SUPPORTED, unsupported } from "@/lib/unified-positions/model";
-import { SOLANA_SWAP_FEE_POLICY } from "@/lib/dex/fees";
+import { SOLANA_SWAP_FEE_BPS, SOLANA_SWAP_FEE_POLICY } from "@/lib/dex/fees";
+import { conversionFeeLine, solanaDepositFeeHelp } from "@/lib/solana-fee-copy";
 import type { DexDescriptor, DexId } from "@/lib/dex/types";
-import { BASE_CONVERSION_FEE_HELP, BASE_DEPOSIT_FEE_HELP } from "./fee-copy";
 import { BASE_DEPOSIT_EXTRA_INPUTS } from "./deposit-inputs";
 
 const NOT_YET = NOT_AVAILABLE_MESSAGE;
+const FEE_COPY = Object.freeze({
+  open: solanaDepositFeeHelp(SOLANA_SWAP_FEE_BPS),
+  add: solanaDepositFeeHelp(SOLANA_SWAP_FEE_BPS),
+  withdrawUsdc: conversionFeeLine(SOLANA_SWAP_FEE_BPS),
+});
 
 /** One Base concentrated-liquidity venue. Money operations stay on; the fee policy is the shared 10 bps swap rule. */
-export function baseClmmDescriptor(id: DexId, displayName: string): DexDescriptor {
+export function baseClmmDescriptor(id: DexId, displayName: string, approvals: "erc20-permit2" | "erc20-position-manager"): DexDescriptor {
   return Object.freeze({
     id,
     chain: "base",
@@ -18,15 +23,12 @@ export function baseClmmDescriptor(id: DexId, displayName: string): DexDescripto
       rangeUnitBounds: Object.freeze({ min: -887_272, max: 887_272 }),
       openSteps: Object.freeze({ min: 2, max: 10 }),
       rent: null,
-      approvals: "erc20-permit2" as const,
+      approvals,
       positionCosigner: "none" as const,
       addressCase: "lowercase" as const,
+      evmChainId: 8453 as const,
       feePolicy: SOLANA_SWAP_FEE_POLICY,
-      feeCopy: Object.freeze({
-        open: BASE_DEPOSIT_FEE_HELP,
-        add: BASE_DEPOSIT_FEE_HELP,
-        withdrawUsdc: BASE_CONVERSION_FEE_HELP,
-      }),
+      feeCopy: FEE_COPY,
       depositInputs: Object.freeze({ poolTokens: true, extra: BASE_DEPOSIT_EXTRA_INPUTS }),
     }),
     capabilities: Object.freeze({
@@ -45,7 +47,7 @@ export function baseClmmDescriptor(id: DexId, displayName: string): DexDescripto
     }),
     ui: Object.freeze({
       rangeApr: Object.freeze({ route: "protocol" as const, cacheScope: "protocol" as const }),
-      openUi: "evm-dialog" as const,
+      openUi: "registry" as const,
       useDescriptorPlanTerms: true,
       listPositions: true,
     }),

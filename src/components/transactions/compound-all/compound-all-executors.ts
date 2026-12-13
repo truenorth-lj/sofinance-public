@@ -39,19 +39,25 @@ const stageOf = (stage: TxStage): RowStage =>
   stage === "preparing" ? "preparing" : stage === "wallet" ? "awaiting-wallet" : stage === "checking" ? "checking" : "confirming";
 const text = (error: unknown) => error instanceof Error && error.message ? error.message : "The transaction did not complete.";
 
-async function compoundEvmPosition(row: CompoundAllRow, context: RowContext, evm: { provider: Eip1193Provider; from: `0x${string}`; switchTo: (chainId: 4663 | 8453) => Promise<void> } | null): Promise<RowOutcome> {
+export async function compoundEvmPosition(row: CompoundAllRow, context: RowContext, evm: { provider: Eip1193Provider; from: `0x${string}`; switchTo: (chainId: 4663 | 8453) => Promise<void> } | null): Promise<RowOutcome> {
   if (!evm) return { status: "failed", error: "Connect an EVM wallet on Base to compound this position.", retryable: true, notSigned: true };
   if (!context.isCurrent()) return { status: "failed", error: "Cancelled before signing, so nothing was sent.", retryable: false, notSigned: true };
-  context.onStage("preparing");
-  const response = await fetch(`/api/dex/${encodeURIComponent(row.dex)}/compound`, {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ owner: evm.from, positionKey: row.key, step: 1, priorSignatures: [] }),
-  });
-  const prepared = await response.json() as { error?: string; done?: boolean; prepared?: { kind: string; to: `0x${string}`; data: `0x${string}`; value: string; chainId: number } };
-  if (!response.ok || prepared.prepared?.kind !== "evm-tx") return { status: "failed", error: prepared.error || "This compound could not be prepared.", retryable: true, notSigned: true };
-  context.onStage("awaiting-wallet");
-  const [hash] = await sendEvmCalls({ provider: evm.provider, from: evm.from, switchTo: evm.switchTo, calls: [prepared.prepared] });
-  return { status: "done", signature: hash! };
+  const signatures: string[] = [];
+  for (let step = 1; step <= 8; step += 1) {
+    context.onStage(step === 1 ? "preparing" : "awaiting-wallet");
+    const response = await fetch(`/api/dex/${encodeURIComponent(row.dex)}/compound`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ owner: evm.from, positionKey: row.key, step, priorSignatures: signatures }),
+    });
+    const prepared = await response.json() as { error?: string; done?: boolean; prepared?: { kind: string; to: `0x${string}`; data: `0x${string}`; value: string; chainId: 4663 | 8453 } };
+    if (!response.ok || prepared.prepared?.kind !== "evm-tx") return { status: "failed", error: prepared.error || "This compound could not be prepared.", retryable: true, notSigned: signatures.length === 0 };
+    context.onStage("awaiting-wallet");
+    if (prepared.prepared.chainId === 8453 || prepared.prepared.chainId === 4663) await evm.switchTo(prepared.prepared.chainId);
+    const [hash] = await sendEvmCalls({ provider: evm.provider, from: evm.from, switchTo: evm.switchTo, calls: [prepared.prepared] });
+    signatures.push(hash!);
+    if (prepared.done) return { status: "done", signature: hash! };
+  }
+  return { status: "failed", error: "This compound could not be prepared.", retryable: true, notSigned: signatures.length === 0 };
 }
 
 /**

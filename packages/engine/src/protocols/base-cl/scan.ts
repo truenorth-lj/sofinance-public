@@ -1,7 +1,12 @@
-import { createPublicClient, getAddress, http, parseAbi, type Address } from "viem";
+import { createPublicClient, getAddress, http, parseAbi, type Address, type PublicClient } from "viem";
 import { baseChain } from "../../chains/base";
-import { AERODROME_POSITION_MANAGER, UNISWAP_V3_POSITION_MANAGER, UNISWAP_V4_POSITION_MANAGER } from "./addresses";
+import { decodePositionInfo } from "../uniswap-v4/exit-flow";
+import { POSITION_MANAGER_READ_ABI } from "../uniswap-v4/open-abi";
+import { positionSalt, STATE_VIEW_POSITION_ABI, unclaimedFee } from "../uniswap-v4/position-value";
+import { AERODROME_POSITION_MANAGER, UNISWAP_V3_POSITION_MANAGER, UNISWAP_V4_POSITION_MANAGER, UNISWAP_V4_STATE_VIEW } from "./addresses";
 import { basePoolsFor, type BasePool, type BaseVenueId } from "./catalog";
+
+type Reader = Pick<PublicClient, "readContract">;
 
 export type ScannedPosition = {
   tokenId: string;
@@ -33,12 +38,11 @@ const MANAGER: Record<BaseVenueId, Address> = {
 };
 
 /** One position by token id, or null when it is not one of this venue's verified pools. */
-export async function readVenuePosition(venue: BaseVenueId, tokenId: bigint): Promise<ScannedPosition | null> {
-  const client = createPublicClient({ chain: baseChain, transport: http(baseChain.rpcUrls.default.http[0]) });
+export async function readVenuePosition(venue: BaseVenueId, tokenId: bigint, client: Reader = defaultClient()): Promise<ScannedPosition | null> {
   const manager = MANAGER[venue];
   const owner = await client.readContract({ address: manager, abi: ENUMERABLE, functionName: "ownerOf", args: [tokenId] });
   if (venue === "uniswap-v4-base") {
-    const rows = await scanV4(owner);
+    const rows = await scanV4(owner, client);
     return rows.find((row) => row.tokenId === tokenId.toString()) ?? null;
   }
   const position = venue === "aerodrome-slipstream"
@@ -50,9 +54,8 @@ export async function readVenuePosition(venue: BaseVenueId, tokenId: bigint): Pr
 }
 
 /** Wallet positions in the verified pools of one venue. An RPC failure returns an empty list. */
-export async function scanVenuePositions(venue: BaseVenueId, owner: Address): Promise<ScannedPosition[]> {
-  if (venue === "uniswap-v4-base") return scanV4(owner);
-  const client = createPublicClient({ chain: baseChain, transport: http(baseChain.rpcUrls.default.http[0]) });
+export async function scanVenuePositions(venue: BaseVenueId, owner: Address, client: Reader = defaultClient()): Promise<ScannedPosition[]> {
+  if (venue === "uniswap-v4-base") return scanV4(owner, client);
   const manager = MANAGER[venue];
   const balance = await client.readContract({ address: manager, abi: ENUMERABLE, functionName: "balanceOf", args: [owner] });
   const count = balance > 50n ? 50n : balance;
@@ -72,30 +75,37 @@ export async function scanVenuePositions(venue: BaseVenueId, owner: Address): Pr
   return found;
 }
 
-async function scanV4(owner: Address): Promise<ScannedPosition[]> {
-  const client = createPublicClient({ chain: baseChain, transport: http(baseChain.rpcUrls.default.http[0]) });
+async function scanV4(owner: Address, client: Reader): Promise<ScannedPosition[]> {
   const manager = UNISWAP_V4_POSITION_MANAGER;
   const balance = await client.readContract({ address: manager, abi: ENUMERABLE, functionName: "balanceOf", args: [owner] });
   const count = balance > 50n ? 50n : balance;
   const pools = basePoolsFor("uniswap-v4-base");
-  const abi = parseAbi([
-    "function getPoolAndPositionInfo(uint256 tokenId) view returns ((address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks) poolKey, uint256 info)",
-    "function getPositionLiquidity(uint256 tokenId) view returns (uint128)",
-  ]);
   const found: ScannedPosition[] = [];
   for (let index = 0n; index < count; index += 1n) {
     const tokenId = await client.readContract({ address: manager, abi: ENUMERABLE, functionName: "tokenOfOwnerByIndex", args: [owner, index] });
-    const [key] = await client.readContract({ address: manager, abi, functionName: "getPoolAndPositionInfo", args: [tokenId] });
-    const liquidity = await client.readContract({ address: manager, abi, functionName: "getPositionLiquidity", args: [tokenId] });
-    const pool = pools.find((item) => item.token0.address === getAddress(key.currency0) && item.token1.address === getAddress(key.currency1) && item.feePips === key.fee);
-    if (!pool || liquidity === 0n) continue;
-    found.push({
-      tokenId: tokenId.toString(), owner, poolId: pool.poolId,
-      tickLower: pool.tickCurrent - pool.tickSpacing, tickUpper: pool.tickCurrent + pool.tickSpacing,
-      liquidity: liquidity.toString(), owed0: "0", owed1: "0",
+    const [key, info] = await client.readContract({ address: manager, abi: POSITION_MANAGER_READ_ABI, functionName: "getPoolAndPositionInfo", args: [tokenId] });
+    const pool = pools.find((item) => item.token0.address === getAddress(key.currency0) && item.token1.address === getAddress(key.currency1) && item.feePips === key.fee && item.tickSpacing === key.tickSpacing);
+    if (!pool) continue;
+    const { tickLower, tickUpper } = decodePositionInfo(info);
+    const position = await client.readContract({
+      address: UNISWAP_V4_STATE_VIEW, abi: STATE_VIEW_POSITION_ABI, functionName: "getPositionInfo",
+      args: [pool.poolId as `0x${string}`, manager, tickLower, tickUpper, positionSalt(tokenId)],
     });
+    const growth = await client.readContract({
+      address: UNISWAP_V4_STATE_VIEW, abi: STATE_VIEW_POSITION_ABI, functionName: "getFeeGrowthInside",
+      args: [pool.poolId as `0x${string}`, tickLower, tickUpper],
+    });
+    const liquidity = position[0];
+    if (liquidity === 0n) continue;
+    const owed0 = unclaimedFee(liquidity, growth[0], position[1]);
+    const owed1 = unclaimedFee(liquidity, growth[1], position[2]);
+    found.push(row(pool, owner, tokenId, tickLower, tickUpper, liquidity, owed0, owed1));
   }
   return found;
+}
+
+function defaultClient(): Reader {
+  return createPublicClient({ chain: baseChain, transport: http(baseChain.rpcUrls.default.http[0]) });
 }
 
 function row(pool: BasePool, owner: Address, tokenId: bigint, tickLower: number, tickUpper: number, liquidity: bigint, owed0: bigint, owed1: bigint): ScannedPosition {

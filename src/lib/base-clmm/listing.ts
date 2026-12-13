@@ -1,4 +1,5 @@
-import { basePoolsFor, displayToken, poolFeeApr24hPct, type BaseVenueId } from "@sofinance/engine/protocols/base-cl";
+import { basePoolsFor, displayToken, type BaseVenueId } from "@sofinance/engine/protocols/base-cl";
+import { liveFeeApr, readLiveBaseMarkets } from "./live";
 
 export type BasePoolPair = {
   poolAddress: string;
@@ -12,19 +13,21 @@ export type BasePoolPair = {
   nameB: string;
   feeTierBps: number;
   adaptiveFee: boolean;
-  tvlUsd: number;
-  volume24hUsd: number;
-  estimatedFeeAprPct: number;
+  tvlUsd: number | null;
+  volume24hUsd: number | null;
+  estimatedFeeAprPct: number | null;
 };
 
 export type BasePairsResult = { pairs: BasePoolPair[] };
 
-/** The verified same-asset pools for one Base venue, with the figures the pool card draws. */
-export function basePairs(venue: BaseVenueId): BasePairsResult {
+/** The verified same-asset pools for one Base venue. Missing live figures stay null so the card shows a dash. */
+export async function basePairs(venue: BaseVenueId): Promise<BasePairsResult> {
+  const markets = await readLiveBaseMarkets();
   return {
     pairs: basePoolsFor(venue).map((pool) => {
       const a = displayToken(pool, "A");
       const b = displayToken(pool, "B");
+      const market = markets?.get(pool.poolId) ?? null;
       return {
         poolAddress: pool.poolId,
         protocol: pool.venue,
@@ -37,9 +40,9 @@ export function basePairs(venue: BaseVenueId): BasePairsResult {
         nameB: pool.labelB,
         feeTierBps: pool.listedFeeBps,
         adaptiveFee: pool.adaptiveFee,
-        tvlUsd: pool.tvlUsd,
-        volume24hUsd: pool.volume24hUsd,
-        estimatedFeeAprPct: poolFeeApr24hPct(pool),
+        tvlUsd: market?.tvlUsd ?? null,
+        volume24hUsd: market?.volume24hUsd ?? null,
+        estimatedFeeAprPct: market ? liveFeeApr(pool, market) : null,
       };
     }),
   };

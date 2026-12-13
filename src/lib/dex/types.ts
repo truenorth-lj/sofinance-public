@@ -97,7 +97,9 @@ export type DexMeta = {
   openSteps: { min: number; max: number };
   rent: DexRentModel | null;
   /** EVM token approval model; Solana DEXes use "none". */
-  approvals: "none" | "erc20-permit2";
+  approvals: "none" | "erc20-permit2" | "erc20-position-manager";
+  /** Chain the wallet should be on when this venue signs. Absent for Solana. */
+  evmChainId?: 4663 | 8453;
   /** Who must co-sign a new position besides the wallet (Raydium NFT mint, Meteora position keypair). */
   positionCosigner: "none" | "ephemeral-keypair" | "nft-mint";
   /** Address comparison rule for this chain's token ids. */

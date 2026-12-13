@@ -13,6 +13,7 @@ import { useWalletConnection } from "../../wallet-connection";
 import { usePoolsApr7d } from "../use-pools-apr7d";
 import type { OpenAction } from "../pool-list";
 import { usePoolSources, type UnifiedPoolFlags } from "../use-pool-sources";
+import { dexDescriptors } from "@/lib/dex/client";
 import { resolveOpenDispatch } from "../open-dispatch";
 import { nextSort, type OpenRhcRequest } from "./unified-pools-panel-model";
 
@@ -78,15 +79,16 @@ export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkC
   }, [connected, connect, onOpenRhc, rhcByKey, rowsByKey]);
 
   const [registryOpen, setRegistryOpen] = useState<UnifiedPool | null>(null);
-  const [baseOpen, setBaseOpen] = useState<UnifiedPool | null>(null);
   const [calcPool, setCalcPool] = useState<UnifiedPool | null>(null);
   const closeCalc = useCallback(() => setCalcPool(null), []);
   const actionFor = useCallback((pool: UnifiedPool): OpenAction => {
     const { button } = resolveOpenDispatch(pool);
     if (button.handler === "unsupported") return { kind: "unsupported", reason: button.reason! };
     if (button.handler === "none") return { kind: "none", reason: button.reason! };
-    if (button.handler === "registry") return { kind: "open", onOpen: () => { if (!connected) connect(); setRegistryOpen(pool); } };
-    if (button.handler === "evm-dialog") return { kind: "open", onOpen: () => setBaseOpen(pool) };
+    if (button.handler === "registry" || button.handler === "evm-dialog") return { kind: "open", onOpen: () => {
+      if (!dexDescriptors.descriptorFor(pool.protocol)?.meta.evmChainId && !connected) connect();
+      setRegistryOpen(pool);
+    } };
     return { kind: "open", onOpen: () => openPool(pool) };
   }, [openPool, connected, connect]);
 
@@ -100,8 +102,7 @@ export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkC
       if (!pool) return;
       const { deepLink } = resolveOpenDispatch(pool);
       // No auto-connect for a deep link: each dialog shows its own Connect wallet button.
-      if (deepLink.handler === "registry") setRegistryOpen(pool);
-      else if (deepLink.handler === "evm-dialog") setBaseOpen(pool);
+      if (deepLink.handler === "registry" || deepLink.handler === "evm-dialog") setRegistryOpen(pool);
       else if (deepLink.handler === "native-modal" || deepLink.handler === "rhc-dialog") openPool(pool, false);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -135,7 +136,7 @@ export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkC
 
   return {
     loaded, loading, view, setView, filters, setFilter, showAll, setShowAll, sort, setSort, onSort, openPair, setOpenPair,
-    pools, rwaListKeys, apr, selected, actionFor, registryOpen, setRegistryOpen, baseOpen, setBaseOpen, calcPool, setCalcPool, closeCalc,
+    pools, rwaListKeys, apr, selected, actionFor, registryOpen, setRegistryOpen, calcPool, setCalcPool, closeCalc,
     refresh, chains, protocols, errorList, copy, t,
   };
 }

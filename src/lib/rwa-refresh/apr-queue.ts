@@ -137,11 +137,11 @@ export async function refreshAprPools(input: {
     if (outcome === "degraded") degraded += 1;
     if (throttled()) { queue.stoppedBy = "429"; break; }
   }
-  // Catalog fee series for Base venues. Kept out of `selected` so these pools never take a slot from the shared GeckoTerminal queue.
+  // Catalog fee series for the nine Base pools. Each refresh reads GeckoTerminal and Base slot0 itself, on its own client.
   if (!signal.aborted && queue.stoppedBy !== "time") {
     for (const id of catalogAprIds) {
       const prepared = await dexRegistry.prepareNativeAprRun(id, {
-        store, lease, fetcher, clock, signal, gate, client: null as never,
+        store, lease, fetcher, clock, signal, gate,
       });
       if (!prepared) continue;
       issues.push(...prepared.issues);

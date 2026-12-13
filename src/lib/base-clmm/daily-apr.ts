@@ -1,21 +1,31 @@
-import { basePoolById, catalogDailyApr, poolFeeApr24hPct, type BaseVenueId } from "@sofinance/engine/protocols/base-cl";
+import { basePoolById, type BaseVenueId } from "@sofinance/engine/protocols/base-cl";
 import type { PoolDailyAprResult } from "@/lib/pool-daily-apr";
+import { publishedFromDays } from "./apr-refresh";
+import { readBasePoolApr } from "./apr-store";
 
-const ASSUMPTIONS = "Each complete UTC day uses this pool's latest 24h volume, listed fee and TVL. The current incomplete UTC day is left out. Fees not guaranteed.";
+const ASSUMPTIONS = "Each complete UTC day uses that day's volume and the TVL saved for that day. A day without both is a gap. The 24h figure is not copied into the 7d or 30d window. Fees not guaranteed.";
 
-/** Seven complete UTC days from the catalog figures, or null when this venue does not list the pool. */
-export function basePoolDailyApr(venue: BaseVenueId, poolId: string, nowMs = Date.now()): PoolDailyAprResult | null {
+/** Saved daily APR for one Base pool, or null when nothing has been fetched. Does not stamp a catalog snapshot as fresh. */
+export async function basePoolDailyApr(venue: BaseVenueId, poolId: string, nowMs = Date.now()): Promise<PoolDailyAprResult | null> {
   const pool = basePoolById(poolId);
   if (!pool || pool.venue !== venue) return null;
-  const apr = poolFeeApr24hPct(pool);
+  const saved = await readBasePoolApr(pool.poolId);
+  if (!saved) return null;
+  const published = publishedFromDays(saved.days, nowMs);
   return {
     poolId: pool.poolId,
     label: `${pool.labelA}/${pool.labelB} fee APR`,
     assumptions: ASSUMPTIONS,
     feeRate: pool.listedFeeBps / 10_000,
-    published: { dayFeeApr: apr, weekFeeApr: apr, monthFeeApr: apr },
-    points: catalogDailyApr(pool, nowMs),
-    sources: ["catalog"],
-    fetchedAt: new Date(nowMs).toISOString(),
+    published,
+    points: saved.days.map((day) => ({
+      time: day.time,
+      date: new Date(day.time * 1000).toISOString().slice(0, 10),
+      aprPct: day.aprPct,
+      volumeUsd: day.volumeUsd,
+      tvlUsd: day.tvlUsd,
+    })),
+    sources: ["geckoterminal", "base-pool-apr-daily"],
+    fetchedAt: saved.fetchedAt,
   };
 }

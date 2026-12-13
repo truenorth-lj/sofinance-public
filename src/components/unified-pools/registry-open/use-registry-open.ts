@@ -10,7 +10,10 @@ import type { UnifiedPool } from "@/lib/unified-pools/model";
 import { useTxPipeline } from "../../transactions/use-tx-pipeline";
 import { openRentLines, tokenAccountRentLine } from "../../unified-positions/registry-tools";
 import { useTxWallet } from "../../use-tx-wallet";
+import { useOptionalEvmWalletConnection } from "../../evm-wallet-connection";
+import { sendEvmCalls } from "@/lib/base-clmm/evm-steps-client";
 import { useWalletConnection } from "../../wallet-connection";
+import { useEvmBalances } from "./use-evm-balances";
 import { assetOptions, aprStateOf, fallbackOpenRange, maxFillAmount, openInputs, openRequestFor, openSolBudget, parseOpenAmount, poolDecimals,
   preferredOpenPresetId, presetOptions, rangesErrorText, refusesSol, takesNativeSol, unavailableReasons, walletHolding } from "./registry-open-model";
 import { useOpenQuote } from "./use-open-quote";
@@ -31,22 +34,32 @@ type RegistryOpenInput = {
  */
 export function useRegistryOpen({ pool, descriptor, ranges, apr }: RegistryOpenInput) {
   const copy = OPEN_COPY[useLocale()];
-  const { address: wallet, connected, connect } = useWalletConnection();
+  const evmChain = descriptor.meta.evmChainId ?? null;
+  const evm = useOptionalEvmWalletConnection();
+  const solana = useWalletConnection();
   const txWallet = useTxWallet();
   const adapter = useMemo(() => dexTxAdapter("open"), []);
   const tx = useTxPipeline(adapter, txWallet, { scope: `open:${pool.key}`, inlineErrors: true });
   const relayStore = useRef(createJupiterRelayStore());
-  const balances = useWalletBalances(wallet || null);
+  const solanaBalances = useWalletBalances(evmChain ? null : (solana.address || null));
   const payload = ranges instanceof Error ? null : ranges;
   const tokens = useMemo(() => openInputs(pool, descriptor, poolDecimals(pool, payload)), [pool, descriptor, payload]);
+  const tokenIds = useMemo(() => tokens.map((item) => item.id), [tokens]);
   const takesSol = takesNativeSol(descriptor);
   const solRefused = refusesSol(pool, descriptor);
-  const haveOf = (id: string): string | undefined => walletHolding(id, takesSol, balances);
+  const evmBalances = useEvmBalances(evmChain ? evm?.wallet ?? null : null, tokenIds);
+  const balances = evmChain ? evmBalances : solanaBalances;
+  const wallet = evmChain ? evm?.wallet?.address : solana.address;
+  const connected = evmChain ? Boolean(evm?.wallet) && evm?.chainId === evmChain : solana.connected;
+  const connect = () => { if (evmChain) void evm?.connect(evmChain); else solana.connect(); };
+  const haveOf = (id: string): string | undefined => walletHolding(id, evmChain ? false : takesSol, balances);
   const presets = useMemo(() => (payload ? presetOptions(payload.presets, descriptor, apr) : []), [payload, descriptor, apr]);
   const [tokenId, setTokenId] = useState("");
   const [presetId, setPresetId] = useState<RangeAprPresetId | "">("");
   const [amount, setAmount] = useState("");
   const [centerOnParity, setCenterOnParity] = useState(true);
+  const [evmBusy, setEvmBusy] = useState(false);
+  const [evmError, setEvmError] = useState<string | null>(null);
   const centerUnit = payload?.centerUnit ?? payload?.parityUnit;
   const canCenterOnParity = Number.isSafeInteger(centerUnit);
   const token = tokens.find((item) => item.id === tokenId) ?? tokens[0];
@@ -70,7 +83,7 @@ export function useRegistryOpen({ pool, descriptor, ranges, apr }: RegistryOpenI
   const request = openRequestFor({ poolId: pool.poolAddress, token, preset, raw, sameAsset: Boolean(sameAsset.sameAssetContext),
     strategyUnits: sameAsset.strategyUnits, fallback: fallbackOpenRange(preset, usedCenter) });
   const requestKey = request ? JSON.stringify(request) : "";
-  const current = useOpenQuote(descriptor.id, requestKey, wallet, tx.locked);
+  const current = useOpenQuote(descriptor.id, requestKey, wallet, evmChain ? evmBusy : tx.locked);
   const quoted = current?.value ?? null;
   const rent = openRentLines(quoted?.rent);
   const sol = openSolBudget({ quoted, rentLamports: rent.totalLamports, balances,
@@ -79,6 +92,29 @@ export function useRegistryOpen({ pool, descriptor, ranges, apr }: RegistryOpenI
   const [prepared, setPrepared] = useState<DexPreparedStep["result"] | null>(null);
   const submit = async () => {
     if (!request) return;
+    if (evmChain && evm) {
+      setEvmBusy(true);
+      setEvmError(null);
+      try {
+        const signer = evm.wallet ?? await evm.connect(evmChain);
+        if (evm.chainId !== evmChain) await evm.switchTo(evmChain);
+        const signatures: string[] = [];
+        for (let step = 1; step <= descriptor.meta.openSteps.max; step += 1) {
+          const response = await fetch(`/api/dex/${encodeURIComponent(descriptor.id)}/open`, {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ request: { ...request, owner: signer.address }, step, priorSignatures: signatures }),
+          });
+          const preparedStep = await response.json() as { error?: string; done?: boolean; prepared?: { kind: string; to: `0x${string}`; data: `0x${string}`; value: string; chainId: number } };
+          if (!response.ok || preparedStep.prepared?.kind !== "evm-tx") throw new Error(preparedStep.error || "This open could not be prepared.");
+          const [hash] = await sendEvmCalls({ provider: signer.provider, from: signer.address, switchTo: evm.switchTo, calls: [preparedStep.prepared] });
+          signatures.push(hash!);
+          if (preparedStep.done) return;
+        }
+      } catch (error) {
+        setEvmError(error instanceof Error && error.message ? error.message : "This open could not be prepared.");
+      } finally { setEvmBusy(false); }
+      return;
+    }
     const inputFor = (step: number, priorSignatures: string[], planToken?: string) => ({
       descriptor, request, relayStore: relayStore.current, beforeWallet: setPrepared,
       context: { step, priorSignatures, ...(planToken ? { planToken } : {}) },
@@ -97,7 +133,9 @@ export function useRegistryOpen({ pool, descriptor, ranges, apr }: RegistryOpenI
   const blocked = quoted?.blockedReason ?? null;
   // Shared "too small for this range" rule (same as Add): the quote says the amount would round to 0 in some step.
   const tooSmall = blocked ? null : depositTooSmallMessage(quoted?.depositMinimum, token);
-  const ready = Boolean(connected && request && quoted && !blocked && !tooSmall && !sol.solUnknown && !sol.solShort && !tx.locked && tx.status !== "success");
+  const ready = evmChain
+    ? Boolean(connected && request && quoted && !blocked && !tooSmall && !evmBusy)
+    : Boolean(connected && request && quoted && !blocked && !tooSmall && !sol.solUnknown && !sol.solShort && !tx.locked && tx.status !== "success");
   const steps = quoted?.steps ?? descriptor.meta.openSteps.max;
   const walletNoteEn = tx.status === "wallet" && prepared ? tokenAccountRentLine(prepared.createsTokenAccounts, (mint) => tokens.find((item) => item.id === mint)?.symbol ?? "token") : null;
   const walletNote = walletNoteEn ? copy.modal.rent(walletNoteEn) : null;
@@ -106,7 +144,7 @@ export function useRegistryOpen({ pool, descriptor, ranges, apr }: RegistryOpenI
   return {
     copy, connected, connect, tx, balances, payload, token, tokens, solRefused, presets, preset, pickerSelected, unavailable, aprState,
     amount, problem, canCenterOnParity, centerOnParity, setCenterOnParity, sameAsset, current, quoted, rent, sol,
-    blocked, tooSmall, ready, steps, walletNote, stepText, submit,
+    blocked, tooSmall, ready, steps, walletNote, stepText, evmError, submit,
     assets: assetOptions(tokens, haveOf),
     rangesError: rangesErrorText(ranges),
     selectToken: (id: string) => { setTokenId(id); setAmount(""); },

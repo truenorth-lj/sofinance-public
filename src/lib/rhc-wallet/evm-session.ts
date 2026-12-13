@@ -6,7 +6,7 @@ import { safeLocalStorage } from "@/lib/safe-storage";
 /**
  * App-wide EVM wallet session (the nav "EVM wallet" button, the Robinhood Chain open dialog and My positions). Fully
  * independent of the Solana wallet adapter: nothing here reads or writes Solana state.
- * - `connect()`: discovery (MetaMask first) → `eth_requestAccounts` → `ensureRobinhoodChain`. Concurrent calls share one prompt.
+ * - `connect(chainId?)`: discovery (MetaMask first) → `eth_requestAccounts`. Switches only when a chain is passed. Concurrent calls share one prompt.
  * - `restore()`: the account the wallet already shares with this site (`eth_accounts`, never a prompt or a chain switch),
  *   skipped after the user pressed Disconnect here.
  * - `disconnect()`: clears only SoFinance's own state (and remembers the choice); the wallet's site permission is untouched.
@@ -83,7 +83,7 @@ export function createEvmSession({ discover = () => discoverEvmWallets(), storag
     return wallet;
   };
 
-  const connect = (): Promise<EvmWallet> => {
+  const connect = (chainId?: 4663 | 8453): Promise<EvmWallet> => {
     if (pending) return pending;
     const ticket = ++generation;
     const previous = state;
@@ -94,11 +94,11 @@ export function createEvmSession({ discover = () => discoverEvmWallets(), storag
         const [first] = await discover();
         if (!first) throw new WalletRequestError("no-account", "No EVM wallet found. Install MetaMask to continue.");
         const address = await connectEvmWallet(first.provider);
-        await ensureEvmChain(first.provider, RHC_CHAIN_ID);
-        const chainId = await currentChainId(first.provider);
+        if (chainId !== undefined) await ensureEvmChain(first.provider, chainId);
+        const landed = await currentChainId(first.provider);
         if (ticket !== generation) throw new WalletRequestError("unknown", "Wallet connection was cancelled");
         write({ rdns: first.info.rdns });
-        return adopt(first, address, chainId);
+        return adopt(first, address, landed);
       } catch (error) {
         if (ticket === generation) {
           const message = error instanceof Error ? error.message : "Wallet connection failed";

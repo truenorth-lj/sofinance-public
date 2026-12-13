@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
+vi.mock("./base-clmm/apr-refresh", () => ({
+  refreshBasePoolApr: async () => ({ outcome: "fresh", issue: null }),
+  publishedFromDays: () => ({ dayFeeApr: null, weekFeeApr: null, monthFeeApr: null }),
+}));
 const loadProfile = vi.hoisted(() => vi.fn());
 vi.mock("./pool-range-apr", async (load) => {
   const actual = await load<typeof import("./pool-range-apr")>();

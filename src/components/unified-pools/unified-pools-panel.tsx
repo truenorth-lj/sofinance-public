@@ -11,7 +11,6 @@ import type { UnifiedPoolFlags } from "./use-pool-sources";
 import type { OpenRhcRequest } from "./panel/unified-pools-panel-model";
 import { PoolsFilterBar } from "./panel/pools-filter-bar";
 import { PoolsListStatus } from "./panel/pools-list-status";
-import { BaseOpenDialog } from "./base-open-dialog";
 import { RegistryOpenDialog } from "./panel/registry-open-dialog";
 import { useUnifiedPoolsPanel } from "./panel/use-unified-pools-panel";
 
@@ -40,7 +39,7 @@ export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLin
 }) {
   const {
     loaded, loading, view, setView, filters, setFilter, showAll, setShowAll, sort, setSort, onSort, openPair, setOpenPair,
-    pools, rwaListKeys, apr, selected, actionFor, registryOpen, setRegistryOpen, baseOpen, setBaseOpen, calcPool, setCalcPool, closeCalc,
+    pools, rwaListKeys, apr, selected, actionFor, registryOpen, setRegistryOpen, calcPool, setCalcPool, closeCalc,
     refresh, chains, protocols, errorList, copy, t,
   } = useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkCalc, initialQuery, snapshotApr });
 
@@ -63,6 +62,5 @@ export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLin
     {calcPool && <ShareCalcDialog key={calcPool.key} pool={calcPool} open={actionFor(calcPool)} onClose={closeCalc} />}
     {openPair && <OpenPositionModal pair={openPair} onClose={() => setOpenPair(null)} />}
     {registryOpen && <RegistryOpenDialog key={registryOpen.key} pool={registryOpen} rwaList={rwaListKeys.has(registryOpen.key)} onClose={() => setRegistryOpen(null)} />}
-    {baseOpen && <BaseOpenDialog key={baseOpen.key} pool={baseOpen} onClose={() => setBaseOpen(null)} />}
   </section>;
 }

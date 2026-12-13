@@ -1,7 +1,8 @@
 import { getAddress } from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { UNISWAP_V3_POSITION_MANAGER, PERMIT2, basePoolById } from "@sofinance/engine/protocols/base-cl";
+import { UNISWAP_V3_POSITION_MANAGER, basePoolById } from "@sofinance/engine/protocols/base-cl";
 import type { OpenRequest } from "../adapter";
+import { setBasePoolStateReader } from "@/lib/base-clmm/pool-state";
 import { describeDexContract } from "../__contract__/dex-contract";
 import { uniswapV3BaseModule } from "./module";
 
@@ -9,7 +10,7 @@ const fixture = vi.hoisted(() => {
   const owner = "0x2222222222222222222222222222222222222222";
   const holding = {
     tokenId: "7", owner, poolId: "0xd56da2b74ba826f19015e6b7dd9dae1903e85da1",
-    tickLower: 14, tickUpper: 20, liquidity: "1000", owed0: "10", owed1: "10",
+    tickLower: 4, tickUpper: 12, liquidity: "1000", owed0: "10", owed1: "10",
   };
   return {
     owner, holding,
@@ -24,23 +25,27 @@ vi.mock("./holdings.server", () => ({
   readHolding: async (tokenId: string) => tokenId === fixture.holding.tokenId ? fixture.holding : null,
 }));
 
+beforeEach(() => {
+  setBasePoolStateReader(async (item) => ({ tick: item.tickCurrent, sqrtPriceX96: item.sqrtPriceX96 }));
+});
+
 const pool = basePoolById("0xd56da2b74ba826f19015e6b7dd9dae1903e85da1")!;
 const request: OpenRequest = {
   poolId: pool.poolId, owner: fixture.owner, slippageBps: 50,
   input: { token: pool.token1.address, amountRaw: "1000000" },
-  range: { kind: "units", lower: 14, upper: 20 },
+  range: { kind: "units", lower: 4, upper: 12 },
 };
 
 describeDexContract(uniswapV3BaseModule, {
   owner: fixture.owner,
   expectedPositionKeys: ["uniswap-v3-base:7"],
-  open: { request, expectedSteps: 3, expectedFeeBaseRaw: "0" },
+  open: { request, expectedSteps: 2, expectedFeeBaseRaw: "0" },
   positionKey: "uniswap-v3-base:7",
   stranger: fixture.stranger,
   addInput: { token: pool.token1.address, amountRaw: "1000000" },
   feeWallet: fixture.feeWallet,
-  evmApproveSpender: PERMIT2,
-  evmAllowedTargets: [PERMIT2, UNISWAP_V3_POSITION_MANAGER, pool.token1.address],
+  evmApproveSpender: UNISWAP_V3_POSITION_MANAGER,
+  evmAllowedTargets: [UNISWAP_V3_POSITION_MANAGER, pool.token0.address, pool.token1.address],
   blockedOpens: [
     { ...request, input: { token: getAddress("0x4444444444444444444444444444444444444444"), amountRaw: "1000000" } },
     { ...request, poolId: "0x" + "ab".repeat(20) },

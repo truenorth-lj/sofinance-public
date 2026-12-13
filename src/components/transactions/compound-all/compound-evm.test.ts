@@ -1,0 +1,51 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CompoundAllRow } from "@/lib/compound-all/state";
+import type { PositionKey } from "@/lib/unified-positions/model";
+
+const sendEvmCalls = vi.hoisted(() => vi.fn(async () => ["0xhash"]));
+vi.mock("@/lib/base-clmm/evm-steps-client", () => ({ sendEvmCalls }));
+vi.mock("@/lib/engine-host", () => ({}));
+
+import { compoundEvmPosition } from "./compound-all-executors";
+
+function row(key: string, dex: CompoundAllRow["dex"]): CompoundAllRow {
+  return {
+    key: key as PositionKey, dex, flow: "evm-registry", positionId: key, partToWallet: false, selected: true, status: "queued", attempts: 0,
+  };
+}
+
+const evm = {
+  provider: { request: vi.fn() },
+  from: "0x2222222222222222222222222222222222222222" as const,
+  switchTo: vi.fn(async () => undefined),
+};
+const context = { isCurrent: () => true, onStage: () => undefined };
+
+beforeEach(() => { sendEvmCalls.mockClear(); evm.switchTo.mockClear(); });
+
+describe("compoundEvmPosition", () => {
+  it("signs every compound step and switches to the call's chain", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ done: false, prepared: { kind: "evm-tx", to: "0x827922686190790b37229fd06084350E74485b72", data: "0x01", value: "0", chainId: 8453 } }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ done: true, prepared: { kind: "evm-tx", to: "0x827922686190790b37229fd06084350E74485b72", data: "0x02", value: "0", chainId: 8453 } }) });
+    vi.stubGlobal("fetch", fetchMock);
+    const outcome = await compoundEvmPosition(row("aerodrome-slipstream:7", "aerodrome-slipstream"), context, evm);
+    expect(outcome).toEqual({ status: "done", signature: "0xhash" });
+    expect(sendEvmCalls).toHaveBeenCalledTimes(2);
+    expect(evm.switchTo).toHaveBeenCalledWith(8453);
+    const bodies = fetchMock.mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit).body)) as { step: number; priorSignatures: string[] });
+    expect(bodies.map((body) => body.step)).toEqual([1, 2]);
+    expect(bodies[1]?.priorSignatures).toEqual(["0xhash"]);
+  });
+
+  it("compounds each selected position on its own", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true, json: async () => ({ done: true, prepared: { kind: "evm-tx", to: "0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1", data: "0x03", value: "0", chainId: 8453 } }),
+    })));
+    const first = await compoundEvmPosition(row("uniswap-v3-base:1", "uniswap-v3-base"), context, evm);
+    const second = await compoundEvmPosition(row("uniswap-v3-base:2", "uniswap-v3-base"), context, evm);
+    expect(first.status).toBe("done");
+    expect(second.status).toBe("done");
+    expect(sendEvmCalls).toHaveBeenCalledTimes(2);
+  });
+});

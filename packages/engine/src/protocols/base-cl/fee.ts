@@ -24,8 +24,9 @@ export function swappedLegRaw(input: {
   const side = sideOf(asPoolToken, input.pool);
   if (side === null) return amount;
   const { tickLower, tickUpper, pool } = input;
-  const onlyToken0 = tickUpper <= pool.tickCurrent;
-  const onlyToken1 = tickLower >= pool.tickCurrent;
+  // Price below the range: the position is entirely token0. Price above it: entirely token1.
+  const onlyToken0 = pool.tickCurrent < tickLower;
+  const onlyToken1 = pool.tickCurrent >= tickUpper;
   if (onlyToken0 && side === 0) return 0n;
   if (onlyToken1 && side === 1) return 0n;
   if (onlyToken0 || onlyToken1) return amount;

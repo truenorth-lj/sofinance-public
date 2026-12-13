@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
+vi.mock("./base-clmm/apr-refresh", () => ({
+  refreshBasePoolApr: async () => ({ outcome: "fresh", issue: null }),
+  publishedFromDays: () => ({ dayFeeApr: null, weekFeeApr: null, monthFeeApr: null }),
+}));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: () => ({}) }));
 vi.mock("./protocol-flags", async (load) => ({ ...await load<typeof import("./protocol-flags")>(), isRhcApr7dEnabled: () => false }));
 const fake = vi.hoisted(() => ({ loadProfile: vi.fn(), readLiquidity: vi.fn(), active: 0, peak: 0, tvlThrows: null as Error | null }));

@@ -224,8 +224,11 @@ async function sendEvmPosition<Op extends DexStepOp>(
 ) {
   setState({ status: "preparing", signature: null, error: null });
   try {
-    const wallet = evm?.wallet ?? await evm?.connect();
-    if (!wallet || !evm) throw new Error("Connect an EVM wallet on Base to use this position.");
+    if (!evm) throw new Error("Connect an EVM wallet on Base to use this position.");
+    const chainId = fields.descriptor.meta.evmChainId;
+    const wallet = evm.wallet ?? await evm.connect(chainId);
+    if (chainId && evm.chainId !== chainId) await evm.switchTo(chainId);
+    if (!wallet) throw new Error("Connect an EVM wallet on Base to use this position.");
     const signatures: string[] = [];
     for (let step = 1; step <= 8; step += 1) {
       setState({ status: step === 1 ? "preparing" : "wallet", signature: null, error: null });
@@ -319,7 +322,7 @@ function RegistryAddPanel({ position, descriptor, assets, metadata, symbolOf, on
   const evm = useOptionalEvmWalletConnection();
   const evmSigner = descriptor.capabilities.signer === "evm-wallet";
   const owner = evmSigner ? evm?.wallet?.address ?? null : solana.address || null;
-  const connect = evmSigner ? () => { void evm?.connect(); } : solana.connect;
+  const connect = evmSigner ? () => { void evm?.connect(descriptor.meta.evmChainId); } : solana.connect;
   const op = usePositionTx("add", position, onConfirmed);
   const { tx, send, connected, locked } = op;
   useTxActivity(position.key, "add", tx);
