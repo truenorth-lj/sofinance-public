@@ -1,7 +1,6 @@
 import type { Locale } from "@/i18n/config";
 import type { SnapshotSourceTime } from "@/lib/snapshot-updated";
 import { utcMinuteLabel } from "@/lib/snapshot-updated";
-import { aprWindowAvgLabel } from "@/lib/lp-plan-best-apr";
 import { DOCS_ROUTES, GUIDE_ROUTES } from "@/lib/public-urls";
 
 /**
@@ -27,19 +26,6 @@ export type HomepageCopy = {
     seePools: string;
     howItWorks: string;
     trust: readonly HomepageTrustItem[];
-  };
-  estimator: {
-    title: string;
-    risk: string;
-    unavailable: string;
-    pool: string;
-    amountIn: (unit: string) => string;
-    enterAmount: (symbol: string) => string;
-    perDay: string;
-    perWeek: string;
-    loading: string;
-    windowAvg: (window: { windowDays: number; sampleDays: number; coversAllData?: boolean }) => string;
-    feeAprLabel: (window: string) => string;
   };
   topPools: {
     title: string;
@@ -96,19 +82,6 @@ const EN: HomepageCopy = {
       { id: "chains", text: "Solana + Robinhood Chain", href: DOCS_ROUTES.home },
     ],
   },
-  estimator: {
-    title: "Estimated fees collected",
-    risk: "Assumes price stays in range. Not a prediction. Fees not guaranteed.",
-    unavailable: "Estimate unavailable right now",
-    pool: "Pool",
-    amountIn: (unit) => `Amount in ${unit}`,
-    enterAmount: (symbol) => `Enter an amount in ${symbol} to see the estimate.`,
-    perDay: "Per day",
-    perWeek: "Per week",
-    loading: "Reading this pool's past fees…",
-    windowAvg: (window) => aprWindowAvgLabel(window),
-    feeAprLabel: (window) => `Est. fee APR · ${window}`,
-  },
   topPools: {
     title: "Top pools",
     subtitle: "Pools over $5k TVL, ranked by 7d estimated APR.",
@@ -161,24 +134,6 @@ const ZH_HANS: HomepageCopy = {
       { id: "custody", text: "自托管：我们从不持有你的密钥", href: DOCS_ROUTES.security },
       { id: "chains", text: "Solana + Robinhood Chain", href: DOCS_ROUTES.home },
     ],
-  },
-  estimator: {
-    title: "估算可收取的手续费",
-    risk: "假设价格留在区间内。不是预测。手续费不保证。",
-    unavailable: "暂时无法估算",
-    pool: "流动性池",
-    amountIn: (unit) => `金额（${unit}）`,
-    enterAmount: (symbol) => `输入以 ${symbol} 计的金额以查看估算。`,
-    perDay: "每日",
-    perWeek: "每周",
-    loading: "正在读取该池的历史手续费…",
-    windowAvg: (window) => {
-      const days = window.sampleDays >= window.windowDays ? window.windowDays : window.sampleDays;
-      const base = `${days} 日平均`;
-      if (window.sampleDays >= window.windowDays) return base;
-      return window.coversAllData === false ? `${base}（已跳过缺日）` : `${base}（迄今全部数据）`;
-    },
-    feeAprLabel: (window) => `估算手续费 APR · ${window}`,
   },
   topPools: {
     title: "热门流动性池",

@@ -4,7 +4,7 @@ import { isThinPlanSample } from "@/lib/lp-plan-yield";
 
 /**
  * A 200 with no complete day to project from (no 7 / 30 / 90-day average, or fewer days than the calculator needs, the
- * same `selectBestPlanApr` / `isThinPlanSample` checks the dialog and the homepage estimator run): kept only five
+ * same `selectBestPlanApr` / `isThinPlanSample` checks the Calculate dialog uses): kept only five
  * minutes at the CDN, so a young pool's numbers appear soon after it has one complete day.
  */
 export function tooLittleData(result: { points: DailyAprPoint[]; fetchedAt: string }): boolean {

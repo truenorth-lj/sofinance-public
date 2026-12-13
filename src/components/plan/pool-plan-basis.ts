@@ -17,8 +17,8 @@ type PlanBasisPool = {
 };
 
 /**
- * Everything the projection of one pool rests on, shared by the Calculate dialog and the homepage estimator (SP-2) so
- * both read the same numbers: the asset it is counted in, the DEX's plan terms, the exit (keep the pool tokens), the TVL
+ * Everything the projection of one pool rests on for the Calculate dialog (SP-2): the asset it is counted in, the DEX's
+ * plan terms, the exit (keep the pool tokens), the TVL
  * the pool's fees are split by, and the best 7 / 30 / 90-day average from `usePoolYield` (`selectBestPlanApr`). No complete
  * day of data (`planDataNotice` "hide") leaves `best` null, so no numbers are shown.
  */
@@ -49,7 +49,7 @@ export type PoolPlanBasis = ReturnType<typeof poolPlanBasis>;
 export type PlanWindow = { aprPct: string; sampleDays: number; windowDays: number; coversAllData?: boolean; poolFeesPerDayUsd?: string; feesNetOfProtocol?: boolean };
 
 /**
- * The one projection both surfaces run: `projectPoolPlanInAsset` on the basis's terms, exit and TVL split, with simple
+ * The Calculate dialog's projection: `projectPoolPlanInAsset` on the basis's terms, exit and TVL split, with simple
  * (non-compounded) growth, the cards' basis: the deposit earns the same after-cut, fee-capped amount every day.
  */
 export function projectOnBasis(basis: PoolPlanBasis, amount: string, window: PlanWindow, days: number) {
@@ -60,7 +60,7 @@ export function projectOnBasis(basis: PoolPlanBasis, amount: string, window: Pla
 }
 
 /**
- * "Est. fee APR · 7-day avg": the label beside the projected APR, in the dialog and the homepage estimator. The number
+ * "Est. fee APR · 7-day avg": the label beside the projected APR in the Calculate dialog. The number
  * beside it is `cappedAprPct` (after the DEX's cut, held to the pool's fees, not compounded).
  */
 export const planAprLabel = (window: { windowDays: number; sampleDays: number; coversAllData?: boolean }) => `Est. fee APR · ${aprWindowAvgLabel(window)}`;

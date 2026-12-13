@@ -16,7 +16,7 @@ function allStrings(value: unknown, into: string[] = []): string[] {
 }
 
 describe("homepageCopy", () => {
-  it("keeps English hero, estimator, top-pools and stock strings bit-identical to the previous constants", () => {
+  it("keeps English hero, top-pools and stock strings bit-identical to the previous constants", () => {
     const en = homepageCopy("en");
     expect(en.hero.h1).toBe("Hold the stock. Collect the fees.");
     expect(en.hero.h1Lead + en.hero.h1Emphasis).toBe(en.hero.h1);
@@ -30,8 +30,7 @@ describe("homepageCopy", () => {
       "Zero performance fee",
       "Solana + Robinhood Chain",
     ]);
-    expect(en.estimator.title).toBe("Estimated fees collected");
-    expect(en.estimator.risk).toBe("Assumes price stays in range. Not a prediction. Fees not guaranteed.");
+    expect(en).not.toHaveProperty("estimator");
     expect(en.topPools.title).toBe("Top pools");
     expect(en.topPools.subtitle).toBe("Pools over $5k TVL, ranked by 7d estimated APR.");
     expect(en.topPools.seeAll(2)).toBe("See all 2 pools →");
@@ -55,10 +54,6 @@ describe("homepageCopy", () => {
     }
     const zh = homepageCopy("zh-hans");
     const texts = allStrings(zh);
-    texts.push(zh.estimator.windowAvg({ windowDays: 7, sampleDays: 7 }));
-    texts.push(zh.estimator.windowAvg({ windowDays: 30, sampleDays: 13, coversAllData: true }));
-    texts.push(zh.estimator.windowAvg({ windowDays: 30, sampleDays: 29, coversAllData: false }));
-    texts.push(zh.estimator.feeAprLabel("7 日平均"));
     texts.push(zh.topPools.seeAll(4));
     texts.push(zh.stocks.noticeSnapshot("2026-10-30 11:00 UTC"));
     texts.push(zh.stocks.buySr("Tesla"));

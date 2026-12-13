@@ -139,8 +139,8 @@ type PlanYieldInput = {
    */
   feeCap?: PlanFeeCap;
   /**
-   * "compound" (default, the Plan page): fees are added to the position every day. "simple" (the Calculate dialog and
-   * the homepage estimator): the deposit earns the same fees every day and nothing compounds, like the cards' APR.
+   * "compound" (default, the Plan page): fees are added to the position every day. "simple" (the Calculate dialog):
+   * the deposit earns the same fees every day and nothing compounds, like the cards' APR.
    */
   growth?: "compound" | "simple";
 };

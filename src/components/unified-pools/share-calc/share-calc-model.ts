@@ -18,8 +18,7 @@ export type ShareCalcPool = {
 
 /**
  * The dialog's projection at `days`: the best 7 / 30 / 90-day average (and the low one) on the pool's basis, plus the
- * difference vs HODL at every horizon of the range switch. Null without numbers to show (`best` null). Exported so the
- * homepage estimator's daily number can be checked against the dialog's own one-day run.
+ * difference vs HODL at every horizon of the range switch. Null without numbers to show (`best` null).
  */
 export function shareCalcProjection(basis: PoolPlanBasis, amount: string, days: number) {
   const best = basis.best;

@@ -25,8 +25,8 @@ const METEORA_POOL = "5pw5tNUaZJpUCnYjZ1V3gd7XkLbrb4zA9pir4LFph2mj";
 const RAYDIUM_POOL = "DUzBLHZ5RZdftPuWVijsvjupndogRM1adGJpsR7YTJro";
 
 /**
- * A 30-day daily fee APR series for any pool (`/api/pool-daily-apr`), so the homepage fee estimator (it reads the
- * selected pool's series) and the Calculate dialog have numbers. Synthetic and fixed in shape; complete UTC days only.
+ * A 30-day daily fee APR series for any pool (`/api/pool-daily-apr`), so the Calculate dialog has numbers.
+ * Synthetic and fixed in shape; complete UTC days only.
  */
 function dailyAprSeries(poolId: string | null) {
   const day = 86_400;

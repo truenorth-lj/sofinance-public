@@ -388,6 +388,8 @@ describe("homepage pools: single top-5 block", () => {
       ["Solana + Robinhood Chain", "/docs"],
     ]);
     expect(container.querySelector("[data-testid=hero-trust]")!.textContent).toMatch(/·/);
+    expect(container.querySelector("[data-testid=homepage-fee-estimator]")).toBeNull();
+    expect(container.textContent).not.toContain("Estimated fees collected");
     expect(container.querySelector("#hero-search")).toBeNull();
     expect(container.querySelector("[role=search]")).toBeNull();
     expect(container.querySelector("[data-testid=hero-search-matches]")).toBeNull();

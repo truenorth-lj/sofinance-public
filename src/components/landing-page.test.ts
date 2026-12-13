@@ -32,7 +32,6 @@ describe("landing page copy and routes", () => {
     "src/components/homepage-market.tsx",
     "src/lib/homepage-copy.ts",
     "src/components/homepage-pools-table.tsx",
-    "src/components/homepage-fee-estimator.tsx",
     "src/components/unified-pools/pool-results.tsx",
     "src/components/stocks/stock-cards.tsx",
     "src/lib/homepage-pools.ts",
@@ -194,7 +193,6 @@ describe("landing page copy and routes", () => {
       "src/components/unified-pools/pool-card.tsx",
       "src/components/public-pool-page.tsx",
       "src/lib/unified-pools/calculate-label.ts",
-      "src/components/homepage-fee-estimator.tsx",
     ];
     // `apyPct` and other camelCase identifiers are code, not copy.
     for (const file of files) {
@@ -205,27 +203,24 @@ describe("landing page copy and routes", () => {
     }
   });
 
-  it("puts the no-wallet fee estimator above the two hero buttons, with its mandated copy (SP-2)", () => {
-    const estimator = readFileSync(resolve("src/components/homepage-fee-estimator.tsx"), "utf8");
-    const order = ["<h1", "<HomepageFeeEstimator", 'data-testid="hero-see-pools"', 'data-testid="hero-how-it-works"', "<HomepageTopPools"].map((tag) => market.indexOf(tag));
+  it("keeps the hero as headline, subtitle, the two buttons, and the trust line, with no fee estimator card", () => {
+    const order = ["<h1", 'data-testid="hero-see-pools"', 'data-testid="hero-how-it-works"', 'data-testid="hero-trust"', "<HomepageTopPools"].map((tag) => market.indexOf(tag));
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(homeCopy).toContain('"Estimated fees collected"');
-    expect(homeCopy).toContain('"Assumes price stays in range. Not a prediction. Fees not guaranteed."');
-    expect(homeCopy).toContain('"Estimate unavailable right now"');
-    // No wallet; its one request is the dialog's own `usePoolYield`, for the selected pool only.
-    expect(estimator).not.toMatch(/useWallet|fetch\(|useSWR|\/api\//);
-    expect(estimator).toContain("usePoolYield(readKey, { delayMs: ESTIMATOR_SWITCH_DEBOUNCE_MS })");
-    expect(estimator).not.toMatch(/\bAPY\b/);
+    expect(market).not.toContain("HomepageFeeEstimator");
+    expect(market).not.toContain("homepage-fee-estimator");
+    expect(existsSync(resolve("src/components/homepage-fee-estimator.tsx"))).toBe(false);
+    expect(homeCopy).not.toContain("Estimated fees collected");
+    expect(homeCopy).not.toContain("估算可收取的手续费");
+    expect(homeCopy).not.toContain("Reading this pool's past fees");
+    expect(homeCopy).not.toContain("estimator:");
   });
 
   it("mentions APR nowhere in the page's own copy (only the pools card and table keep the one 7-day estimate)", () => {
-    // The fee estimator (SP-2) is included: its only APR wording is the dialog's shared label (`planAprLabel`).
-    const files = ["src/components/landing-page.tsx", "src/components/homepage-market.tsx", "src/components/homepage-fee-estimator.tsx"];
+    const files = ["src/components/landing-page.tsx", "src/components/homepage-market.tsx"];
     for (const file of files) {
       expect(copyOf(file).replace(/\b\w*Apr\w*\b|\b[A-Z_]*APR[A-Z_0-9]*\b/g, ""), file).not.toMatch(/APR|APY/);
     }
-    expect(copyOf("src/components/homepage-fee-estimator.tsx")).toContain("copy.estimator.feeAprLabel(copy.estimator.windowAvg(best))");
     expect(copyOf("src/components/plan/pool-plan-basis.ts")).toContain("`Est. fee APR · ${aprWindowAvgLabel(window)}`");
     expect(copyOf("src/components/unified-pools/share-calc/share-calc-assumptions.tsx")).toContain("label={copy.aprLabel(best)}");
     expect(copyOf("src/lib/calc-copy.ts")).toContain("aprLabel: planAprLabel,");
