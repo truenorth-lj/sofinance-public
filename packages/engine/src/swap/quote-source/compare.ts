@@ -9,8 +9,9 @@ import type { SwapQuoteRequest } from "./types";
 /**
  * Shadow comparison for a Jupiter quote that is already in flight. With `SWAP_QUOTE_SOURCE=jupiter`
  * (default) it does nothing and makes no request. Otherwise it asks Bitget in parallel and logs the
- * selection (with the reasons Bitget may not execute); the caller keeps using its Jupiter route, so prices shown
- * and executed never change and no latency is added. Never rejects.
+ * selection. The quote shown to the user stays Jupiter's, which is the minimum Buy confirms. A selected,
+ * executable Bitget route is built later by `buildAndSimulateSpotSwap` and falls back to Jupiter on any
+ * Bitget error. Never rejects, and adds no latency to this quote.
  */
 export function compareSwapQuoteInBackground(input: {
   request: Omit<SwapQuoteRequest, "signal">;

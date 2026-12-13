@@ -120,8 +120,8 @@ describe("formatSwapQuoteSelection", () => {
   it("adds why Bitget did not execute when it quoted", () => {
     const selection = { source: "best" as const, selected: quote("bitget", 10_010n), execution: quote("jupiter", 10_000n),
       jupiter: quote("jupiter", 10_000n), bitget: quote("bitget", 10_010n), bitgetFailure: null, bitgetVsJupiterBps: 10 };
-    expect(JSON.parse(formatSwapQuoteSelection(selection, "x", ["fee_collection_unsupported", "router_not_allowlisted"])))
-      .toMatchObject({ executed: "jupiter", bitgetExecutionBlockers: ["fee_collection_unsupported", "router_not_allowlisted"] });
-    expect(JSON.parse(formatSwapQuoteSelection({ ...selection, bitget: null }, "x", ["fee_collection_unsupported"]))).not.toHaveProperty("bitgetExecutionBlockers");
+    expect(JSON.parse(formatSwapQuoteSelection(selection, "x", ["partner_fee_not_applied", "router_not_allowlisted"])))
+      .toMatchObject({ executed: "jupiter", bitgetExecutionBlockers: ["partner_fee_not_applied", "router_not_allowlisted"] });
+    expect(JSON.parse(formatSwapQuoteSelection({ ...selection, bitget: null }, "x", ["partner_fee_not_applied"]))).not.toHaveProperty("bitgetExecutionBlockers");
   });
 });

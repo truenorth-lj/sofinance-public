@@ -14,7 +14,7 @@ export type BitgetOrder = {
   expiresAt: number;
   instructions: ApiInstruction[];
   lookupTables: string[];
-  /** Bitget's own fee kept from the swap (`swapFee.feeRate`, about 3 bps same-chain), independent of our `feeRate=0`. */
+  /** Bitget's own fee kept from the swap (`swapFee.feeRate`, about 3 bps same-chain), separate from our partner `feeRate`. */
   providerFee: { bps: number; mint: string } | null;
   /** Raw `priceImpact`; Bitget does not document whether it is a fraction or a percent, so it is not used for limits. */
   priceImpact: string | null;
@@ -66,20 +66,43 @@ export function readBitgetOrder(payload: unknown, receivedAt: number): BitgetOrd
 
 export type BitgetOrderRequest = {
   wallet: string; inputMint: string; outputMint: string;
-  /** Input Bitget swaps (smallest unit), after SoFinance's fee. */
+  /** Full input the wallet spends (smallest unit), partner fee included. */
   inAmount: bigint;
   /** Market from Bitget's quote. */
   market: string;
   /** Minimum output to put on chain (smallest unit). */
   minOut: bigint;
+  /** SoFinance swap fee in bps. 10 becomes partner `feeRate` `"0.001"`. */
+  feeBps: number;
+  /** `SOFINANCE_FEE_WALLET` main address. Bitget credits the partner fee here, not to a token account. */
+  feeWallet: string;
 };
 
-/** Order body: the wallet sends and receives, Bitget's partner fee stays 0, slippage is SoFinance's SLIPPAGE_BPS. */
+/**
+ * Partner `feeRate` string Bitget's instruction-mode API accepts: `bps / 10_000`, trailing zeros removed.
+ * The shared default swap fee (10 bps) is `"0.001"`. Bitget keeps none of this fee.
+ */
+export function bitgetPartnerFeeRate(bps: number): string {
+  if (!Number.isInteger(bps) || bps <= 0 || bps > 10_000) {
+    throw new BitgetQuoteError("invalid_response", "Bitget partner fee bps must be a positive integer up to 10000");
+  }
+  const fraction = (bps % 10_000).toString().padStart(4, "0").replace(/0+$/, "");
+  const whole = Math.floor(bps / 10_000);
+  return fraction.length ? `${whole}.${fraction}` : String(whole);
+}
+
+/** Real-time partner fee fields. The recipient is the main fee wallet Bitget has whitelisted. */
+export function bitgetPartnerFeeFields(fee: { bps: number; wallet: string }): Pick<BitgetSwapBody, "feeRate" | "feeRecipientEnabled" | "feeRecipientAddress"> {
+  if (!fee.wallet) throw new BitgetQuoteError("invalid_response", "Bitget partner fee wallet is missing");
+  return { feeRate: bitgetPartnerFeeRate(fee.bps), feeRecipientEnabled: true, feeRecipientAddress: fee.wallet };
+}
+
+/** Order body: the wallet sends and receives, partner fee is our bps rate, slippage is SoFinance's SLIPPAGE_BPS. */
 export function bitgetSwapBody(request: BitgetOrderRequest): BitgetSwapBody {
   if (request.inAmount <= 0n || request.minOut <= 0n) throw new BitgetQuoteError("invalid_response", "Bitget order amounts must be positive");
   return {
     fromChain: BITGET_SOLANA_CHAIN, toChain: BITGET_SOLANA_CHAIN, fromContract: request.inputMint, toContract: request.outputMint,
-    fromAmount: request.inAmount.toString(), amountUnit: "wei", feeRate: 0,
+    fromAmount: request.inAmount.toString(), amountUnit: "wei", ...bitgetPartnerFeeFields({ bps: request.feeBps, wallet: request.feeWallet }),
     fromAddress: request.wallet, toAddress: request.wallet, market: request.market,
     slippage: SLIPPAGE_BPS / 100, toMinAmount: request.minOut.toString(), requestMod: "rich", solTxVersion: "v0",
   };
@@ -87,7 +110,8 @@ export function bitgetSwapBody(request: BitgetOrderRequest): BitgetSwapBody {
 
 /**
  * Asks Bitget for an unsigned order and validates it. Creates a Bitget order id (it expires on its own) but sends
- * nothing on chain. Callers must check `bitgetExecutionBlockers()` first so no order is created while Bitget cannot execute.
+ * nothing on chain. Callers must check `bitgetExecutionBlockers()` first so no order is created while the partner fee
+ * wallet is missing or the router cannot execute.
  */
 export async function fetchBitgetOrder(request: BitgetOrderRequest, options: BitgetRequestOptions): Promise<BitgetOrder> {
   const payload = await bitgetSwapOrderPayload(bitgetSwapBody(request), options);

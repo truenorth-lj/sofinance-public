@@ -14,17 +14,19 @@ export const BITGET_SOLANA_CHAIN = "sol";
 /** Our test key is limited to 1 request per second; requests closer than this are skipped, never queued. */
 export const BITGET_MIN_INTERVAL_MS = 1_100;
 
-let lastRequestAt = Number.NEGATIVE_INFINITY;
+/** Quote and order each have their own slot, so one Buy can quote and then create its order. A second call on the same lane inside the window is skipped. */
+const lastRequestAt: Record<"quote" | "order", number> = { quote: Number.NEGATIVE_INFINITY, order: Number.NEGATIVE_INFINITY };
 
 /** Test helper. */
 export function resetBitgetRateGate() {
-  lastRequestAt = Number.NEGATIVE_INFINITY;
+  lastRequestAt.quote = Number.NEGATIVE_INFINITY;
+  lastRequestAt.order = Number.NEGATIVE_INFINITY;
 }
 
-/** Claims the single request slot, or reports that one was used less than `BITGET_MIN_INTERVAL_MS` ago. */
-function claimSlot(now: number): boolean {
-  if (now - lastRequestAt < BITGET_MIN_INTERVAL_MS) return false;
-  lastRequestAt = now;
+/** Claims one lane's request slot, or reports that it was used less than `BITGET_MIN_INTERVAL_MS` ago. */
+function claimSlot(lane: "quote" | "order", now: number): boolean {
+  if (now - lastRequestAt[lane] < BITGET_MIN_INTERVAL_MS) return false;
+  lastRequestAt[lane] = now;
   return true;
 }
 
@@ -34,8 +36,15 @@ type BitgetPairBody = {
   /** Smallest-unit integer string (`amountUnit: "wei"`). */
   fromAmount: string;
   amountUnit: "wei";
-  /** Bitget partner (app) fee. Always 0: SoFinance never charges its fee through Bitget's partner fee. */
-  feeRate: 0;
+  /**
+   * Bitget partner (app) fee as a decimal fraction string. `"0.001"` is 10 bps.
+   * `"0"` means no partner fee (client tests and a missing fee wallet, which cannot execute).
+   */
+  feeRate: string;
+  /** Real-time fee sharing. Required together with `feeRecipientAddress` when `feeRate` is not `"0"`. */
+  feeRecipientEnabled?: true;
+  /** Whitelisted main fee wallet (not its token account). Bitget credits the partner fee here in the input token. */
+  feeRecipientAddress?: string;
 };
 
 export type BitgetQuoteBody = BitgetPairBody;
@@ -96,11 +105,11 @@ function readQuoteData(payload: unknown): BitgetQuoteData {
   };
 }
 
-/** One signed POST under the shared 1 request/second gate. Never retries: a miss falls back to Jupiter upstream. */
-async function bitgetPost(path: string, body: object, options: BitgetRequestOptions): Promise<unknown> {
+/** One signed POST under that lane's 1 request/second gate. Never retries: a miss falls back to Jupiter upstream. */
+async function bitgetPost(path: string, body: object, options: BitgetRequestOptions, lane: "quote" | "order"): Promise<unknown> {
   if (options.signal?.aborted) throw new BitgetQuoteError("aborted", "Bitget request aborted");
   const now = options.now ?? Date.now;
-  if (!claimSlot(now())) throw new BitgetQuoteError("rate_limited", "Bitget request skipped: 1 request per second limit");
+  if (!claimSlot(lane, now())) throw new BitgetQuoteError("rate_limited", "Bitget request skipped: 1 request per second limit");
   const raw = JSON.stringify(body);
   const timestamp = String(now());
   const headers = {
@@ -125,10 +134,10 @@ async function bitgetPost(path: string, body: object, options: BitgetRequestOpti
 
 /** One signed, read-only Instruction Mode quote. */
 export async function bitgetQuote(body: BitgetQuoteBody, options: BitgetRequestOptions): Promise<BitgetQuoteData> {
-  return readQuoteData(await bitgetPost(BITGET_QUOTE_PATH, body, options));
+  return readQuoteData(await bitgetPost(BITGET_QUOTE_PATH, body, options, "quote"));
 }
 
 /** One signed Instruction Mode order. Returns the raw payload; `readBitgetOrder` validates it. Sends nothing on chain. */
 export async function bitgetSwapOrderPayload(body: BitgetSwapBody, options: BitgetRequestOptions): Promise<unknown> {
-  return bitgetPost(BITGET_SWAP_PATH, body, options);
+  return bitgetPost(BITGET_SWAP_PATH, body, options, "order");
 }

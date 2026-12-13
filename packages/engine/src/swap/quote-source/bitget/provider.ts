@@ -1,17 +1,17 @@
-import { computeSwapFee } from "../../fee";
+import { readSwapFeeConfig } from "../../fee";
 import type { BitgetCredentials } from "../config";
 import type { SwapQuoteProvider, SwapQuoteRequest } from "../types";
 import { bitgetQuote, BITGET_SOLANA_CHAIN, type BitgetRequestOptions } from "./client";
 import { BitgetQuoteError } from "./errors";
 import { bitgetExecutionBlockers } from "./execution";
+import { bitgetPartnerFeeFields } from "./order";
 
 /**
- * Bitget Wallet adapter. `executable` is true only when no execution blocker stands; today fee collection always
- * blocks, so Bitget quotes are compared but never executed. Mints are passed as-is (SOL as the wSOL mint).
- * SoFinance's fee is not passed to Bitget: Bitget is asked to swap the input minus the same
- * `computeSwapFee` amount Jupiter's `platformFeeBps` takes, with Bitget's partner fee at 0, so both outputs
- * are net of the same SoFinance fee. Bitget's own platform fee (about 3 bps on same-chain swaps in our
- * 2026-12-09 retest) stays inside its `toAmount`.
+ * Bitget Wallet adapter. `executable` is true only when no execution blocker stands (fee wallet configured and the
+ * router allowlisted). Mints are passed as-is (SOL as the wSOL mint).
+ * SoFinance's fee is Bitget's partner `feeRate` on the full input (`"0.001"` at 10 bps), paid to the main fee wallet,
+ * so the quoted output is net of the same fee Jupiter takes with `platformFeeBps`. Bitget's own platform fee (about
+ * 3 bps on same-chain swaps) stays inside `toAmount`. A missing fee wallet fails closed and does not request a quote.
  */
 export function createBitgetQuoteProvider(
   credentials: BitgetCredentials | null,
@@ -21,15 +21,22 @@ export function createBitgetQuoteProvider(
     id: "bitget",
     async quote(request: SwapQuoteRequest) {
       if (!credentials) throw new BitgetQuoteError("not_configured", "BGW_API_KEY / BGW_API_SECRET not set");
-      const inAmount = request.amount - computeSwapFee(request.amount, request.feeBps);
-      if (inAmount <= 0n) throw new BitgetQuoteError("invalid_response", "Amount is too small to quote");
+      const fee = readSwapFeeConfig();
+      if (!fee.wallet || fee.bps <= 0 || fee.bps !== request.feeBps) {
+        throw new BitgetQuoteError("not_configured", "SOFINANCE_FEE_WALLET is not configured for the Bitget partner fee");
+      }
+      if (request.amount <= 0n) throw new BitgetQuoteError("invalid_response", "Amount is too small to quote");
       const data = await bitgetQuote({
         fromChain: BITGET_SOLANA_CHAIN, toChain: BITGET_SOLANA_CHAIN,
         fromContract: request.inputMint, toContract: request.outputMint,
-        fromAmount: inAmount.toString(), amountUnit: "wei", feeRate: 0,
+        fromAmount: request.amount.toString(), amountUnit: "wei",
+        ...bitgetPartnerFeeFields({ bps: fee.bps, wallet: fee.wallet.toBase58() }),
       }, { ...options, credentials, signal: request.signal });
       if (data.estimateRevert === true) throw new BitgetQuoteError("invalid_response", "Bitget estimates this swap would revert");
-      return { provider: "bitget", inAmount, outAmount: data.toAmount, executable: bitgetExecutionBlockers().length === 0, priceImpactPct: null, market: data.market };
+      return {
+        provider: "bitget", inAmount: request.amount, outAmount: data.toAmount,
+        executable: bitgetExecutionBlockers().length === 0, priceImpactPct: null, market: data.market,
+      };
     },
   };
 }

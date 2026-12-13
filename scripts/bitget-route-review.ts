@@ -14,9 +14,9 @@ import { Connection, Keypair, PublicKey, VersionedTransaction } from "@solana/we
 import bs58 from "bs58";
 import { configureEngine } from "@sofinance/engine/host";
 import { USDC_MINT } from "@sofinance/engine/ids";
-import { DEFAULT_SWAP_FEE_BPS, computeSwapFee, swapFeeRecipientAta } from "@sofinance/engine/swap/fee";
+import { DEFAULT_SWAP_FEE_BPS, computeSwapFee } from "@sofinance/engine/swap/fee";
 import { bitgetQuote, bitgetSwapOrderPayload, BITGET_SOLANA_CHAIN } from "@sofinance/engine/swap/quote-source/bitget/client";
-import { bitgetSwapBody, readBitgetOrder } from "@sofinance/engine/swap/quote-source/bitget/order";
+import { bitgetPartnerFeeFields, bitgetSwapBody, readBitgetOrder } from "@sofinance/engine/swap/quote-source/bitget/order";
 import { bitgetOrderRoute } from "@sofinance/engine/swap/quote-source/bitget/route";
 import { bitgetRouteBlockers } from "@sofinance/engine/swap/quote-source/bitget/execution";
 import { readSwapQuoteSourceConfig } from "@sofinance/engine/swap/quote-source/config";
@@ -24,8 +24,9 @@ import { readSwapQuoteSourceConfig } from "@sofinance/engine/swap/quote-source/c
 configureEngine({ env: () => process.env });
 
 const NVDAX = "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh";
-/** Placeholder fee wallet: only used to show that no Bitget account pays SoFinance's fee. */
-const FEE_WALLET = new PublicKey(process.env.SOFINANCE_FEE_WALLET?.trim() || Keypair.generate().publicKey);
+const feeWalletRaw = process.env.SOFINANCE_FEE_WALLET?.trim();
+if (!feeWalletRaw) throw new Error("SOFINANCE_FEE_WALLET is required (main address Bitget has whitelisted)");
+const FEE_WALLET = new PublicKey(feeWalletRaw);
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function main() {
@@ -33,20 +34,23 @@ async function main() {
   if (!credentials) throw new Error("BGW_API_KEY / BGW_API_SECRET not set");
   const wallet = new PublicKey(process.argv[2] ?? Keypair.generate().publicKey);
   const amount = BigInt(Math.round(Number(process.argv[3] ?? "100") * 1_000_000));
-  const inAmount = amount - computeSwapFee(amount, DEFAULT_SWAP_FEE_BPS);
+  const feeAmount = computeSwapFee(amount, DEFAULT_SWAP_FEE_BPS);
+  const partnerFee = bitgetPartnerFeeFields({ bps: DEFAULT_SWAP_FEE_BPS, wallet: FEE_WALLET.toBase58() });
   const options = { credentials, timeoutMs: 10_000 };
   const quote = await bitgetQuote({ fromChain: BITGET_SOLANA_CHAIN, toChain: BITGET_SOLANA_CHAIN, fromContract: USDC_MINT, toContract: NVDAX,
-    fromAmount: inAmount.toString(), amountUnit: "wei", feeRate: 0 }, options);
+    fromAmount: amount.toString(), amountUnit: "wei", ...partnerFee }, options);
   await sleep(1_500);
   const minOut = quote.toAmount * 9_900n / 10_000n;
   const receivedAt = Date.now();
-  const payload = await bitgetSwapOrderPayload(bitgetSwapBody({ wallet: wallet.toBase58(), inputMint: USDC_MINT, outputMint: NVDAX, inAmount,
-    market: quote.market ?? "bgwaggregator", minOut }), options);
+  const payload = await bitgetSwapOrderPayload(bitgetSwapBody({ wallet: wallet.toBase58(), inputMint: USDC_MINT, outputMint: NVDAX, inAmount: amount,
+    market: quote.market ?? "bgwaggregator", minOut, feeBps: DEFAULT_SWAP_FEE_BPS, feeWallet: FEE_WALLET.toBase58() }), options);
   const order = readBitgetOrder(payload, receivedAt);
   const inputAccount = getAssociatedTokenAddressSync(new PublicKey(USDC_MINT), wallet, true, TOKEN_PROGRAM_ID).toBase58();
   const outputAccount = getAssociatedTokenAddressSync(new PublicKey(NVDAX), wallet, true, TOKEN_2022_PROGRAM_ID).toBase58();
-  const route = bitgetOrderRoute(order, { wallet: wallet.toBase58(), inputMint: USDC_MINT, outputMint: NVDAX, inAmount, inputAccount, outputAccount, minOutAtLeast: minOut });
-  const feeAccount = swapFeeRecipientAta(FEE_WALLET, new PublicKey(USDC_MINT), TOKEN_PROGRAM_ID).toBase58();
+  const route = bitgetOrderRoute(order, {
+    wallet: wallet.toBase58(), inputMint: USDC_MINT, outputMint: NVDAX, inAmount: amount, inputAccount, outputAccount, minOutAtLeast: minOut,
+    partnerFee: { feeRate: partnerFee.feeRate, recipient: FEE_WALLET.toBase58(), bps: DEFAULT_SWAP_FEE_BPS, amount: feeAmount },
+  });
   const role = (key: string) => key === wallet.toBase58() ? "wallet" : key === inputAccount ? "wallet USDC" : key === outputAccount ? "wallet NVDAx" : "";
 
   console.log(`order ${order.id} market ${order.market} out ${order.outAmount} min ${order.minAmount} expires in ${Math.round((order.expiresAt - Date.now()) / 1000)} s`);
@@ -57,7 +61,7 @@ async function main() {
   for (const key of touched.values()) {
     console.log(`  ${key.isSigner ? "S" : " "}${key.isWritable ? "W" : " "} ${key.pubkey} ${role(key.pubkey)}`);
   }
-  console.log("execution blockers:", bitgetRouteBlockers(route, { feeAccount, feeBps: DEFAULT_SWAP_FEE_BPS, feeAmount: amount - inAmount }).join(", ") || "none");
+  console.log("execution blockers:", bitgetRouteBlockers(route, { recipient: FEE_WALLET.toBase58(), feeBps: DEFAULT_SWAP_FEE_BPS, feeAmount }).join(", ") || "none");
   if (!process.argv[2]) return;
 
   const data = (payload as { data: { calldata: string } }).data;

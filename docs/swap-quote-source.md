@@ -14,71 +14,68 @@ Default is Jupiter only; with the default nothing changes and no Bitget request 
 
 `BGW_PARTNER_CODE` is not needed for API calls (the portal says the partner code is optional and only used by the BD team).
 
-- `jupiter`: today's behaviour, Jupiter only.
-- `bitget`: Bitget's quote is the selected quote whenever it succeeds; any Bitget failure falls back to Jupiter.
-- `best`: both are quoted in parallel and the larger output is selected (ties keep Jupiter).
+- `jupiter`: today's behaviour, Jupiter only. The homepage Buy build does not call Bitget.
+- `bitget`: the homepage Buy build executes a Bitget order when it is executable; any Bitget failure falls back to Jupiter.
+- `best`: Jupiter is built and Bitget is quoted in parallel. Bitget is executed only when its quote output is strictly
+  larger; ties and any Bitget failure keep the Jupiter transaction.
 
-## What it does today: compared, not executed
+## What the homepage Buy does
 
-Bitget quotes are compared but not executed. Every quote shown to users and every route that is built and signed is
-still Jupiter's. With `bitget` or `best`, the homepage Buy quote (`quoteSpotSwap`, `/api/spot-swap-quote`) asks
-Bitget in the background, after the Jupiter request has started, and logs one line per quote:
+The quote shown to the user (`quoteSpotSwap`, `/api/spot-swap-quote`) stays Jupiter. That output is the minimum the
+Buy confirms. With `bitget` or `best`, the quote still asks Bitget in the background and logs one comparison line
+(`context: "spot-swap-quote"`). Execution happens later, only in `buildAndSimulateSpotSwap`:
 
 ```json
-{"swapQuoteSource":true,"context":"spot-swap-quote","source":"best","selected":"bitget","executed":"jupiter","inputAmount":"5000000000","jupiterOut":"…","bitgetOut":"…","bitgetVsJupiterBps":0.38,"bitgetMarket":"bgwaggregator","bitgetExecutionBlockers":["fee_collection_unsupported","router_not_allowlisted"]}
+{"swapQuoteSource":true,"context":"spot-swap-build","source":"bitget","executed":"bitget"}
 ```
 
-`selected` is the provider the setting would pick; `executed` is what SoFinance actually uses. A quote is executed only
-when it is `executable`; a Bitget quote is executable only when `bitgetExecutionBlockers()` is empty, which it is not
-today (see below), so `executed` stays `jupiter`. On failure the line carries `bitgetFailure`: `not_configured`,
-`rate_limited`, `timeout`, `aborted`, `http`, `api_error`, `invalid_response` or `network`. No latency is added to the
-user's quote and no key, secret, signature or wallet is logged. While a blocker stands, no Bitget order (`/pro/swap`)
-is ever requested by the app.
+`executed` is `jupiter` when Bitget is not selected, not executable, or the order/simulation fails (`bitgetFailure`:
+`not_configured`, `rate_limited`, `timeout`, `aborted`, `http`, `api_error`, `invalid_response`, `network`, or the
+build error code). No key, secret, signature or wallet is logged. Open, add-liquidity, compound, withdraw and the SOL
+swap step are unchanged and stay Jupiter-only.
 
 ## Fees
 
-SoFinance's fee is unchanged (10 bps on the swapped input, paid through Jupiter `platformFeeBps` by the swap
-instruction itself into the fee wallet's pre-created input-mint account). For a fair comparison the Bitget adapter
-quotes the input **minus the same `computeSwapFee` amount**, with Bitget's partner fee `feeRate=0`, so both outputs are
-net of the same SoFinance fee. Bitget still keeps its own fee inside its output: **3 bps of the input** on same-chain
-Solana swaps (`swapFee.feeRate = 0.0003` in every order we requested; in a 100 USDC simulation 0.02997 USDC went to
-Bitget's account `3G793TQ7…5zAr`, owner `8Xjuu3Me…KMsq`). A user routed through Bitget would pay 10 bps (SoFinance) +
-3 bps (Bitget) before price.
+Jupiter routes are unchanged: 10 bps (`DEFAULT_SWAP_FEE_BPS`) paid by Jupiter `platformFeeBps` into the fee wallet's
+pre-created input-mint account.
 
-## Execution: what is built, what blocks it
+Bitget routes use the partner fee Bitget confirmed on 2026-12-11 (Skye): `feeRate` `"0.001"` (10 bps / 10_000) with
+`feeRecipientEnabled: true` and `feeRecipientAddress` set to `SOFINANCE_FEE_WALLET` (the main address, not the ATA).
+Bitget sends that full 10 bps to the whitelisted wallet and takes 0% of it. The fee arrives in the input/native token.
+The quote and the order both send the **full** input (we do not also subtract `computeSwapFee`; that would charge the
+fee twice). Bitget's own platform fee stays inside its output: about 3 bps (`swapFee.feeRate` `"0.0003"`), separate
+from the partner fee.
 
-Built and tested (`packages/engine/src/swap/quote-source/bitget/`):
+`assertNoDirectFeeWalletInstructions` still refuses a separate transfer instruction to the fee wallet. The partner fee
+is collected inside the router instruction, so the Jupiter fee ATA is not a writable swap account and its balance must
+not move in simulation (`feeCollection: "partner"`).
 
-- `order.ts`: `fetchBitgetOrder` asks `/pro/swap` (v0, `rich`, `wei`, `feeRate: 0`, slippage = `SLIPPAGE_BPS`, our
-  `toMinAmount`, wallet as sender and recipient) and `readBitgetOrder` validates the response. Creating an order sends
-  nothing on chain; the order id expires by itself.
-- `route.ts`: `bitgetOrderRoute` maps an order onto `BuildRoute`: Bitget's ComputeBudget instructions (CU limit, CU
-  price, a 256 KiB heap frame the router needs, and a `jitodontfront…BitgetWaLLet` marker account) go to
-  `computeBudgetInstructions`; the single router instruction is `swapInstruction`; there is no setup or cleanup (the
-  router creates the output token account itself). It refuses more than one swap instruction, any signer other than
-  the wallet, a minimum output below the confirmed minimum or above the quoted output, a swap that does not write the
-  wallet's own input and output accounts, and an order with less than 45 s left of Bitget's 120 s deadline
-  (`assertBitgetOrderFresh`: rebuild or use Jupiter instead of signing it).
-- `execution.ts`: `bitgetRouteBlockers` applies the checks a Jupiter route passes: the swap instruction must pay exactly
-  our fee into the fee account (`platformFee` + writable fee account), every program must be in
-  `ALLOWED_SWAP_PROGRAM_IDS`, and the order must not be about to expire. `bitgetExecutionBlockers` is the same gate
-  before any order is requested.
+A missing `SOFINANCE_FEE_WALLET`, a fee of 0 bps, or an order whose recorded partner fee does not match the wallet,
+the rate and the amount, fails closed (`partner_fee_not_applied`) and the Buy uses Jupiter. No Bitget order is
+requested in that case.
 
-Two blockers stand, so the Buy build (`buildAndSimulateSpotSwap`) is unchanged and always Jupiter:
+## Execution
 
-1. **`fee_collection_unsupported`.** Bitget's router can only pay a fee through its partner `feeRate` to a recipient
-   configured in the Bitget portal (`feeRecipientAddress`). LJ decided (2026-12-10) the fee is charged like Jupiter's
-   and not through Bitget's partner fee, so we send `feeRate=0`, and then no instruction pays our fee wallet. Adding our
-   own transfer to the fee wallet's account is not allowed: `assertNoDirectFeeWalletInstructions` refuses it (Phantom
-   shows a direct transfer to the fee wallet as "Request blocked"), and the spot swap also refuses any instruction that
-   references the fee wallet. Without a decision there is no way to charge the fee on a Bitget route.
-2. **`router_not_allowlisted`.** `s7SunwrPG5SbViEKiViaDThPRJxkkTrNx2iRPN3exNC` is not in `ALLOWED_SWAP_PROGRAM_IDS`.
+LJ approved execution on 2026-12-14 (00:07 Taipei) for the homepage Buy only. `buildAndSimulateSpotSwap` builds the
+Bitget v0 transaction when the source is `bitget` or `best` and the route is executable:
 
-When both are cleared, the remaining work is wiring `fetchBitgetOrder` → `bitgetOrderRoute` → `bitgetRouteBlockers` into
-`buildAndSimulateSpotSwap` next to the Jupiter leg (same intermediate-account checks, lookup-table validation, size
-limit, simulation balance checks and confirmed-minimum check), with Jupiter as the fallback on any Bitget error.
+1. Quote (unless `best` already has one) and order (`/pro/swap`, v0, `rich`, `wei`, partner `feeRate`, slippage =
+   `SLIPPAGE_BPS`, `toMinAmount` = the larger of the confirmed Jupiter minimum and the quote minus slippage).
+2. `bitgetOrderRoute` refuses more than one swap instruction, a token Approve / SetAuthority / ApproveChecked, any
+   signer other than the wallet, a minimum below the confirmed minimum, and a swap that does not write the wallet's
+   own input and output accounts.
+3. `bitgetRouteBlockers` requires the partner fee, the allowlist, and `assertBitgetOrderFresh` (at least 45 s left of
+   the 120 s deadline), checked again after simulation.
+4. Compute-budget instructions plus the router instruction only. Lookup tables, transaction size, wallet-only signer,
+   no direct fee-wallet transfer, and the same unselected-token-account guard as Jupiter.
+5. Simulation: wallet USDC debited by the full input, output at least the minimum, SOL debit within rent plus
+   headroom, and the Jupiter fee ATA unchanged. The measured compute-unit limit replaces Bitget's limit.
+6. Any error, timeout, rate limit or blocker discards the Bitget transaction and builds Jupiter instead.
 
-## Bitget router review (2026-12-10)
+`bitgetExecutionBlockers()` is empty when the fee wallet is configured at a positive bps and the router is allowlisted.
+The router `s7SunwrPG5SbViEKiViaDThPRJxkkTrNx2iRPN3exNC` is in `ALLOWED_SWAP_PROGRAM_IDS` (LJ, 2026-12-14).
+
+## Bitget router review (2026-12-10, allowlisted 2026-12-14)
 
 Reviewed from unsigned `/pro/swap` orders for USDC → NVDAx (an unfunded address, and a read-only simulation with
 `sigVerify: false` for a public funded address). Re-run with `scripts/bitget-route-review.ts`.
@@ -98,11 +95,10 @@ Reviewed from unsigned `/pro/swap` orders for USDC → NVDAx (an unfunded addres
   USDC / NVDAx accounts, Bitget's fee account `3G793TQ7…` (and a second system account `4iZ2v3rJ…` with a USDC
   account), and the venues' pools, vaults and observation accounts.
 
-Recommendation: **do not add it to `ALLOWED_SWAP_PROGRAM_IDS` now.** It is technically compatible (wallet-only signer,
-own accounts, simulation passes), but (1) adding it changes nothing until the fee blocker is resolved, (2) the router is
-upgradeable by a single key, so allowlisting it trusts Bitget's key with users' swap inputs in our transactions, and
-(3) the route is opaque (one instruction, ~74 accounts), so our checks rely entirely on the simulation balance checks.
-If LJ decides to execute through Bitget, allowlist it together with the fee decision and keep the simulation checks.
+LJ approved allowlisting the router on 2026-12-14 together with the partner-fee decision, for homepage Buy execution.
+The program stays upgradeable by one key and the route stays one opaque instruction, so the Buy still refuses any
+other signer and still requires the simulation balance checks above. Re-run the review with
+`scripts/bitget-route-review.ts` (it now sends `feeRate` `"0.001"` and requires `SOFINANCE_FEE_WALLET`).
 
 ## Not in scope
 
@@ -113,11 +109,13 @@ allowlist decisions plus its own route mapping.
 ## Cost and limits (paid-service cost guard)
 
 - No public per-request price for the Bitget Wallet Swap API; keys are created self-serve in the portal.
-- The test key is limited to **1 request per second**. The client claims one slot per 1.1 s per server process and
-  **skips** (never queues or retries) anything inside the window, logging `rate_limited` and using Jupiter.
-- Bitget is called only when `SWAP_QUOTE_SOURCE` is `bitget` or `best`, and only on the Buy quote; never in CI or
-  unit tests (all mocked), health checks or retry loops.
-- Estimate: one Bitget call per Buy quote request (issuer fallbacks within the same second are skipped).
+- The test key is limited to **1 request per second**. The client claims one slot per 1.1 s **per lane** (quote and
+  order are separate) and **skips** (never queues or retries) a second call on the same lane, logging `rate_limited`
+  and using Jupiter. HTTP 429 does the same.
+- Bitget is called only when `SWAP_QUOTE_SOURCE` is `bitget` or `best`, and only for the homepage Buy quote comparison
+  and, when selected, one order during the Buy build. Never in CI or unit tests (all mocked), health checks or retry loops.
+- Estimate: one quote per Buy quote request, plus one order when the build executes Bitget. A second quote or a second
+  order inside the same 1.1 s window is skipped.
 
 ## Manual comparison
 
