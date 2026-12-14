@@ -17,11 +17,13 @@ import { feesUnpricedUsd, initialCompoundAllSelected } from "./skip-threshold";
  * - "native-harvest": the native compound transport (`/api/compound-prepare`, Raydium today). Each compound leaves
  *   harvest accounts that the one final cleanup row closes with the existing cleanup batch.
  */
-export type CompoundAllFlow = "registry" | "native-harvest";
+export type CompoundAllFlow = "registry" | "native-harvest" | "evm-registry";
 
-/** The flow a DEX's positions compound through, or null when compound all can't run it (no compound, or not Solana). */
+/** The flow a DEX's positions compound through, or null when compound all can't run it. */
 export function compoundAllFlowFor(descriptor: Pick<DexDescriptor, "capabilities" | "nativeCapabilities"> | null | undefined): CompoundAllFlow | null {
-  if (!descriptor || descriptor.capabilities.signer !== "solana-wallet") return null;
+  if (!descriptor) return null;
+  if (descriptor.capabilities.signer === "evm-wallet") return descriptor.capabilities.compound.supported ? "evm-registry" : null;
+  if (descriptor.capabilities.signer !== "solana-wallet") return null;
   if (descriptor.capabilities.compound.supported) return "registry";
   if (descriptor.nativeCapabilities?.positions.compound.supported) return "native-harvest";
   return null;

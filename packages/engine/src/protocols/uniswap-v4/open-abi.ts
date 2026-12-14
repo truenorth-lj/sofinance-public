@@ -84,6 +84,8 @@ export const V4_ACTION = Object.freeze({
   TAKE_ALL: 0x0f,
   TAKE_PORTION: 0x10,
   TAKE_PAIR: 0x11,
+  /** Settle a debt or return a credit to the caller. One action per currency. */
+  CLOSE_CURRENCY: 0x12,
   SWEEP: 0x14,
 });
 

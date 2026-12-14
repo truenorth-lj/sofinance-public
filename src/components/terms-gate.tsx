@@ -29,19 +29,19 @@ export function TermsGate({ children }: { children: ReactNode }) {
   const accepted = useSyncExternalStore(subscribe, () => hasAcceptedTerms(), () => true);
   const [requested, setRequested] = useState(false);
   const [evmRequested, setEvmRequested] = useState(false);
-  const evmPending = useRef<{ promise: Promise<EvmWallet>; resolve: (wallet: EvmWallet) => void; reject: (error: unknown) => void } | null>(null);
+  const evmPending = useRef<{ promise: Promise<EvmWallet>; resolve: (wallet: EvmWallet) => void; reject: (error: unknown) => void; chainId?: 4663 | 8453 } | null>(null);
   const [checked, setChecked] = useState(false);
   const anyConnected = inner.connected || Boolean(evm?.wallet);
   const open = !accepted && (requested || evmRequested || anyConnected);
 
   const evmConnect = evm?.connect;
-  const connectEvm = useCallback((): Promise<EvmWallet> => {
+  const connectEvm = useCallback((chainId?: 4663 | 8453): Promise<EvmWallet> => {
     if (!evmConnect) return Promise.reject(new WalletRequestError("unknown", "EVM wallet is unavailable"));
-    if (hasAcceptedTerms()) return evmConnect();
+    if (hasAcceptedTerms()) return evmConnect(chainId);
     if (!evmPending.current) {
       let resolve!: (wallet: EvmWallet) => void; let reject!: (error: unknown) => void;
       const promise = new Promise<EvmWallet>((res, rej) => { resolve = res; reject = rej; });
-      evmPending.current = { promise, resolve, reject };
+      evmPending.current = { promise, resolve, reject, chainId };
       setEvmRequested(true);
     }
     return evmPending.current.promise;
@@ -58,7 +58,7 @@ export function TermsGate({ children }: { children: ReactNode }) {
     setRequested(false);
     setEvmRequested(false);
     if (wasRequested && !inner.connected) inner.connect();
-    if (evmWaiting && evmConnect) evmConnect().then(evmWaiting.resolve, evmWaiting.reject);
+    if (evmWaiting && evmConnect) evmConnect(evmWaiting.chainId).then(evmWaiting.resolve, evmWaiting.reject);
   };
   const cancel = () => {
     setRequested(false);

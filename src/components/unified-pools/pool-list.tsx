@@ -6,7 +6,7 @@ import { HIGHEST_RANGE_APR_7D_HELP } from "@/lib/apr-labels/copy";
 import { cn } from "@/lib/cn";
 import { formatAprPct2dp } from "@/lib/format/apr";
 import { formatPoolUsd } from "@/lib/format/usd";
-import type { TokenIconMap } from "@/lib/token-icons/map";
+import { listedIconChain, type TokenIconMap } from "@/lib/token-icons/map";
 import type { Apr7dState } from "@/lib/unified-pools/apr7d";
 import { CHAIN_LABELS, isLowTvl, LOW_TVL_LABEL, LOW_TVL_USD, PROTOCOL_LABELS, type PoolChain, type SortDir, type SortKey, type UnifiedPool } from "@/lib/unified-pools/model";
 import type { OpenAction } from "@/lib/unified-pools/open-action";
@@ -201,7 +201,7 @@ function PoolTableRow({ pool, apr, action, icons, highlight = false, detailHref 
     className={cn("border-b border-white/[0.06] last:border-0", highlight && "bg-white/[0.04]")}>
     <td className={cn("sticky left-0 z-10 bg-char px-3 py-3 max-md:static", narrow)}>
       <div className="flex items-center gap-3 max-md:gap-2">
-        <PairTokenIcons pair={iconPair(pool)} icons={icons} chain={pool.chain} ringClassName="ring-char" iconClassName="h-8 w-8 text-xs max-md:h-6 max-md:w-6 max-md:text-[10px]" />
+        <PairTokenIcons pair={iconPair(pool)} icons={icons} chain={listedIconChain(pool.chain)} ringClassName="ring-char" iconClassName="h-8 w-8 text-xs max-md:h-6 max-md:w-6 max-md:text-[10px]" />
         <div className="min-w-0">
           {/* Below 768px the pair may break after the "/" so long pairs fit. */}
           {detailHref

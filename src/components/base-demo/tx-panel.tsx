@@ -29,9 +29,11 @@ export function TxPanel({
   onPrepare: () => void;
   onSign: () => void;
 }) {
-  const listedNote = listedVenue === "aerodrome-slipstream"
-    ? "Aerodrome Slipstream has no transaction on this page."
-    : "This indexed pool does not include its pool key, so no mainnet transaction is shown. Use Uniswap v4 + Stock Hours Hook to prepare an unsigned transaction on Base Sepolia.";
+  const listedNotes: Partial<Record<BaseVenue, string>> = {
+    "aerodrome-slipstream": "Aerodrome Slipstream has no transaction on this page.",
+  };
+  const listedNote = (listedVenue && listedNotes[listedVenue])
+    || "This indexed pool does not include its pool key, so no mainnet transaction is shown. Use Uniswap v4 + Stock Hours Hook to prepare an unsigned transaction on Base Sepolia.";
   return (
     <section className="rounded-[24px] border border-white/12 bg-char p-5" aria-label="Unsigned transaction" data-testid="tx-panel">
       <h2 className="font-display text-lg font-bold text-cream">Unsigned transaction</h2>

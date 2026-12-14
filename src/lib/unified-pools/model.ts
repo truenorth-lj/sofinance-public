@@ -14,16 +14,19 @@
 
 import { chainAddressKey, sameChainAddress } from "@/lib/dex/address-key";
 
-export type PoolChain = "solana" | "robinhood";
-export type UnifiedProtocol = "raydium-clmm" | "orca-whirlpool" | "meteora-dlmm" | "uniswap-v4-rhc" | "byreal-clmm";
+export type PoolChain = "solana" | "robinhood" | "base";
+export type UnifiedProtocol = "raydium-clmm" | "orca-whirlpool" | "meteora-dlmm" | "uniswap-v4-rhc" | "byreal-clmm" | "aerodrome-slipstream" | "uniswap-v3-base" | "uniswap-v4-base";
 
-export const CHAIN_LABELS: Readonly<Record<PoolChain, string>> = { solana: "Solana", robinhood: "Robinhood Chain" };
+export const CHAIN_LABELS: Readonly<Record<PoolChain, string>> = { solana: "Solana", robinhood: "Robinhood Chain", base: "Base" };
 export const PROTOCOL_LABELS: Readonly<Record<UnifiedProtocol, string>> = {
   "raydium-clmm": "Raydium",
   "orca-whirlpool": "Orca",
   "meteora-dlmm": "Meteora",
   "uniswap-v4-rhc": "Uniswap v4",
   "byreal-clmm": "Byreal",
+  "aerodrome-slipstream": "Aerodrome",
+  "uniswap-v3-base": "Uniswap v3",
+  "uniswap-v4-base": "Uniswap v4",
 };
 
 export type UnifiedPool = {

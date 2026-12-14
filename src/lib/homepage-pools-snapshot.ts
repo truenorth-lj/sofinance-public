@@ -58,7 +58,10 @@ async function readDiscovery(id: string): Promise<ProtocolPoolListing> {
 
 function listingPairs(listing: ProtocolPoolListing): HomepageSolanaRow[] | null {
   if (!("pairs" in listing) || !Array.isArray(listing.pairs)) return null;
-  return listing.pairs as HomepageSolanaRow[];
+  const rows = listing.pairs as HomepageSolanaRow[];
+  // EVM pool ids belong on the /pools list, not this Solana snapshot.
+  if (rows.some((row) => row.poolAddress.startsWith("0x"))) return [];
+  return rows;
 }
 
 function listingRhc(listing: ProtocolPoolListing): RhcSource | null {

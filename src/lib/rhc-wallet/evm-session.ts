@@ -1,12 +1,12 @@
 import {
-  connectEvmWallet, currentChainId, discoverEvmWallets, type DiscoveredWallet, type Eip1193Provider, ensureRobinhoodChain, WalletRequestError,
+  BASE_CHAIN_ID, connectEvmWallet, currentChainId, discoverEvmWallets, type DiscoveredWallet, type Eip1193Provider, ensureEvmChain, RHC_CHAIN_ID, WalletRequestError,
 } from "./eip1193";
 import { safeLocalStorage } from "@/lib/safe-storage";
 
 /**
  * App-wide EVM wallet session (the nav "EVM wallet" button, the Robinhood Chain open dialog and My positions). Fully
  * independent of the Solana wallet adapter: nothing here reads or writes Solana state.
- * - `connect()`: discovery (MetaMask first) → `eth_requestAccounts` → `ensureRobinhoodChain`. Concurrent calls share one prompt.
+ * - `connect(chainId?)`: discovery (MetaMask first) → `eth_requestAccounts`. Switches only when a chain is passed. Concurrent calls share one prompt.
  * - `restore()`: the account the wallet already shares with this site (`eth_accounts`, never a prompt or a chain switch),
  *   skipped after the user pressed Disconnect here.
  * - `disconnect()`: clears only SoFinance's own state (and remembers the choice); the wallet's site permission is untouched.
@@ -83,7 +83,7 @@ export function createEvmSession({ discover = () => discoverEvmWallets(), storag
     return wallet;
   };
 
-  const connect = (): Promise<EvmWallet> => {
+  const connect = (chainId?: 4663 | 8453): Promise<EvmWallet> => {
     if (pending) return pending;
     const ticket = ++generation;
     const previous = state;
@@ -94,11 +94,11 @@ export function createEvmSession({ discover = () => discoverEvmWallets(), storag
         const [first] = await discover();
         if (!first) throw new WalletRequestError("no-account", "No EVM wallet found. Install MetaMask to continue.");
         const address = await connectEvmWallet(first.provider);
-        await ensureRobinhoodChain(first.provider);
-        const chainId = await currentChainId(first.provider);
+        if (chainId !== undefined) await ensureEvmChain(first.provider, chainId);
+        const landed = await currentChainId(first.provider);
         if (ticket !== generation) throw new WalletRequestError("unknown", "Wallet connection was cancelled");
         write({ rdns: first.info.rdns });
-        return adopt(first, address, chainId);
+        return adopt(first, address, landed);
       } catch (error) {
         if (ticket === generation) {
           const message = error instanceof Error ? error.message : "Wallet connection failed";
@@ -131,20 +131,23 @@ export function createEvmSession({ discover = () => discoverEvmWallets(), storag
     }
   };
 
-  /** Wrong network → Robinhood Chain. Wallet rejections land in `error`; the wallet stays connected either way. */
-  const switchNetwork = async (): Promise<void> => {
+  /** Switch the connected wallet to Robinhood Chain or Base. Defaults to Robinhood Chain. */
+  const switchTo = async (chainId: typeof RHC_CHAIN_ID | typeof BASE_CHAIN_ID = RHC_CHAIN_ID): Promise<void> => {
     const wallet = state.wallet;
     if (!wallet) return;
     set({ error: null });
     try {
-      await ensureRobinhoodChain(wallet.provider);
-      const chainId = await currentChainId(wallet.provider);
-      if (state.wallet?.provider === wallet.provider) set({ chainId });
+      await ensureEvmChain(wallet.provider, chainId);
+      const next = await currentChainId(wallet.provider);
+      if (state.wallet?.provider === wallet.provider) set({ chainId: next });
     } catch (error) {
       if (state.wallet?.provider === wallet.provider) set({ error: error instanceof Error ? error.message : "Network switch failed" });
       throw error;
     }
   };
+
+  /** Wrong network → Robinhood Chain. Wallet rejections land in `error`; the wallet stays connected either way. */
+  const switchNetwork = (): Promise<void> => switchTo(RHC_CHAIN_ID);
 
   const disconnect = () => { clear(); write({ ...read(), disconnected: true }); };
   const dismissError = () => { if (state.error) set({ error: null }); };
@@ -152,6 +155,6 @@ export function createEvmSession({ discover = () => discoverEvmWallets(), storag
   return {
     getState: () => state,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    connect, restore, disconnect, dismissError, switchNetwork,
+    connect, restore, disconnect, dismissError, switchNetwork, switchTo,
   };
 }

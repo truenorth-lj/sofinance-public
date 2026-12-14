@@ -24,11 +24,13 @@ export type EvmWalletConnection = EvmSessionState & {
   /** Connected, but the wallet is not on Robinhood Chain (4663): RHC sections show a switch prompt instead. */
   wrongNetwork: boolean;
   /** Goes through the "Before you connect" terms step (`TermsGate`) like the Solana connect. */
-  connect: () => Promise<EvmWallet>;
+  connect: (chainId?: 4663 | 8453) => Promise<EvmWallet>;
   disconnect: () => void;
   dismissError: () => void;
   /** `ensureRobinhoodChain`: switch (or add, then switch) to Robinhood Chain. */
   switchNetwork: () => Promise<void>;
+  /** Switch to Robinhood Chain (4663) or Base (8453). */
+  switchTo: (chainId: 4663 | 8453) => Promise<void>;
 };
 
 /** Exported for `TermsGate`, which re-provides it with a terms-gated `connect`. */
@@ -52,11 +54,11 @@ export function EvmWalletProvider({ children, enabled = isRhcUniv4TradingEnabled
   }, [enabled, session]);
   const status = !restored && state.status === "idle" ? "restoring" : state.status;
   const value = useMemo<EvmWalletConnection>(() => {
-    const connect = async () => {
+    const connect = async (chainId?: 4663 | 8453) => {
       openWalletConnectSession({ chain: "rhc", wallet_name: "EVM wallet" });
       captureWalletConnectStarted({ wallet_name: "EVM wallet", chain: "rhc" });
       try {
-        const wallet = await session.connect();
+        const wallet = await session.connect(chainId);
         noteWalletConnectSucceeded();
         return wallet;
       } catch (error) {
@@ -66,7 +68,7 @@ export function EvmWalletProvider({ children, enabled = isRhcUniv4TradingEnabled
     };
     return {
       ...state, status, enabled, wrongNetwork: Boolean(state.wallet) && state.chainId !== RHC_CHAIN_ID,
-      connect, disconnect: session.disconnect, dismissError: session.dismissError, switchNetwork: session.switchNetwork,
+      connect, disconnect: session.disconnect, dismissError: session.dismissError, switchNetwork: session.switchNetwork, switchTo: session.switchTo,
     };
   }, [state, status, enabled, session]);
   return <EvmWalletContext.Provider value={value}>

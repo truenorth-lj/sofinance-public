@@ -11,13 +11,14 @@ import { NATIVE_SOL_MINT, USDC_MINT } from "@sofinance/engine/ids";
 import type { TokenMetadata } from "@sofinance/engine/token-metadata";
 import type { WalletAsset } from "@sofinance/engine/wallet-types";
 import { useLocale } from "@/i18n/locale-context";
-import { englishFeeLine, OPEN_COPY } from "@/lib/open-copy";
+import { OPEN_COPY } from "@/lib/open-copy";
 import { AddCheckRefusedError, DEPOSIT_MINIMUM_UNAVAILABLE, addMaxAllowanceLamports, addPositionRefLabel, depositInputTokens, depositTooSmallMessage, fetchAddQuote, maxNativeSolAddLamports, type AddQuote, type DexDescriptor } from "@/lib/dex/client";
 import { CANCEL_CHECK_PENDING_COPY } from "@/lib/tx-pipeline";
 import type { PositionKey, TokenRef, UnifiedPosition } from "@/lib/unified-positions/model";
 import { useSolUsdcPrices } from "../use-sol-usdc-price";
 import { AddLiquiditySection, addAvailableText } from "../add-liquidity-section";
 import { registryAddPreview } from "../add-liquidity-preview";
+import { feeCopyFor } from "./registry-tools";
 
 const ADD_CHECK_DEBOUNCE_MS = 400;
 
@@ -146,7 +147,7 @@ export function RegistryAddForm({
     : "";
   const pair = `${symbolOf(position.tokenA)} and ${symbolOf(position.tokenB)}`;
   const slippage = descriptor.meta.addUi?.fixedSwapSlippage ?? null;
-  const feeLine = descriptor.meta.feeCopy?.add ?? englishFeeLine(descriptor.meta.feePolicy.add, "into the pool tokens");
+  const feeLine = feeCopyFor(descriptor, "add", "into the pool tokens", copy === OPEN_COPY.en ? "en" : "zh-hans");
   const amountLabel = token && raw !== null ? `${formatAmount(raw.toString(), token.decimals)} ${symbol}` : null;
   return <AddLiquiditySection
     hidden={false}

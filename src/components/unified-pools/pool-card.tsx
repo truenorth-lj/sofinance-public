@@ -8,7 +8,7 @@ import { uiFor } from "@/lib/dex/client";
 import { volumeDivergence } from "@/lib/apr-labels/volume-divergence";
 import { HIGHEST_RANGE_COLUMN_LABEL, HIGHEST_RANGE_HELP } from "@/lib/range-apr/copy";
 import { pairIssuerLabel } from "@/lib/rwa-pair-names";
-import type { TokenIconMap } from "@/lib/token-icons/map";
+import { listedIconChain, type TokenIconMap } from "@/lib/token-icons/map";
 import { scaledUiFairNoteParts } from "@/lib/fair-price";
 import { isLowTvl, PROTOCOL_LABELS, type UnifiedPool } from "@/lib/unified-pools/model";
 import { poolPlanCapability } from "@/lib/unified-pools/plan-support";
@@ -76,7 +76,7 @@ export function PoolCard({ pool, apr, action, icons, onCalculate, calculateHref,
       {isLowTvl(pool) && apr?.status !== "new" && <LowTvlTag tone="light" />}</div>
     <div className="mt-4 flex items-start justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3 max-sm:gap-2 xl:max-2xl:gap-2">
-        <PairTokenIcons pair={iconPair(pool)} icons={icons} chain={pool.chain} iconClassName="h-10 w-10 max-sm:h-8 max-sm:w-8 xl:max-2xl:h-8 xl:max-2xl:w-8" />
+        <PairTokenIcons pair={iconPair(pool)} icons={icons} chain={listedIconChain(pool.chain)} iconClassName="h-10 w-10 max-sm:h-8 max-sm:w-8 xl:max-2xl:h-8 xl:max-2xl:w-8" />
         <div className="min-w-0">
           <h3 className="truncate whitespace-nowrap text-xl font-medium max-sm:text-lg xl:max-2xl:text-lg leading-tight tracking-[-0.02em]" title={pool.pairLabel} data-testid="pool-card-name">{detailHref
             ? <Link href={detailHref} className="underline decoration-ink/30 underline-offset-2 hover:decoration-ink">{pool.pairLabel}</Link>

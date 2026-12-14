@@ -44,6 +44,7 @@ export const uniswapV4RhcDescriptor: DexDescriptor = Object.freeze({
     approvals: "erc20-permit2" as const,
     positionCosigner: "none" as const,
     addressCase: "lowercase" as const,
+    evmChainId: 4663 as const,
     feePolicy: UNISWAP_V4_RHC_FEE_POLICY,
     depositInputs: Object.freeze({ poolTokens: true, extra: Object.freeze([]) }),
   }),

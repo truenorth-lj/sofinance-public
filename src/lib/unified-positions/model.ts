@@ -5,9 +5,9 @@
  */
 import { normalizeDexId } from "@/lib/dex/types";
 
-export type ChainId = "solana" | "robinhood-chain";
+export type ChainId = "solana" | "robinhood-chain" | "base";
 /** Canonical DEX id (`src/lib/dex/types.ts`) that DEX adapters emit. */
-export type PositionSourceId = "raydium-clmm" | "orca-whirlpool" | "meteora-dlmm" | "uniswap-v4-rhc" | "byreal-clmm";
+export type PositionSourceId = "raydium-clmm" | "orca-whirlpool" | "meteora-dlmm" | "uniswap-v4-rhc" | "byreal-clmm" | "aerodrome-slipstream" | "uniswap-v3-base" | "uniswap-v4-base";
 export type ToolId = "compound" | "performance" | "deposit" | "withdraw";
 
 /** Stable, URL-safe key: `${source}:${nativeId}`. */
@@ -102,7 +102,7 @@ export type PositionSource<N = unknown, D = unknown> = {
 export const SUPPORTED: Capability = Object.freeze({ supported: true });
 export const unsupported = (reason: string): Capability => Object.freeze({ supported: false, reason });
 
-const SOURCE_IDS: readonly PositionSourceId[] = ["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "byreal-clmm"];
+const SOURCE_IDS: readonly PositionSourceId[] = ["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "byreal-clmm", "aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"];
 
 /** Canonical position source: leftover alias keys resolve through `normalizeDexId`. */
 function normalizePositionSource(source: string | null | undefined): PositionSourceId | null {

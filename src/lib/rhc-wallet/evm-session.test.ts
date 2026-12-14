@@ -13,12 +13,12 @@ function mockWallet(name: string, rdns: string, { accounts = [A], chain = "0x123
   const calls: string[] = [];
   const state = { chain };
   const provider: Eip1193Provider = {
-    request: vi.fn(async ({ method }: { method: string }) => {
+    request: vi.fn(async ({ method, params }: { method: string; params?: [{ chainId?: string }] }) => {
       calls.push(method);
       if (method === "eth_requestAccounts") return accounts;
       if (method === "eth_accounts") return shared;
       if (method === "eth_chainId") return state.chain;
-      if (method === "wallet_switchEthereumChain") { state.chain = "0x1237"; return null; }
+      if (method === "wallet_switchEthereumChain") { state.chain = params?.[0]?.chainId ?? "0x1237"; return null; }
       throw new Error(`unexpected ${method}`);
     }),
     on: (event, listener) => { (handlers.get(event) ?? handlers.set(event, new Set()).get(event)!).add(listener); },
@@ -35,17 +35,29 @@ const session = (wallets: DiscoveredWallet[]) => createEvmSession({ discover: as
 beforeEach(() => localStorage.clear());
 
 describe("connect", () => {
-  it("uses the first discovered wallet (MetaMask first), switches to Robinhood Chain and remembers the wallet", async () => {
+  it("uses the first discovered wallet and stays on its current chain until a target is passed", async () => {
     const mm = mockWallet("MetaMask", "io.metamask", { chain: "0x1" });
     const s = session([mm.wallet]);
     const states: string[] = [];
     s.subscribe(() => states.push(s.getState().status));
     const wallet = await s.connect();
     expect(wallet).toMatchObject({ address: A, name: "MetaMask", provider: mm.provider });
-    expect(mm.calls).toEqual(["eth_requestAccounts", "eth_chainId", "wallet_switchEthereumChain", "eth_chainId", "eth_chainId"]);
-    expect(s.getState()).toMatchObject({ status: "connected", chainId: 4663, error: null });
+    expect(mm.calls).toEqual(["eth_requestAccounts", "eth_chainId"]);
+    expect(s.getState()).toMatchObject({ status: "connected", chainId: 1, error: null });
     expect(states).toEqual(["connecting", "connected"]);
     expect(JSON.parse(localStorage.getItem(EVM_SESSION_STORAGE_KEY)!)).toEqual({ rdns: "io.metamask" });
+  });
+
+  it("connect(8453) switches to Base and connect(4663) switches to Robinhood Chain", async () => {
+    const base = mockWallet("MetaMask", "io.metamask", { chain: "0x1" });
+    const onBase = session([base.wallet]);
+    await onBase.connect(8453);
+    expect(onBase.getState().chainId).toBe(8453);
+    expect(base.calls).toContain("wallet_switchEthereumChain");
+    const rhc = mockWallet("MetaMask", "io.metamask", { chain: "0x2105" });
+    const onRhc = session([rhc.wallet]);
+    await onRhc.connect(4663);
+    expect(onRhc.getState().chainId).toBe(4663);
   });
 
   it("shares one wallet prompt between concurrent callers (nav + dialog)", async () => {

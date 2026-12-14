@@ -1,0 +1,115 @@
+import "server-only";
+
+import { BASE_POOLS, type BasePool } from "@sofinance/engine/protocols/base-cl";
+import { poolFeeAprPct } from "@sofinance/engine/fee-apr";
+
+export type LiveBaseMarket = {
+  poolId: string;
+  tvlUsd: number;
+  volume24hUsd: number;
+  price0Usd: number | null;
+  price1Usd: number | null;
+  /** When this successful fetch was stored. A later failure does not move it. */
+  fetchedAt: string;
+};
+
+const FRESH_MS = 30 * 60_000;
+let cache: { at: number; rows: Map<string, LiveBaseMarket> } | null = null;
+let coolingUntil = 0;
+
+/** Test-only: drop the cached fetch so a later call cannot look fresh. */
+export function resetLiveBaseMarketsForTests(): void {
+  cache = null;
+  coolingUntil = 0;
+}
+
+/** Live GeckoTerminal figures for the nine pools, one multi call, cached for 30 minutes. Null when the fetch fails. */
+export async function readLiveBaseMarkets(now = Date.now(), fetcher: typeof fetch = fetch): Promise<Map<string, LiveBaseMarket> | null> {
+  if (cache && now - cache.at < FRESH_MS) return cache.rows;
+  if (now < coolingUntil) return null;
+  try {
+    const ids = BASE_POOLS.map((pool) => pool.poolId).join(",");
+    const response = await fetcher(`https://api.geckoterminal.com/api/v2/networks/base/pools/multi/${ids}`, {
+      headers: { accept: "application/json" },
+    });
+    if (response.status === 429) {
+      coolingUntil = now + 60_000;
+      return null;
+    }
+    if (!response.ok) return null;
+    const rows = parseMarkets(await response.json(), BASE_POOLS, new Date(now).toISOString());
+    if (!rows.size) return null;
+    cache = { at: now, rows };
+    return rows;
+  } catch {
+    return null;
+  }
+}
+
+export function liveFeeApr(pool: BasePool, market: LiveBaseMarket): number | null {
+  return poolFeeAprPct({
+    feeRate: pool.listedFeeBps / 10_000,
+    dailyVolumeUsd: market.volume24hUsd,
+    tvlUsd: market.tvlUsd,
+  });
+}
+
+function parseMarkets(body: unknown, pools: readonly BasePool[], fetchedAt: string): Map<string, LiveBaseMarket> {
+  const rows = new Map<string, LiveBaseMarket>();
+  const list = body && typeof body === "object" && Array.isArray((body as { data?: unknown }).data)
+    ? (body as { data: unknown[] }).data
+    : [];
+  for (const pool of pools) {
+    const item = list.find((entry) => isPool(entry, pool.poolId));
+    if (!item || typeof item !== "object") continue;
+    const attributes = (item as { attributes?: unknown }).attributes;
+    const relationships = (item as { relationships?: unknown }).relationships;
+    if (!attributes || typeof attributes !== "object") continue;
+    const tvl = number((attributes as { reserve_in_usd?: unknown }).reserve_in_usd);
+    const volume = attributes && typeof (attributes as { volume_usd?: unknown }).volume_usd === "object"
+      ? number(((attributes as { volume_usd: { h24?: unknown } }).volume_usd).h24)
+      : null;
+    if (tvl === null || volume === null) continue;
+    const prices = tokenPrices(pool, attributes as { base_token_price_usd?: unknown; quote_token_price_usd?: unknown }, relationships);
+    rows.set(pool.poolId, { poolId: pool.poolId, tvlUsd: tvl, volume24hUsd: volume, ...prices, fetchedAt });
+  }
+  return rows;
+}
+
+function isPool(entry: unknown, poolId: string): boolean {
+  if (!entry || typeof entry !== "object") return false;
+  const id = (entry as { id?: unknown }).id;
+  const address = (entry as { attributes?: { address?: unknown } }).attributes?.address;
+  const needle = poolId.toLowerCase();
+  return (typeof id === "string" && id.toLowerCase().endsWith(needle))
+    || (typeof address === "string" && address.toLowerCase() === needle);
+}
+
+function tokenPrices(
+  pool: BasePool,
+  attributes: { base_token_price_usd?: unknown; quote_token_price_usd?: unknown },
+  relationships: unknown,
+): { price0Usd: number | null; price1Usd: number | null } {
+  const base = number(attributes.base_token_price_usd);
+  const quote = number(attributes.quote_token_price_usd);
+  if (base === null || quote === null) return { price0Usd: null, price1Usd: null };
+  const baseAddress = relAddress(relationships, "base_token");
+  if (!baseAddress) return { price0Usd: null, price1Usd: null };
+  const baseIs0 = baseAddress === pool.token0.address.toLowerCase();
+  return baseIs0 ? { price0Usd: base, price1Usd: quote } : { price0Usd: quote, price1Usd: base };
+}
+
+function relAddress(relationships: unknown, name: string): string | null {
+  if (!relationships || typeof relationships !== "object") return null;
+  const rel = (relationships as Record<string, unknown>)[name];
+  if (!rel || typeof rel !== "object") return null;
+  const id = (rel as { data?: { id?: unknown } }).data?.id;
+  if (typeof id !== "string") return null;
+  const address = id.slice(id.indexOf("_") + 1);
+  return address.startsWith("0x") ? address.toLowerCase() : null;
+}
+
+function number(value: unknown): number | null {
+  const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}

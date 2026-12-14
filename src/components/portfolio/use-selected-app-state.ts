@@ -112,12 +112,13 @@ export function usePerformanceViewEvent(detail: string | null) {
  * Compound all (SD-20) shares the selected-position controller's cleanup batch and records; read through a ref so a
  * run that started renders ago always talks to the current controller.
  */
-export function useSelectedCompoundAll({ wallet, connected, walletConnection, compound, onEnded }: {
+export function useSelectedCompoundAll({ wallet, connected, walletConnection, compound, onEnded, evm }: {
   wallet: string | null | undefined;
   connected: boolean;
   walletConnection: Pick<WalletConnection, "address" | "signTransaction" | "signAndSendTransaction">;
   compound: CompoundController;
   onEnded: () => void;
+  evm?: { wallet: { provider: import("@/lib/rhc-wallet/eip1193").Eip1193Provider; address: `0x${string}` } | null; switchTo: (chainId: 4663 | 8453) => Promise<void> } | null;
 }) {
   const compoundRef = useRef(compound);
   useLayoutEffect(() => { compoundRef.current = compound; });
@@ -135,6 +136,7 @@ export function useSelectedCompoundAll({ wallet, connected, walletConnection, co
         }),
         // The selected position's Compound screen shows this run's attempt and harvest receipts without a reload.
         onRaydiumSettled: () => compoundRef.current.reloadSaved(),
+        evm: evm?.wallet ? { provider: evm.wallet.provider, from: evm.wallet.address, switchTo: evm.switchTo } : null,
       });
     },
     onEnded: () => { onEnded(); void compoundRef.current.refreshState(); },

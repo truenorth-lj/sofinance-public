@@ -57,7 +57,12 @@ export function tokenIconMap(rows: readonly TokenIconRow[], manual: readonly Tok
   return map;
 }
 
-/** Icon for one token from an `/api/rwa-pairs` `tokenIcons` value (missing or malformed → null). */
+/** Icon store chain for a pool list chain. Chains without a stored icon map (Base) return undefined. */
+export function listedIconChain(chain: string): IconChain | undefined {
+  const known: Partial<Record<string, IconChain>> = { solana: "solana", robinhood: "robinhood" };
+  return known[chain];
+}
+
 export function iconFor(map: Partial<TokenIconMap> | null | undefined, chain: IconChain, address: string): string | null {
   const entry = map?.[chain]?.[iconAddress(chain, address)];
   return typeof entry === "string" && entry.startsWith("https://") ? entry : null;

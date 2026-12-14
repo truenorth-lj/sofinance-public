@@ -75,6 +75,10 @@ export async function installLayoutMocks(context: BrowserContext, owner: string,
     if (path === "/api/protocol-pools" && url.searchParams.get("protocol") === "uniswap-v4-rhc") return route.fulfill({ status: 200, contentType: "application/json", body: RHC_POOLS });
     if (path === "/api/protocol-pools" && url.searchParams.get("protocol") === "orca-whirlpool") return route.fulfill({ status: 200, contentType: "application/json", body: ORCA_POOLS });
     if (path === "/api/protocol-pools" && url.searchParams.get("protocol") === "byreal-clmm") return route.fulfill({ status: 200, contentType: "application/json", body: BYREAL_POOLS });
+    // The pools list always asks for the three Base venues. An empty list keeps these layout tests on the Solana fixtures.
+    if (path === "/api/protocol-pools" && ["aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"].includes(url.searchParams.get("protocol") ?? "")) {
+      return route.fulfill(json({ pairs: [] }));
+    }
     if (path === "/api/protocol-pools/range-apr" && url.searchParams.get("protocol") === "byreal-clmm") {
       return route.fulfill(json({ ...RANGE_APR, poolId: url.searchParams.get("poolId"), protocol: "byreal-clmm", readOnly: true }));
     }

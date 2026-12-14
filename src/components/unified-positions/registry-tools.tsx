@@ -17,11 +17,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { formatAmount } from "@sofinance/engine/amount";
 import type { TokenMetadata } from "@sofinance/engine/token-metadata";
 import type { WalletAsset } from "@sofinance/engine/wallet-types";
-import { dexTxAdapter, type DexCapabilities, type DexPreparedStep, type DexDescriptor, type DexStepInput, type DexStepOp, type FeeOp, type FeeRule, type RentQuote } from "@/lib/dex/client";
+import { sendEvmCalls } from "@/lib/base-clmm/evm-steps-client";
+import { dexDescriptors, dexTxAdapter, type DexCapabilities, type DexPreparedStep, type DexDescriptor, type DexStepInput, type DexStepOp, type FeeOp, type FeeRule, type RentQuote } from "@/lib/dex/client";
 import { createJupiterRelayStore } from "@/lib/jupiter/browser-relay";
 import { CANCEL_CHECK_PENDING_COPY, CHECKING_SOLANA_COPY, solscanTxUrl, TX_WAITING_PREVIOUS_EXPIRY_COPY, txInterruptionMessage, type TxInterruption } from "@/lib/tx-pipeline";
 import type { ToolId, TokenRef, UnifiedPosition, WithdrawOutput } from "@/lib/unified-positions/model";
 import { useTxPipeline } from "../transactions/use-tx-pipeline";
+import { useOptionalEvmWalletConnection } from "../evm-wallet-connection";
 import { useWalletConnection } from "../wallet-connection";
 import { useTxWallet } from "../use-tx-wallet";
 import { RegistryPerformancePanel } from "./registry-performance";
@@ -87,9 +89,13 @@ export function feeLine(rule: FeeRule, swapNoun: string): string {
   return englishFeeLine(rule, swapNoun);
 }
 
-/** The descriptor's own fee copy for an op when it declares one (`meta.feeCopy`), else the generic `feeLine`. */
-export function feeCopyFor(descriptor: DexDescriptor, op: FeeOp, swapNoun: string): string {
-  return descriptor.meta.feeCopy?.[op] ?? feeLine(descriptor.meta.feePolicy[op], swapNoun);
+/** The descriptor's own fee copy for an op when it declares one, else the generic fee line for that locale. */
+export function feeCopyFor(descriptor: DexDescriptor, op: FeeOp, swapNoun: string, locale: "en" | "zh-hans" = "en"): string {
+  const dedicated = locale === "zh-hans" ? descriptor.meta.feeCopyZh?.[op] : descriptor.meta.feeCopy?.[op];
+  if (dedicated) return dedicated;
+  return locale === "zh-hans"
+    ? OPEN_COPY["zh-hans"].modal.feeLine(descriptor.meta.feePolicy[op], swapNoun)
+    : feeLine(descriptor.meta.feePolicy[op], swapNoun);
 }
 
 /** The rent line shown before a full withdraw is signed. */
@@ -145,6 +151,10 @@ export function openRentLines(rent: RentQuote | null | undefined): { lines: stri
  */
 function usePositionTx<Op extends DexStepOp>(op: Op, position: UnifiedPosition, onConfirmed: () => void) {
   const { address: wallet } = useWalletConnection();
+  const evm = useOptionalEvmWalletConnection();
+  const evmSigner = dexDescriptors.descriptorFor(position.source)?.capabilities.signer === "evm-wallet";
+  const [evmState, setEvmState] = useState<{ status: "idle" | "preparing" | "wallet" | "success" | "failed"; signature: string | null; error: string | null }>({ status: "idle", signature: null, error: null });
+  const lastFields = useRef<Omit<DexStepInput<Op>, "context" | "relayStore" | "beforeWallet"> | null>(null);
   const txWallet = useTxWallet();
   const adapter = useMemo(() => dexTxAdapter(op), [op]);
   // Errors show inline under the panel's button (with Try again), so no failure toast covers that button at 375 px.
@@ -162,6 +172,14 @@ function usePositionTx<Op extends DexStepOp>(op: Op, position: UnifiedPosition, 
     latestConfirmed.current();
   }, [settled]);
   const send = async (fields: Omit<DexStepInput<Op>, "context" | "relayStore" | "beforeWallet">) => {
+    if (evmSigner) {
+      lastFields.current = fields;
+      const release = beginPositionOp(position.key);
+      if (!release) return;
+      try { await sendEvmPosition(op, fields, evm, setEvmState, () => latestConfirmed.current()); }
+      finally { release(); }
+      return;
+    }
     const release = beginPositionOp(position.key);
     if (!release) return; // another op on this position is in flight (the panel is greyed; this closes the race)
     const inputFor = (step: number, priorSignatures: string[], planToken?: string) => ({ ...fields, relayStore: relayStore.current, beforeWallet: setPrepared,
@@ -184,9 +202,70 @@ function usePositionTx<Op extends DexStepOp>(op: Op, position: UnifiedPosition, 
   };
   // The panel's own send is shown by its own status; another op's send (or a cancelled one still being checked) greys it.
   const lockedByOther = !tx.locked && (shared.busy || shared.cancelPending);
+  const evmBusy = evmState.status === "preparing" || evmState.status === "wallet";
+  const overlay = evmSigner && evmState.status !== "idle";
+  const shown = overlay ? {
+    ...tx,
+    status: evmState.status,
+    signature: evmState.signature,
+    error: evmState.error,
+    retryable: evmState.status === "failed",
+    retry: () => { const fields = lastFields.current; if (fields) void send(fields); },
+    locked: evmBusy,
+  } : tx;
   return {
-    tx, send, connected: Boolean(wallet), prepared: tx.status === "wallet" ? prepared : null,
-    locked: tx.locked || shared.busy || shared.cancelPending, lockedByOther, cancelPending: shared.cancelPending,
+    tx: shown, send, connected: evmSigner ? Boolean(evm?.wallet) : Boolean(wallet), prepared: tx.status === "wallet" ? prepared : null,
+    locked: (overlay ? evmBusy : tx.locked) || shared.busy || shared.cancelPending, lockedByOther, cancelPending: shared.cancelPending,
+  };
+}
+
+async function sendEvmPosition<Op extends DexStepOp>(
+  op: Op,
+  fields: Omit<DexStepInput<Op>, "context" | "relayStore" | "beforeWallet">,
+  evm: ReturnType<typeof useOptionalEvmWalletConnection>,
+  setState: (state: { status: "idle" | "preparing" | "wallet" | "success" | "failed"; signature: string | null; error: string | null }) => void,
+  onConfirmed: () => void,
+) {
+  setState({ status: "preparing", signature: null, error: null });
+  try {
+    if (!evm) throw new Error("Connect an EVM wallet on Base to use this position.");
+    const chainId = fields.descriptor.meta.evmChainId;
+    const wallet = evm.wallet ?? await evm.connect(chainId);
+    if (chainId && evm.chainId !== chainId) await evm.switchTo(chainId);
+    if (!wallet) throw new Error("Connect an EVM wallet on Base to use this position.");
+    const signatures: string[] = [];
+    let planToken: string | undefined;
+    for (let step = 1; step <= 8; step += 1) {
+      setState({ status: step === 1 ? "preparing" : "wallet", signature: null, error: null });
+      const response = await fetch(`/api/dex/${encodeURIComponent(fields.descriptor.id)}/${op}`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify(evmRequestBody(op, fields, wallet.address, step, signatures, planToken)),
+      });
+      const prepared = await response.json() as { error?: string; done?: boolean; planToken?: string; prepared?: { kind: string; to: `0x${string}`; data: `0x${string}`; value: string; chainId: number } };
+      if (!response.ok || prepared.prepared?.kind !== "evm-tx") throw new Error(prepared.error || "This transaction could not be prepared.");
+      planToken = prepared.planToken;
+      setState({ status: "wallet", signature: null, error: null });
+      const [hash] = await sendEvmCalls({ provider: wallet.provider, from: wallet.address, switchTo: evm.switchTo, calls: [prepared.prepared] });
+      signatures.push(hash!);
+      if (prepared.done) {
+        setState({ status: "success", signature: hash!, error: null });
+        onConfirmed();
+        return;
+      }
+    }
+    throw new Error("This transaction could not be prepared.");
+  } catch (error) {
+    setState({ status: "failed", signature: null, error: error instanceof Error ? error.message : "This transaction could not be sent." });
+  }
+}
+
+function evmRequestBody(op: DexStepOp, fields: { descriptor: DexDescriptor; request?: { poolId: string }; positionKey?: string; input?: { token: string; amountRaw: string }; fraction?: number; output?: string }, owner: string, step: number, priorSignatures: string[], planToken?: string) {
+  const common = { step, priorSignatures, ...(planToken ? { planToken } : {}) };
+  if (fields.request) return { request: { ...fields.request, owner }, ...common };
+  return {
+    owner, positionKey: fields.positionKey, ...common,
+    ...(op === "add" && fields.input ? { input: fields.input } : {}),
+    ...(op === "withdraw" ? { fraction: fields.fraction, output: fields.output } : {}),
   };
 }
 
@@ -245,7 +324,11 @@ function NotConnected() {
 }
 
 function RegistryAddPanel({ position, descriptor, assets, metadata, symbolOf, onConfirmed }: RegistryToolProps) {
-  const { address: owner, connect } = useWalletConnection();
+  const solana = useWalletConnection();
+  const evm = useOptionalEvmWalletConnection();
+  const evmSigner = descriptor.capabilities.signer === "evm-wallet";
+  const owner = evmSigner ? evm?.wallet?.address ?? null : solana.address || null;
+  const connect = evmSigner ? () => { void evm?.connect(descriptor.meta.evmChainId); } : solana.connect;
   const op = usePositionTx("add", position, onConfirmed);
   const { tx, send, connected, locked } = op;
   useTxActivity(position.key, "add", tx);

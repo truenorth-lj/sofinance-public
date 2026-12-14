@@ -14,7 +14,7 @@ export type UnifiedPoolFlags = {
   rhc: boolean;
 };
 
-type PoolSourceId = "raydium" | "orca" | "meteora" | "rhc" | "byreal";
+type PoolSourceId = "raydium" | "orca" | "meteora" | "rhc" | "byreal" | "base";
 
 export const SOURCE_ERROR: Record<PoolSourceId, string> = {
   raydium: "Raydium pools could not be loaded right now. Refresh to try again.",
@@ -22,6 +22,7 @@ export const SOURCE_ERROR: Record<PoolSourceId, string> = {
   meteora: "Meteora pools could not be loaded right now.",
   rhc: "Robinhood Chain pools could not be loaded right now. SoFinance could not reach the chain or its price source.",
   byreal: "Byreal pools could not be loaded right now.",
+  base: "Base pools could not be loaded right now.",
 };
 
 /** `icons`: token icon links stored by the daily refresh, served with `/api/rwa-pairs` (`tokenIcons`). */
@@ -31,6 +32,7 @@ export const SOURCE_ERROR: Record<PoolSourceId, string> = {
 export type Loaded = {
   rows: Array<{ poolAddress: string }>;
   rhc: Array<{ poolId: string }>;
+  base: Array<{ poolAddress: string }>;
   icons?: TokenIconMap;
   updated: SnapshotSourceTime[];
   rwaList?: string[];
@@ -130,6 +132,19 @@ export const POOL_SOURCES: readonly PoolSourceSpec[] = [
       };
     },
   },
+  {
+    source: "base",
+    url: "/api/protocol-pools?protocol=aerodrome-slipstream",
+    enabled: () => true,
+    protocols: ["aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"],
+    fetch: async (signal) => {
+      const protocols = ["aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"];
+      const results = await Promise.allSettled(protocols.map((protocol) => getJson<ProtocolPoolsBody>(`/api/protocol-pools?protocol=${protocol}`, signal)));
+      if (results.every((result) => result.status === "rejected")) throw new Error("Base pools could not be loaded right now.");
+      return { pairs: results.flatMap((result) => result.status === "fulfilled" && Array.isArray(result.value.pairs) ? result.value.pairs : []) };
+    },
+    map: (raw) => ({ base: (raw as ProtocolPoolsBody).pairs }),
+  },
 ];
 
 /**
@@ -145,12 +160,13 @@ type ChainMeta = {
 const CHAIN_META: Record<PoolChain, ChainMeta> = {
   solana: { showHighestRange: true, nullFeeLabel: "—" },
   robinhood: { showHighestRange: false, nullFeeLabel: "Dynamic" },
+  base: { showHighestRange: true, nullFeeLabel: "Dynamic" },
 };
 
 export const chainMeta = (chain: string): ChainMeta | undefined =>
   CHAIN_META[chain as PoolChain];
 
-const emptyLoaded = (): Loaded => ({ rows: [], rhc: [], updated: [] });
+const emptyLoaded = (): Loaded => ({ rows: [], rhc: [], base: [], updated: [] });
 
 export async function loadEnabledPoolSources(flags: UnifiedPoolFlags, signal?: AbortSignal): Promise<{
   sources: readonly PoolSourceSpec[];
@@ -180,6 +196,7 @@ function mergeLoaded(results: PromiseSettledResult<Partial<Loaded>>[], sources: 
     }
     loaded.rows.push(...(Array.isArray(result.value.rows) ? result.value.rows : []));
     loaded.rhc.push(...(Array.isArray(result.value.rhc) ? result.value.rhc : []));
+    loaded.base.push(...(Array.isArray(result.value.base) ? result.value.base : []));
     if (result.value.icons) loaded.icons = result.value.icons;
     if (result.value.rwaList) loaded.rwaList = result.value.rwaList;
     loaded.updated.push(...(result.value.updated ?? []));

@@ -13,7 +13,7 @@ import type { NativeEvmPoolPresentation } from "./pool-presentation";
 import type { Capability, ChainId, SourceCapabilities, TokenRef, UnifiedPosition } from "@/lib/unified-positions/model";
 
 /** The single canonical spelling of each DEX id (PM decision 8: "uniswap-v4-rhc", matching pool/feed/DB ids). */
-export const DEX_IDS = ["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "byreal-clmm"] as const;
+export const DEX_IDS = ["raydium-clmm", "orca-whirlpool", "meteora-dlmm", "uniswap-v4-rhc", "byreal-clmm", "aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"] as const;
 export type DexId = (typeof DEX_IDS)[number];
 
 export function isDexId(value: unknown): value is DexId {
@@ -97,7 +97,9 @@ export type DexMeta = {
   openSteps: { min: number; max: number };
   rent: DexRentModel | null;
   /** EVM token approval model; Solana DEXes use "none". */
-  approvals: "none" | "erc20-permit2";
+  approvals: "none" | "erc20-permit2" | "erc20-position-manager";
+  /** Chain the wallet should be on when this venue signs. Absent for Solana. */
+  evmChainId?: 4663 | 8453;
   /** Who must co-sign a new position besides the wallet (Raydium NFT mint, Meteora position keypair). */
   positionCosigner: "none" | "ephemeral-keypair" | "nft-mint";
   /** Address comparison rule for this chain's token ids. */
@@ -149,6 +151,11 @@ export type DexMeta = {
    * Omitted ops keep the generic line. Data only: the UI never branches on a DEX id.
    */
   feeCopy?: Readonly<Partial<Record<FeeOp, string>>>;
+  /**
+   * The same lines in zh-Hans. The registry UI prefers this when the locale is zh-Hans and falls back to the
+   * generic Chinese fee line when an op is omitted.
+   */
+  feeCopyZh?: Readonly<Partial<Record<FeeOp, string>>>;
 };
 
 /** Unified-positions capabilities plus the two this contract adds. */
@@ -167,7 +174,7 @@ export type DexCapabilities = SourceCapabilities & {
 /**
  * Which open shell the pools page / deep link uses. Data on `DexUi`, never a `protocol === "…"` at the call site.
  */
-export type DexOpenUi = "registry" | "native-modal" | "rhc-dialog" | "none";
+export type DexOpenUi = "registry" | "native-modal" | "rhc-dialog" | "evm-dialog" | "none";
 
 /**
  * Client-safe UI record (Phase E, docs/refactor/phase-e-dex-registry.md §2.2).

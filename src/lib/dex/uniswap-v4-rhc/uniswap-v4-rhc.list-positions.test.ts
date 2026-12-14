@@ -59,7 +59,7 @@ describe("uniswap-v4-rhc listPositions (E2-alias)", () => {
     expect(counts).toEqual({ "9": 2, "5": 2, "12": 1 });
     // Production composition: Solana registry does not also fetch RHC; the evm descriptor is the module's only generic path.
     expect(positionDescriptorsFor(dexDescriptors.descriptors, "solana-wallet").map((d) => d.id)).not.toContain("uniswap-v4-rhc");
-    expect(positionDescriptorsFor(dexDescriptors.descriptors, "evm-wallet").map((d) => d.id)).toEqual(["uniswap-v4-rhc"]);
+    expect(positionDescriptorsFor(dexDescriptors.descriptors, "evm-wallet").map((d) => d.id)).toEqual(["uniswap-v4-rhc", "aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"]);
   });
 
   it("positions response for the fixed address is the same before and after except the canonical key and source", async () => {

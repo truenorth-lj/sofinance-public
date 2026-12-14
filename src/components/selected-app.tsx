@@ -22,6 +22,7 @@ import type { PortfolioView } from "@/lib/unified-positions/url";
 import { capabilitiesFor, parsePositionKey, positionKey, positionKeysEqual, toolUnavailableReason, type SourceCapabilities, type ToolId, type UnifiedPosition } from "@/lib/unified-positions/model";
 import { groupPositions, isClosed } from "@/lib/unified-positions/rows";
 import type { ExternalPositions } from "./unified-positions/external-positions";
+import { useOptionalEvmWalletConnection } from "./evm-wallet-connection";
 import { useRegistryPositions } from "./unified-positions/registry-positions";
 import { RegistryPositionTool, RegistryRowCompound, type ToolBalance } from "./unified-positions/registry-tools";
 import { RaydiumActivityRecords, RaydiumRowCompound } from "./compound-panel";
@@ -88,6 +89,8 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   const [reportsRefresh, setReportsRefresh] = useState(0);
   const refreshReports = () => setReportsRefresh((value) => value + 1);
   const registry = useRegistryPositions({ owner: connected ? wallet || null : null, signer: "solana-wallet", exclude: [positionSource.id], refresh: registryRefresh });
+  const evmWallet = useOptionalEvmWalletConnection();
+  const evmRegistry = useRegistryPositions({ owner: evmWallet?.wallet?.address ?? null, signer: "evm-wallet", exclude: ["uniswap-v4-rhc"], refresh: registryRefresh });
   const addDescriptor = dexDescriptors.descriptorFor(positionSource.id);
   const addUi = addDescriptor?.meta.addUi ?? null;
   // Pool metrics for health checks (from /api/rwa-pairs)
@@ -108,7 +111,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
       void refreshState();
       refreshReports();
     } });
-  const compoundAll = useSelectedCompoundAll({ wallet, connected, walletConnection, compound,
+  const compoundAll = useSelectedCompoundAll({ wallet, connected, walletConnection, compound, evm: evmWallet,
     onEnded: () => { setRegistryRefresh((value) => value + 1); void refreshDiscovery(); refreshReports(); } });
   const busy = addBusy || compound.busy || withdrawBusy || compoundAll.running;
   useLayoutEffect(() => {
@@ -124,6 +127,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
     ...(discovery?.positions.flatMap((item) => [item.mintA, item.mintB]) || []),
     ...(state ? [state.mintA, state.mintB] : []),
     ...registry.positions.flatMap((item) => [item.tokenA.id, item.tokenB.id]),
+    ...evmRegistry.positions.flatMap((item) => [item.tokenA.id, item.tokenB.id]),
   ];
   const metadata = useTokenMetadata(metadataMints);
   const walletBalances: Record<string, ToolBalance> = Object.fromEntries((discovery?.assets ?? []).map((asset) => [asset.mint, { balance: asset.balance, decimals: asset.decimals }]));
@@ -149,7 +153,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   // One entry for every chain (unified positions). Tools and header come from the selected position's source.
   // "Other" positions are everything not read by the inline scan: registry DEXes on Solana and the other chain's binding.
   const externalPositions = external?.positions ?? [];
-  const otherPositions: UnifiedPosition[] = [...(connected ? registry.positions : []), ...externalPositions];
+  const otherPositions: UnifiedPosition[] = [...(connected ? registry.positions : []), ...evmRegistry.positions, ...externalPositions];
   const allPositions: UnifiedPosition[] = [...(connected ? solanaPositions : []), ...otherPositions];
   // A registry DEX only names the sources ("Raydium CLMM · …") once it returned a position: with none, the Solana
   // options read exactly as on a Raydium-only page.
@@ -348,7 +352,7 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
           popup={popup ? { key: popup.key, tool: popup.view, open: popup.open } : null}
           onOpenDetail={openDetail} onAction={openTool} onClosePopup={closePopup} /> : null}
         discoveryFailed={Boolean(discoveryError)} hasLastList={Boolean(discovery)}
-        registryLoadingNames={registry.loadingNames} registryErrors={registry.errors} externalStatus={external?.status} />
+        registryLoadingNames={[...registry.loadingNames, ...evmRegistry.loadingNames]} registryErrors={[...registry.errors, ...evmRegistry.errors]} externalStatus={external?.status} />
       </div>
       </main>
       <SiteFooter variant="app" />

@@ -68,7 +68,7 @@ async function cleanup() {
 
 describe("POOL_SOURCES table", () => {
   it("lists each source with a url and a map, and enables optional protocols from flags", () => {
-    expect(POOL_SOURCES.map((spec) => spec.source)).toEqual(["raydium", "orca", "meteora", "byreal", "rhc"]);
+    expect(POOL_SOURCES.map((spec) => spec.source)).toEqual(["raydium", "orca", "meteora", "byreal", "rhc", "base"]);
     for (const spec of POOL_SOURCES) {
       expect(spec.url).toMatch(/^\/api\//);
       expect(typeof spec.map).toBe("function");

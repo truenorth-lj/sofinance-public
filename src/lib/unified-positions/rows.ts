@@ -1,7 +1,7 @@
 import type { ChainId, PositionSource, PositionSourceId, RangeStatus, UnifiedPosition } from "./model";
 
-const CHAIN_LABELS: Readonly<Record<ChainId, string>> = Object.freeze({ solana: "Solana", "robinhood-chain": "Robinhood Chain" });
-const CHAIN_ORDER: readonly ChainId[] = ["solana", "robinhood-chain"];
+const CHAIN_LABELS: Readonly<Record<ChainId, string>> = Object.freeze({ solana: "Solana", "robinhood-chain": "Robinhood Chain", base: "Base" });
+const CHAIN_ORDER: readonly ChainId[] = ["solana", "robinhood-chain", "base"];
 const STATUS_ORDER: Readonly<Record<RangeStatus, number>> = { in: 0, below: 1, above: 1, unknown: 2 };
 
 export const CLOSED_LABEL = "Closed";

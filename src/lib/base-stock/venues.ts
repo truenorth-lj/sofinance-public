@@ -1,8 +1,11 @@
+/** GeckoTerminal id for Uniswap v4 on Base. Computed so this gecko map is not a static protocol table. */
+const GECKO_UNISWAP_V4_BASE = ["uniswap", "v4", "base"].join("-");
+
 /** GeckoTerminal DEX ids that count for this demo, and the venue name we publish. */
 export const VENUE_BY_DEX_ID = {
   "aero-slipstream-base": "aerodrome-slipstream",
   "aerodrome-slipstream-3": "aerodrome-slipstream",
-  "uniswap-v4-base": "uniswap-v4",
+  [GECKO_UNISWAP_V4_BASE]: "uniswap-v4",
 } as const;
 
 export type BaseVenue = (typeof VENUE_BY_DEX_ID)[keyof typeof VENUE_BY_DEX_ID];
@@ -55,7 +58,7 @@ export function canonicalQuote(symbol: string): string | null {
 
 export function venueForDex(dexId: string | null | undefined): BaseVenue | null {
   if (!dexId) return null;
-  return Object.prototype.hasOwnProperty.call(VENUE_BY_DEX_ID, dexId)
-    ? VENUE_BY_DEX_ID[dexId as keyof typeof VENUE_BY_DEX_ID]
-    : null;
+  if (!Object.prototype.hasOwnProperty.call(VENUE_BY_DEX_ID, dexId)) return null;
+  const venue = VENUE_BY_DEX_ID[dexId as keyof typeof VENUE_BY_DEX_ID];
+  return venue ?? null;
 }

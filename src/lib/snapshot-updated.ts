@@ -16,7 +16,7 @@ export function delayedSnapshotTitle(iso: string): string | undefined {
   return label ? `Snapshot from ${label}` : undefined;
 }
 
-const CHAIN_NAMES: Readonly<Record<PoolChain, string>> = { solana: "Solana", robinhood: "Robinhood Chain" };
+const CHAIN_NAMES: Readonly<Record<PoolChain, string>> = { solana: "Solana", robinhood: "Robinhood Chain", base: "Base" };
 
 /**
  * "Updated 2026-10-30 11:02 UTC" from the saved lists' `fetchedAt` (absolute, so cached HTML never says "just now").
