@@ -20,6 +20,16 @@ export type BaseAprRecord = {
 
 const memory = new Map<string, BaseAprRecord>();
 
+/**
+ * PostgreSQL `text`. A truthy oid, so postgres.js will not replace it with the
+ * column's jsonb/timestamptz oid during describe. Drizzle's postgres-js driver
+ * replaces serializers 3802 and 1184 with `(value) => value` on this shared
+ * client (`PostgresRwaStore` constructs drizzle first). `db.json(object)` then
+ * reaches `Buffer.byteLength` and throws "Received an instance of Object".
+ * A bare JSON string that describe retypes to jsonb is stringified again.
+ */
+const POSTGRES_TEXT_OID = 25;
+
 export async function saveBasePoolApr(record: BaseAprRecord): Promise<void> {
   const key = record.poolId.toLowerCase();
   const stored = { ...record, poolId: key };
@@ -33,9 +43,14 @@ export async function saveBasePoolApr(record: BaseAprRecord): Promise<void> {
   if (config.databaseUrl) {
     try {
       const db = getRwaDatabase();
+      // fetchedAt is an ISO string (`new Date(now).toISOString()` in the market fetch).
       await db`
         insert into base_pool_apr_daily (pool_id, payload, fetched_at)
-        values (${key}, ${db.json(stored as never)}, ${stored.fetchedAt})
+        values (
+          ${key},
+          ${db.typed(JSON.stringify(stored), POSTGRES_TEXT_OID)}::jsonb,
+          ${db.typed(stored.fetchedAt, POSTGRES_TEXT_OID)}::timestamptz
+        )
         on conflict (pool_id) do update set payload = excluded.payload, fetched_at = excluded.fetched_at
       `;
     } catch (error) {

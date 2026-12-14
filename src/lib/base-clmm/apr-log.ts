@@ -18,13 +18,14 @@ export type BaseAprLogLine = {
 /** One structured line per Base pool per cron run. No secrets, URLs, or hex addresses. */
 export function logBasePoolApr(entry: BaseAprLogLine): void {
   const reason = entry.reason ? redactBaseAprText(entry.reason) : null;
+  // Prefix stays in the Railway message. A pure-JSON line is parsed into attributes and the message is left empty.
   // eslint-disable-next-line no-console -- cron observability: one line per Base pool
-  console.info(JSON.stringify({ event: "base-pool-apr", venue: entry.venue, pair: entry.pair, status: entry.status, reason }));
+  console.info(`base-pool-apr ${JSON.stringify({ event: "base-pool-apr", venue: entry.venue, pair: entry.pair, status: entry.status, reason })}`);
 }
 
 /** A store read or write failed. The pair label is not known here, and the pool id is not logged. */
 export function logBaseAprStoreFailure(op: "read" | "save", error: unknown): void {
   const message = error instanceof Error ? error.message : "database unavailable";
   // eslint-disable-next-line no-console -- a swallowed store error left production with an empty table and no log
-  console.warn(JSON.stringify({ event: "base-pool-apr-store", op, status: "failed", reason: redactBaseAprText(message) }));
+  console.warn(`base-pool-apr-store ${JSON.stringify({ event: "base-pool-apr-store", op, status: "failed", reason: redactBaseAprText(message) })}`);
 }

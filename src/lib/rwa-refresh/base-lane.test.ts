@@ -59,7 +59,11 @@ describe("Base APR lane", () => {
     const logged = vi.spyOn(console, "info").mockImplementation(() => undefined);
     const stats = logBaseAprPass(pass.classified);
     expect(stats).toMatchObject({ pools: 9, done: 1, failed: 0, deferred: 8, stoppedBy: null });
-    const lines = logged.mock.calls.map((call) => JSON.parse(String(call[0])) as { event: string; status: string; reason: string | null; pair: string });
+    const lines = logged.mock.calls.map((call) => {
+      const text = String(call[0]);
+      expect(text.startsWith("base-pool-apr ")).toBe(true);
+      return JSON.parse(text.slice("base-pool-apr ".length)) as { event: string; status: string; reason: string | null; pair: string };
+    });
     expect(lines).toHaveLength(9);
     expect(lines.filter((line) => line.reason === "rotation")).toHaveLength(8);
     expect(lines.every((line) => line.event === "base-pool-apr" && !line.pair.includes("0x"))).toBe(true);

@@ -124,6 +124,7 @@ describe("Base APR refresh", () => {
     expect(failed.issue).toContain("Invalid RWA store mode");
     expect((await readBasePoolApr(pool.poolId))?.fetchedAt).toBe(saved?.fetchedAt);
     const text = warn.mock.calls.map((call) => String(call[0])).join("\n");
+    expect(text).toContain("base-pool-apr-store ");
     expect(text).toContain('"event":"base-pool-apr-store"');
     expect(text).toContain('"op":"save"');
     expect(text).not.toMatch(/0x[a-fA-F0-9]{6,}/);
