@@ -41,12 +41,14 @@ swap step are unchanged and stay Jupiter-only.
 Jupiter routes are unchanged: 10 bps (`DEFAULT_SWAP_FEE_BPS`) paid by Jupiter `platformFeeBps` into the fee wallet's
 pre-created input-mint account.
 
-Bitget routes use the partner fee Bitget confirmed on 2026-12-11 (Skye): `feeRate` `"0.001"` (10 bps / 10_000) with
-`feeRecipientEnabled: true` and `feeRecipientAddress` set to `SOFINANCE_FEE_WALLET` (the main address, not the ATA).
-Bitget sends that full 10 bps to the whitelisted wallet and takes 0% of it. The fee arrives in the input/native token.
+Bitget routes use the partner fee Bitget confirmed on 2026-12-11 (Skye): `feeRate` `0.001` (10 bps / 10_000, a JSON
+number, not a string) with `feeRecipientEnabled: true` and `feeRecipientAddress` set to `SOFINANCE_FEE_WALLET` (the
+main address, not the ATA). A JSON string is rejected (`error_code` 80006, `invalid field type: feeRate`). Bitget
+sends that partner fee to the whitelisted wallet and takes 0% of it. The fee arrives in the input/native token.
 The quote and the order both send the **full** input (we do not also subtract `computeSwapFee`; that would charge the
-fee twice). Bitget's own platform fee stays inside its output: about 3 bps (`swapFee.feeRate` `"0.0003"`), separate
-from the partner fee.
+fee twice). Bitget adds its own 3 bps on top of the 10 bps partner fee (about 13 bps total). On a live order the
+reported `swapFee.feeRate` was `0.0013`; 0.2 USDC split 199 raw units to us and 61 to Bitget. That 3 bps stays
+separate from the partner fee we quote.
 
 `assertNoDirectFeeWalletInstructions` still refuses a separate transfer instruction to the fee wallet. The partner fee
 is collected inside the router instruction. The mapped swap must still list our fee wallet or its input-mint ATA
@@ -54,9 +56,13 @@ is collected inside the router instruction. The mapped swap must still list our 
 `feeRate`, `feeRecipientAddress`, or `feeAmount`, each present field must match; a missing echo is not itself a
 failure, because the public order response does not document those fields.
 
-Simulation is the amount check. For a USDC buy the fee wallet's USDC account must increase by exactly
-`floor(amount * 10 / 10_000)`. A missing, smaller, or larger delta fails closed. A native-SOL input is a separate
-check on the fee wallet's lamports and is not used for USDC. A SOL credit is not accepted as the USDC fee.
+Simulation is the amount check. The quoted fee stays `floor(amount * 10 / 10_000)`; we do not lower it. For a USDC
+buy the fee wallet's USDC account must increase by `feeAmount` or `feeAmount - 1` raw units. A live review on
+2026-12-14 (fee wallet whitelisted, nothing sent) saw the credit one raw unit short: 0.2 USDC expected 200 received
+199, 0.234567 USDC expected 234 received 233, 0.1 USDC expected 100 received 99. Anything below `feeAmount - 1` or
+above `feeAmount` fails closed to Jupiter. A native-SOL input uses the same window on the fee wallet's lamports and
+is not used for USDC. A SOL credit is not accepted as the USDC fee. `scripts/bitget-route-review.ts` prints expected
+versus received and exits non-zero when the simulated credit is outside that window.
 
 A missing `SOFINANCE_FEE_WALLET`, a fee of 0 bps, a swap that does not write the fee wallet or its ATA, or an echoed
 fee that disagrees, fails closed (`partner_fee_not_applied`) and the Buy uses Jupiter. No Bitget order is requested
@@ -81,7 +87,7 @@ Bitget v0 transaction when the source is `bitget` or `best` and the route is exe
    `BITGET_PRIORITY_FEE_CAP_LAMPORTS` (0.01 SOL, the wallet priority-fee ceiling). A price already under the cap is
    left unchanged. Malformed price data is refused.
 5. Simulation: wallet USDC debited by the full input, output at least the minimum, SOL debit within rent plus
-   headroom, and the fee wallet's USDC account increased by exactly the 10 bps fee. The user's USDC account and
+   headroom, and the fee wallet's USDC account increased by the 10 bps fee or one raw unit less. The user's USDC account and
    output account are decoded before and after the simulation. A new or changed `delegate` or `closeAuthority`
    (including one set by CPI) fails closed. An authority that was already set and is unchanged is allowed. The
    measured compute-unit limit replaces Bitget's limit.
@@ -114,7 +120,7 @@ Reviewed from unsigned `/pro/swap` orders for USDC → NVDAx (an unfunded addres
 LJ approved allowlisting the router on 2026-12-14 together with the partner-fee decision, for homepage Buy execution.
 The program stays upgradeable by one key and the route stays one opaque instruction, so the Buy still refuses any
 other signer and still requires the simulation balance checks above. Re-run the review with
-`scripts/bitget-route-review.ts` (it now sends `feeRate` `"0.001"` and requires `SOFINANCE_FEE_WALLET`).
+`scripts/bitget-route-review.ts` (it sends `feeRate` `0.001` as a JSON number and requires `SOFINANCE_FEE_WALLET`).
 
 ## Not in scope
 

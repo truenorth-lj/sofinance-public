@@ -226,12 +226,27 @@ describe("verifySpotSwapSimulation partner fee", () => {
   const check = (post = good, extra: Parameters<typeof verifySpotSwapSimulation>[0] = {
     amount: AMOUNT, feeAmount: 2_000n, minOut: MIN_OUT, maxSolDebit: 7_000_000n, pre, post, feeCollection: "partner",
   }) => verifySpotSwapSimulation({ ...extra, post });
-  it("requires the fee account to gain exactly floor(amount * 10 / 10_000)", () => {
+  it("accepts the quoted fee and one raw unit below it", () => {
     expect(check().feeReceived).toBe(2_000n);
+    expect(check({ ...good, fee: 8_999n }).feeReceived).toBe(1_999n);
   });
-  it("rejects a missing, underpaid, or overpaid partner fee, a wrong USDC debit, and output below the minimum", () => {
+  it("accepts the measured Bitget credits and refuses a larger shortfall or any overpay", () => {
+    const credit = (feeAmount: bigint, received: bigint) => verifySpotSwapSimulation({
+      amount: AMOUNT, feeAmount, minOut: MIN_OUT, maxSolDebit: 7_000_000n,
+      pre: { ...pre, fee: 0n }, post: { ...good, fee: received }, feeCollection: "partner",
+    });
+    expect(credit(200n, 200n).feeReceived).toBe(200n);
+    expect(credit(200n, 199n).feeReceived).toBe(199n);
+    expect(credit(234n, 234n).feeReceived).toBe(234n);
+    expect(credit(234n, 233n).feeReceived).toBe(233n);
+    expect(credit(100n, 100n).feeReceived).toBe(100n);
+    expect(credit(100n, 99n).feeReceived).toBe(99n);
+    expect(() => credit(200n, 198n)).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
+    expect(() => credit(200n, 201n)).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
+  });
+  it("rejects a missing or out-of-range partner fee, a wrong USDC debit, and output below the minimum", () => {
     expect(() => check({ ...good, fee: 7_000n })).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
-    expect(() => check({ ...good, fee: 8_999n })).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
+    expect(() => check({ ...good, fee: 8_998n })).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
     expect(() => check({ ...good, fee: 9_001n })).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
     expect(() => check({ ...good, usdc: 2_999_999n })).toThrow(expect.objectContaining({ code: "spot_swap_usdc_mismatch" }));
     expect(() => check({ ...good, output: MIN_OUT - 1n })).toThrow(expect.objectContaining({ code: "spot_swap_min_out" }));
@@ -239,6 +254,7 @@ describe("verifySpotSwapSimulation partner fee", () => {
   it("counts lamports on the fee wallet only when the input itself is native SOL", () => {
     const native = { amount: AMOUNT, feeAmount: 2_000n, minOut: MIN_OUT, maxSolDebit: 7_000_000n, pre, post: { ...good, fee: 7_000n }, feeCollection: "partner" as const, partnerFeeKind: "native" as const, nativeFeeLamports: { pre: 1_000_000n, post: 1_002_000n } };
     expect(verifySpotSwapSimulation(native).feeReceived).toBe(2_000n);
+    expect(verifySpotSwapSimulation({ ...native, nativeFeeLamports: { pre: 1_000_000n, post: 1_001_999n } }).feeReceived).toBe(1_999n);
     expect(() => verifySpotSwapSimulation({ ...native, post: good, nativeFeeLamports: { pre: 1_000_000n, post: 1_001_000n } })).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
   });
 });
@@ -279,7 +295,7 @@ describe("buildAndSimulateSpotSwap Bitget execution", () => {
     expect(JSON.stringify(summary)).not.toContain(feeWallet.toBase58());
     const body = swapBodies()[0]!;
     expect(body).toMatchObject({
-      fromAmount: "2000000", feeRate: "0.001", feeRecipientEnabled: true, feeRecipientAddress: feeWallet.toBase58(),
+      fromAmount: "2000000", feeRate: 0.001, feeRecipientEnabled: true, feeRecipientAddress: feeWallet.toBase58(),
       toMinAmount: MIN_OUT.toString(), solTxVersion: "v0",
     });
     expect(body.feeRecipientAddress).not.toBe(feeAta.toBase58());
@@ -288,6 +304,8 @@ describe("buildAndSimulateSpotSwap Bitget execution", () => {
     const limit = decoded.instructions.find(ix => ix.programId.equals(ComputeBudgetProgram.programId) && ix.data[0] === 2);
     expect(limit?.data.readUInt32LE(1)).toBe(140_000);
     expect(logs()[0]).toContain("\"executed\":\"bitget\"");
+    expect(logs()[0]).toContain("\"bitgetOwnFeeBps\":3");
+    expect(logs()[0]).toContain("\"totalFeeBps\":13");
     expect(vi.mocked(feeSwapLeg)).not.toHaveBeenCalled();
   });
 

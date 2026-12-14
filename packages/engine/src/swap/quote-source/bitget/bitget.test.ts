@@ -9,7 +9,7 @@ import { bitgetSignature } from "./sign";
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const NVDAX = "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh";
 const credentials = { apiKey: "test-key", apiSecret: "test-secret" };
-const body: BitgetQuoteBody = { fromChain: "sol", toChain: "sol", fromContract: USDC, toContract: NVDAX, fromAmount: "999000000", amountUnit: "wei", feeRate: "0" };
+const body: BitgetQuoteBody = { fromChain: "sol", toChain: "sol", fromContract: USDC, toContract: NVDAX, fromAmount: "999000000", amountUnit: "wei", feeRate: 0 };
 const json = (payload: unknown, status = 200) => new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json" } });
 const ok = (toAmount = "512345678", extra: Record<string, unknown> = {}) => json({ status: 0, error_code: 0, data: { toAmount, amountUnit: "wei", market: "bgw.aggregator", estimateRevert: false, ...extra } });
 let clock = 1_000_000;
@@ -83,7 +83,7 @@ describe("createBitgetQuoteProvider", () => {
     const quote = await createBitgetQuoteProvider(credentials, { timeoutMs: 1_000, fetcher, now })
       .quote({ inputMint: USDC, outputMint: NVDAX, amount: 1_000_000_000n, feeBps: 10 });
     expect(JSON.parse(fetcher.mock.calls[0]![1].body)).toMatchObject({
-      fromAmount: "1000000000", feeRate: "0.001", feeRecipientEnabled: true, feeRecipientAddress: feeWallet, amountUnit: "wei",
+      fromAmount: "1000000000", feeRate: 0.001, feeRecipientEnabled: true, feeRecipientAddress: feeWallet, amountUnit: "wei",
     });
     expect(quote).toEqual({ provider: "bitget", inAmount: 1_000_000_000n, outAmount: 700n, executable: true, priceImpactPct: null, market: "bgw.aggregator" });
   });

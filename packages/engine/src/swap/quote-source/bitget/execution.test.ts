@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SWAP_FEE_BPS } from "../../fee";
 import { ALLOWED_SWAP_PROGRAM_IDS } from "../../jupiter";
 import { BITGET_SWAP_PATH, resetBitgetRateGate } from "./client";
-import { bitgetExecutionBlockers, bitgetRouteBlockers } from "./execution";
+import { bitgetExecutionBlockers, bitgetPartnerFeeCreditOk, bitgetRouteBlockers } from "./execution";
 import { bitgetPartnerFeeRate, bitgetSwapBody, fetchBitgetOrder, readBitgetOrder, type BitgetOrder } from "./order";
 import { assertBitgetOrderFresh, BITGET_ORDER_MIN_REMAINING_MS, BITGET_PRIORITY_FEE_CAP_LAMPORTS, BITGET_ROUTER_PROGRAM_ID, bitgetOrderRoute, capBitgetComputeUnitPrice, maxBitgetComputeUnitPrice, type BitgetRouteRequest } from "./route";
 
@@ -77,12 +77,13 @@ describe("fetchBitgetOrder", () => {
     expect(String(url)).toBe(`https://bopenapi.bgwapi.io${BITGET_SWAP_PATH}`);
     expect(JSON.parse(init.body)).toEqual(bitgetSwapBody(request));
     expect(JSON.parse(init.body)).toMatchObject({
-      feeRate: "0.001", feeRecipientEnabled: true, feeRecipientAddress: feeAccount,
+      feeRate: 0.001, feeRecipientEnabled: true, feeRecipientAddress: feeAccount,
       slippage: 0.5, toMinAmount: "769000000", fromAddress: wallet, toAddress: wallet, solTxVersion: "v0",
     });
-    expect(bitgetPartnerFeeRate(DEFAULT_SWAP_FEE_BPS)).toBe("0.001");
-    expect(bitgetPartnerFeeRate(1)).toBe("0.0001");
-    expect(bitgetPartnerFeeRate(100)).toBe("0.01");
+    expect(init.body).toContain('"feeRate":0.001');
+    expect(bitgetPartnerFeeRate(DEFAULT_SWAP_FEE_BPS)).toBe(0.001);
+    expect(bitgetPartnerFeeRate(1)).toBe(0.0001);
+    expect(bitgetPartnerFeeRate(100)).toBe(0.01);
     expect(parsed.expiresAt).toBe(NOW + 120_000);
   });
 
@@ -169,6 +170,15 @@ describe("bitget execution blockers", () => {
     expect(bitgetRouteBlockers(withAccount(feeAccount, { feeRecipientAddress: key() }), fee, NOW)).toContain("partner_fee_not_applied");
     expect(bitgetRouteBlockers(paying, { ...fee, recipient: key(), feeAccount: key() }, NOW)).toContain("partner_fee_not_applied");
     expect(bitgetRouteBlockers(paying, fee, paying.expiresAt)).toContain("expired");
+  });
+
+  it("accepts a partner credit of the quoted fee or one raw unit below it", () => {
+    expect(bitgetPartnerFeeCreditOk(200n, 200n)).toBe(true);
+    expect(bitgetPartnerFeeCreditOk(199n, 200n)).toBe(true);
+    expect(bitgetPartnerFeeCreditOk(233n, 234n)).toBe(true);
+    expect(bitgetPartnerFeeCreditOk(99n, 100n)).toBe(true);
+    expect(bitgetPartnerFeeCreditOk(198n, 200n)).toBe(false);
+    expect(bitgetPartnerFeeCreditOk(201n, 200n)).toBe(false);
   });
 
   it("caps a compute unit price whose priority fee would exceed 0.01 SOL", () => {

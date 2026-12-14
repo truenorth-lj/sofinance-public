@@ -18,7 +18,7 @@ import { DEFAULT_SWAP_FEE_BPS, computeSwapFee, swapFeeRecipientAta } from "@sofi
 import { bitgetQuote, bitgetSwapOrderPayload, BITGET_SOLANA_CHAIN } from "@sofinance/engine/swap/quote-source/bitget/client";
 import { bitgetPartnerFeeFields, bitgetSwapBody, readBitgetOrder } from "@sofinance/engine/swap/quote-source/bitget/order";
 import { bitgetOrderRoute } from "@sofinance/engine/swap/quote-source/bitget/route";
-import { bitgetRouteBlockers } from "@sofinance/engine/swap/quote-source/bitget/execution";
+import { bitgetPartnerFeeCreditOk, bitgetRouteBlockers } from "@sofinance/engine/swap/quote-source/bitget/execution";
 import { readSwapQuoteSourceConfig } from "@sofinance/engine/swap/quote-source/config";
 
 configureEngine({ env: () => process.env });
@@ -65,7 +65,8 @@ async function main() {
     console.log(`  ${key.isSigner ? "S" : " "}${key.isWritable ? "W" : " "} ${key.pubkey} ${role(key.pubkey)}`);
   }
   const echoed = order.partnerFee;
-  console.log(`partner fee expected ${partnerFee.feeRate} (${feeAmount} raw) to ${FEE_WALLET.toBase58()}`);
+  console.log(`partner fee expected ${partnerFee.feeRate} (${feeAmount} raw, window ${feeAmount - 1n}..${feeAmount}) to ${FEE_WALLET.toBase58()}`);
+  console.log("Bitget adds its own 3 bps on top of the 10 bps partner fee (about 13 bps total). The quoted fee is not reduced.");
   console.log(`fee wallet writable ${writableFee.has(FEE_WALLET.toBase58())}; fee USDC ATA ${feeAta} writable ${writableFee.has(feeAta)}`);
   console.log(`echoed partner fee: rate ${echoed?.feeRate ?? "-"} recipient ${echoed?.recipient ?? "-"} amount ${echoed?.amount ?? "-"}`);
   console.log("execution blockers:", bitgetRouteBlockers(route, {
@@ -86,6 +87,7 @@ async function main() {
   const simulation = await connection.simulateTransaction(transaction, { sigVerify: false, replaceRecentBlockhash: true,
     accounts: { encoding: "base64", addresses: watched } });
   console.log(`simulation err ${JSON.stringify(simulation.value.err)} units ${simulation.value.unitsConsumed}`);
+  let feeDelta: bigint | null = null;
   watched.forEach((key, index) => {
     const after = simulation.value.accounts?.[index];
     const preInfo = before[index];
@@ -93,10 +95,22 @@ async function main() {
     const pre = tokenAmount(preInfo?.data);
     const post = tokenAmount(postRaw);
     const lamportDelta = BigInt(after?.lamports ?? 0) - BigInt(preInfo?.lamports ?? 0);
+    const tokenDelta = pre != null && post != null ? post - pre : null;
+    if (key === feeAta) feeDelta = tokenDelta;
     if (key === FEE_WALLET.toBase58() || key === feeAta || pre !== post) {
-      console.log(`  ${key} ${role(key)} token ${pre ?? "-"} -> ${post ?? "-"} (delta ${pre != null && post != null ? post - pre : "-"}) lamports ${lamportDelta}`);
+      console.log(`  ${key} ${role(key)} token ${pre ?? "-"} -> ${post ?? "-"} (delta ${tokenDelta ?? "-"}) lamports ${lamportDelta}`);
     }
   });
+  const feeOk = feeDelta !== null && bitgetPartnerFeeCreditOk(feeDelta, feeAmount);
+  console.log(`partner fee USDC ATA: expected ${feeAmount} raw, received ${feeDelta ?? "unknown"} raw, window ${feeAmount - 1n}..${feeAmount}: ${feeOk ? "ok" : "outside"}`);
+  if (simulation.value.err) {
+    console.error("simulation failed");
+    process.exitCode = 1;
+  }
+  if (!feeOk) {
+    console.error("partner fee credit is outside the accepted window");
+    process.exitCode = 1;
+  }
 }
 
 main().catch((error: unknown) => {

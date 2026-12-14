@@ -95,23 +95,22 @@ export type BitgetOrderRequest = {
   market: string;
   /** Minimum output to put on chain (smallest unit). */
   minOut: bigint;
-  /** SoFinance swap fee in bps. 10 becomes partner `feeRate` `"0.001"`. */
+  /** SoFinance swap fee in bps. 10 becomes partner `feeRate` `0.001` (a JSON number). */
   feeBps: number;
   /** `SOFINANCE_FEE_WALLET` main address. Bitget credits the partner fee here, not to a token account. */
   feeWallet: string;
 };
 
 /**
- * Partner `feeRate` string Bitget's instruction-mode API accepts: `bps / 10_000`, trailing zeros removed.
- * The shared default swap fee (10 bps) is `"0.001"`. Bitget keeps none of this fee.
+ * Partner `feeRate` Bitget's instruction-mode API accepts: the JSON number `bps / 10_000`.
+ * The shared default swap fee (10 bps) is `0.001`. A string `"0.001"` is rejected.
+ * Bitget keeps none of this fee; its own ~3 bps is separate.
  */
-export function bitgetPartnerFeeRate(bps: number): string {
+export function bitgetPartnerFeeRate(bps: number): number {
   if (!Number.isInteger(bps) || bps <= 0 || bps > 10_000) {
     throw new BitgetQuoteError("invalid_response", "Bitget partner fee bps must be a positive integer up to 10000");
   }
-  const fraction = (bps % 10_000).toString().padStart(4, "0").replace(/0+$/, "");
-  const whole = Math.floor(bps / 10_000);
-  return fraction.length ? `${whole}.${fraction}` : String(whole);
+  return bps / 10_000;
 }
 
 /** Real-time partner fee fields. The recipient is the main fee wallet Bitget has whitelisted. */
