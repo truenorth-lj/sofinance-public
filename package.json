@@ -19,6 +19,8 @@
     "db:generate": "drizzle-kit generate",
     "db:baseline": "node --env-file-if-exists=.env.local --import tsx scripts/rwa-migrate.ts baseline",
     "db:migrate": "node --env-file-if-exists=.env.local --import tsx scripts/rwa-migrate.ts migrate",
+    "base-tvl:collect": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/base-tvl-backfill.ts collect",
+    "base-tvl:apply": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/base-tvl-backfill.ts apply",
     "rhc:tokens": "node --env-file-if-exists=.env.local --import tsx scripts/rhc-token-registry.ts",
     "test:app": "vitest run",
     "test:engine": "pnpm --filter @sofinance/engine test",

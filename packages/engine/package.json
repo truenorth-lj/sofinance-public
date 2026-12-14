@@ -108,6 +108,7 @@
     "./protocols/uniswap-v4/position-value": "./src/protocols/uniswap-v4/position-value.ts",
     "./protocols/uniswap-v4/position-value-limits": "./src/protocols/uniswap-v4/position-value-limits.ts",
     "./protocols/uniswap-v4/testing/fake-posm-rpc": "./src/protocols/uniswap-v4/testing/fake-posm-rpc.ts",
+    "./protocols/uniswap-v4/tick-math": "./src/protocols/uniswap-v4/tick-math.ts",
     "./protocols/uniswap-v4/tx-exit-posm": "./src/protocols/uniswap-v4/tx-exit-posm.ts",
     "./quote-guards": "./src/quote-guards.ts",
     "./quote-math": "./src/quote-math.ts",

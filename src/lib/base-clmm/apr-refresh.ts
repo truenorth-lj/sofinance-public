@@ -2,10 +2,10 @@ import "server-only";
 
 import { geckoOhlcvUrl } from "@/lib/pool-metrics/gecko";
 import { isIncompleteUtcDay, utcDayStart } from "@/lib/apr-series";
-import { estimateFeeAprPct } from "@/lib/rwa-pairing";
 import type { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 import { type BasePool } from "@sofinance/engine/protocols/base-cl";
 import { readBasePoolApr, saveBasePoolApr, type BaseAprDay, type BaseAprRecord } from "./apr-store";
+import { mergeCronDays } from "./days";
 import { BaseMarketThrottled, gatedGeckoFetch, readLiveBaseMarkets, type LiveBaseMarket } from "./live";
 import { readBasePoolState } from "./pool-state";
 
@@ -72,22 +72,7 @@ function mergeDays(
   feeRate: number,
   nowMs: number,
 ): BaseAprDay[] {
-  const byTime = new Map<number, BaseAprDay>();
-  for (const day of saved) byTime.set(day.time, { ...day });
-  const today = utcDayStart(Math.floor(nowMs / 1000));
-  for (const volume of volumes) {
-    const existing = byTime.get(volume.time);
-    const tvlUsd = existing?.tvlUsd ?? (volume.time === today ? market.tvlUsd : null);
-    byTime.set(volume.time, {
-      time: volume.time, volumeUsd: volume.volumeUsd, tvlUsd, aprPct: feeApr(volume.volumeUsd, tvlUsd, feeRate),
-    });
-  }
-  return [...byTime.values()].sort((left, right) => left.time - right.time);
-}
-
-function feeApr(volumeUsd: number, tvlUsd: number | null, feeRate: number): number | null {
-  if (tvlUsd === null || tvlUsd <= 0 || !Number.isFinite(feeRate) || feeRate < 0) return null;
-  return estimateFeeAprPct(volumeUsd * feeRate, tvlUsd);
+  return mergeCronDays({ saved, volumes, todayStart: utcDayStart(Math.floor(nowMs / 1000)), liveTvlUsd: market.tvlUsd, feeRate });
 }
 
 async function readDailyVolumes(pool: BasePool, fetcher: typeof fetch, gate?: ThrottleGate): Promise<{ time: number; volumeUsd: number }[]> {

@@ -66,6 +66,27 @@ describe("Base APR refresh", () => {
     expect(published.monthFeeApr).toBeNull();
   });
 
+  it("lets the cron's own TVL replace a backfilled one for today and keeps backfilled past days", async () => {
+    const dec31 = jan1 - 86_400;
+    const tag = "backfill:rpc-archive-v1";
+    await saveBasePoolApr({
+      poolId: pool.poolId, fetchedAt: "2025-12-31T23:00:00.000Z", tvlUsd: 1, volume24hUsd: 1, price0Usd: null, price1Usd: null,
+      tick: pool.tickCurrent, sqrtPriceX96: pool.sqrtPriceX96.toString(),
+      days: [
+        { time: dec31, volumeUsd: 100, tvlUsd: 2_000_000, aprPct: 0.1, tvlSource: tag },
+        { time: jan1, volumeUsd: 100, tvlUsd: 1_234_567, aprPct: 0.1, tvlSource: tag },
+      ],
+    });
+    resetLiveBaseMarketsForTests();
+    expect(await refreshBasePoolApr(pool, dayOne, marketFetcher(jan1))).toEqual({ outcome: "fresh", issue: null });
+    const saved = await readBasePoolApr(pool.poolId);
+    const past = saved?.days.find((day) => day.time === dec31);
+    const today = saved?.days.find((day) => day.time === jan1);
+    expect(past).toMatchObject({ tvlUsd: 2_000_000, tvlSource: tag });
+    expect(today?.tvlUsd).toBe(1_000_000);
+    expect(today).not.toHaveProperty("tvlSource");
+  });
+
   it("does not stamp a failed fetch as fresh", async () => {
     await refreshBasePoolApr(pool, dayTwo, marketFetcher(jan1));
     const saved = await readBasePoolApr(pool.poolId);

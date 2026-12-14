@@ -4,7 +4,8 @@ import { getRwaConfig } from "@/lib/config/rwa-env";
 import { getRwaDatabase } from "@/lib/rwa-database";
 import { logBaseAprStoreFailure } from "./apr-log";
 
-export type BaseAprDay = { time: number; volumeUsd: number; tvlUsd: number | null; aprPct: number | null };
+import type { BaseAprDay } from "./days";
+export type { BaseAprDay } from "./days";
 
 export type BaseAprRecord = {
   poolId: string;
