@@ -24,7 +24,7 @@ That's good for access, but it splits liquidity. A trader who wants to move from
 
 A same-stock pool pairs two tokens for the same company, for example on Solana NVDA (Backpack) and NVDAx (xStocks). Because both sides track the same stock, the price ratio stays close to 1:1. Liquidity providers in that pool keep their exposure to the stock and collect trading fees whenever people swap between the two versions.
 
-SoFinance helps holders find these pools and open positions in ranges picked from 7 days of fee data, on Raydium CLMM and Meteora DLMM on Solana and Uniswap v4 on Robinhood Chain, and Base same-stock pools are now on SoFinance too. Fees are not guaranteed.
+SoFinance helps holders find these pools and open positions in ranges picked from 7 days of fee data, on Raydium CLMM and Meteora DLMM on Solana and Uniswap v4 on Robinhood Chain, and Base same-stock pools are now on SoFinance too. Fees not guaranteed.
 
 **Hold the stock. Collect the fees.** [Browse same-stock pools](https://sofinancelab.xyz/pools)
 
