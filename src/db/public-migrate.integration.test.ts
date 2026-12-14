@@ -26,6 +26,8 @@ describe.skipIf(!url)("runRwaMigrations migrate applies public and is idempotent
     expect(applied.map((row) => row.hash)).toEqual(files.map((file) => file.hash));
     const [entryPrices] = await db!`SELECT to_regclass('public.position_entry_prices') IS NOT NULL AS present`;
     expect(entryPrices!.present).toBe(true);
+    const [basePoolApr] = await db!`SELECT to_regclass('public.base_pool_apr_daily') IS NOT NULL AS present`;
+    expect(basePoolApr!.present).toBe(true);
     const second = await runRwaMigrations(db!, "migrate", folder, "public");
     expect(second).toEqual({ mode: "migrate", adopted: false, applied: 0 });
     expect(await db!`SELECT hash FROM drizzle.__drizzle_migrations ORDER BY created_at`).toEqual(applied);

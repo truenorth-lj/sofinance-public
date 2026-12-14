@@ -14,10 +14,10 @@ pnpm db:migrate                  # apply pending committed migrations
 
 The CLI reads `SOFINANCE_RWA_MIGRATION_DATABASE_URL` from `.env.local` or its process
 environment. Database stays `sofinance`. `SOFINANCE_RWA_DB_EXPECTED_ROLE` defaults to
-`sofinance`; set it explicitly to `sofinance_owner` for the new public Neon target.
-Only these two role values are accepted. URL and SQL identity guards both compare
-against the selected role. Never create/reset the Neon owner password to satisfy
-the legacy default. Runtime uses `DATABASE_URL`; CLI never falls back to it.
+`sofinance`; set it explicitly to `sofinance_owner` for the Railway production database
+and for the public Neon target. Only these two role values are accepted. URL and SQL
+identity guards both compare against the selected role. Never create/reset the owner
+password to satisfy the legacy default. Runtime uses `DATABASE_URL`; CLI never falls back to it.
 Neon migration URLs must use the direct endpoint with CA and hostname verification.
 The CLI still reserves a direct session for its advisory lock and uses `max: 2`.
 Never run session advisory locks through the pooler.
@@ -32,7 +32,19 @@ Both commands share an advisory lock and validate migration checksums before
 calling the official Drizzle postgres-js migrator. Changing already applied SQL
 is refused; create a new migration instead.
 
-Migrations run explicitly as a deployment step, never during page requests,
+On Railway, the `web` pre-deploy runs this same `migrate` command
+(`node scripts/railway-predeploy.mjs`, see `docs/deploy/railway.md`). Set
+`SOFINANCE_RWA_MIGRATION_DATABASE_URL=${{Postgres.DATABASE_URL}}` on the `web` service
+only. The cron image does not carry the migrator, so it does not apply SQL. Nothing
+pending exits 0. A failed migration fails that web deployment and leaves the previous
+one serving. `pnpm db:migrate` remains the command for a local or other non-Railway database.
+
+The Drizzle postgres-js migrator (0.45.4) runs every pending migration in one transaction.
+Statement breakpoints split SQL only; they do not leave the transaction. Migrations that
+must not run inside a transaction (`CREATE INDEX CONCURRENTLY`) are not supported. The CLI
+session sets `statement_timeout=30s` and `lock_timeout=5s`.
+
+Migrations run as that deployment step, never during page requests,
 service startup or Next.js build. Do not edit applied migration SQL or use destructive
 schema push. Existing gateway mode remains the default for compatible rollout.
 `SOFINANCE_RWA_STORE_MODE=neon` selects one shared server-only postgres-js pool for
@@ -82,9 +94,10 @@ Token icons use `rwa_token_icon` (`drizzle/0002_token-icons.sql`): one row per t
 (`chain`, `address`) holding an icon link (never an image file) and its `source`. The
 daily rwa-discovery job fills it after the pool scan (Solana: Jupiter → Raydium →
 manual list; Robinhood Chain: DexScreener → GeckoTerminal → manual list), keeping only
-links on `ICON_HOSTS`. `/api/rwa-pairs` returns them as `tokenIcons`. The migration is
-not applied by the build or the cron: run `pnpm db:migrate` against the target (on the
-public Neon target with `SOFINANCE_RWA_DB_EXPECTED_ROLE=sofinance_owner`). Until then,
+links on `ICON_HOSTS`. `/api/rwa-pairs` returns them as `tokenIcons`. The Railway `web`
+pre-deploy applies committed migrations; the build and the cron do not. For a database
+that is not that deploy, run `pnpm db:migrate` (on the public Neon target with
+`SOFINANCE_RWA_DB_EXPECTED_ROLE=sofinance_owner`). Until the migration is applied,
 or while the table is empty, reads return the manual list only and the cards fall back
 to Raydium's icon path and initials; the save step records an issue and does not fail
 discovery. The next cron after the migration fills the table.
