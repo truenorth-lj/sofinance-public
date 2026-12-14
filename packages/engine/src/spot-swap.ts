@@ -8,11 +8,11 @@
 // SWAP_QUOTE_SOURCE=bitget|best can build a Bitget v0 order instead, only for this
 // homepage Buy. The same 10 bps is Bitget's partner feeRate (JSON number 0.001) to the main
 // fee wallet. Simulation accepts that USDC landing in the fee wallet's USDC account at
-// feeAmount or one raw unit below it. Bitget adds its own 3 bps on top (about 13 bps total).
+// feeAmount or one raw unit below it, and at least 1 raw unit. Bitget adds its own 3 bps on top (about 13 bps total).
 // Any Bitget failure falls back to the Jupiter build below.
 //
 // On top of the shared route checks, the server simulation must show:
-// Jupiter fee account +feeAmount exactly, or a Bitget credit of feeAmount or feeAmount-1,
+// Jupiter fee account +feeAmount exactly, or a Bitget credit of at least 1 and at most one below feeAmount,
 // user USDC -amount, output >= minOut, and only the wallet
 // signs. A Bitget swap must also leave the user's USDC and output accounts with the
 // same delegate and close authority they had before. Any mismatch fails closed and
@@ -39,7 +39,7 @@ import { JupiterNoRouteError, type BuildRoute } from "./swap/jupiter";
 import { feeSwapLeg } from "./swap/leg";
 import { compareSwapQuoteInBackground } from "./swap/quote-source";
 import { readSwapQuoteSourceConfig } from "./swap/quote-source/config";
-import { bitgetExecutionBlockers, bitgetPartnerFeeCreditOk, bitgetRouteBlockers } from "./swap/quote-source/bitget/execution";
+import { bitgetExecutionBlockers, bitgetPartnerFeeCreditMin, bitgetPartnerFeeCreditOk, bitgetRouteBlockers } from "./swap/quote-source/bitget/execution";
 import { BitgetQuoteError, bitgetFailureReason } from "./swap/quote-source/bitget/errors";
 import { fetchBitgetOrder } from "./swap/quote-source/bitget/order";
 import { createBitgetQuoteProvider } from "./swap/quote-source/bitget/provider";
@@ -363,8 +363,9 @@ export function assertTokenControlUnchanged(label: string, before: TokenAccountC
 /**
  * Exact post-simulation checks (pure). Throws on the first violation:
  * - Jupiter: the fee account must gain the quoted fee exactly, `floor(amount * bps / 10_000)`;
- * - Bitget (`partner`): the fee credit must be `feeAmount` or `feeAmount - 1` raw units. The quoted fee
- *   is not reduced. Bitget adds its own 3 bps on top (about 13 bps total);
+ * - Bitget (`partner`): the fee credit must be `feeAmount` or one raw unit below it, and at least 1.
+ *   A quoted fee of 1 accepts only 1. The quoted fee is not reduced. Bitget adds its own 3 bps on top
+ *   (about 13 bps total);
  * - Bitget (`partner` + `native`): that same window applies to lamports on the fee wallet, because the
  *   input is SOL. A SOL credit is not accepted as the fee on a USDC buy;
  * - user USDC decrease must equal the entered amount exactly;
@@ -374,7 +375,7 @@ export function assertTokenControlUnchanged(label: string, before: TokenAccountC
 export function verifySpotSwapSimulation(input: {
   amount: bigint; feeAmount: bigint; minOut: bigint; maxSolDebit: bigint;
   pre: Omit<Balances, "slot">; post: Omit<Balances, "slot">;
-  /** `partner`: Bitget collects the fee inside its router. `feeAmount - 1` through `feeAmount` is accepted. */
+  /** `partner`: Bitget collects the fee inside its router. At least 1 raw unit, through `feeAmount`. */
   feeCollection?: "ata" | "partner";
   /** `native` only when the swapped input is SOL. Homepage Buy is USDC, so the fee is the USDC account. */
   partnerFeeKind?: "token" | "native";
@@ -391,7 +392,7 @@ export function verifySpotSwapSimulation(input: {
     throw new SpotSwapError("spot_swap_fee_mismatch", partner
       ? "Simulated Bitget swap did not pay the partner fee"
       : "Simulated protocol fee does not equal the quoted fee",
-      { quoted: input.feeAmount.toString(), simulated: feeReceived.toString(), ...(partner ? { accepted: `${input.feeAmount - 1n}..${input.feeAmount}` } : {}) });
+      { quoted: input.feeAmount.toString(), simulated: feeReceived.toString(), ...(partner ? { accepted: `${bitgetPartnerFeeCreditMin(input.feeAmount)}..${input.feeAmount}` } : {}) });
   }
   const usdcSpent = pre.usdc - post.usdc;
   if (usdcSpent !== input.amount) {

@@ -18,7 +18,7 @@ import { DEFAULT_SWAP_FEE_BPS, computeSwapFee, swapFeeRecipientAta } from "@sofi
 import { bitgetQuote, bitgetSwapOrderPayload, BITGET_SOLANA_CHAIN } from "@sofinance/engine/swap/quote-source/bitget/client";
 import { bitgetPartnerFeeFields, bitgetSwapBody, readBitgetOrder } from "@sofinance/engine/swap/quote-source/bitget/order";
 import { bitgetOrderRoute } from "@sofinance/engine/swap/quote-source/bitget/route";
-import { bitgetPartnerFeeCreditOk, bitgetRouteBlockers } from "@sofinance/engine/swap/quote-source/bitget/execution";
+import { bitgetPartnerFeeCreditMin, bitgetPartnerFeeCreditOk, bitgetRouteBlockers } from "@sofinance/engine/swap/quote-source/bitget/execution";
 import { readSwapQuoteSourceConfig } from "@sofinance/engine/swap/quote-source/config";
 
 configureEngine({ env: () => process.env });
@@ -65,7 +65,8 @@ async function main() {
     console.log(`  ${key.isSigner ? "S" : " "}${key.isWritable ? "W" : " "} ${key.pubkey} ${role(key.pubkey)}`);
   }
   const echoed = order.partnerFee;
-  console.log(`partner fee expected ${partnerFee.feeRate} (${feeAmount} raw, window ${feeAmount - 1n}..${feeAmount}) to ${FEE_WALLET.toBase58()}`);
+  const feeWindowMin = bitgetPartnerFeeCreditMin(feeAmount);
+  console.log(`partner fee expected ${partnerFee.feeRate} (${feeAmount} raw, window ${feeWindowMin}..${feeAmount}) to ${FEE_WALLET.toBase58()}`);
   console.log("Bitget adds its own 3 bps on top of the 10 bps partner fee (about 13 bps total). The quoted fee is not reduced.");
   console.log(`fee wallet writable ${writableFee.has(FEE_WALLET.toBase58())}; fee USDC ATA ${feeAta} writable ${writableFee.has(feeAta)}`);
   console.log(`echoed partner fee: rate ${echoed?.feeRate ?? "-"} recipient ${echoed?.recipient ?? "-"} amount ${echoed?.amount ?? "-"}`);
@@ -102,7 +103,7 @@ async function main() {
     }
   });
   const feeOk = feeDelta !== null && bitgetPartnerFeeCreditOk(feeDelta, feeAmount);
-  console.log(`partner fee USDC ATA: expected ${feeAmount} raw, received ${feeDelta ?? "unknown"} raw, window ${feeAmount - 1n}..${feeAmount}: ${feeOk ? "ok" : "outside"}`);
+  console.log(`partner fee USDC ATA: expected ${feeAmount} raw, received ${feeDelta ?? "unknown"} raw, window ${feeWindowMin}..${feeAmount}: ${feeOk ? "ok" : "outside"}`);
   if (simulation.value.err) {
     console.error("simulation failed");
     process.exitCode = 1;

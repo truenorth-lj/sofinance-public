@@ -243,6 +243,8 @@ describe("verifySpotSwapSimulation partner fee", () => {
     expect(credit(100n, 99n).feeReceived).toBe(99n);
     expect(() => credit(200n, 198n)).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
     expect(() => credit(200n, 201n)).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
+    expect(credit(1n, 1n).feeReceived).toBe(1n);
+    expect(() => credit(1n, 0n)).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));
   });
   it("rejects a missing or out-of-range partner fee, a wrong USDC debit, and output below the minimum", () => {
     expect(() => check({ ...good, fee: 7_000n })).toThrow(expect.objectContaining({ code: "spot_swap_fee_mismatch" }));

@@ -179,6 +179,8 @@ describe("bitget execution blockers", () => {
     expect(bitgetPartnerFeeCreditOk(99n, 100n)).toBe(true);
     expect(bitgetPartnerFeeCreditOk(198n, 200n)).toBe(false);
     expect(bitgetPartnerFeeCreditOk(201n, 200n)).toBe(false);
+    expect(bitgetPartnerFeeCreditOk(1n, 1n)).toBe(true);
+    expect(bitgetPartnerFeeCreditOk(0n, 1n)).toBe(false);
   });
 
   it("caps a compute unit price whose priority fee would exceed 0.01 SOL", () => {

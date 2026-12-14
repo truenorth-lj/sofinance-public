@@ -37,13 +37,23 @@ export function partnerFeeRatesMatch(echoed: string, expected: number): boolean 
 }
 
 /**
+ * Lowest raw partner credit that still counts as a payment.
+ * The usual window is `feeAmount - 1`, but a quoted fee of 1 must not accept 0.
+ */
+export function bitgetPartnerFeeCreditMin(feeAmount: bigint): bigint {
+  const oneBelow = feeAmount > 0n ? feeAmount - 1n : 0n;
+  return oneBelow < 1n ? 1n : oneBelow;
+}
+
+/**
  * Partner-fee credit Bitget may land, in raw base units.
  * Live USDC buys credited `feeAmount` or one unit below it (200/199, 234/233, 100/99).
+ * A credit of 0 is never a payment, including when `feeAmount` is 1.
  * The quoted fee stays `floor(amount * bps / 10_000)`; this does not change that math.
  * Bitget adds its own 3 bps on top (about 13 bps total).
  */
 export function bitgetPartnerFeeCreditOk(feeReceived: bigint, feeAmount: bigint): boolean {
-  return feeAmount > 0n && feeReceived <= feeAmount && feeReceived >= feeAmount - 1n;
+  return feeAmount >= 1n && feeReceived >= bitgetPartnerFeeCreditMin(feeAmount) && feeReceived <= feeAmount;
 }
 
 function swapWritesFeeAccount(route: BitgetRoute, addresses: string[]): boolean {
