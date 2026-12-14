@@ -62,6 +62,48 @@ export async function saveBasePoolApr(record: BaseAprRecord): Promise<void> {
   memory.set(key, stored);
 }
 
+/**
+ * Backfill-only write. Replaces the stored `days` and nothing else, and only while the row still carries the
+ * `fetched_at` the caller read: `UPDATE … WHERE pool_id AND fetched_at = <read value>`. A cron write in between
+ * changes `fetched_at`, so the update matches no row and returns false; the caller re-reads and retries.
+ * Returns true when exactly one row was updated.
+ */
+export async function saveBasePoolAprDaysIfUnchanged(
+  poolId: string, expectedFetchedAt: string, days: readonly BaseAprDay[],
+): Promise<boolean> {
+  const key = poolId.toLowerCase();
+  let config: { databaseUrl?: string };
+  try {
+    config = getRwaConfig();
+  } catch (error) {
+    logBaseAprStoreFailure("save", error);
+    throw error;
+  }
+  if (config.databaseUrl) {
+    try {
+      const db = getRwaDatabase();
+      const result = await db`
+        update base_pool_apr_daily
+        set payload = jsonb_set(payload, '{days}', ${db.typed(JSON.stringify(days), POSTGRES_TEXT_OID)}::jsonb)
+        where pool_id = ${key}
+          and fetched_at = ${db.typed(expectedFetchedAt, POSTGRES_TEXT_OID)}::timestamptz
+      `;
+      if (result.count === 1) {
+        const cached = memory.get(key);
+        if (cached) memory.set(key, { ...cached, days: [...days] });
+      }
+      return result.count === 1;
+    } catch (error) {
+      logBaseAprStoreFailure("save", error);
+      throw error;
+    }
+  }
+  const cached = memory.get(key);
+  if (!cached || cached.fetchedAt !== expectedFetchedAt) return false;
+  memory.set(key, { ...cached, days: [...days] });
+  return true;
+}
+
 export async function readBasePoolApr(poolId: string): Promise<BaseAprRecord | null> {
   const key = poolId.toLowerCase();
   const config = safeConfig();
