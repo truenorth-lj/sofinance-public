@@ -37,11 +37,12 @@ type BitgetPairBody = {
   fromAmount: string;
   amountUnit: "wei";
   /**
-   * Bitget partner (app) fee as a decimal fraction string. `"0.001"` is 10 bps.
-   * `"0"` means no partner fee (client tests and a missing fee wallet, which cannot execute).
+   * Bitget partner (app) fee as a JSON number, `bps / 10_000`. `0.001` is 10 bps.
+   * A JSON string is rejected (`error_code` 80006, `invalid field type: feeRate`).
+   * `0` means no partner fee (client tests only; a missing fee wallet does not call Bitget).
    */
-  feeRate: string;
-  /** Real-time fee sharing. Required together with `feeRecipientAddress` when `feeRate` is not `"0"`. */
+  feeRate: number;
+  /** Real-time fee sharing. Required together with `feeRecipientAddress` when `feeRate` is not `0`. */
   feeRecipientEnabled?: true;
   /** Whitelisted main fee wallet (not its token account). Bitget credits the partner fee here in the input token. */
   feeRecipientAddress?: string;

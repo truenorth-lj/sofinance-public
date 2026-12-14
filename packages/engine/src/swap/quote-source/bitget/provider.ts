@@ -9,7 +9,7 @@ import { bitgetPartnerFeeFields } from "./order";
 /**
  * Bitget Wallet adapter. `executable` is true only when no execution blocker stands (fee wallet configured and the
  * router allowlisted). Mints are passed as-is (SOL as the wSOL mint).
- * SoFinance's fee is Bitget's partner `feeRate` on the full input (`"0.001"` at 10 bps), paid to the main fee wallet,
+ * SoFinance's fee is Bitget's partner `feeRate` on the full input (JSON number `0.001` at 10 bps), paid to the main fee wallet,
  * so the quoted output is net of the same fee Jupiter takes with `platformFeeBps`. Bitget's own platform fee (about
  * 3 bps on same-chain swaps) stays inside `toAmount`. A missing fee wallet fails closed and does not request a quote.
  */

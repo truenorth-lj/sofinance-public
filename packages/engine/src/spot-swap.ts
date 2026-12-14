@@ -6,12 +6,14 @@
 // There is no direct transfer to the fee wallet.
 //
 // SWAP_QUOTE_SOURCE=bitget|best can build a Bitget v0 order instead, only for this
-// homepage Buy. The same 10 bps is Bitget's partner feeRate ("0.001") to the main
-// fee wallet, and simulation must show that USDC land in the fee wallet's USDC account.
+// homepage Buy. The same 10 bps is Bitget's partner feeRate (JSON number 0.001) to the main
+// fee wallet. Simulation accepts that USDC landing in the fee wallet's USDC account at
+// feeAmount or one raw unit below it. Bitget adds its own 3 bps on top (about 13 bps total).
 // Any Bitget failure falls back to the Jupiter build below.
 //
-// On top of the shared route checks, the server simulation must show exactly:
-// fee account +feeAmount, user USDC -amount, output >= minOut, and only the wallet
+// On top of the shared route checks, the server simulation must show:
+// Jupiter fee account +feeAmount exactly, or a Bitget credit of feeAmount or feeAmount-1,
+// user USDC -amount, output >= minOut, and only the wallet
 // signs. A Bitget swap must also leave the user's USDC and output accounts with the
 // same delegate and close authority they had before. Any mismatch fails closed and
 // nothing is returned to sign.
@@ -37,7 +39,7 @@ import { JupiterNoRouteError, type BuildRoute } from "./swap/jupiter";
 import { feeSwapLeg } from "./swap/leg";
 import { compareSwapQuoteInBackground } from "./swap/quote-source";
 import { readSwapQuoteSourceConfig } from "./swap/quote-source/config";
-import { bitgetExecutionBlockers, bitgetRouteBlockers } from "./swap/quote-source/bitget/execution";
+import { bitgetExecutionBlockers, bitgetPartnerFeeCreditOk, bitgetRouteBlockers } from "./swap/quote-source/bitget/execution";
 import { BitgetQuoteError, bitgetFailureReason } from "./swap/quote-source/bitget/errors";
 import { fetchBitgetOrder } from "./swap/quote-source/bitget/order";
 import { createBitgetQuoteProvider } from "./swap/quote-source/bitget/provider";
@@ -360,9 +362,11 @@ export function assertTokenControlUnchanged(label: string, before: TokenAccountC
 
 /**
  * Exact post-simulation checks (pure). Throws on the first violation:
- * - fee account increase must equal the quoted fee (USDC raw) exactly, `floor(amount * bps / 10_000)`;
- * - Bitget (`partner` + `native`): that same raw amount must arrive as lamports on the fee wallet instead,
- *   because the input is SOL. A SOL credit is not accepted as the fee on a USDC buy;
+ * - Jupiter: the fee account must gain the quoted fee exactly, `floor(amount * bps / 10_000)`;
+ * - Bitget (`partner`): the fee credit must be `feeAmount` or `feeAmount - 1` raw units. The quoted fee
+ *   is not reduced. Bitget adds its own 3 bps on top (about 13 bps total);
+ * - Bitget (`partner` + `native`): that same window applies to lamports on the fee wallet, because the
+ *   input is SOL. A SOL credit is not accepted as the fee on a USDC buy;
  * - user USDC decrease must equal the entered amount exactly;
  * - output increase must be at least the route's minimum;
  * - SOL debit must stay within the output-account rent plus headroom.
@@ -370,7 +374,7 @@ export function assertTokenControlUnchanged(label: string, before: TokenAccountC
 export function verifySpotSwapSimulation(input: {
   amount: bigint; feeAmount: bigint; minOut: bigint; maxSolDebit: bigint;
   pre: Omit<Balances, "slot">; post: Omit<Balances, "slot">;
-  /** `partner`: Bitget collects the fee inside its router. The fee must still arrive in full. */
+  /** `partner`: Bitget collects the fee inside its router. `feeAmount - 1` through `feeAmount` is accepted. */
   feeCollection?: "ata" | "partner";
   /** `native` only when the swapped input is SOL. Homepage Buy is USDC, so the fee is the USDC account. */
   partnerFeeKind?: "token" | "native";
@@ -381,11 +385,13 @@ export function verifySpotSwapSimulation(input: {
   const feeReceived = nativePartner
     ? (input.nativeFeeLamports?.post ?? 0n) - (input.nativeFeeLamports?.pre ?? 0n)
     : post.fee - pre.fee;
-  if (feeReceived !== input.feeAmount) {
-    throw new SpotSwapError("spot_swap_fee_mismatch", input.feeCollection === "partner"
+  const partner = input.feeCollection === "partner";
+  const feeOk = partner ? bitgetPartnerFeeCreditOk(feeReceived, input.feeAmount) : feeReceived === input.feeAmount;
+  if (!feeOk) {
+    throw new SpotSwapError("spot_swap_fee_mismatch", partner
       ? "Simulated Bitget swap did not pay the partner fee"
       : "Simulated protocol fee does not equal the quoted fee",
-      { quoted: input.feeAmount.toString(), simulated: feeReceived.toString() });
+      { quoted: input.feeAmount.toString(), simulated: feeReceived.toString(), ...(partner ? { accepted: `${input.feeAmount - 1n}..${input.feeAmount}` } : {}) });
   }
   const usdcSpent = pre.usdc - post.usdc;
   if (usdcSpent !== input.amount) {
@@ -492,6 +498,7 @@ function logBitgetBuild(source: string, executed: "bitget" | "jupiter", failure?
   // eslint-disable-next-line no-console -- provider id and failure only; no key, secret, or wallet
   console.info(JSON.stringify({
     swapQuoteSource: true, context: "spot-swap-build", source, executed, ...(failure ? { bitgetFailure: failure } : {}),
+    ...(executed === "bitget" ? { bitgetOwnFeeBps: 3, totalFeeBps: 13 } : {}),
   }));
 }
 

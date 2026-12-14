@@ -31,11 +31,19 @@ export function bitgetExecutionBlockers(
 }
 
 /** True when Bitget's echoed rate is the rate we charge. A missing echo is not a match by itself. */
-export function partnerFeeRatesMatch(echoed: string, expected: string): boolean {
-  if (echoed === expected) return true;
+export function partnerFeeRatesMatch(echoed: string, expected: number): boolean {
   const left = Number(echoed);
-  const right = Number(expected);
-  return Number.isFinite(left) && Number.isFinite(right) && left > 0 && Math.abs(left - right) < 1e-12;
+  return Number.isFinite(left) && Number.isFinite(expected) && left > 0 && Math.abs(left - expected) < 1e-12;
+}
+
+/**
+ * Partner-fee credit Bitget may land, in raw base units.
+ * Live USDC buys credited `feeAmount` or one unit below it (200/199, 234/233, 100/99).
+ * The quoted fee stays `floor(amount * bps / 10_000)`; this does not change that math.
+ * Bitget adds its own 3 bps on top (about 13 bps total).
+ */
+export function bitgetPartnerFeeCreditOk(feeReceived: bigint, feeAmount: bigint): boolean {
+  return feeAmount > 0n && feeReceived <= feeAmount && feeReceived >= feeAmount - 1n;
 }
 
 function swapWritesFeeAccount(route: BitgetRoute, addresses: string[]): boolean {
@@ -55,7 +63,7 @@ export function bitgetRouteBlockers(
   now = Date.now(),
 ): BitgetExecutionBlocker[] {
   const blockers: BitgetExecutionBlocker[] = [];
-  let expectedRate: string | null = null;
+  let expectedRate: number | null = null;
   try { expectedRate = bitgetPartnerFeeRate(fee.feeBps); } catch (error) {
     if (!(error instanceof BitgetQuoteError)) throw error;
   }
