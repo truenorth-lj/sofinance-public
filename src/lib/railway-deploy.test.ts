@@ -1,4 +1,6 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RWA_REFRESH_CRON } from "./rwa-freshness";
@@ -8,6 +10,8 @@ const read = (path: string) => readFileSync(resolve(path), "utf8");
 const webDockerfile = read("railway/web.Dockerfile");
 const cronDockerfile = read("railway/rwa-refresh-cron.Dockerfile");
 const doc = read("docs/deploy/railway.md");
+const dbReadme = read("db/README.md");
+const railwayConfig = JSON.parse(read("railway.json")) as { deploy?: Record<string, unknown> };
 
 const buildArgs = new Set([...webDockerfile.matchAll(/^ARG ([A-Z0-9_]+)$/gm)].map((m) => m[1]!));
 /** Inlined from VERCEL_ENV in next.config.ts / local screenshot builds only — never set by hand. */
@@ -61,6 +65,9 @@ describe("railway/web.Dockerfile", () => {
     const entry = read("scripts/railway-web-start.ts");
     expect(entry).toContain('spawn("node_modules/.bin/next", ["start", "--hostname", "0.0.0.0", "--port", port]');
     expect(entry).toContain('const port = process.env.PORT || "8080";');
+    // Migrations are a pre-deploy step, not process startup (db/README.md).
+    expect(entry).not.toContain("rwa-migrate");
+    expect(entry).not.toContain("railway-predeploy");
     // Node type stripping cannot resolve `@/` aliases: the entry imports node builtins and the dependency-free warm-up only.
     expect([...entry.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["node:child_process", "../src/lib/isr-warmup.ts"]);
   });
@@ -85,5 +92,53 @@ describe("railway/rwa-refresh-cron.Dockerfile", () => {
     expect(trigger).not.toMatch(/^\s*import\s/m);
     expect(cronDockerfile).toContain("COPY src/lib/rwa-refresh-trigger.ts ./src/lib/rwa-refresh-trigger.ts");
     expect(cronDockerfile).toContain("COPY scripts/rwa-refresh-cron.ts ./scripts/rwa-refresh-cron.ts");
+  });
+
+  it("copies the shared pre-deploy script and not the migrator", () => {
+    const copies = [...cronDockerfile.matchAll(/^COPY (\S+)/gm)].map((match) => match[1]);
+    expect(copies).toContain("scripts/railway-predeploy.mjs");
+    expect(copies).not.toContain("scripts/rwa-migrate.ts");
+    expect(copies.join("\n")).not.toMatch(/drizzle/);
+    expect(doc).toContain("`scripts/railway-predeploy.mjs`");
+  });
+});
+
+describe("railway pre-deploy migrations", () => {
+  it("sets only the pre-deploy command, so dashboard build and deploy settings stay", () => {
+    expect(railwayConfig.deploy).toEqual({ preDeployCommand: ["node scripts/railway-predeploy.mjs"] });
+    expect(doc).toContain("SOFINANCE_RWA_MIGRATION_DATABASE_URL");
+    expect(doc).toContain("${{Postgres.DATABASE_URL}}");
+    expect(doc).toContain("rwa-migrate: skipped");
+    expect(dbReadme).toContain("node scripts/railway-predeploy.mjs");
+    expect(dbReadme).not.toMatch(/not applied by the build or the cron: run `pnpm db:migrate`/);
+  });
+
+  it("does not ship SQL that cannot run inside the migrator's one transaction", () => {
+    const sql = readdirSync(resolve("drizzle")).filter((name) => name.endsWith(".sql")).map((name) => read(join("drizzle", name))).join("\n");
+    expect(sql).not.toMatch(/\bCONCURRENTLY\b/);
+    expect(doc).toContain("CONCURRENTLY");
+    expect(dbReadme).toContain("one transaction");
+  });
+
+  it("keeps the migrator and SQL in the web image build context", () => {
+    const ignored = new Set(read(".dockerignore").split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#")));
+    for (const path of ["drizzle", "scripts", "scripts/rwa-migrate.ts", "scripts/railway-predeploy.mjs"])
+      expect(ignored.has(path), path).toBe(false);
+    expect(webDockerfile).toContain("COPY . .");
+    expect(existsSync(resolve("drizzle/0006_base-pool-apr.sql"))).toBe(true);
+  });
+
+  it("skips when this image has no migrator, without reading a database URL", () => {
+    const root = mkdtempSync(join(tmpdir(), "rwa-predeploy-"));
+    mkdirSync(join(root, "scripts"));
+    writeFileSync(join(root, "scripts", "railway-predeploy.mjs"), read("scripts/railway-predeploy.mjs"));
+    const result = spawnSync(process.execPath, ["scripts/railway-predeploy.mjs"], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, SOFINANCE_RWA_MIGRATION_DATABASE_URL: "postgres://sofinance:secret@db.invalid/sofinance" },
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("rwa-migrate: skipped (this image does not carry migrations)");
+    expect(`${result.stdout}${result.stderr}`).not.toContain("secret");
   });
 });

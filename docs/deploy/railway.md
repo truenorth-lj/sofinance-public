@@ -14,8 +14,10 @@ builds also upload no Sentry source maps (see Env checklist).
 The repository-root `Dockerfile` is the separate RWA data service. Railway always builds a root `Dockerfile` when it
 finds one, so every Railway service for this repo **must** set `RAILWAY_DOCKERFILE_PATH`.
 
-Railway Config as Code (`railway.json`) cannot be used by new services, so service settings are listed here and set in
-the dashboard. Moving them to Railway IaC (`.railway/railway.ts`) is a possible follow-up.
+Service settings below are set in the dashboard. Config as Code is deprecated: new services cannot opt into a config
+file, and Railway stops reading `railway.json` / `railway.toml` on 2027-01-01. A root `railway.json` is still read on
+deploy for a service that has **no** config-file path (both `web` and `rwa-refresh-cron`). The committed file sets
+only the pre-deploy command, so dashboard build and deploy settings stay in effect. Do not add other keys to it.
 
 ## Service settings
 
@@ -32,7 +34,7 @@ Put both services in the same Railway project as `Postgres`, region **Singapore 
 | Restart policy | On failure, 10 retries |
 | Serverless (sleep when idle) | Off |
 | Networking | Generate a Railway domain on port 8080. Custom domains are added only at the DNS step |
-| Pre-deploy command | None. Database migrations stay manual (`pnpm db:migrate`, see `db/README.md`) |
+| Pre-deploy command | `node scripts/railway-predeploy.mjs` (root `railway.json`). Runs the committed Drizzle migrator before this deployment is activated. Failure exits non-zero: Railway does not send traffic here, and the previous deployment keeps serving. See Database migrations |
 
 ### `rwa-refresh-cron`
 
@@ -42,14 +44,47 @@ Put both services in the same Railway project as `Postgres`, region **Singapore 
 | Region | Singapore |
 | Variables | `RAILWAY_DOCKERFILE_PATH=railway/rwa-refresh-cron.Dockerfile`, `CRON_SECRET=${{web.CRON_SECRET}}`, `SOFINANCE_RWA_REFRESH_URL=https://${{web.RAILWAY_PUBLIC_DOMAIN}}/api/internal/rwa-refresh` |
 | Cron schedule | `15 */4 * * *` (UTC; must equal `RWA_REFRESH_CRON` and `vercel.json`, tested) |
+| Pre-deploy command | The same root `railway.json` command. This image does not contain `scripts/rwa-migrate.ts`, so the script logs `rwa-migrate: skipped` and exits 0. Do not set `SOFINANCE_RWA_MIGRATION_DATABASE_URL` here |
 | Restart policy | Never. No healthcheck, no public domain |
-| Watch paths | `src/lib/rwa-refresh-trigger.ts`, `scripts/rwa-refresh-cron.ts`, `railway/rwa-refresh-cron.Dockerfile` |
+| Watch paths | `src/lib/rwa-refresh-trigger.ts`, `scripts/rwa-refresh-cron.ts`, `scripts/railway-predeploy.mjs`, `railway/rwa-refresh-cron.Dockerfile` |
 
 The cron sends the same request as Vercel's cron (GET with the `CRON_SECRET` bearer). It logs only the target host,
 the outcome and the HTTP status. Exit code 0 means the refresh ran, or the target answered "Refresh is disabled" (it
 is the standby). Exit code 1 means misconfiguration or failure, and Railway shows the run as failed.
 `SOFINANCE_RWA_REFRESH_URL` may also be a private URL, `http://<service>.railway.internal:8080/...`. Plain HTTP is
 accepted only for `*.railway.internal` hosts.
+
+## Database migrations
+
+Production migrations run in the `web` pre-deploy, not by hand and not from `rwa-refresh-cron`. The command is
+`node scripts/railway-predeploy.mjs`. On `web` it runs `scripts/rwa-migrate.ts migrate` (the same path as
+`pnpm db:migrate`): advisory lock, ledger checksums (`MIGRATION_LEDGER_MISMATCH`), and the expected-role check. Nothing
+pending is a success (`applied` 0). A failed migration fails the deployment; the previous web deployment keeps serving.
+
+`rwa-refresh-cron` builds from the same repo, so it runs the same command. Its image does not contain
+`scripts/rwa-migrate.ts`, and the script then exits 0 without connecting. Do not copy the migrator or `drizzle/` into
+that image, and do not set the migration URL on that service. One runner, no race.
+
+The migrator is Drizzle's postgres-js migrator (`drizzle-orm` 0.45.4). It applies every pending migration inside one
+transaction. `--> statement-breakpoint` only splits statements; it does not leave that transaction. `CREATE INDEX
+CONCURRENTLY` and any other statement that cannot run inside a transaction are not supported. None of the committed
+SQL files use `CONCURRENTLY`. The CLI session uses `statement_timeout=30s` and `lock_timeout=5s`.
+
+Config as Code stops being read on 2027-01-01. After the first deploy that contains `scripts/railway-predeploy.mjs` has
+succeeded, set the `web` service pre-deploy command in the dashboard to `node scripts/railway-predeploy.mjs` so deploys
+keep migrating. Do not set that dashboard command before that image is the active deployment: an older image does not
+contain the script, the pre-deploy would fail, and that redeploy would not go out. Clearing the dashboard command is
+required before redeploying such an older image. The root `railway.json` overrides the dashboard until the cutoff, and
+it must stay limited to this one command.
+
+`pnpm db:migrate` remains the local and non-Railway path (`db/README.md`). Migrations still do not run during page
+requests, process startup, or the Next.js build.
+
+### `web`: migration URL
+
+| Name | Build | Value |
+| --- | --- | --- |
+| `SOFINANCE_RWA_MIGRATION_DATABASE_URL` | runtime | `${{Postgres.DATABASE_URL}}` on service `web` only. The Postgres service's private URL (PgBouncer is off, so it is a direct session). The existing guards accept it only when the user is `SOFINANCE_RWA_DB_EXPECTED_ROLE` and the database is `sofinance`, with no disallowed query options (`sslmode=disable` is rejected). `SOFINANCE_RWA_DB_EXPECTED_ROLE` and `SOFINANCE_RWA_DB_CA_PEM` are already set on `web` and the migrator reads them |
 
 ## Who runs the refresh: never both
 
@@ -98,6 +133,7 @@ pages fill in on their normal 15-minute ISR window.
 | `SOFINANCE_RWA_DB_PRIVATE_HOST` | runtime, optional | `postgres.railway.internal`: connect to the same database through Railway's private network (port 5432) instead of the proxy host in the URL. Credentials stay in the URL; same pinned-CA TLS. Unset = proxy (local, e2e, rollback). Needs web and Postgres in one project and environment. The driver resolves IPv6 (`autoSelectFamily`), which the private network needs. |
 | `SOFINANCE_RWA_DB_ENABLED` | runtime | |
 | `SOFINANCE_RWA_DB_EXPECTED_ROLE` | runtime | |
+| `SOFINANCE_RWA_MIGRATION_DATABASE_URL` | runtime | `${{Postgres.DATABASE_URL}}`. Web only. See Database migrations |
 | `SOFINANCE_RWA_STORE_MODE` | runtime | |
 | `SOFINANCE_RWA_GATEWAY_URL` | runtime | |
 | `SOFINANCE_RWA_REFRESH_ENABLED` | runtime | |
