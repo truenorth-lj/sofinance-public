@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
+const refreshBase = vi.hoisted(() => vi.fn(async (...args: unknown[]): Promise<{ outcome: "fresh" | "error" | "throttled"; issue: string | null }> => {
+  void args;
+  return { outcome: "fresh", issue: null };
+}));
 vi.mock("./base-clmm/apr-refresh", () => ({
-  refreshBasePoolApr: async () => ({ outcome: "fresh", issue: null }),
+  refreshBasePoolApr: (...args: unknown[]) => refreshBase(...args),
   publishedFromDays: () => ({ dayFeeApr: null, weekFeeApr: null, monthFeeApr: null }),
 }));
+vi.mock("./base-clmm/apr-store", () => ({ readBasePoolApr: async () => null }));
 const loadProfile = vi.hoisted(() => vi.fn());
 vi.mock("./pool-range-apr", async (load) => {
   const actual = await load<typeof import("./pool-range-apr")>();
@@ -28,6 +33,7 @@ vi.mock("./dex/uniswap-v4-rhc/apr-refresh.server", async (load) => ({ ...await l
 import { METEORA_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/meteora/constants";
 import { activePoolRefreshedAt, APR_POOL_MAX_MS, APR_POOLS_PER_RUN, APR_QUEUE_FIXED_MS, APR_SAVE_RESERVE_MS, degradedIsSystemic, orderAprQueue, refreshProfile, runJob } from "./rwa-refresh";
 import { createCronGeckoGate, CRON_GECKO_SPACING_MS } from "./pool-metrics/gecko";
+import { BASE_APR_POOL_MAX_MS } from "./rwa-refresh/base-lane";
 import { ThrottleGate } from "./range-apr/throttle-gate";
 import type { RwaStore } from "./rwa-store-types";
 import { ALGORITHM_VERSION, type ActivePool } from "./rwa-store-types";
@@ -250,7 +256,8 @@ describe("APR queue: one oldest-first queue, one pool at a time", () => {
     loadProfile.mockResolvedValue(goodProfile);
     const result = await run(store, { deadlineMs: now + APR_POOL_MAX_MS + APR_SAVE_RESERVE_MS - 1 });
     expect(loadProfile).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ queue: { done: 0, stoppedBy: "time" } });
+    expect(refreshBase).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ queue: { done: 0, stoppedBy: "time" }, baseQueue: { done: 0, failed: 0, deferred: 9, stoppedBy: "time" } });
     const enough = memoryStore(solanaPools([["poolA", hours(9)]]));
     expect(await run(enough.store, { deadlineMs: now + APR_POOL_MAX_MS + APR_SAVE_RESERVE_MS + 1 })).toMatchObject({ queue: { done: 1, stoppedBy: null } });
   });
@@ -279,6 +286,8 @@ describe("APR queue: one oldest-first queue, one pool at a time", () => {
       const result = await runJob("rwa-apr-refresh", { store, clock: () => t, geckoGate: openGate(),
         deadlineMs: now + APR_POOL_MAX_MS + APR_SAVE_RESERVE_MS + 1_000 });
       expect(result).toMatchObject({ status: "ok", issues: [], queue: { pools: 2, selected: 2, done: 1, stoppedBy: "time" } });
+      expect(refreshBase).toHaveBeenCalledTimes(1);
+      expect(result.baseQueue).toMatchObject({ pools: 9, done: 1, failed: 0, deferred: 8, stoppedBy: "time" });
       expect(finishes).toEqual([expect.objectContaining({ outcome: "ok", failure: false })]);
     });
 
@@ -382,10 +391,12 @@ describe("APR queue: one oldest-first queue, one pool at a time", () => {
   });
 
   it("refreshes every pool within 24h at 6 runs/day at 12 s spacing, also when one run ends at once on a 429", () => {
-    // 10/31: 18 Solana (2 GeckoTerminal calls) + 11 RHC (1 call) active pools. A run fits ~12 candle calls at 12 s
-    // spacing in the APR job (180 s − 15 s fixed − the start guard); model that budget with the real queue order.
-    const callsPerRun = Math.floor((180_000 - APR_QUEUE_FIXED_MS - APR_SAVE_RESERVE_MS) / CRON_GECKO_SPACING_MS);
-    expect(callsPerRun).toBe(12);
+    // 10/31: 18 Solana (2 GeckoTerminal calls) + 11 RHC (1 call) active pools. One Base pool is reserved first
+    // (two calls, BASE_APR_POOL_MAX_MS). The shared queue then fits 10 candle calls in the APR job
+    // (180 s − 15 s fixed − the 10 s save reserve − that Base reservation).
+    const callsPerRun = Math.floor((180_000 - APR_QUEUE_FIXED_MS - APR_SAVE_RESERVE_MS - BASE_APR_POOL_MAX_MS) / CRON_GECKO_SPACING_MS);
+    expect(callsPerRun).toBe(10);
+    expect(BASE_APR_POOL_MAX_MS).toBe(2 * CRON_GECKO_SPACING_MS + 8_000);
     const pools = Array.from({ length: 29 }, (_, i) => ({ poolId: `p${i}`, calls: i < 18 ? 2 : 1, refreshedAt: null as string | null }));
     const runPools = (at: number) => {
       let budget = callsPerRun;
@@ -406,8 +417,23 @@ describe("APR queue: one oldest-first queue, one pool at a time", () => {
       if (runIndex >= 6) for (const pool of pools) expect(at - last.get(pool.poolId)!).toBeLessThan(24 * 3_600_000);
     }
     expect(last.size).toBe(29);
-    expect(worstGapMs).toBeLessThanOrEqual(20 * 3_600_000);
+    // Reserving one Base pool moves the worst shared-queue gap from 20 h to 24 h, still inside the 26 h product window.
+    expect(worstGapMs).toBeLessThanOrEqual(24 * 3_600_000);
     // The cap never binds before the time budget does: 12 one-call RHC pools are the most a run can fit.
     expect(APR_POOLS_PER_RUN).toBeGreaterThanOrEqual(callsPerRun);
+  });
+
+  it("a Base pool error is a partial issue and does not fail the APR job", async () => {
+    refreshBase.mockResolvedValue({ outcome: "error", issue: "live pool data unavailable" });
+    try {
+      const { store, finishes } = memoryStore([]);
+      const result = await run(store);
+      expect(result.status).toBe("partial");
+      expect(result.baseQueue).toMatchObject({ done: 0, failed: 9, deferred: 0, stoppedBy: null });
+      expect(result.issues.filter((issue) => issue.endsWith("live pool data unavailable"))).toHaveLength(9);
+      expect(finishes[0]).toMatchObject({ outcome: "partial", failure: false });
+    } finally {
+      refreshBase.mockImplementation(async () => ({ outcome: "fresh", issue: null }));
+    }
   });
 });

@@ -18,6 +18,7 @@ import {
   type RwaStore,
 } from "../rwa-store-types";
 import type { AprQueueStats } from "./apr-queue";
+import type { BaseAprLaneStats } from "./base-lane";
 import { refreshAprPools } from "./apr-queue";
 import { poolCronFeeds, publishPoolCron, type PoolCronDiscoveryResult, type PoolCronLaneStats } from "@/lib/dex";
 import type { RhcAprRunStats, RhcDiscoveryResult } from "./rhc-lane";
@@ -60,6 +61,8 @@ type JobResult = {
   rhc?: RhcAprRunStats;
   /** rwa-apr-refresh: the oldest-first queue (all active pools, how many this run selected / finished). */
   queue?: AprQueueStats;
+  /** rwa-apr-refresh: the nine Base pools (one guaranteed each run, the rest if the shared queue left time). */
+  baseQueue?: BaseAprLaneStats;
   /** rwa-apr-refresh: the Meteora lane. */
   meteoraQueue?: PoolCronLaneStats;
   /** rwa-apr-refresh: each DEX's daily TVL record, by DEX id (registry `recordDailyTvl`). */
@@ -93,6 +96,7 @@ export async function runJob(job: JobName, options: Options): Promise<JobResult>
     poolFeeds: JobResult["poolFeeds"],
     rhcStats: RhcAprRunStats | undefined,
     queue: AprQueueStats | undefined,
+    baseQueue: BaseAprLaneStats | undefined,
     meteoraQueue: PoolCronLaneStats | undefined,
     dailyTvl: Partial<Record<DexId, DailyTvlStats>> | undefined,
     // Counted in `consecutive_failures` (and keeps `last_success_at`). The APR job counts only a GeckoTerminal 429 or
@@ -141,6 +145,7 @@ export async function runJob(job: JobName, options: Options): Promise<JobResult>
       issues.push(...result.issues);
       rhcStats = result.rhcStats;
       queue = result.queue;
+      baseQueue = result.baseQueue;
       meteoraQueue = result.meteoraQueue;
       dailyTvl = result.dailyTvl;
       failure = result.failed;
@@ -172,7 +177,8 @@ export async function runJob(job: JobName, options: Options): Promise<JobResult>
   return {
     job, status, processed, issues: issues.slice(0, 20), elapsedMs: clock() - startedAt,
     ...(rhcDiscovery ? { rhcDiscovery } : {}), ...(poolFeeds?.["meteora-dlmm"] ? { meteora: poolFeeds["meteora-dlmm"] } : {}),
-    ...(poolFeeds ? { poolFeeds } : {}), ...(rhcStats ? { rhc: rhcStats } : {}), ...(queue ? { queue } : {}), ...(meteoraQueue ? { meteoraQueue } : {}),
+    ...(poolFeeds ? { poolFeeds } : {}), ...(rhcStats ? { rhc: rhcStats } : {}), ...(queue ? { queue } : {}),
+    ...(baseQueue ? { baseQueue } : {}), ...(meteoraQueue ? { meteoraQueue } : {}),
     ...(dailyTvl ? { dailyTvl } : {}),
   };
 }

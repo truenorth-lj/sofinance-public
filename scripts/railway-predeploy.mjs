@@ -1,11 +1,11 @@
 /**
- * Railway pre-deploy entry (`railway.json` `deploy.preDeployCommand`).
+ * Railway pre-deploy entry. The dashboard command on service `web` is the source of truth:
+ * `node scripts/railway-predeploy.mjs`. Railway does not read a root railway.json for this repo.
  *
- * The root config is read by every service built from this repo that has no config-file path
- * (`web` and `rwa-refresh-cron`) until config-as-code stops being read on 2027-01-01. Only the web
- * image contains `scripts/rwa-migrate.ts`. The cron image copies this file and nothing else from
- * the migrator, so it logs a skip and exits 0. Paths are resolved from this file, not the process
- * working directory, so a different cwd cannot turn a web deploy into a silent skip.
+ * Only the web image contains `scripts/rwa-migrate.ts`. The cron image copies this file and nothing
+ * else from the migrator, so a pre-deploy command there logs a skip and exits 0. The cron service
+ * does not set one. Paths are resolved from this file, not the process working directory, so a
+ * different cwd cannot turn a web deploy into a silent skip.
  *
  * A non-zero exit fails the deployment. Railway does not route traffic to it, and the previous
  * deployment keeps serving. The migrator is idempotent (pending count 0 is success) and keeps the

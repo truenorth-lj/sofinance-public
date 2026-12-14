@@ -80,6 +80,16 @@ async function disabledBody(response: Response): Promise<boolean> {
 /** Below Railway's 15-minute proxy limit and above the route's own 300 s budget, so the route always answers first. */
 export const RWA_REFRESH_CRON_TIMEOUT_MS = 330_000;
 
+/**
+ * Prefer a Railway private URL so Cloudflare's ~100 s proxy timeout cannot cut the 300 s route.
+ * Unset keeps `SOFINANCE_RWA_REFRESH_URL` (the public host).
+ */
+export function resolveRwaRefreshCronUrl(env: Readonly<Record<string, string | undefined>>): string | undefined {
+  const internal = env.SOFINANCE_RWA_REFRESH_INTERNAL_URL?.trim();
+  if (internal) return internal;
+  return env.SOFINANCE_RWA_REFRESH_URL;
+}
+
 interface RwaRefreshCronDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly fetchImpl?: typeof fetch;
@@ -95,7 +105,7 @@ export async function runRwaRefreshCron(deps: RwaRefreshCronDeps): Promise<numbe
   const secret = deps.env.CRON_SECRET ?? "";
   let url: URL;
   try {
-    url = parseRwaRefreshUrl(deps.env.SOFINANCE_RWA_REFRESH_URL, { allowRailwayPrivateHttp: true });
+    url = parseRwaRefreshUrl(resolveRwaRefreshCronUrl(deps.env), { allowRailwayPrivateHttp: true });
   } catch (error) {
     log(`rwa-refresh-cron config error: ${(error as Error).message}`);
     return 1;
