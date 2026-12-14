@@ -11,7 +11,7 @@ const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) =>
 
 describe("SiteFooter", () => {
   it("uses the shared tagline and region line, and never the old Raydium CLMM tool line", () => {
-    expect(SITE_TAGLINE).toBe("Self-custodial liquidity on Solana and Robinhood Chain");
+    expect(SITE_TAGLINE).toBe("Self-custodial liquidity on Solana, Robinhood Chain and Base");
     expect(SITE_REGION_LINE).toBe("Not available to US persons or restricted regions.");
     const html = renderToStaticMarkup(createElement(SiteFooter, { variant: "marketing" }));
     expect(html).toContain(`SoFinance · ${SITE_TAGLINE}`);
@@ -45,6 +45,7 @@ describe("SiteFooter", () => {
     expect(hrefs(app)).not.toContain("/blog");
     expect(app).not.toContain("Blog");
     const zh = renderToStaticMarkup(createElement(SiteFooter, { variant: "marketing", locale: "zh-hans" }));
+    expect(zh).toContain("Solana、Robinhood Chain 与 Base 上的自托管流动性");
     expect(zh).toContain("链上数据由");
     expect(zh).toContain('src="/brand/geckoterminal-lockup-on-dark.svg"');
   });
