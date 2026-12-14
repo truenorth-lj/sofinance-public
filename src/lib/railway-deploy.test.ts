@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RWA_REFRESH_CRON } from "./rwa-freshness";
+import { BASE_APR_ONLY_CRON, RWA_REFRESH_CRON } from "./rwa-freshness";
 
 /** Keeps the Railway Dockerfiles, the deploy doc and the code in step (docs/deploy/railway.md). */
 const read = (path: string) => readFileSync(resolve(path), "utf8");
@@ -82,6 +82,11 @@ describe("railway/rwa-refresh-cron.Dockerfile", () => {
     const documented = /\| Cron schedule \| `([^`]+)`/.exec(doc)?.[1];
     expect(documented).toBe(RWA_REFRESH_CRON);
     expect(cronDockerfile).toContain(`"${RWA_REFRESH_CRON}" UTC`);
+    expect([...doc.matchAll(/\| Cron schedule \| `([^`]+)`/g)].map((match) => match[1])).toEqual([
+      RWA_REFRESH_CRON, BASE_APR_ONLY_CRON,
+    ]);
+    expect(doc).toContain("?job=base-apr");
+    expect(doc).toContain("rwa-base-apr-cron");
   });
 
   it("copies everything the dependency-free entry needs", () => {

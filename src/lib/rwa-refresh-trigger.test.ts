@@ -101,6 +101,14 @@ describe("runRwaRefreshCron", () => {
       fetchImpl, log: (line) => lines.push(line),
     })).toBe(0);
     expect(String((fetchImpl.mock.calls[0] as unknown as [URL])[0])).toBe(internal);
+    const withJob = `${internal}?job=base-apr`;
+    expect(await runRwaRefreshCron({
+      env: { CRON_SECRET: SECRET, SOFINANCE_RWA_REFRESH_INTERNAL_URL: withJob },
+      fetchImpl, log: () => {},
+    })).toBe(0);
+    expect(String((fetchImpl.mock.calls[1] as unknown as [URL])[0])).toBe(withJob);
+    expect((fetchImpl.mock.calls[1] as unknown as [URL, RequestInit])[1].method).toBe("GET");
+    expect((fetchImpl.mock.calls[1] as unknown as [URL, RequestInit])[1].body).toBeUndefined();
     expect(lines[0]).toContain('"host":"web.railway.internal:8080"');
     expect(lines.join("\n")).not.toContain(SECRET);
     expect(await runRwaRefreshCron({

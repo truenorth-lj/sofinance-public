@@ -20,6 +20,7 @@ import {
 import type { AprQueueStats } from "./apr-queue";
 import type { BaseAprLaneStats } from "./base-lane";
 import { refreshAprPools } from "./apr-queue";
+import { refreshBaseOnlyPass } from "./base-lane";
 import { poolCronFeeds, publishPoolCron, type PoolCronDiscoveryResult, type PoolCronLaneStats } from "@/lib/dex";
 import type { RhcAprRunStats, RhcDiscoveryResult } from "./rhc-lane";
 import { discoverRhcLane } from "./rhc-lane";
@@ -43,11 +44,13 @@ export type Options = {
 
 /**
  * Vercel `maxDuration` of `/api/internal/rwa-refresh` (the route exports the same literal; tested). Discovery and
- * the APR job together must finish inside it, so the APR job's budget is clamped to what is left of it.
+ * the APR job together, and the Base-only job alone, must finish inside it.
  */
 const RWA_REFRESH_MAX_DURATION_MS = 300_000;
-/** 20% of `maxDuration` kept free: the whole invocation (discovery + APR) is budgeted to 240 s. */
+/** 20% of `maxDuration` kept free: an invocation is budgeted to 240 s. */
 const RWA_REFRESH_DEADLINE_SLACK_MS = 60_000;
+/** Main run (discovery + APR) and the Base-only run. A 2 h schedule offset is longer than this, so the two cannot overlap. */
+export const RWA_REFRESH_INVOCATION_BUDGET_MS = RWA_REFRESH_MAX_DURATION_MS - RWA_REFRESH_DEADLINE_SLACK_MS;
 
 type JobResult = {
   job: JobName;
@@ -61,7 +64,7 @@ type JobResult = {
   rhc?: RhcAprRunStats;
   /** rwa-apr-refresh: the oldest-first queue (all active pools, how many this run selected / finished). */
   queue?: AprQueueStats;
-  /** rwa-apr-refresh: the nine Base pools (one guaranteed each run, the rest if the shared queue left time). */
+  /** rwa-apr-refresh and rwa-base-apr-refresh: the nine Base pools this run. */
   baseQueue?: BaseAprLaneStats;
   /** rwa-apr-refresh: the Meteora lane. */
   meteoraQueue?: PoolCronLaneStats;
@@ -84,8 +87,10 @@ export async function runJob(job: JobName, options: Options): Promise<JobResult>
   });
   if (!lease) return { job, status: "skipped", processed: 0, issues: [] };
   const startedAt = clock();
-  // Each job has its own timeout, clamped so the invocation ends inside the route's maxDuration.
-  const timeoutMs = Math.max(1_000, Math.min(job === "rwa-apr-refresh" ? config.aprJobTimeoutMs : config.jobTimeoutMs,
+  // Discovery uses the shorter timeout. Both APR jobs use `aprJobTimeoutMs`: three Base pools do not fit in 90 s.
+  // Clamped so the invocation ends inside the route's maxDuration.
+  const jobBudgetMs = job === "rwa-discovery" ? config.jobTimeoutMs : config.aprJobTimeoutMs;
+  const timeoutMs = Math.max(1_000, Math.min(jobBudgetMs,
     (options.deadlineMs ?? Number.POSITIVE_INFINITY) - startedAt));
   const jobDeadline = startedAt + timeoutMs;
   const signal = AbortSignal.timeout(timeoutMs),
@@ -139,6 +144,16 @@ export async function runJob(job: JobName, options: Options): Promise<JobResult>
       });
       // Best effort, state reads only (one multicall): reported here and to Sentry, never published.
       rhcDiscovery = await discoverRhcLane(options.rhcClient);
+    } else if (job === "rwa-base-apr-refresh") {
+      // Base lane only. No discovery, no Solana/RHC queue, no Meteora lane.
+      const gate = options.geckoGate ?? createCronGeckoGate();
+      const result = await refreshBaseOnlyPass({
+        store, lease, fetcher: options.fetcher ?? fetch, clock, signal, gate, jobDeadline,
+      });
+      processed = result.processed;
+      issues.push(...result.issues);
+      baseQueue = result.baseQueue;
+      if (issues.length) status = "partial";
     } else {
       const result = await refreshAprPools({ store, lease, options, signal, clock, jobDeadline });
       processed = result.processed;
@@ -199,7 +214,7 @@ function reportRefreshFailure(error: unknown, job: JobName, fallback: string) {
 
 export async function refreshRwaSnapshots(options: Options = {}) {
   const clock = options.clock ?? Date.now;
-  const deadlineMs = options.deadlineMs ?? clock() + RWA_REFRESH_MAX_DURATION_MS - RWA_REFRESH_DEADLINE_SLACK_MS;
+  const deadlineMs = options.deadlineMs ?? clock() + RWA_REFRESH_INVOCATION_BUDGET_MS;
   // One GeckoTerminal gate for the whole invocation: the discovery job's icon pass and the APR queue share its
   // spacing, and a 429 in either ends the GeckoTerminal work of the run.
   const geckoGate = options.geckoGate ?? createCronGeckoGate();
@@ -207,6 +222,18 @@ export async function refreshRwaSnapshots(options: Options = {}) {
   const discovery = await runJob("rwa-discovery", { ...options, deadlineMs, geckoGate });
   const apr = await runJob("rwa-apr-refresh", { ...options, deadlineMs, geckoGate });
   return { discovery, apr };
+}
+
+/**
+ * Base-only cron. Claims `rwa-base-apr-refresh` (its own lease, not `rwa-apr-refresh`) and refreshes the
+ * oldest Base pools up to the Base-only cap. Does not run discovery or the Solana/RHC queue.
+ */
+export async function refreshBaseAprOnly(options: Options = {}) {
+  const clock = options.clock ?? Date.now;
+  const deadlineMs = options.deadlineMs ?? clock() + RWA_REFRESH_INVOCATION_BUDGET_MS;
+  const geckoGate = options.geckoGate ?? createCronGeckoGate();
+  const baseApr = await runJob("rwa-base-apr-refresh", { ...options, deadlineMs, geckoGate });
+  return { baseApr };
 }
 
 /**

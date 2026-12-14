@@ -8,6 +8,12 @@ import { volumeWindowEnd } from "./rwa-daily";
  * pools whose 7d APR is oldest (see `rwa-refresh.ts`). `vercel.json` must keep this schedule (tested).
  */
 export const RWA_REFRESH_CRON = "15 */4 * * *";
+/**
+ * Base-only APR cron: minute 15 at 02, 06, 10, 14, 18, 22 UTC, two hours after each main run.
+ * Not a `vercel.json` entry. A second Railway cron service calls the same route with `job=base-apr`
+ * (see `docs/deploy/railway.md`). Its lease is `rwa-base-apr-refresh`, separate from `rwa-apr-refresh`.
+ */
+export const BASE_APR_ONLY_CRON = "15 2-22/4 * * *";
 
 /**
  * A saved snapshot is current for one daily refresh plus a 2-hour grace for a slow or retried run; after this it
