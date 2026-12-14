@@ -85,7 +85,7 @@ describe("railway/rwa-refresh-cron.Dockerfile", () => {
     expect([...doc.matchAll(/\| Cron schedule \| `([^`]+)`/g)].map((match) => match[1])).toEqual([
       RWA_REFRESH_CRON, BASE_APR_ONLY_CRON,
     ]);
-    expect(doc).toContain("?job=base");
+    expect(doc).toContain("?job=base-apr");
     expect(doc).toContain("rwa-base-apr-cron");
   });
 

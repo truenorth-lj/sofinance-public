@@ -73,9 +73,9 @@ The full refresh is called on two clocks. They are not the same schedule.
 the Bearer `CRON_SECRET` matches and is at least 32 characters, and the deployment
 is not a preview (`VERCEL_ENV` is unset or `production`). GET ignores `force` and
 every query key except `job`, and has no body. No `job`, or `job=full`, is this full
-run. `job=base` is the Base-only APR run (`rwa-base-apr-refresh`): three oldest Base
+run. `job=base-apr` is the Base-only APR run (`rwa-base-apr-refresh`): three oldest Base
 pools, no Solana/RHC queue. On Railway the `rwa-refresh-cron` service sends the same
-GET on the same schedule; a second service sends GET with `?job=base` on
+GET on the same schedule; a second service sends GET with `?job=base-apr` on
 `15 2-22/4 * * *` (see `docs/deploy/railway.md`). Which deployment owns the refresh
 is set by `SOFINANCE_RWA_NATIVE_CRON_ENABLED`.
 
@@ -85,7 +85,7 @@ POSTs `{}` to that HTTPS URL every `DEFAULT_RWA_SCHEDULER_INTERVAL_MS` (900000;
 override with `SOFINANCE_RWA_SCHEDULER_INTERVAL_MS`). The POST is accepted only
 when `SOFINANCE_RWA_REFRESH_ENABLED=true`, the Bearer `CRON_SECRET` is valid, and
 the deployment is not a preview. `SOFINANCE_RWA_NATIVE_CRON_ENABLED` does not apply
-to POST. POST requires a strict JSON object and may set `force` or `job` (`full` or `base`).
+to POST. POST requires a strict JSON object and may set `force` or `job` (`full` or `base-apr`).
 
 Discovery stays due every 15 minutes and APR every 5 minutes by default
 (`SOFINANCE_RWA_DISCOVERY_INTERVAL_MS`, `SOFINANCE_RWA_APR_INTERVAL_MS`). A probe

@@ -29,18 +29,18 @@ async function handleRefresh(request: Request, method: "GET" | "POST") {
   let force: boolean | undefined = false;
   let baseOnly = false;
   if (method === "GET") {
-    // `force` stays ignored on the query string. `job=base` is the Base-only run; anything else is the full run.
+    // `force` stays ignored on the query string. `job=base-apr` is the Base-only run; anything else known is the full run.
     const job = new URL(request.url).searchParams.get("job");
-    if (job !== null && job !== "full" && job !== "base")
+    if (job !== null && job !== "full" && job !== "base-apr")
       return Response.json({ error: "Invalid request" }, { status: 400, headers: NO_STORE_HEADERS });
-    baseOnly = job === "base";
+    baseOnly = job === "base-apr";
   } else {
-    const parsed = z.object({ force: z.boolean().optional(), job: z.enum(["full", "base"]).optional() }).strict()
+    const parsed = z.object({ force: z.boolean().optional(), job: z.enum(["full", "base-apr"]).optional() }).strict()
       .safeParse(await request.json().catch(() => null));
     if (!parsed.success)
       return Response.json({ error: "Invalid request" }, { status: 400, headers: NO_STORE_HEADERS });
     force = parsed.data.force;
-    baseOnly = parsed.data.job === "base";
+    baseOnly = parsed.data.job === "base-apr";
   }
   // GET never accepts force, so a query cannot bypass due/lease admission.
   try {

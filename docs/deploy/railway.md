@@ -9,7 +9,7 @@ builds also upload no Sentry source maps (see Env checklist).
 | --- | --- | --- |
 | `web` | `railway/web.Dockerfile` | Next.js server (`next start`) on `0.0.0.0:$PORT` |
 | `rwa-refresh-cron` | `railway/rwa-refresh-cron.Dockerfile` | Calls `/api/internal/rwa-refresh` on a schedule, then exits |
-| `rwa-base-apr-cron` | same Dockerfile as `rwa-refresh-cron` | Calls the same route with `?job=base`, two hours later. Add this service in the dashboard; it is not created by a deploy |
+| `rwa-base-apr-cron` | same Dockerfile as `rwa-refresh-cron` | Calls the same route with `?job=base-apr`, two hours later. Add this service in the dashboard; it is not created by a deploy |
 | `Postgres` | existing | RWA / history database (already serving production through `SOFINANCE_RWA_DATABASE_URL`) |
 
 The repository-root `Dockerfile` is the separate RWA data service. Railway always builds a root `Dockerfile` when it
@@ -66,13 +66,13 @@ Do not change `rwa-refresh-cron`. Add a second cron service in the same project 
 | --- | --- |
 | Source | Same repo, branch `release` |
 | Region | Singapore |
-| Variables | `RAILWAY_DOCKERFILE_PATH=railway/rwa-refresh-cron.Dockerfile`, `CRON_SECRET=${{web.CRON_SECRET}}`, `SOFINANCE_RWA_REFRESH_URL=https://${{web.RAILWAY_PUBLIC_DOMAIN}}/api/internal/rwa-refresh?job=base`, `SOFINANCE_RWA_REFRESH_INTERNAL_URL=http://${{web.RAILWAY_PRIVATE_DOMAIN}}:8080/api/internal/rwa-refresh?job=base` |
+| Variables | `RAILWAY_DOCKERFILE_PATH=railway/rwa-refresh-cron.Dockerfile`, `CRON_SECRET=${{web.CRON_SECRET}}`, `SOFINANCE_RWA_REFRESH_URL=https://${{web.RAILWAY_PUBLIC_DOMAIN}}/api/internal/rwa-refresh?job=base-apr`, `SOFINANCE_RWA_REFRESH_INTERNAL_URL=http://${{web.RAILWAY_PRIVATE_DOMAIN}}:8080/api/internal/rwa-refresh?job=base-apr` |
 | Cron schedule | `15 2-22/4 * * *` (UTC; two hours after `15 */4 * * *`. Must equal `BASE_APR_ONLY_CRON`) |
 | Pre-deploy command | None. Same as `rwa-refresh-cron` |
 | Restart policy | Never. No healthcheck, no public domain |
 | Watch paths | Same as `rwa-refresh-cron` |
 
-The only difference from `rwa-refresh-cron` is the schedule and `?job=base` on both URLs. `job=base` runs `rwa-base-apr-refresh` (three oldest Base pools). It does not run discovery or the Solana/RHC queue, and its lease row is not `rwa-apr-refresh`. The main service stays a GET with no query.
+The only difference from `rwa-refresh-cron` is the schedule and `?job=base-apr` on both URLs. `job=base-apr` runs `rwa-base-apr-refresh` (three oldest Base pools). It does not run discovery or the Solana/RHC queue, and its lease row is not `rwa-apr-refresh`. The main service stays a GET with no query.
 
 ## Database migrations
 

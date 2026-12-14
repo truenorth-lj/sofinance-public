@@ -107,9 +107,9 @@ describe("native cron adapter", () => {
     expect(payload).not.toContain("neon.tech");
     expect((await GET(request("GET"))).status).toBe(200);
   });
-  it("runs only the Base APR job for GET ?job=base and still ignores force", async () => {
-    expect((await GET(request("GET", undefined, "?job=base"))).status).toBe(200);
-    expect((await GET(request("GET", undefined, "?job=base&force=true"))).status).toBe(200);
+  it("runs only the Base APR job for GET ?job=base-apr and still ignores force", async () => {
+    expect((await GET(request("GET", undefined, "?job=base-apr"))).status).toBe(200);
+    expect((await GET(request("GET", undefined, "?job=base-apr&force=true"))).status).toBe(200);
     expect(refreshBaseAprOnly).toHaveBeenCalledTimes(2);
     for (const call of vi.mocked(refreshBaseAprOnly).mock.calls) expect(call).toEqual([{ force: false }]);
     expect(refreshRwaSnapshots).not.toHaveBeenCalled();
@@ -125,9 +125,9 @@ describe("native cron adapter", () => {
     expect(refreshBaseAprOnly).not.toHaveBeenCalled();
   });
   it("runs only the Base APR job from a POST job field", async () => {
-    expect((await POST(request("POST", '{"job":"base"}'))).status).toBe(200);
+    expect((await POST(request("POST", '{"job":"base-apr"}'))).status).toBe(200);
     expect(refreshBaseAprOnly).toHaveBeenCalledWith({ force: undefined });
-    expect((await POST(request("POST", '{"job":"base","force":true}'))).status).toBe(200);
+    expect((await POST(request("POST", '{"job":"base-apr","force":true}'))).status).toBe(200);
     expect(refreshBaseAprOnly).toHaveBeenLastCalledWith({ force: true });
     expect(refreshRwaSnapshots).not.toHaveBeenCalled();
   });
@@ -138,17 +138,17 @@ describe("native cron adapter", () => {
   });
   it("does not run a Base-only GET while native cron is off", async () => {
     vi.stubEnv("SOFINANCE_RWA_NATIVE_CRON_ENABLED", undefined);
-    expect((await GET(request("GET", undefined, "?job=base"))).status).toBe(503);
+    expect((await GET(request("GET", undefined, "?job=base-apr"))).status).toBe(503);
     expect(refreshBaseAprOnly).not.toHaveBeenCalled();
     expect(refreshRwaSnapshots).not.toHaveBeenCalled();
   });
   it("returns 503 when the Base-only job errors", async () => {
     vi.mocked(refreshBaseAprOnly).mockResolvedValue({ baseApr: { status: "error" } } as Awaited<ReturnType<typeof refreshBaseAprOnly>>);
-    expect((await GET(request("GET", undefined, "?job=base"))).status).toBe(503);
+    expect((await GET(request("GET", undefined, "?job=base-apr"))).status).toBe(503);
   });
   it("still requires the bearer for the Base-only job", async () => {
-    expect((await GET(request("GET", undefined, "?job=base", null))).status).toBe(401);
-    expect((await POST(request("POST", '{"job":"base"}', "", null))).status).toBe(401);
+    expect((await GET(request("GET", undefined, "?job=base-apr", null))).status).toBe(401);
+    expect((await POST(request("POST", '{"job":"base-apr"}', "", null))).status).toBe(401);
     expect(refreshBaseAprOnly).not.toHaveBeenCalled();
   });
 });
