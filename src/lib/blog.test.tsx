@@ -369,8 +369,8 @@ describe("blog content", () => {
     const slug = "fed-broadcom-cpi-what-stock-token-holders-can-do";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
-    expect(articles[0]?.slug).toBe("wall-street-23x5-first-week-weekend-gap");
-    expect(articles[0]?.datePublished).toBe("2026-12-12");
+    expect(articles[0]?.slug).toBe("base-95-more-tokenized-stocks");
+    expect(articles[0]?.datePublished).toBe("2026-12-14");
     const fedIndex = articles.findIndex((item) => item.slug === slug);
     expect(articles[fedIndex + 1]?.slug).toBe("boxabl-bxbl-tokenized-stock-solana");
     expect(article?.title).toBe(
@@ -425,7 +425,7 @@ describe("blog content", () => {
       changeFrequency: "monthly",
     });
     expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
-      lastModified: "2026-12-12",
+      lastModified: "2026-12-14",
     });
     const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
     const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
