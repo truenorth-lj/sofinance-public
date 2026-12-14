@@ -27,13 +27,14 @@ export const APR_QUEUE_FIXED_MS = 15_000;
  * Most pools started per cron run (Solana + RHC, one oldest-first queue, one GeckoTerminal call at a time). The
  * time guard (`APR_POOL_MAX_MS`), not this cap, is what normally ends a run.
  * Time: the APR job gets its 180 s timeout (discovery took 47 s on 11/1, so the 240 s invocation budget leaves 193 s).
- * At 12 s per GeckoTerminal call that is ~13 calls: 1 pools/multi + ~12 candle calls, i.e. ~6 Solana pools (2 calls)
- * or ~11 RHC pools (1 call) per run. Measured 11/1 00:15 Taipei: only 3 pools fit before the 429 at 2.5 s spacing.
- * N = 12 is the 1-call case rounded up, so the cap never cuts a run the time guard would let finish.
- * Coverage: 29 active pools (18 Solana × 2 calls + 11 RHC × 1 call = 47 calls), 6 runs/day (every 4 h), ~12 calls per
- * run: every pool is refreshed about every 4 runs = 16 h, within 24 h with one run in a row lost to a 429 (tested),
- * so inside the 26 h `APR_SNAPSHOT_MAX_AGE_MS` limit. Pools past 26 h show "Data delayed" with the saved estimate (up to
- * 48 h of saved history); nothing is cleared.
+ * Three Base pools are reserved first on this same gate. With the Base multi cached that is 72 s and this queue fits
+ * 6 candle calls; if each Base pool pays for two calls it is 96 s and this queue fits 4. Measured 11/1 00:15 Taipei:
+ * only 3 pools fit before the 429 at 2.5 s spacing. N = 12 is the 1-call case rounded up, so the cap never cuts a run
+ * the time guard would let finish.
+ * Coverage: 29 active pools (18 Solana × 2 calls + 11 RHC × 1 call = 47 calls), 6 runs/day (every 4 h). At 6 candle
+ * calls the worst gap is 32 h (36 h if one run is lost); at 4 calls it is 48 h (52 h with one run lost). Both are past
+ * 24 h and past the 26 h `APR_SNAPSHOT_MAX_AGE_MS` limit (tested). Pools past 26 h show "Data delayed" with the saved
+ * estimate (up to 48 h of saved history); nothing is cleared.
  * Rate: ≤ 5 calls/min, the documented keyless limit (was 2.5 s / ≤ 24 per min, which hit 429 after 8 calls).
  */
 export const APR_POOLS_PER_RUN = 12;
@@ -97,7 +98,7 @@ export async function refreshAprPools(input: {
   ]);
   const selected = all.slice(0, APR_POOLS_PER_RUN);
   const queue: AprQueueStats = { pools: all.length, selected: selected.length, done: 0, stoppedBy: null };
-  // One Base pool before the shared queue, on the same GeckoTerminal gate. The old tail ran only when this queue
+  // Three Base pools before the shared queue, on the same GeckoTerminal gate. The old tail ran only when this queue
   // did not stop for time, and a time stop is the normal end of a full run, so production never wrote a row.
   const baseDone = new Set<string>();
   const baseClassified: Awaited<ReturnType<typeof refreshBaseAprLane>>["classified"] = [];

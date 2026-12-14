@@ -11,7 +11,7 @@ async function main() {
   const target = rwaConnectionTarget(getRwaMigrationUrl(), getRwaExpectedRole(), false, getRwaDatabaseCaPem());
   const db = postgres(target.url, { ssl: target.ssl, max: 2, prepare: false, connect_timeout: 5,
     connection: { options: "-c search_path=public -c statement_timeout=30000 -c lock_timeout=5000" }, onnotice: () => {} });
-  try { console.log(JSON.stringify(await runRwaMigrations(db, mode, resolve("drizzle")))); }
+  try { console.log(`rwa-migrate ${JSON.stringify(await runRwaMigrations(db, mode, resolve("drizzle")))}`); }
   finally { await db.end(); }
 }
 main().catch((error: unknown) => {

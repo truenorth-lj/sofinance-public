@@ -10,15 +10,16 @@ import { CRON_GECKO_SPACING_MS } from "@/lib/pool-metrics/gecko";
 import { APR_SAVE_RESERVE_MS, orderAprQueue } from "./queue-policy";
 
 /**
- * Pools refreshed before the shared Solana/RHC queue, every run.
- * One pool is two GeckoTerminal calls (the nine-pool multi, then that pool's daily candles).
- * Two calls leave the shared queue 10 candle slots, which still refreshes every Solana/RHC pool inside 24 h
- * when one run is lost (see the coverage model in rwa-refresh.test.ts). The other eight wait, oldest first.
+ * Pools refreshed before the shared Solana/RHC queue, every run. Oldest first; the rest wait.
+ * Three pools. The first can make two GeckoTerminal calls (the nine-pool multi, then daily candles).
+ * That multi is cached for 30 minutes, so the other two pools in the same run make one candle call each.
+ * Calls stay serial on the 12s gate, and the lease is renewed before every pool, so three still fit.
+ * They do not leave the shared queue enough candle calls for a 24 h or 26 h refresh (see rwa-refresh.test.ts).
  */
-export const BASE_APR_POOLS_PER_RUN = 1;
+export const BASE_APR_POOLS_PER_RUN = 3;
 /** Every catalog pool. The catch-up pass asks for this many; the time guard is what stops it. */
 export const BASE_APR_CATALOG_SIZE = BASE_POOLS.length;
-/** GeckoTerminal calls reserved for {@link BASE_APR_POOLS_PER_RUN}. The catch-up pass only uses time the shared queue did not. */
+/** GeckoTerminal calls one Base pool can make when the multi is not cached. Later pools in the run reuse that cache. */
 export const BASE_APR_GECKO_CALLS_PER_RUN = 2;
 /** Multi + daily candles at the cron spacing, plus the Base slot0 read and the save. */
 export const BASE_APR_POOL_MAX_MS = BASE_APR_GECKO_CALLS_PER_RUN * CRON_GECKO_SPACING_MS + 8_000;
