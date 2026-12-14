@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/rwa-refresh", () => ({ refreshRwaSnapshots: vi.fn() }));
+vi.mock("@/lib/rwa-refresh", () => ({ refreshRwaSnapshots: vi.fn(), refreshBaseAprOnly: vi.fn() }));
 vi.mock("@/lib/sentry/capture", () => ({ captureApiRouteError: vi.fn() }));
-import { refreshRwaSnapshots } from "@/lib/rwa-refresh";
+import { refreshBaseAprOnly, refreshRwaSnapshots } from "@/lib/rwa-refresh";
 import { captureApiRouteError } from "@/lib/sentry/capture";
 import { GET, POST, maxDuration } from "./route";
 
 const secret = "test-only-".repeat(8);
 const result = { discovery: { status: "skipped" }, apr: { status: "ok" } };
+const baseResult = { baseApr: { status: "ok" } };
 function request(method: string, body?: string, query = "", auth: string | null = secret) {
   return new Request(`https://app.invalid/api/internal/rwa-refresh${query}`, {
     method, headers: auth ? { Authorization: `Bearer ${auth}` } : {}, ...(body === undefined ? {} : { body }),
@@ -19,6 +20,7 @@ beforeEach(() => {
   vi.stubEnv("SOFINANCE_RWA_NATIVE_CRON_ENABLED", "true");
   vi.stubEnv("VERCEL_ENV", "production");
   vi.mocked(refreshRwaSnapshots).mockResolvedValue(result as Awaited<ReturnType<typeof refreshRwaSnapshots>>);
+  vi.mocked(refreshBaseAprOnly).mockResolvedValue(baseResult as Awaited<ReturnType<typeof refreshBaseAprOnly>>);
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 describe("native cron adapter", () => {
@@ -104,5 +106,49 @@ describe("native cron adapter", () => {
     expect(payload).not.toContain("DATABASE_URL");
     expect(payload).not.toContain("neon.tech");
     expect((await GET(request("GET"))).status).toBe(200);
+  });
+  it("runs only the Base APR job for GET ?job=base and still ignores force", async () => {
+    expect((await GET(request("GET", undefined, "?job=base"))).status).toBe(200);
+    expect((await GET(request("GET", undefined, "?job=base&force=true"))).status).toBe(200);
+    expect(refreshBaseAprOnly).toHaveBeenCalledTimes(2);
+    for (const call of vi.mocked(refreshBaseAprOnly).mock.calls) expect(call).toEqual([{ force: false }]);
+    expect(refreshRwaSnapshots).not.toHaveBeenCalled();
+  });
+  it("keeps job=full on the full refresh", async () => {
+    expect((await GET(request("GET", undefined, "?job=full"))).status).toBe(200);
+    expect(refreshRwaSnapshots).toHaveBeenCalledWith({ force: false });
+    expect(refreshBaseAprOnly).not.toHaveBeenCalled();
+  });
+  it.each(["?job=solana", "?job="])("rejects unknown GET job %s", async (query) => {
+    expect((await GET(request("GET", undefined, query))).status).toBe(400);
+    expect(refreshRwaSnapshots).not.toHaveBeenCalled();
+    expect(refreshBaseAprOnly).not.toHaveBeenCalled();
+  });
+  it("runs only the Base APR job from a POST job field", async () => {
+    expect((await POST(request("POST", '{"job":"base"}'))).status).toBe(200);
+    expect(refreshBaseAprOnly).toHaveBeenCalledWith({ force: undefined });
+    expect((await POST(request("POST", '{"job":"base","force":true}'))).status).toBe(200);
+    expect(refreshBaseAprOnly).toHaveBeenLastCalledWith({ force: true });
+    expect(refreshRwaSnapshots).not.toHaveBeenCalled();
+  });
+  it("rejects an unknown POST job", async () => {
+    expect((await POST(request("POST", '{"job":"solana"}'))).status).toBe(400);
+    expect(refreshBaseAprOnly).not.toHaveBeenCalled();
+    expect(refreshRwaSnapshots).not.toHaveBeenCalled();
+  });
+  it("does not run a Base-only GET while native cron is off", async () => {
+    vi.stubEnv("SOFINANCE_RWA_NATIVE_CRON_ENABLED", undefined);
+    expect((await GET(request("GET", undefined, "?job=base"))).status).toBe(503);
+    expect(refreshBaseAprOnly).not.toHaveBeenCalled();
+    expect(refreshRwaSnapshots).not.toHaveBeenCalled();
+  });
+  it("returns 503 when the Base-only job errors", async () => {
+    vi.mocked(refreshBaseAprOnly).mockResolvedValue({ baseApr: { status: "error" } } as Awaited<ReturnType<typeof refreshBaseAprOnly>>);
+    expect((await GET(request("GET", undefined, "?job=base"))).status).toBe(503);
+  });
+  it("still requires the bearer for the Base-only job", async () => {
+    expect((await GET(request("GET", undefined, "?job=base", null))).status).toBe(401);
+    expect((await POST(request("POST", '{"job":"base"}', "", null))).status).toBe(401);
+    expect(refreshBaseAprOnly).not.toHaveBeenCalled();
   });
 });

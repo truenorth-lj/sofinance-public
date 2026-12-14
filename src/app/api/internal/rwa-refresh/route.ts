@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getRwaConfig } from "@/lib/config/rwa-env";
 import { validRwaAuthorization } from "@/lib/rwa-auth";
-import { refreshRwaSnapshots } from "@/lib/rwa-refresh";
+import { refreshBaseAprOnly, refreshRwaSnapshots } from "@/lib/rwa-refresh";
 import { errorForMonitoring } from "@/lib/refresh-monitoring";
 import { captureApiRouteError } from "@/lib/sentry/capture";
 import { NO_STORE_HEADERS } from "@/lib/http/no-store";
@@ -27,21 +27,33 @@ async function handleRefresh(request: Request, method: "GET" | "POST") {
       { status: 503, headers: NO_STORE_HEADERS },
     );
   let force: boolean | undefined = false;
-  if (method === "POST") {
-    const parsed = z.object({ force: z.boolean().optional() }).strict()
+  let baseOnly = false;
+  if (method === "GET") {
+    // `force` stays ignored on the query string. `job=base` is the Base-only run; anything else is the full run.
+    const job = new URL(request.url).searchParams.get("job");
+    if (job !== null && job !== "full" && job !== "base")
+      return Response.json({ error: "Invalid request" }, { status: 400, headers: NO_STORE_HEADERS });
+    baseOnly = job === "base";
+  } else {
+    const parsed = z.object({ force: z.boolean().optional(), job: z.enum(["full", "base"]).optional() }).strict()
       .safeParse(await request.json().catch(() => null));
     if (!parsed.success)
       return Response.json({ error: "Invalid request" }, { status: 400, headers: NO_STORE_HEADERS });
     force = parsed.data.force;
+    baseOnly = parsed.data.job === "base";
   }
-  // GET never parses a body or query, so force cannot bypass due/lease admission.
+  // GET never accepts force, so a query cannot bypass due/lease admission.
   try {
+    if (baseOnly) {
+      const result = await refreshBaseAprOnly({ force });
+      return Response.json(result, {
+        status: result.baseApr.status === "error" ? 503 : 200,
+        headers: NO_STORE_HEADERS,
+      });
+    }
     const result = await refreshRwaSnapshots({ force });
     return Response.json(result, {
-      status:
-        result.discovery.status === "error" || result.apr.status === "error"
-          ? 503
-          : 200,
+      status: result.discovery.status === "error" || result.apr.status === "error" ? 503 : 200,
       headers: NO_STORE_HEADERS,
     });
   } catch (error) {

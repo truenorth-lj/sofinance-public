@@ -9,6 +9,7 @@ builds also upload no Sentry source maps (see Env checklist).
 | --- | --- | --- |
 | `web` | `railway/web.Dockerfile` | Next.js server (`next start`) on `0.0.0.0:$PORT` |
 | `rwa-refresh-cron` | `railway/rwa-refresh-cron.Dockerfile` | Calls `/api/internal/rwa-refresh` on a schedule, then exits |
+| `rwa-base-apr-cron` | same Dockerfile as `rwa-refresh-cron` | Calls the same route with `?job=base`, two hours later. Add this service in the dashboard; it is not created by a deploy |
 | `Postgres` | existing | RWA / history database (already serving production through `SOFINANCE_RWA_DATABASE_URL`) |
 
 The repository-root `Dockerfile` is the separate RWA data service. Railway always builds a root `Dockerfile` when it
@@ -20,7 +21,7 @@ dashboard). There is no committed config file.
 
 ## Service settings
 
-Put both services in the same Railway project as `Postgres`, region **Singapore (`asia-southeast1-eqsg3a`)**.
+Put these services in the same Railway project as `Postgres`, region **Singapore (`asia-southeast1-eqsg3a`)**.
 
 ### `web`
 
@@ -56,6 +57,22 @@ is the standby). Exit code 1 means misconfiguration or failure, and Railway show
 and does not pass through Cloudflare (Cloudflare's proxy closes the public host around 100 s; the route's budget is
 300 s). When that variable is unset or blank, the cron uses `SOFINANCE_RWA_REFRESH_URL`. Plain HTTP is accepted only
 for `*.railway.internal` hosts. `web` listens on port 8080.
+
+### `rwa-base-apr-cron`
+
+Do not change `rwa-refresh-cron`. Add a second cron service in the same project and environment (Singapore). It uses the same image and the same GET, so the native-cron gate still applies: a standby deployment (`SOFINANCE_RWA_NATIVE_CRON_ENABLED` not `true`) answers 503 "Refresh is disabled" and this service exits 0.
+
+| Setting | Value |
+| --- | --- |
+| Source | Same repo, branch `release` |
+| Region | Singapore |
+| Variables | `RAILWAY_DOCKERFILE_PATH=railway/rwa-refresh-cron.Dockerfile`, `CRON_SECRET=${{web.CRON_SECRET}}`, `SOFINANCE_RWA_REFRESH_URL=https://${{web.RAILWAY_PUBLIC_DOMAIN}}/api/internal/rwa-refresh?job=base`, `SOFINANCE_RWA_REFRESH_INTERNAL_URL=http://${{web.RAILWAY_PRIVATE_DOMAIN}}:8080/api/internal/rwa-refresh?job=base` |
+| Cron schedule | `15 2-22/4 * * *` (UTC; two hours after `15 */4 * * *`. Must equal `BASE_APR_ONLY_CRON`) |
+| Pre-deploy command | None. Same as `rwa-refresh-cron` |
+| Restart policy | Never. No healthcheck, no public domain |
+| Watch paths | Same as `rwa-refresh-cron` |
+
+The only difference from `rwa-refresh-cron` is the schedule and `?job=base` on both URLs. `job=base` runs `rwa-base-apr-refresh` (three oldest Base pools). It does not run discovery or the Solana/RHC queue, and its lease row is not `rwa-apr-refresh`. The main service stays a GET with no query.
 
 ## Database migrations
 

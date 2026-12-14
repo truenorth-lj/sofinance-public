@@ -65,16 +65,19 @@ Only URL `sslmode=require|verify-ca|verify-full`, `sslrootcert=system`, and
 startup parsing. The TLS setting is independently enforced; this client does not
 claim SCRAM channel-binding support.
 
-Two clocks call `/api/internal/rwa-refresh`. They are not the same schedule.
+The full refresh is called on two clocks. They are not the same schedule.
 
 `vercel.json` schedules GET `/api/internal/rwa-refresh` at `15 */4 * * *`
 (minute 15, every 4 hours, UTC). The route accepts that GET only when
 `SOFINANCE_RWA_NATIVE_CRON_ENABLED=true`, `SOFINANCE_RWA_REFRESH_ENABLED=true`,
 the Bearer `CRON_SECRET` matches and is at least 32 characters, and the deployment
-is not a preview (`VERCEL_ENV` is unset or `production`). GET ignores the query
-string and has no body. On Railway the `rwa-refresh-cron` service sends the same GET
-on the same schedule; which deployment owns the refresh is set by
-`SOFINANCE_RWA_NATIVE_CRON_ENABLED` (see `docs/deploy/railway.md`).
+is not a preview (`VERCEL_ENV` is unset or `production`). GET ignores `force` and
+every query key except `job`, and has no body. No `job`, or `job=full`, is this full
+run. `job=base` is the Base-only APR run (`rwa-base-apr-refresh`): three oldest Base
+pools, no Solana/RHC queue. On Railway the `rwa-refresh-cron` service sends the same
+GET on the same schedule; a second service sends GET with `?job=base` on
+`15 2-22/4 * * *` (see `docs/deploy/railway.md`). Which deployment owns the refresh
+is set by `SOFINANCE_RWA_NATIVE_CRON_ENABLED`.
 
 The gateway process (`scripts/rwa-data-service.ts`) is the 15-minute tick. When
 `SOFINANCE_RWA_SCHEDULER_ENABLED=true` and `SOFINANCE_RWA_REFRESH_URL` is set, it
@@ -82,7 +85,7 @@ POSTs `{}` to that HTTPS URL every `DEFAULT_RWA_SCHEDULER_INTERVAL_MS` (900000;
 override with `SOFINANCE_RWA_SCHEDULER_INTERVAL_MS`). The POST is accepted only
 when `SOFINANCE_RWA_REFRESH_ENABLED=true`, the Bearer `CRON_SECRET` is valid, and
 the deployment is not a preview. `SOFINANCE_RWA_NATIVE_CRON_ENABLED` does not apply
-to POST. POST requires a strict JSON object and may set `force`.
+to POST. POST requires a strict JSON object and may set `force` or `job` (`full` or `base`).
 
 Discovery stays due every 15 minutes and APR every 5 minutes by default
 (`SOFINANCE_RWA_DISCOVERY_INTERVAL_MS`, `SOFINANCE_RWA_APR_INTERVAL_MS`). A probe

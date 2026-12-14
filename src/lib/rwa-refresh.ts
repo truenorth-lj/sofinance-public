@@ -3,6 +3,7 @@ import "server-only";
 
 import {
   refreshRwaSnapshots as refreshRwaSnapshotsJob,
+  refreshBaseAprOnly as refreshBaseAprOnlyJob,
   runJob as runJobImpl,
   refreshTokenIcons as refreshTokenIconsImpl,
 } from "./rwa-refresh/job";
@@ -29,6 +30,9 @@ export const METEORA_APR_POOL_TIMEOUT_MS = meteoraCronPolicy.poolTimeoutMs;
 
 export async function refreshRwaSnapshots(...args: Parameters<typeof refreshRwaSnapshotsJob>) {
   return refreshRwaSnapshotsJob(...args);
+}
+export async function refreshBaseAprOnly(...args: Parameters<typeof refreshBaseAprOnlyJob>) {
+  return refreshBaseAprOnlyJob(...args);
 }
 export async function runJob(...args: Parameters<typeof runJobImpl>) {
   return runJobImpl(...args);

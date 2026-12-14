@@ -159,6 +159,7 @@ export class PostgresRwaStore implements RwaStore {
     }),
     finish: input => this.guarded(input.lease, async (tx) => {
       const config = getRwaConfig();
+      // Discovery has its own cadence. The shared APR job and the Base-only job share `aprIntervalMs`.
       const cadence = input.lease.job === "rwa-discovery" ? config.discoveryIntervalMs : config.aprIntervalMs;
       // A "partial" run the job does not call a failure (APR: time budget only, no 429 / error) still counts as a
       // success: it resets `consecutive_failures` and sets `last_success_at`. `last_status` keeps "partial".

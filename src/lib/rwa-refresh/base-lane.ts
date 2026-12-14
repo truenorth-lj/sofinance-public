@@ -16,6 +16,12 @@ import { APR_SAVE_RESERVE_MS, orderAprQueue } from "./queue-policy";
  * when one run is lost (see the coverage model in rwa-refresh.test.ts). The other eight wait, oldest first.
  */
 export const BASE_APR_POOLS_PER_RUN = 1;
+/**
+ * Pools the Base-only job (`rwa-base-apr-refresh`) starts, then stops. The shared queue still reserves
+ * {@link BASE_APR_POOLS_PER_RUN} and does not use this cap.
+ * Three pools times six runs a day (every 4 h) refreshes each of the nine pools every 12 h.
+ */
+export const BASE_APR_ONLY_POOLS_PER_RUN = 3;
 /** Every catalog pool. The catch-up pass asks for this many; the time guard is what stops it. */
 export const BASE_APR_CATALOG_SIZE = BASE_POOLS.length;
 /** GeckoTerminal calls reserved for {@link BASE_APR_POOLS_PER_RUN}. The catch-up pass only uses time the shared queue did not. */
@@ -103,6 +109,21 @@ export async function refreshBaseAprLane(input: LaneInput): Promise<BaseAprLaneR
     }
   }
   return { classified, issues, processed, stoppedBy };
+}
+
+/**
+ * One Base-only cron pass: the oldest {@link BASE_APR_ONLY_POOLS_PER_RUN} pools, then stop.
+ * Same path as the shared run's Base lane: renew the lease before each pool, wait on the cron
+ * GeckoTerminal gate, and `refreshBasePoolApr` (the 30-minute multi-pool cache, that pool's daily
+ * candles, then the save). Pools past the cap stay for the next run. Does not touch Solana or RHC.
+ */
+export async function refreshBaseOnlyPass(input: Omit<LaneInput, "limit" | "skip">): Promise<{
+  processed: number;
+  issues: string[];
+  baseQueue: BaseAprLaneStats;
+}> {
+  const pass = await refreshBaseAprLane({ ...input, limit: BASE_APR_ONLY_POOLS_PER_RUN });
+  return { processed: pass.processed, issues: pass.issues, baseQueue: logBaseAprPass(pass.classified) };
 }
 
 /** Log every catalog pool once. Pools no pass classified are waiting for a later run. */

@@ -34,7 +34,7 @@ export const SOLANA_POOL_ID = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const RHC_POOL_ID = /^0x[0-9a-f]{64}$/i;
 /** Any pool address the store accepts (Solana base58 or RHC 0x-hex). */
 export const POOL_ID = /^(?:[1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-f]{64})$/i;
-export const jobNames = ["rwa-discovery", "rwa-apr-refresh"] as const;
+export const jobNames = ["rwa-discovery", "rwa-apr-refresh", "rwa-base-apr-refresh"] as const;
 export type JobName = (typeof jobNames)[number];
 export type Lease = { job: JobName; owner: string; epoch: number };
 export type Freshness = {

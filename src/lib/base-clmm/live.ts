@@ -22,7 +22,8 @@ export type LiveBaseMarket = {
   fetchedAt: string;
 };
 
-const FRESH_MS = 30 * 60_000;
+/** How long one successful nine-pool GeckoTerminal multi response is reused. */
+export const BASE_MARKET_CACHE_MS = 30 * 60_000;
 let cache: { at: number; rows: Map<string, LiveBaseMarket> } | null = null;
 let coolingUntil = 0;
 
@@ -50,7 +51,7 @@ export async function gatedGeckoFetch(url: string, fetcher: typeof fetch, gate?:
 
 /** Live GeckoTerminal figures for the nine pools, one multi call, cached for 30 minutes. Null when the fetch fails. */
 export async function readLiveBaseMarkets(now = Date.now(), fetcher: typeof fetch = fetch, gate?: ThrottleGate): Promise<Map<string, LiveBaseMarket> | null> {
-  if (cache && now - cache.at < FRESH_MS) return cache.rows;
+  if (cache && now - cache.at < BASE_MARKET_CACHE_MS) return cache.rows;
   if (now < coolingUntil) return gate?.hit429 ? Promise.reject(new BaseMarketThrottled()) : null;
   try {
     const ids = BASE_POOLS.map((pool) => pool.poolId).join(",");
