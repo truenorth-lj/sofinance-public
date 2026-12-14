@@ -156,6 +156,9 @@ export const ALLOWED_SWAP_PROGRAM_IDS: ReadonlySet<string> = new Set([
   "ComputeBudget111111111111111111111111111111", // Compute budget
   "11111111111111111111111111111111", // System (SOL wrap transfer)
   "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK", // Raydium CLMM
+  // Bitget Wallet swap router. LJ approved 2026-12-14 for homepage Buy execution.
+  // Upgradeable by one key; homepage Buy still simulates balances and refuses any other signer.
+  "s7SunwrPG5SbViEKiViaDThPRJxkkTrNx2iRPN3exNC",
 ]);
 
 export function assertAllowedSwapPrograms(route: Pick<BuildRoute, "setupInstructions" | "swapInstruction" | "cleanupInstruction" | "otherInstructions"> & { computeBudgetInstructions?: { programId: string }[] }) {

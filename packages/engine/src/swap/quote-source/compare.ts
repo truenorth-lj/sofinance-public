@@ -1,4 +1,5 @@
 import type { QuoteRoute } from "../jupiter";
+import { bitgetExecutionBlockers } from "./bitget/execution";
 import { createBitgetQuoteProvider } from "./bitget/provider";
 import { readSwapQuoteSourceConfig, type SwapQuoteSourceConfig } from "./config";
 import { jupiterQuoteProviderFrom } from "./jupiter";
@@ -8,8 +9,9 @@ import type { SwapQuoteRequest } from "./types";
 /**
  * Shadow comparison for a Jupiter quote that is already in flight. With `SWAP_QUOTE_SOURCE=jupiter`
  * (default) it does nothing and makes no request. Otherwise it asks Bitget in parallel and logs the
- * selection; the caller keeps using its Jupiter route, so prices shown and executed never change and no
- * latency is added. Never rejects.
+ * selection. The quote shown to the user stays Jupiter's, which is the minimum Buy confirms. A selected,
+ * executable Bitget route is built later by `buildAndSimulateSpotSwap` and falls back to Jupiter on any
+ * Bitget error. Never rejects, and adds no latency to this quote.
  */
 export function compareSwapQuoteInBackground(input: {
   request: Omit<SwapQuoteRequest, "signal">;
@@ -31,7 +33,7 @@ export function compareSwapQuoteInBackground(input: {
     }),
     bitget: createBitgetQuoteProvider(config.bitget, { timeoutMs: config.bitgetTimeoutMs }),
   }).then(selection => {
-    log(formatSwapQuoteSelection(selection, input.context));
+    log(formatSwapQuoteSelection(selection, input.context, bitgetExecutionBlockers()));
     return selection;
   }, () => null);
 }

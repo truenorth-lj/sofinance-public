@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
+import { Keypair } from "@solana/web3.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BITGET_MIN_INTERVAL_MS, BITGET_QUOTE_PATH, bitgetQuote, resetBitgetRateGate, type BitgetQuoteBody } from "./client";
+import { BITGET_MIN_INTERVAL_MS, BITGET_QUOTE_PATH, BITGET_SWAP_PATH, bitgetQuote, bitgetSwapOrderPayload, resetBitgetRateGate, type BitgetQuoteBody, type BitgetSwapBody } from "./client";
 import { BitgetQuoteError } from "./errors";
 import { createBitgetQuoteProvider } from "./provider";
 import { bitgetSignature } from "./sign";
@@ -8,14 +9,14 @@ import { bitgetSignature } from "./sign";
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const NVDAX = "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh";
 const credentials = { apiKey: "test-key", apiSecret: "test-secret" };
-const body: BitgetQuoteBody = { fromChain: "sol", toChain: "sol", fromContract: USDC, toContract: NVDAX, fromAmount: "999000000", amountUnit: "wei", feeRate: 0 };
+const body: BitgetQuoteBody = { fromChain: "sol", toChain: "sol", fromContract: USDC, toContract: NVDAX, fromAmount: "999000000", amountUnit: "wei", feeRate: "0" };
 const json = (payload: unknown, status = 200) => new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json" } });
 const ok = (toAmount = "512345678", extra: Record<string, unknown> = {}) => json({ status: 0, error_code: 0, data: { toAmount, amountUnit: "wei", market: "bgw.aggregator", estimateRevert: false, ...extra } });
 let clock = 1_000_000;
 const now = () => clock;
 
 beforeEach(() => { resetBitgetRateGate(); clock = 1_000_000; });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 describe("bitgetSignature", () => {
   it("signs the sorted canonical JSON with the raw body string", () => {
@@ -74,12 +75,25 @@ describe("bitgetQuote", () => {
 });
 
 describe("createBitgetQuoteProvider", () => {
-  it("quotes the input net of the unchanged SoFinance fee, with Bitget's partner fee at 0", async () => {
+  const feeWallet = Keypair.generate().publicKey.toBase58();
+  beforeEach(() => { vi.stubEnv("SOFINANCE_FEE_WALLET", feeWallet); vi.stubEnv("SOFINANCE_FEE_BPS", "10"); });
+
+  it("quotes the full input with partner feeRate 0.001 paid to the main fee wallet", async () => {
     const fetcher = vi.fn().mockResolvedValue(ok("700"));
     const quote = await createBitgetQuoteProvider(credentials, { timeoutMs: 1_000, fetcher, now })
       .quote({ inputMint: USDC, outputMint: NVDAX, amount: 1_000_000_000n, feeBps: 10 });
-    expect(JSON.parse(fetcher.mock.calls[0]![1].body)).toMatchObject({ fromAmount: "999000000", feeRate: 0, amountUnit: "wei" });
-    expect(quote).toEqual({ provider: "bitget", inAmount: 999_000_000n, outAmount: 700n, executable: false, priceImpactPct: null, market: "bgw.aggregator" });
+    expect(JSON.parse(fetcher.mock.calls[0]![1].body)).toMatchObject({
+      fromAmount: "1000000000", feeRate: "0.001", feeRecipientEnabled: true, feeRecipientAddress: feeWallet, amountUnit: "wei",
+    });
+    expect(quote).toEqual({ provider: "bitget", inAmount: 1_000_000_000n, outAmount: 700n, executable: true, priceImpactPct: null, market: "bgw.aggregator" });
+  });
+
+  it("fails closed without a fee wallet and does not call Bitget", async () => {
+    vi.stubEnv("SOFINANCE_FEE_WALLET", "");
+    const fetcher = vi.fn();
+    await expect(createBitgetQuoteProvider(credentials, { timeoutMs: 1_000, fetcher, now }).quote({ inputMint: USDC, outputMint: NVDAX, amount: 1_000_000n, feeBps: 10 }))
+      .rejects.toMatchObject({ reason: "not_configured" });
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("refuses without credentials and never calls the API", async () => {
@@ -87,6 +101,19 @@ describe("createBitgetQuoteProvider", () => {
     await expect(createBitgetQuoteProvider(null, { timeoutMs: 1_000, fetcher, now }).quote({ inputMint: USDC, outputMint: NVDAX, amount: 1n, feeBps: 10 }))
       .rejects.toBeInstanceOf(BitgetQuoteError);
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("lets one quote and one order share a moment; a second quote inside the window is still skipped", async () => {
+    const fetcher = vi.fn().mockImplementation(() => Promise.resolve(ok()));
+    const orderBody: BitgetSwapBody = {
+      ...body, fromAddress: feeWallet, toAddress: feeWallet, market: "bgwaggregator", slippage: 0.5,
+      toMinAmount: "1", requestMod: "rich", solTxVersion: "v0",
+    };
+    await bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now });
+    await bitgetSwapOrderPayload(orderBody, { credentials, timeoutMs: 1_000, fetcher, now });
+    await expect(bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now })).rejects.toMatchObject({ reason: "rate_limited" });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(String(fetcher.mock.calls[1]![0])).toBe(`https://bopenapi.bgwapi.io${BITGET_SWAP_PATH}`);
   });
 
   it("rejects a quote Bitget expects to revert", async () => {
