@@ -8,7 +8,9 @@ ENV NODE_ENV=production
 RUN echo '{"type":"module","private":true}' > package.json
 COPY src/lib/rwa-refresh-trigger.ts ./src/lib/rwa-refresh-trigger.ts
 COPY scripts/rwa-refresh-cron.ts ./scripts/rwa-refresh-cron.ts
-# Same pre-deploy command as web (root railway.json). This image has no migrator, so the script exits 0.
+# The cron service does not set a pre-deploy command. This copy is here so a dashboard command of
+# `node scripts/railway-predeploy.mjs` would log a skip (no migrator) instead of failing the image.
+# The web service's dashboard command is the source of truth. See docs/deploy/railway.md.
 # Do not copy scripts/rwa-migrate.ts or drizzle/ here: that would make the cron a second migration runner.
 COPY scripts/railway-predeploy.mjs ./scripts/railway-predeploy.mjs
 USER node

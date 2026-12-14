@@ -3,21 +3,27 @@ import "server-only";
 import { geckoOhlcvUrl } from "@/lib/pool-metrics/gecko";
 import { isIncompleteUtcDay, utcDayStart } from "@/lib/apr-series";
 import { estimateFeeAprPct } from "@/lib/rwa-pairing";
+import type { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 import { type BasePool } from "@sofinance/engine/protocols/base-cl";
 import { readBasePoolApr, saveBasePoolApr, type BaseAprDay, type BaseAprRecord } from "./apr-store";
-import { readLiveBaseMarkets, type LiveBaseMarket } from "./live";
+import { BaseMarketThrottled, gatedGeckoFetch, readLiveBaseMarkets, type LiveBaseMarket } from "./live";
 import { readBasePoolState } from "./pool-state";
 
-export type BaseAprRefresh = { outcome: "fresh" | "error"; issue: string | null };
+export type BaseAprRefresh = { outcome: "fresh" | "error" | "throttled"; issue: string | null };
+
+export type BaseAprRefreshOptions = { gate?: ThrottleGate; signal?: AbortSignal };
 
 /** Fetch live market, chain price and daily volume, then persist. A failed fetch is an error and writes nothing. */
-export async function refreshBasePoolApr(pool: BasePool, nowMs = Date.now(), fetcher: typeof fetch = fetch): Promise<BaseAprRefresh> {
+export async function refreshBasePoolApr(
+  pool: BasePool, nowMs = Date.now(), fetcher: typeof fetch = fetch, options: BaseAprRefreshOptions = {},
+): Promise<BaseAprRefresh> {
+  const pair = `${pool.labelA}/${pool.labelB}`;
   try {
-    const markets = await readLiveBaseMarkets(nowMs, fetcher);
+    const markets = await readLiveBaseMarkets(nowMs, fetcher, options.gate);
     const market = markets?.get(pool.poolId) ?? null;
-    if (!market) return { outcome: "error", issue: `${pool.labelA}/${pool.labelB}: live market data unavailable` };
+    if (!market) return { outcome: "error", issue: `${pair}: live market data unavailable` };
     const state = await readBasePoolState(pool);
-    const volumes = await readDailyVolumes(pool, fetcher);
+    const volumes = await readDailyVolumes(pool, fetcher, options.gate);
     const previous = await readBasePoolApr(pool.poolId);
     const days = mergeDays(previous?.days ?? [], volumes, market, pool.listedFeeBps / 10_000, nowMs);
     const record: BaseAprRecord = {
@@ -31,11 +37,13 @@ export async function refreshBasePoolApr(pool: BasePool, nowMs = Date.now(), fet
       sqrtPriceX96: state.sqrtPriceX96.toString(),
       days,
     };
+    if (options.signal?.aborted) throw new Error("refresh aborted");
     await saveBasePoolApr(record);
     return { outcome: "fresh", issue: null };
   } catch (error) {
+    if (error instanceof BaseMarketThrottled) return { outcome: "throttled", issue: `${pair}: GeckoTerminal throttled` };
     const message = error instanceof Error ? error.message : "live pool data unavailable";
-    return { outcome: "error", issue: `${pool.labelA}/${pool.labelB}: ${message}` };
+    return { outcome: "error", issue: `${pair}: ${message}` };
   }
 }
 
@@ -82,14 +90,12 @@ function feeApr(volumeUsd: number, tvlUsd: number | null, feeRate: number): numb
   return estimateFeeAprPct(volumeUsd * feeRate, tvlUsd);
 }
 
-async function readDailyVolumes(pool: BasePool, fetcher: typeof fetch): Promise<{ time: number; volumeUsd: number }[]> {
-  const response = await fetcher(geckoOhlcvUrl("base", pool.poolId, "day", { limit: 30, currency: "usd" }), {
-    headers: { accept: "application/json" },
-  });
-  if (!response.ok) return [];
+async function readDailyVolumes(pool: BasePool, fetcher: typeof fetch, gate?: ThrottleGate): Promise<{ time: number; volumeUsd: number }[]> {
+  const response = await gatedGeckoFetch(geckoOhlcvUrl("base", pool.poolId, "day", { limit: 30, currency: "usd" }), fetcher, gate);
+  if (!response.ok) throw new Error(`GeckoTerminal daily candles HTTP ${response.status}`);
   const body = await response.json() as { data?: { attributes?: { ohlcv_list?: unknown[] } } };
   const list = body.data?.attributes?.ohlcv_list;
-  if (!Array.isArray(list)) return [];
+  if (!Array.isArray(list)) throw new Error("GeckoTerminal daily candles unavailable");
   const points: { time: number; volumeUsd: number }[] = [];
   for (const row of list) {
     if (!Array.isArray(row) || row.length < 6) continue;

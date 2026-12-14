@@ -6,6 +6,7 @@ import { basePoolById } from "@sofinance/engine/protocols/base-cl";
 import { publishedFromDays, refreshBasePoolApr } from "./apr-refresh";
 import { readBasePoolApr, saveBasePoolApr } from "./apr-store";
 import { isShortAprWindow } from "@/lib/min-data-days";
+import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 import { resetLiveBaseMarketsForTests } from "./live";
 import { setBasePoolStateReader } from "./pool-state";
 import { baseRangeApr } from "./range-apr";
@@ -90,6 +91,42 @@ describe("Base APR refresh", () => {
     const ready = await baseRangeApr(pool.venue, pool.poolId, Date.parse("2026-01-09T12:00:00Z"));
     expect(ready?.sample.days).toBe(7);
     expect(ready && isShortAprWindow(ready.sample.days)).toBe(false);
+  });
+
+  it("does not persist when daily candles fail", async () => {
+    const before = (await readBasePoolApr(pool.poolId))?.fetchedAt ?? null;
+    const failed = await refreshBasePoolApr(pool, dayOne, (async (url: string) => {
+      if (String(url).includes("ohlcv")) return response({}, 500);
+      return marketFetcher(jan1)(url);
+    }) as typeof fetch);
+    expect(failed.outcome).toBe("error");
+    expect(failed.issue).toContain("HTTP 500");
+    expect((await readBasePoolApr(pool.poolId))?.fetchedAt ?? null).toBe(before);
+  });
+
+  it("reports a gated 429 as throttled and writes nothing", async () => {
+    const before = (await readBasePoolApr(pool.poolId))?.fetchedAt ?? null;
+    const gate = new ThrottleGate({ minSpacingMs: 0, now: () => dayOne, sleep: async () => undefined });
+    const failed = await refreshBasePoolApr(pool, dayOne, (async () => response({}, 429)) as typeof fetch, { gate });
+    expect(failed).toEqual({ outcome: "throttled", issue: `${pool.labelA}/${pool.labelB}: GeckoTerminal throttled` });
+    expect((await readBasePoolApr(pool.poolId))?.fetchedAt ?? null).toBe(before);
+    expect(gate.hit429).toBe(true);
+  });
+
+  it("does not report fresh when the store rejects the write", async () => {
+    expect(await refreshBasePoolApr(pool, dayOne, marketFetcher(jan1))).toEqual({ outcome: "fresh", issue: null });
+    const saved = await readBasePoolApr(pool.poolId);
+    vi.stubEnv("SOFINANCE_RWA_STORE_MODE", "nope");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    resetLiveBaseMarketsForTests();
+    const failed = await refreshBasePoolApr(pool, dayTwo, marketFetcher(jan1));
+    expect(failed.outcome).toBe("error");
+    expect(failed.issue).toContain("Invalid RWA store mode");
+    expect((await readBasePoolApr(pool.poolId))?.fetchedAt).toBe(saved?.fetchedAt);
+    const text = warn.mock.calls.map((call) => String(call[0])).join("\n");
+    expect(text).toContain('"event":"base-pool-apr-store"');
+    expect(text).toContain('"op":"save"');
+    expect(text).not.toMatch(/0x[a-fA-F0-9]{6,}/);
   });
 
   it("returns no range APR when live data and saved history are both missing", async () => {

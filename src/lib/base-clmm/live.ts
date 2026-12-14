@@ -2,6 +2,15 @@ import "server-only";
 
 import { BASE_POOLS, type BasePool } from "@sofinance/engine/protocols/base-cl";
 import { poolFeeAprPct } from "@sofinance/engine/fee-apr";
+import type { ThrottleGate } from "@/lib/range-apr/throttle-gate";
+
+/** GeckoTerminal answered 429, or the cron gate is still blocked from one. Page reads turn this into "no market". */
+export class BaseMarketThrottled extends Error {
+  constructor() {
+    super("GeckoTerminal throttled");
+    this.name = "BaseMarketThrottled";
+  }
+}
 
 export type LiveBaseMarket = {
   poolId: string;
@@ -23,17 +32,32 @@ export function resetLiveBaseMarketsForTests(): void {
   coolingUntil = 0;
 }
 
+/**
+ * One GeckoTerminal GET on the cron gate. A 429 blocks the gate and throws {@link BaseMarketThrottled}.
+ * Without a gate the caller decides what a 429 means.
+ */
+export async function gatedGeckoFetch(url: string, fetcher: typeof fetch, gate?: ThrottleGate): Promise<Response> {
+  const exec = () => fetcher(url, { headers: { accept: "application/json" } });
+  if (!gate) return exec();
+  const result = await gate.run(exec);
+  if ("blocked" in result) throw new BaseMarketThrottled();
+  if (result.value.status === 429) {
+    gate.block();
+    throw new BaseMarketThrottled();
+  }
+  return result.value;
+}
+
 /** Live GeckoTerminal figures for the nine pools, one multi call, cached for 30 minutes. Null when the fetch fails. */
-export async function readLiveBaseMarkets(now = Date.now(), fetcher: typeof fetch = fetch): Promise<Map<string, LiveBaseMarket> | null> {
+export async function readLiveBaseMarkets(now = Date.now(), fetcher: typeof fetch = fetch, gate?: ThrottleGate): Promise<Map<string, LiveBaseMarket> | null> {
   if (cache && now - cache.at < FRESH_MS) return cache.rows;
-  if (now < coolingUntil) return null;
+  if (now < coolingUntil) return gate?.hit429 ? Promise.reject(new BaseMarketThrottled()) : null;
   try {
     const ids = BASE_POOLS.map((pool) => pool.poolId).join(",");
-    const response = await fetcher(`https://api.geckoterminal.com/api/v2/networks/base/pools/multi/${ids}`, {
-      headers: { accept: "application/json" },
-    });
+    const response = await gatedGeckoFetch(`https://api.geckoterminal.com/api/v2/networks/base/pools/multi/${ids}`, fetcher, gate);
     if (response.status === 429) {
       coolingUntil = now + 60_000;
+      if (gate) throw new BaseMarketThrottled();
       return null;
     }
     if (!response.ok) return null;
@@ -41,7 +65,11 @@ export async function readLiveBaseMarkets(now = Date.now(), fetcher: typeof fetc
     if (!rows.size) return null;
     cache = { at: now, rows };
     return rows;
-  } catch {
+  } catch (error) {
+    if (error instanceof BaseMarketThrottled) {
+      coolingUntil = Math.max(coolingUntil, now + 60_000);
+      if (gate) throw error;
+    }
     return null;
   }
 }

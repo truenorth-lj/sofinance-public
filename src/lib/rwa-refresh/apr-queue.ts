@@ -10,6 +10,7 @@ import { refreshSolanaPool } from "./solana-pool";
 import { APR_SAVE_RESERVE_MS, activePoolRefreshedAt, orderAprQueue } from "./queue-policy";
 export { APR_SAVE_RESERVE_MS, activePoolRefreshedAt, orderAprQueue } from "./queue-policy";
 import { prepareRhcAprLane, type RhcAprRunStats } from "./rhc-lane";
+import { BASE_APR_CATALOG_SIZE, BASE_APR_POOLS_PER_RUN, logBaseAprPass, refreshBaseAprLane, type BaseAprLaneStats } from "./base-lane";
 
 /**
  * Longest time one pool can take (the run's start guard), all in parallel then the save: Raydium economics (3
@@ -62,7 +63,7 @@ type QueueItem = PreparedAprPool;
 export async function refreshAprPools(input: {
   store: RwaStore; lease: Lease; options: Options; signal: AbortSignal; clock: () => number; jobDeadline: number;
 }): Promise<{ processed: number; issues: string[]; rhcStats?: RhcAprRunStats; queue: AprQueueStats; failed: boolean;
-  meteoraQueue?: PoolCronLaneStats; dailyTvl?: Partial<Record<DexId, DailyTvlStats>> }> {
+  baseQueue: BaseAprLaneStats; meteoraQueue?: PoolCronLaneStats; dailyTvl?: Partial<Record<DexId, DailyTvlStats>> }> {
   const { store, lease, options, signal, clock, jobDeadline } = input;
   const fetcher = options.fetcher ?? fetch;
   const gate = options.geckoGate ?? createCronGeckoGate();
@@ -95,12 +96,24 @@ export async function refreshAprPools(input: {
     ...(rhc?.pools ?? []),
   ]);
   const selected = all.slice(0, APR_POOLS_PER_RUN);
-  const catalogAprIds = ["aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"] as const;
   const queue: AprQueueStats = { pools: all.length, selected: selected.length, done: 0, stoppedBy: null };
+  // One Base pool before the shared queue, on the same GeckoTerminal gate. The old tail ran only when this queue
+  // did not stop for time, and a time stop is the normal end of a full run, so production never wrote a row.
+  const baseDone = new Set<string>();
+  const baseClassified: Awaited<ReturnType<typeof refreshBaseAprLane>>["classified"] = [];
+  const baseIssues: string[] = [];
+  const runBase = async (limit: number) => {
+    const pass = await refreshBaseAprLane({
+      store, lease, fetcher, clock, signal, gate, jobDeadline, limit, skip: baseDone,
+    });
+    for (const line of pass.classified) baseDone.add(line.poolId);
+    baseClassified.push(...pass.classified);
+    baseIssues.push(...pass.issues);
+  };
   let processed = 0, degraded = 0;
   // Started before the GeckoTerminal queue and awaited after it: the two lanes share only the job deadline. The Meteora
   // lane first runs the registry's daily TVL record (Meteora: datapi, first run of the UTC day; later runs only fill gaps),
-  // then refreshes.
+  // then refreshes. It does not use the GeckoTerminal gate, so it runs beside the Base pass.
   let dailyTvl: Partial<Record<DexId, DailyTvlStats>> | undefined;
   const laneRuns = lanes.length
     ? dexRegistry.recordDailyTvl({ store, lease, fetcher, clock, signal })
@@ -119,6 +132,7 @@ export async function refreshAprPools(input: {
           return { id: lane.id, result: undefined };
         }))))
     : Promise.resolve([]);
+  await runBase(BASE_APR_POOLS_PER_RUN);
   // The RHC pools/multi call already hit a 429: end the run before any pool.
   if (throttled()) queue.stoppedBy = "429";
   for (const item of queue.stoppedBy ? [] : selected) {
@@ -137,22 +151,9 @@ export async function refreshAprPools(input: {
     if (outcome === "degraded") degraded += 1;
     if (throttled()) { queue.stoppedBy = "429"; break; }
   }
-  // Catalog fee series for the nine Base pools. Each refresh reads GeckoTerminal and Base slot0 itself, on its own client.
-  if (!signal.aborted && queue.stoppedBy !== "time") {
-    for (const id of catalogAprIds) {
-      const prepared = await dexRegistry.prepareNativeAprRun(id, {
-        store, lease, fetcher, clock, signal, gate,
-      });
-      if (!prepared) continue;
-      issues.push(...prepared.issues);
-      for (const pool of prepared.pools) {
-        if (signal.aborted) break;
-        const { outcome, issue } = await pool.refresh();
-        if (issue) issues.push(issue);
-        if (outcome === "error") failed = true;
-      }
-    }
-  }
+  // Pools the guaranteed pass did not take, using only time the shared queue left. A time stop here defers them;
+  // it does not skip the pass that already ran.
+  await runBase(BASE_APR_CATALOG_SIZE);
   if (queue.stoppedBy === "429") issues.push(`GeckoTerminal 429: run ended after ${queue.done} of ${queue.selected} pools; the rest go first next run`);
   // A time-budget stop is the normal end of a run (the guard, not APR_POOLS_PER_RUN, ends it): no issue, status stays
   // "ok"; it stays visible in `queue` (done / selected / stoppedBy "time"). The rest go first next run.
@@ -164,6 +165,9 @@ export async function refreshAprPools(input: {
   }
   if (queue.stoppedBy === "429" || throttled()) failed = true;
   if (degradedIsSystemic(degraded, queue.done)) failed = true;
+  // Base failures are issues (the run is "partial"), not failures of the whole APR job. Counts stay on `baseQueue`.
+  issues.push(...baseIssues);
+  const baseQueue = logBaseAprPass(baseClassified);
   // Own-lane outcomes (Meteora) are issues (the run is "partial"), not failures of the job (like their discovery).
   const laneStats: Partial<Record<DexId, PoolCronLaneStats>> = {};
   for (const { id, result } of await laneRuns) {
@@ -174,5 +178,5 @@ export async function refreshAprPools(input: {
   }
   // Wire field kept as before: the Meteora lane's stats.
   const meteoraQueue = laneStats["meteora-dlmm"];
-  return { processed, issues, rhcStats, queue, failed, ...(meteoraQueue ? { meteoraQueue } : {}), ...(dailyTvl ? { dailyTvl } : {}) };
+  return { processed, issues, rhcStats, queue, failed, baseQueue, ...(meteoraQueue ? { meteoraQueue } : {}), ...(dailyTvl ? { dailyTvl } : {}) };
 }

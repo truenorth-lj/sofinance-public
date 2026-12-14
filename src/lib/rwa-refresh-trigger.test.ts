@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  parseRwaRefreshUrl, RWA_REFRESH_CRON_TIMEOUT_MS, RWA_REFRESH_DISABLED_ERROR, runRwaRefreshCron, triggerRwaRefresh,
+  parseRwaRefreshUrl, resolveRwaRefreshCronUrl, RWA_REFRESH_CRON_TIMEOUT_MS, RWA_REFRESH_DISABLED_ERROR, runRwaRefreshCron, triggerRwaRefresh,
 } from "./rwa-refresh-trigger";
 
 const SECRET = "test-only-cron-secret-at-least-32-characters";
@@ -87,5 +87,25 @@ describe("runRwaRefreshCron", () => {
     expect(await runRwaRefreshCron({ env: { ...env, SOFINANCE_RWA_REFRESH_URL: "http://example.com/x" }, fetchImpl, log })).toBe(1);
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(lines.join("\n")).not.toContain("tiny-secret-value");
+  });
+
+  it("prefers the private URL and falls back to the public URL when it is unset", async () => {
+    const internal = "http://web.railway.internal:8080/api/internal/rwa-refresh";
+    expect(resolveRwaRefreshCronUrl({ SOFINANCE_RWA_REFRESH_URL: URL_HTTPS })).toBe(URL_HTTPS);
+    expect(resolveRwaRefreshCronUrl({ SOFINANCE_RWA_REFRESH_INTERNAL_URL: "  ", SOFINANCE_RWA_REFRESH_URL: URL_HTTPS })).toBe(URL_HTTPS);
+    expect(resolveRwaRefreshCronUrl({ SOFINANCE_RWA_REFRESH_INTERNAL_URL: internal, SOFINANCE_RWA_REFRESH_URL: URL_HTTPS })).toBe(internal);
+    const fetchImpl = vi.fn(async () => json(200, {}));
+    const lines: string[] = [];
+    expect(await runRwaRefreshCron({
+      env: { CRON_SECRET: SECRET, SOFINANCE_RWA_REFRESH_INTERNAL_URL: internal, SOFINANCE_RWA_REFRESH_URL: URL_HTTPS },
+      fetchImpl, log: (line) => lines.push(line),
+    })).toBe(0);
+    expect(String((fetchImpl.mock.calls[0] as unknown as [URL])[0])).toBe(internal);
+    expect(lines[0]).toContain('"host":"web.railway.internal:8080"');
+    expect(lines.join("\n")).not.toContain(SECRET);
+    expect(await runRwaRefreshCron({
+      env: { CRON_SECRET: SECRET, SOFINANCE_RWA_REFRESH_INTERNAL_URL: "http://example.com/x", SOFINANCE_RWA_REFRESH_URL: URL_HTTPS },
+      fetchImpl, log: () => {},
+    })).toBe(1);
   });
 });

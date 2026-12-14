@@ -11,7 +11,6 @@ const webDockerfile = read("railway/web.Dockerfile");
 const cronDockerfile = read("railway/rwa-refresh-cron.Dockerfile");
 const doc = read("docs/deploy/railway.md");
 const dbReadme = read("db/README.md");
-const railwayConfig = JSON.parse(read("railway.json")) as { deploy?: Record<string, unknown> };
 
 const buildArgs = new Set([...webDockerfile.matchAll(/^ARG ([A-Z0-9_]+)$/gm)].map((m) => m[1]!));
 /** Inlined from VERCEL_ENV in next.config.ts / local screenshot builds only — never set by hand. */
@@ -104,8 +103,12 @@ describe("railway/rwa-refresh-cron.Dockerfile", () => {
 });
 
 describe("railway pre-deploy migrations", () => {
-  it("sets only the pre-deploy command, so dashboard build and deploy settings stay", () => {
-    expect(railwayConfig.deploy).toEqual({ preDeployCommand: ["node scripts/railway-predeploy.mjs"] });
+  it("documents the dashboard pre-deploy command for web", () => {
+    expect(existsSync(resolve("railway.json"))).toBe(false);
+    expect(doc).toContain("The Railway dashboard is the source of truth");
+    expect(doc).toContain("`node scripts/railway-predeploy.mjs`, set in the Railway dashboard for service `web`");
+    expect(doc).toContain("SOFINANCE_RWA_REFRESH_INTERNAL_URL");
+    expect(doc).toContain("http://${{web.RAILWAY_PRIVATE_DOMAIN}}:8080/api/internal/rwa-refresh");
     expect(doc).toContain("SOFINANCE_RWA_MIGRATION_DATABASE_URL");
     expect(doc).toContain("${{Postgres.DATABASE_URL}}");
     expect(doc).toContain("rwa-migrate: skipped");
