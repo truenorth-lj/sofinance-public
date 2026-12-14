@@ -59,8 +59,8 @@ failure, because the public order response does not document those fields.
 Simulation is the amount check. The quoted fee stays `floor(amount * 10 / 10_000)`; we do not lower it. For a USDC
 buy the fee wallet's USDC account must increase by `feeAmount` or `feeAmount - 1` raw units. A live review on
 2026-12-14 (fee wallet whitelisted, nothing sent) saw the credit one raw unit short: 0.2 USDC expected 200 received
-199, 0.234567 USDC expected 234 received 233, 0.1 USDC expected 100 received 99. Anything below `feeAmount - 1` or
-above `feeAmount` fails closed to Jupiter. A native-SOL input uses the same window on the fee wallet's lamports and
+199, 0.234567 USDC expected 234 received 233, 0.1 USDC expected 100 received 99. A quoted fee of 1 raw unit
+accepts only 1; a credit of 0 fails closed. Anything below that floor or above `feeAmount` fails closed to Jupiter. A native-SOL input uses the same window on the fee wallet's lamports and
 is not used for USDC. A SOL credit is not accepted as the USDC fee. `scripts/bitget-route-review.ts` prints expected
 versus received and exits non-zero when the simulated credit is outside that window.
 
@@ -87,7 +87,7 @@ Bitget v0 transaction when the source is `bitget` or `best` and the route is exe
    `BITGET_PRIORITY_FEE_CAP_LAMPORTS` (0.01 SOL, the wallet priority-fee ceiling). A price already under the cap is
    left unchanged. Malformed price data is refused.
 5. Simulation: wallet USDC debited by the full input, output at least the minimum, SOL debit within rent plus
-   headroom, and the fee wallet's USDC account increased by the 10 bps fee or one raw unit less. The user's USDC account and
+   headroom, and the fee wallet's USDC account increased by the 10 bps fee or one raw unit less, and by at least 1 raw unit. The user's USDC account and
    output account are decoded before and after the simulation. A new or changed `delegate` or `closeAuthority`
    (including one set by CPI) fails closed. An authority that was already set and is unchanged is allowed. The
    measured compute-unit limit replaces Bitget's limit.
