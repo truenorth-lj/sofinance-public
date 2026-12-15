@@ -1,8 +1,7 @@
 import type { QuoteRoute } from "../jupiter";
-import { bitgetExecutionBlockers } from "./bitget/execution";
-import { createBitgetQuoteProvider } from "./bitget/provider";
 import { readSwapQuoteSourceConfig, type SwapQuoteSourceConfig } from "./config";
 import { jupiterQuoteProviderFrom } from "./jupiter";
+import { swapProviders } from "./registry";
 import { formatSwapQuoteSelection, selectSwapQuote, type SwapQuoteSelection } from "./select";
 import type { SwapQuoteRequest } from "./types";
 
@@ -24,6 +23,8 @@ export function compareSwapQuoteInBackground(input: {
   if (config.source === "jupiter") return Promise.resolve(null);
   // eslint-disable-next-line no-console -- one line of provider ids, amounts and bps; no keys or wallets
   const log = input.log ?? ((line: string) => console.info(line));
+  const bitget = swapProviders(config).find(provider => provider.id === "bitget");
+  if (!bitget) return Promise.resolve(null);
   return selectSwapQuote(input.request, {
     source: config.source,
     jupiter: jupiterQuoteProviderFrom(async () => {
@@ -31,9 +32,9 @@ export function compareSwapQuoteInBackground(input: {
       if (!route) throw new Error("No Jupiter route to compare");
       return route;
     }),
-    bitget: createBitgetQuoteProvider(config.bitget, { timeoutMs: config.bitgetTimeoutMs }),
+    bitget,
   }).then(selection => {
-    log(formatSwapQuoteSelection(selection, input.context, bitgetExecutionBlockers()));
+    log(formatSwapQuoteSelection(selection, input.context, bitget.executionBlockers()));
     return selection;
   }, () => null);
 }
