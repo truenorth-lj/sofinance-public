@@ -47,6 +47,11 @@ export const byrealClmmModule: DexModule = Object.freeze({
     range: async (positionMint: string) => (await import("./position-reads.server")).readByrealRangeFacts(positionMint),
   }),
   adapter: async () => (await import("./adapter.server")).createByrealClmmAdapter(),
+  // Reclaim rent: this venue's empty positions and the instruction that closes one (lazy, like the adapter).
+  emptyPositions: Object.freeze({
+    findEmpty: async (input) => (await import("./reclaim.server")).findEmptyByrealPositions(input),
+    closeInstruction: async (wallet, item) => (await import("./reclaim.server")).byrealCloseEmptyPosition(wallet, item),
+  } satisfies NonNullable<DexModule["emptyPositions"]>),
   portfolioAccountKeys: async (ids) => (await import("./positions.server")).byrealPortfolioAccountKeys(ids),
   enabled: (op: string) => BYREAL_READ_OPS.has(op) || (BYREAL_MONEY_OPS.has(op) && isByrealMoneyOpsEnabled()),
 });

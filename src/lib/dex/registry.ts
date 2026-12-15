@@ -38,6 +38,8 @@ import { buildOpenRegistry } from "./registry-open";
 import { buildAddRegistry } from "./registry-add";
 import { buildCompoundRegistry } from "./registry-compound";
 import { buildWithdrawRegistry } from "./registry-withdraw";
+import { buildReclaimRegistry } from "./registry-reclaim";
+import type { EmptyPositionsInput, EmptyPositionsResult, NativeEmptyPositions } from "./reclaim-types";
 
 /** One DEX as registered server-side: its descriptor, a lazy adapter (keeps SDKs out of other routes), its pool scan. */
 export type DexModule = {
@@ -55,6 +57,8 @@ export type DexModule = {
   positionReads?: NativePositionReader;
   discoverWallet?: DiscoverNativeWallet;
   adapter?: () => Promise<DexAdapter>;
+  /** Reclaim rent: this venue's empty positions and the instruction that closes one. */
+  emptyPositions?: NativeEmptyPositions;
   /** Full add simulation for existing transports; independent of generic HTTP rollout. */
   buildAdd?: BuildAdd;
   /** Checks an already-signed native add; independent of new-operation rollout. */
@@ -148,6 +152,10 @@ type DexDescriptorRegistry = {
 };
 
 export type DexRegistry = DexDescriptorRegistry & {
+  /** Reclaim rent: every venue's empty positions for a wallet (a venue that fails marks the result incomplete). */
+  findEmptyPositions(input: EmptyPositionsInput): Promise<EmptyPositionsResult>;
+  /** The instruction that closes one empty position of a venue that listed it. */
+  closeEmptyPosition(wallet: import("@solana/web3.js").PublicKey, item: import("@/lib/reclaim-rent/model").ReclaimPositionItem): Promise<import("@solana/web3.js").TransactionInstruction>;
   readCronTokenIcons(id: string, input: CronIconInput): ReturnType<ReadCronTokenIcons>;
   inspectCronPools(id: string, ...args: Parameters<InspectCronPools>): ReturnType<InspectCronPools>;
   /** Every module's pool cron feed, registry order (the cron publishes each after Raydium's feed). */
@@ -290,5 +298,6 @@ export function createDexRegistry(modules: readonly DexModule[]): DexRegistry {
     ...buildAddRegistry(lookup),
     ...buildCompoundRegistry(lookup),
     ...buildWithdrawRegistry(lookup),
+    ...buildReclaimRegistry(lookup),
   });
 }

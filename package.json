@@ -26,6 +26,7 @@
     "test:engine": "pnpm --filter @sofinance/engine test",
     "typecheck:app": "tsc --noEmit --incremental false",
     "typecheck:engine": "pnpm --filter @sofinance/engine typecheck",
+    "reclaim-rent:dry-run": "node --conditions=react-server --import tsx scripts/reclaim-rent-dry-run.ts",
     "review:compound-all-shots": "node scripts/compound-all-review-shot/build.mjs"
   },
   "dependencies": {

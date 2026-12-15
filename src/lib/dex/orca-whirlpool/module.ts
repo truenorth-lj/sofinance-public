@@ -56,6 +56,11 @@ export const orcaWhirlpoolModule: DexModule = Object.freeze({
     range: async (positionMint: string) => (await import("./position-reads.server")).readOrcaRange(positionMint),
   }),
   adapter: async () => (await import("./adapter.server")).createOrcaWhirlpoolAdapter(),
+  // Reclaim rent: this venue's empty positions and the instruction that closes one (lazy, like the adapter).
+  emptyPositions: Object.freeze({
+    findEmpty: async (input) => (await import("./reclaim.server")).findEmptyOrcaPositions(input),
+    closeInstruction: async (wallet, item) => (await import("./reclaim.server")).orcaCloseEmptyPosition(wallet, item),
+  } satisfies NonNullable<DexModule["emptyPositions"]>),
   // Orca position NFT mint → its position PDA (derived, no RPC): the first account each Portfolio read fetches.
   portfolioAccountKeys: async (ids) => (await import("./position-reads.server")).orcaPortfolioAccountKeys(ids),
   knownPool: async (poolId: string) => (await import("@/lib/dex/orca-whirlpool/range-apr")).isAllowlistedOrcaPool(poolId),

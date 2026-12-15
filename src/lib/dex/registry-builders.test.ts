@@ -11,8 +11,9 @@ import { buildOpenRegistry } from "./registry-open";
 import { buildAddRegistry } from "./registry-add";
 import { buildCompoundRegistry } from "./registry-compound";
 import { buildWithdrawRegistry } from "./registry-withdraw";
+import { buildReclaimRegistry } from "./registry-reclaim";
 
-const BUILDERS = { buildRoutingRegistry, buildCronRegistry, buildPoolReadRegistry, buildPositionReadRegistry, buildPortfolioRegistry, buildEvmRegistry, buildOpenRegistry, buildAddRegistry, buildCompoundRegistry, buildWithdrawRegistry };
+const BUILDERS = { buildRoutingRegistry, buildCronRegistry, buildPoolReadRegistry, buildPositionReadRegistry, buildPortfolioRegistry, buildEvmRegistry, buildOpenRegistry, buildAddRegistry, buildCompoundRegistry, buildWithdrawRegistry, buildReclaimRegistry };
 
 describe("createDexRegistry capability builders", () => {
   it("gives every registry method exactly one owner, so no builder silently overrides another", () => {
