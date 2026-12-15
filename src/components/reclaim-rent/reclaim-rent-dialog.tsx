@@ -7,13 +7,13 @@ import { shortAddress } from "@/lib/format/address";
 import { isSweep, type ReclaimItem } from "@/lib/reclaim-rent/model";
 import { fillCopy, reclaimCopy, type ReclaimCopy } from "@/lib/reclaim-rent/copy";
 import type { ReclaimProblem } from "@/lib/reclaim-rent/run-client";
+import { reclaimMaxNetworkFeeSol } from "@/lib/reclaim-rent/network-fee";
 import { formatRawAmount, lamportsToSol, selectionTotals, selectedItems } from "@/lib/reclaim-rent/selection";
 import { dexDescriptors } from "@/lib/dex/client";
 import { ActionDialog } from "../portfolio/action-dialog";
 import { useTokenMetadata } from "../use-token-metadata";
 import { useReclaimRent } from "./use-reclaim-rent";
 
-const NETWORK_FEE_CEILING_SOL = "0.0001";
 const primary = "inline-flex items-center justify-center gap-2 rounded-full bg-lemon px-5 py-3 text-sm font-semibold text-ink transition-colors enabled:hover:bg-[#fff27f] disabled:cursor-not-allowed disabled:opacity-40";
 const secondary = "inline-flex items-center justify-center gap-2 rounded-full border border-white/25 px-5 py-3 text-sm font-semibold text-cream transition-colors enabled:hover:border-white/50 disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -63,7 +63,7 @@ export function ReclaimRentDialog({ open, onClose, wallet, connected, restoring,
       <p>{copy.intro}</p>
       {!connected ? <div className="flex flex-wrap items-center gap-3">
         <p className="text-cream/80">{copy.connect}</p>
-        <button type="button" className={primary} onClick={onConnect} disabled={restoring}>Connect wallet</button>
+        <button type="button" className={primary} onClick={onConnect} disabled={restoring}>{copy.connectButton}</button>
       </div> : <>
         {state.scanning && !scan && <p role="status" className="flex items-center gap-2"><LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />{copy.scanning}</p>}
         {state.scanFailed && <p role="alert" className="text-cream">{copy.scanFailed}</p>}
@@ -86,7 +86,7 @@ export function ReclaimRentDialog({ open, onClose, wallet, connected, restoring,
         {resultText && <p role="status" className="text-cream" data-testid="reclaim-rent-result">{resultText}</p>}
         {resultProblem && <p role="alert" className="text-cream">{resultProblem}</p>}
         {state.runError && <p role="alert" className="text-cream">{copy.failed}</p>}
-        <p className="text-xs">{fillCopy(copy.feeNote, { fee: NETWORK_FEE_CEILING_SOL })}</p>
+        <p className="text-xs">{fillCopy(copy.feeNote, { fee: reclaimMaxNetworkFeeSol() })}</p>
         <div className="flex flex-wrap gap-3">
           <button type="button" className={primary} disabled={busy || state.scanning || !totals.count}
             onClick={() => void state.start(selectedItems(items, selected))} data-testid="reclaim-rent-submit">{fillCopy(copy.reclaim, { sol: lamportsToSol(totals.rentLamports) })}</button>

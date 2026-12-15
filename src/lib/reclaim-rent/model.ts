@@ -39,6 +39,8 @@ export type ReclaimSweepItem = ItemBase & {
   destination: string;
   /** The destination does not exist yet and the transaction creates it (idempotently). */
   createDestination: boolean;
+  /** Rent the wallet pays to create the missing destination; set only when createDestination is true. */
+  destinationRentLamports?: number;
 };
 
 /** A liquidity position with no liquidity and nothing owed: closing it burns the NFT (where there is one) and returns the rent. */

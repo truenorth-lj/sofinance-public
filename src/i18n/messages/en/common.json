@@ -39,7 +39,7 @@
     "selectAll": "Select all",
     "selectNone": "Clear",
     "selectedSummary": "{count} selected · {sol} SOL back",
-    "feeNote": "SoFinance charges no fee. Solana's network fee is under {fee} SOL per transaction.",
+    "feeNote": "Reclaiming rent has no SoFinance fee. You only pay Solana's network fee (under {fee} SOL per transaction).",
     "reclaim": "Reclaim {sol} SOL",
     "scanAgain": "Scan again",
     "close": "Close",
@@ -53,6 +53,7 @@
     "manualReview": "A transaction landed but some accounts are still open. Check it in a block explorer before trying again.",
     "failed": "The transaction did not go through. Nothing was closed in that step.",
     "stale": "Some accounts changed since the scan and were skipped. Scan again.",
-    "viewTransaction": "View transaction"
+    "viewTransaction": "View transaction",
+    "connectButton": "Connect wallet"
   }
 }

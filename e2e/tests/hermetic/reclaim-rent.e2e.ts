@@ -87,7 +87,8 @@ test("Reclaim rent lists the leftovers, ticks all but USDC, and one approval per
   await expect(popup.getByText("INTCx").first()).toBeVisible();
   await expect(popup.getByText(/balance moves to your main INTCx account/)).toBeVisible();
   await expect(popup.getByText("Empty Meteora position")).toBeVisible();
-  await expect(popup.getByText(/SoFinance charges no fee/)).toBeVisible();
+  await expect(popup.getByText(/Reclaiming rent has no SoFinance fee/)).toBeVisible();
+  await expect(popup.getByText(/under 0\.000055 SOL per transaction/)).toBeVisible();
   if (shotDir) await page.screenshot({ path: shotDir + "/reclaim-rent-dialog-desktop.png" });
   if (shotDir) {
     await page.setViewportSize({ width: 375, height: 812 });

@@ -39,7 +39,7 @@
     "selectAll": "全选",
     "selectNone": "清除",
     "selectedSummary": "已选 {count} 个 · 取回 {sol} SOL",
-    "feeNote": "SoFinance 不收取手续费。每笔交易的 Solana 网络费低于 {fee} SOL。",
+    "feeNote": "回收租金不收 SoFinance 手续费，只需支付 Solana 网络费（每笔低于 {fee} SOL）。",
     "reclaim": "回收 {sol} SOL",
     "scanAgain": "重新扫描",
     "close": "关闭",
@@ -53,6 +53,7 @@
     "manualReview": "有一笔交易已上链，但部分账户仍未关闭。请先在区块浏览器中查看，再决定是否重试。",
     "failed": "交易未能成功，这一步没有关闭任何账户。",
     "stale": "部分账户在扫描后发生了变化，已被跳过。请重新扫描。",
-    "viewTransaction": "查看交易"
+    "viewTransaction": "查看交易",
+    "connectButton": "连接钱包"
   }
 }

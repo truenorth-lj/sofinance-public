@@ -1,4 +1,6 @@
 import type { VersionedTransaction } from "@solana/web3.js";
+import type { ReclaimItem } from "./model";
+import { netRentLamports } from "./selection";
 import { isWalletRejection } from "@/lib/tx-pipeline/errors";
 import type { ReclaimConfirmation, ReclaimPrepared, ReclaimSummary } from "./types";
 
@@ -40,6 +42,7 @@ async function settle(deps: ReclaimRunDeps, wallet: string, summary: ReclaimSumm
  */
 export async function runReclaim(deps: ReclaimRunDeps, wallet: string, ids: string[], onProgress: (progress: ReclaimProgress) => void): Promise<ReclaimRunResult> {
   const result: ReclaimRunResult = { closedIds: [], reclaimedLamports: 0, failedIds: [], signatures: [], problem: null };
+  const closedItems: ReclaimItem[] = [];
   onProgress({ stage: "preparing" });
   const prepared = await deps.prepare(wallet, ids);
   result.failedIds.push(...prepared.failed);
@@ -73,11 +76,13 @@ export async function runReclaim(deps: ReclaimRunDeps, wallet: string, ids: stri
     result.signatures.push(signature);
     if (status === "success") {
       result.closedIds.push(...summary.items.map((item) => item.id));
-      result.reclaimedLamports += summary.items.reduce((sum, item) => sum + item.rentLamports, 0);
+      closedItems.push(...summary.items);
     } else {
       result.failedIds.push(...summary.items.map((item) => item.id));
       result.problem = status === "expired" ? "expired" : status === "failed" ? "failed" : "manual-review";
     }
   }
+  // Net of the rent of any main account the sweeps had to create, counted once across all transactions.
+  result.reclaimedLamports = netRentLamports(closedItems);
   return result;
 }

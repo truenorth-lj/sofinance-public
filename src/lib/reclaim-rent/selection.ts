@@ -16,9 +16,19 @@ export function reconcileSelection(previous: ReadonlySet<string>, previousIds: R
   return new Set(items.filter((item) => previousIds.has(item.id) ? previous.has(item.id) : item.defaultSelected).map((item) => item.id));
 }
 
+/**
+ * SOL that comes back to the wallet from items: the rent of what they close, less the rent of every main account
+ * the transactions have to create for a sweep. A destination shared by several sweeps is created, and paid for, once.
+ */
+export function netRentLamports(items: readonly ReclaimItem[]): number {
+  const created = new Map<string, number>();
+  for (const item of items) if (isSweep(item) && item.createDestination) created.set(item.destination, item.destinationRentLamports ?? 0);
+  return totalRentLamports(items) - [...created.values()].reduce((sum, rent) => sum + rent, 0);
+}
+
 export const selectionTotals = (items: readonly ReclaimItem[], selected: ReadonlySet<string>) => {
   const chosen = selectedItems(items, selected);
-  return { count: chosen.length, rentLamports: totalRentLamports(chosen), sweeps: chosen.filter(isSweep).length };
+  return { count: chosen.length, rentLamports: netRentLamports(chosen), sweeps: chosen.filter(isSweep).length };
 };
 
 /** Raw token amount as a plain decimal string (no grouping, trailing zeros trimmed). */

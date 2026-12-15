@@ -112,7 +112,8 @@ async function tokenItems(connection: Connection, walletKey: PublicKey) {
     if (verdict.action === "close-empty") { items.push({ ...base, kind: "close-empty", isAta: facts.isAta }); continue; }
     const destination = destinations.get(facts.mint)!, exists = destinationFacts.get(facts.mint)!.exists;
     if (!exists && !rentFor.has(facts.mint)) rentFor.set(facts.mint, await connection.getMinimumBalanceForRentExemption(mintDetails.get(facts.mint)!.len, "confirmed"));
-    items.push({ ...base, kind: "sweep-and-close", amount: facts.amount.toString(), destination: destination.toBase58(), createDestination: !exists });
+    items.push({ ...base, kind: "sweep-and-close", amount: facts.amount.toString(), destination: destination.toBase58(), createDestination: !exists,
+      ...(!exists ? { destinationRentLamports: rentFor.get(facts.mint)! } : {}) });
   }
   return { items, kept, incomplete, nfts: accounts.filter(({ facts }) => facts.decimals === 0 && facts.amount === 1n && facts.state === "initialized" && facts.owner === wallet) };
 }
