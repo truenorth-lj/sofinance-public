@@ -1,5 +1,3 @@
-import { bitgetFailureReason, type BitgetQuoteFailure } from "./bitget/errors";
-import type { BitgetExecutionBlocker } from "./bitget/execution";
 import type { SwapQuote, SwapQuoteProvider, SwapQuoteRequest, SwapQuoteSource } from "./types";
 
 export type SwapQuoteSelection = {
@@ -11,7 +9,7 @@ export type SwapQuoteSelection = {
   jupiter: SwapQuote;
   bitget: SwapQuote | null;
   /** Why Bitget was not used when the source asked for it. */
-  bitgetFailure: BitgetQuoteFailure | null;
+  bitgetFailure: string | null;
   /** (Bitget − Jupiter) / Jupiter output in bps, when both quoted. Positive = Bitget returns more. */
   bitgetVsJupiterBps: number | null;
 };
@@ -33,7 +31,7 @@ export async function selectSwapQuote(request: SwapQuoteRequest, providers: {
   const { source } = providers;
   const bitgetPromise = source === "jupiter" ? null : providers.bitget.quote(request).then(
     quote => ({ quote, failure: null }),
-    (error: unknown) => ({ quote: null, failure: bitgetFailureReason(error) }),
+    (error: unknown) => ({ quote: null, failure: providers.bitget.failureReason(error) ?? "network" }),
   );
   const jupiter = await providers.jupiter.quote(request);
   const bitgetResult = bitgetPromise ? await bitgetPromise : { quote: null, failure: null };
@@ -48,7 +46,7 @@ export async function selectSwapQuote(request: SwapQuoteRequest, providers: {
 }
 
 /** One log line per comparison: provider ids, amounts and bps only (no keys, no wallet). */
-export function formatSwapQuoteSelection(selection: SwapQuoteSelection, context: string, bitgetBlockers: readonly BitgetExecutionBlocker[] = []): string {
+export function formatSwapQuoteSelection(selection: SwapQuoteSelection, context: string, bitgetBlockers: readonly string[] = []): string {
   return JSON.stringify({
     swapQuoteSource: true, context, source: selection.source, selected: selection.selected.provider,
     executed: selection.execution.provider, inputAmount: selection.jupiter.inAmount.toString(),

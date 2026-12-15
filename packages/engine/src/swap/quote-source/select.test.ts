@@ -7,7 +7,12 @@ import type { SwapQuote, SwapQuoteProvider, SwapQuoteRequest } from "./types";
 const request: SwapQuoteRequest = { inputMint: "USDC", outputMint: "NVDAx", amount: 1_000_000n, feeBps: 10 };
 const quote = (provider: SwapQuote["provider"], outAmount: bigint): SwapQuote => ({ provider, inAmount: 1_000_000n, outAmount, executable: provider === "jupiter" });
 const provider = (id: SwapQuote["provider"], result: () => Promise<SwapQuote>): SwapQuoteProvider & { quote: ReturnType<typeof vi.fn>; build: ReturnType<typeof vi.fn> } =>
-  ({ id, quote: vi.fn(result), build: vi.fn(async () => { throw new Error("quote selection does not build"); }) });
+  ({
+    id, fallback: id === "jupiter", quote: vi.fn(result), build: vi.fn(async () => { throw new Error("quote selection does not build"); }),
+    ready: () => ({ ready: true, reason: "" }), executionBlockers: () => [], canBuild: () => false,
+    failureReason: (error: unknown) => error instanceof BitgetQuoteError ? error.reason : null,
+    executedLog: () => ({}), failureLog: (reason: string) => ({ bitgetFailure: reason }),
+  });
 
 describe("selectSwapQuote", () => {
   it("jupiter: never asks Bitget", async () => {

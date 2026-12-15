@@ -1,4 +1,5 @@
 import { readSwapFeeConfig } from "../../fee";
+import { SLIPPAGE_BPS } from "../../../ids";
 import type { BitgetCredentials } from "../config";
 import type { SwapBuild, SwapBuildRequest, SwapProvider, SwapQuote, SwapQuoteRequest } from "../types";
 import { bitgetQuote, BITGET_SOLANA_CHAIN, type BitgetRequestOptions } from "./client";
@@ -6,6 +7,13 @@ import { BitgetQuoteError } from "./errors";
 import { bitgetExecutionBlockers, bitgetRouteBlockers } from "./execution";
 import { bitgetPartnerFeeFields, fetchBitgetOrder } from "./order";
 import { assertBitgetOrderFresh, bitgetOrderRoute, capBitgetComputeUnitPrice, BitgetRouteError } from "./route";
+
+/** The order minimum is the caller's confirmed minimum when that is stricter than the quote minus slippage. */
+function bitgetOrderMinOut(quoted: SwapQuote, requested?: bigint): bigint {
+  const floor = quoted.outAmount * BigInt(10_000 - SLIPPAGE_BPS) / 10_000n;
+  if (floor <= 0n) throw new Error("Bitget quote output is too small");
+  return requested !== undefined && requested > floor ? requested : floor;
+}
 
 /**
  * Bitget Wallet adapter. `executable` is true only when no execution blocker stands (fee wallet configured and the
@@ -40,29 +48,48 @@ export function createBitgetSwapProvider(
 
   return {
     id: "bitget",
+    fallback: false,
+    ready() {
+      if (!credentials) return { ready: false, reason: "not_configured" };
+      const blockers = bitgetExecutionBlockers();
+      if (blockers.length) return { ready: false, reason: blockers.join(",") };
+      return { ready: true, reason: "" };
+    },
+    executionBlockers: () => bitgetExecutionBlockers(),
+    canBuild: (swapQuote) => Boolean(swapQuote.executable && swapQuote.market),
+    failureReason(error) {
+      if (error instanceof BitgetRouteError) return error.reason;
+      if (error instanceof BitgetQuoteError) return error.reason;
+      return null;
+    },
+    executedLog: () => ({ bitgetOwnFeeBps: 3, totalFeeBps: 13 }),
+    failureLog: (reason) => ({ bitgetFailure: reason }),
     quote,
     async build(request: SwapBuildRequest): Promise<SwapBuild> {
-      const orderRequest = request.bitget;
-      if (!orderRequest) throw new BitgetQuoteError("invalid_response", "Bitget build requires the wallet accounts and minimum output");
+      const { inputAccount, outputAccount, feeAccount, feeWallet, feeAmount } = request;
+      if (!inputAccount || !outputAccount || !feeAccount || !feeWallet || feeAmount === undefined) {
+        throw new BitgetQuoteError("invalid_response", "Bitget build requires the wallet accounts and minimum output");
+      }
       if (!credentials) throw new BitgetQuoteError("not_configured", "BGW_API_KEY / BGW_API_SECRET not set");
-      const quoted = orderRequest.quote ?? await quote({
+      const quoted = request.quote ?? await quote({
         inputMint: request.inputMint, outputMint: request.outputMint, amount: request.amount, feeBps: request.feeBps, signal: request.signal,
       });
-      if (!quoted.executable || !quoted.market) throw new Error("Bitget quote is not executable");
+      const market = quoted.market;
+      if (!quoted.executable || !market) throw new Error("Bitget quote is not executable");
+      const minOutAtLeast = bitgetOrderMinOut(quoted, request.minOutAtLeast);
       const order = await fetchBitgetOrder({
         wallet: request.wallet, inputMint: request.inputMint, outputMint: request.outputMint, inAmount: request.amount,
-        market: orderRequest.market, minOut: orderRequest.minOutAtLeast, feeBps: request.feeBps, feeWallet: orderRequest.feeWallet,
+        market, minOut: minOutAtLeast, feeBps: request.feeBps, feeWallet,
       }, { ...options, credentials, signal: request.signal });
       const route = bitgetOrderRoute(order, {
         wallet: request.wallet, inputMint: request.inputMint, outputMint: request.outputMint, inAmount: request.amount,
-        inputAccount: orderRequest.inputAccount, outputAccount: orderRequest.outputAccount, minOutAtLeast: orderRequest.minOutAtLeast,
+        inputAccount, outputAccount, minOutAtLeast,
       });
-      const blockers = bitgetRouteBlockers(route, {
-        recipient: orderRequest.feeWallet, feeAccount: orderRequest.feeAccount, feeBps: request.feeBps, feeAmount: orderRequest.feeAmount,
-      });
+      const blockers = bitgetRouteBlockers(route, { recipient: feeWallet, feeAccount, feeBps: request.feeBps, feeAmount });
       if (blockers.length) throw new BitgetRouteError(blockers[0]!, `Bitget route blocked: ${blockers.join(",")}`);
       return {
         provider: "bitget", quote: quoted, route, minOut: BigInt(route.otherAmountThreshold), feeCollection: "partner",
+        reportedPriceImpact: null, checkTokenControl: true, missingLimitMessage: "Bitget order is missing its compute-unit limit",
         assertSignable() { assertBitgetOrderFresh(route); },
         capComputeUnitPrice: capBitgetComputeUnitPrice,
       };

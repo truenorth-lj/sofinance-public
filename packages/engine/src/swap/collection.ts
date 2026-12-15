@@ -3,7 +3,7 @@ import { PublicKey, SystemProgram, type VersionedTransaction, type Connection, t
 import { versionedTransactionSize } from "../open-transaction";
 import { NATIVE_SOL_MINT, USDC_MINT } from "../ids";
 import { type BuildRoute } from "./jupiter";
-import { createJupiterSwapProvider } from "./quote-source/jupiter";
+import { fallbackSwapProvider } from "./quote-source/registry";
 import { retargetSwapSource, swapRouteInstructions } from "./instructions";
 import { NativeSolFeeTransferError, nativeSolOwnerAta, swapFeeTransferInstructions, unfundedSwapFeeAtaRent, type SwapFeeTransferInput } from "./fee";
 import { exceedsTxSizeLimit } from "../transaction-limits";
@@ -51,13 +51,11 @@ export async function collectSwapFee(connection: Connection, input: SwapFeeTrans
   }
   const setup = await feeAccountSetup(connection, input.payer, input.recipient);
   const mint = input.mint.toBase58();
-  let route = (await createJupiterSwapProvider().build({
+  let route = (await fallbackSwapProvider().build({
     wallet: input.owner.toBase58(), inputMint: mint, outputMint: USDC_MINT, amount: input.amount, feeBps: 0,
-    jupiter: {
-      wrapAndUnwrapSol: false,
-      constraints: { maxAccounts: JUPITER_MAX_ACCOUNTS.feeRoute, onlyDirectRoutes: true },
-      destinationTokenAccount: setup.address.toBase58(),
-    },
+    wrapAndUnwrapSol: false,
+    constraints: { maxAccounts: JUPITER_MAX_ACCOUNTS.feeRoute, onlyDirectRoutes: true },
+    destinationTokenAccount: setup.address.toBase58(),
   })).route;
   const sourceAta=getAssociatedTokenAddressSync(input.mint,input.owner,true,input.program).toBase58();
   if(input.source.toBase58()!==sourceAta)route=retargetSwapSource(route,sourceAta,input.source.toBase58());

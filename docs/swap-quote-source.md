@@ -5,16 +5,34 @@ Default is Jupiter only; with the default nothing changes and no Bitget request 
 
 ## Structure
 
-Quoting and building a swap route go through one interface, `SwapProvider`
-(`packages/engine/src/swap/quote-source/types.ts`): `quote` and `build`. Fee handling stays inside the adapter.
+Quoting and building a swap go through one interface, `SwapProvider`
+(`packages/engine/src/swap/quote-source/types.ts`). A request is provider-neutral: mints, amount, fee bps,
+optional route shaping, and, when building, the wallet and its token accounts. Adapters that do not use a
+field ignore it. Fee handling, order freshness, the compute-unit cap, and the fee window stay inside the adapter.
+The build reports them as `feeCollection`, `assertSignable`, `capComputeUnitPrice`, and `checkTokenControl`.
+
+`swapProviders()` in `registry.ts` is the list the selector uses. Jupiter is the fallback (`fallback: true`).
+Bitget is registered next to it. Adding a provider means implementing `SwapProvider` and returning it from
+`swapProviders()`; the Buy flow does not change.
 
 - **Jupiter** (`createJupiterSwapProvider`) charges `platformFeeBps` and calls the existing `quoteRoute` / `buildRoute`.
-- **Bitget** (`createBitgetSwapProvider`) charges the partner `feeRate` (JSON number `0.001` at 10 bps) and `build` creates the v0 order, maps it, and applies the partner-fee blockers.
-- **Selection.** `selectSwapQuote` picks a quote. `selectSwapExecution` picks which adapter builds the homepage Buy and falls back to Jupiter when Bitget fails. Both read `SWAP_QUOTE_SOURCE`.
+- **Bitget** (`createBitgetSwapProvider`) charges the partner `feeRate` (JSON number `0.001` at 10 bps). `build`
+  applies the quote's slippage floor, creates the v0 order, maps it, and applies the partner-fee blockers.
+  `ready()` is false without credentials or when an execution blocker stands, and then no request is made.
+- **Selection.** `selectSwapExecution` takes that list. The source `jupiter` builds only the fallback and does not
+  call the others. Another id builds that provider and, on any failure, the fallback. `best` builds the fallback
+  and quotes every other ready provider; it builds one only when `canBuild` is true and the output is strictly
+  larger (or the fallback failed). Ties keep the fallback. `selectSwapQuote` is the quote record behind the
+  background comparison log (Jupiter output, Bitget output, bps).
 
-The homepage Buy (`buildAndSimulateSpotSwap`) is the only caller of `selectSwapExecution`, so it is the only flow that can execute Bitget. Its simulation, fee window, and direct-transfer refusal are unchanged.
+The homepage Buy (`buildAndSimulateSpotSwap`) is the only caller of `selectSwapExecution`, so it is the only flow
+that can execute a non-fallback provider. It passes the wallet accounts and simulates whichever build comes back.
+The fallback transaction is still the Jupiter Buy (route retries, output account, quote-changed check), because
+that is the transaction Jupiter signs today.
 
-Open, add-liquidity, withdraw swaps, the SOL swap step, and Byreal / Orca compound rebalance call `feeSwapLeg`, which always uses the Jupiter adapter and does not read `SWAP_QUOTE_SOURCE`. A non-USDC fee conversion (`collectSwapFee`) does the same.
+Open, add-liquidity, withdraw swaps, the SOL swap step, and Byreal / Orca compound rebalance call `feeSwapLeg`,
+which asks `fallbackSwapProvider()` and does not read `SWAP_QUOTE_SOURCE`. A non-USDC fee conversion
+(`collectSwapFee`) does the same. Neither constructs a provider itself.
 
 Left on their existing builders, because moving them would change the transaction:
 
@@ -145,10 +163,15 @@ other signer and still requires the simulation balance checks above. Re-run the 
 
 ## Not in scope
 
-Bitget execution is still only the homepage Buy. The Jupiter-only flows above go through the Jupiter adapter so a
-provider can be swapped later, but this change does not enable Bitget for them. Each would need the same fee and
-allowlist decisions plus its own route mapping. Raydium compound and exit conversion are not behind the adapter;
-moving either one would change the transaction those flows sign. Token USD prices are unchanged.
+Bitget execution is still only the homepage Buy. The flows above ask the fallback provider, so a later change can
+register a different fallback without editing them, but this change does not enable Bitget for them. Each would
+need the same fee and allowlist decisions plus its own route mapping. Raydium compound and exit conversion are
+not behind the adapter; moving either one would change the transaction those flows sign. Token USD prices are
+unchanged.
+
+`feeSwapLeg` still returns the route object composed transactions already embed, and its public argument for a
+reused quote is that same route type. The background comparison log is still one Jupiter amount and one Bitget
+amount; that record is the log line, not the Buy selector.
 
 ## Cost and limits (paid-service cost guard)
 

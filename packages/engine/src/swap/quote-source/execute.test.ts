@@ -1,120 +1,177 @@
 import { describe, expect, it, vi } from "vitest";
 import { BitgetQuoteError } from "./bitget/errors";
+import { createBitgetSwapProvider } from "./bitget/provider";
 import { BitgetRouteError } from "./bitget/route";
 import { selectSwapExecution, swapBuildFailure } from "./execute";
-import type { SwapQuote } from "./types";
+import type { SwapProvider, SwapQuote, SwapQuoteRequest } from "./types";
 
+const request: SwapQuoteRequest = { inputMint: "USDC", outputMint: "NVDAx", amount: 1_000_000n, feeBps: 10 };
 const quote = (outAmount: bigint, executable = false): SwapQuote => ({ provider: "bitget", inAmount: 1_000_000n, outAmount, executable, market: "bgwaggregator" });
-const ready = { ready: true, reason: "" };
 const jupiterOut = (value: { out: bigint }) => value.out;
+const bitget = createBitgetSwapProvider(null, { timeoutMs: 1 });
+
+function fake(id: string, fallback: boolean, impl: {
+  ready?: { ready: boolean; reason: string };
+  quote?: () => Promise<SwapQuote>;
+  canBuild?: (quote: SwapQuote) => boolean;
+} = {}): SwapProvider {
+  return {
+    id, fallback,
+    ready: () => impl.ready ?? { ready: true, reason: "" },
+    executionBlockers: () => [],
+    quote: vi.fn(impl.quote ?? (async () => quote(1n))),
+    build: vi.fn(async () => { throw new Error("selection build is the caller's"); }),
+    canBuild: impl.canBuild ?? ((item) => Boolean(item.executable && item.market)),
+    failureReason: (error) => bitget.failureReason(error),
+    executedLog(): Record<string, number> {
+      return id === "bitget" ? { bitgetOwnFeeBps: 3, totalFeeBps: 13 } : {};
+    },
+    failureLog(reason): Record<string, string> {
+      return id === "bitget" ? { bitgetFailure: reason } : {};
+    },
+  };
+}
 
 describe("selectSwapExecution", () => {
-  it("jupiter: builds only Jupiter and does not quote or build Bitget", async () => {
-    const runJupiter = vi.fn(async () => "jupiter-tx");
-    const quoteBitget = vi.fn();
-    const runBitget = vi.fn();
+  it("jupiter: builds only the fallback and does not quote or build another provider", async () => {
+    const jupiter = fake("jupiter", true);
+    const alternate = fake("bitget", false);
+    const build = vi.fn(async (provider: SwapProvider) => provider.id);
     const log = vi.fn();
     await expect(selectSwapExecution({
-      source: "jupiter", ready, runJupiter, quoteBitget, runBitget, quotedOut: () => 1n, failure: () => "x", log,
-    })).resolves.toBe("jupiter-tx");
-    expect(quoteBitget).not.toHaveBeenCalled();
-    expect(runBitget).not.toHaveBeenCalled();
+      source: "jupiter", providers: [jupiter, alternate], request, build, quotedOut: () => 1n, log,
+    })).resolves.toBe("jupiter");
+    expect(alternate.quote).not.toHaveBeenCalled();
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(build).toHaveBeenCalledWith(jupiter);
     expect(log).not.toHaveBeenCalled();
   });
 
-  it("does not call Bitget when it is not ready", async () => {
-    const quoteBitget = vi.fn();
-    const runBitget = vi.fn();
+  it("does not quote a provider that is not ready", async () => {
+    const jupiter = fake("jupiter", true);
+    const alternate = fake("bitget", false, { ready: { ready: false, reason: "not_configured" } });
+    const build = vi.fn(async (provider: SwapProvider) => provider.id);
     const log = vi.fn();
     await expect(selectSwapExecution({
-      source: "bitget", ready: { ready: false, reason: "not_configured" }, runJupiter: async () => "jupiter-tx",
-      quoteBitget, runBitget, quotedOut: () => 1n, failure: () => "x", log,
-    })).resolves.toBe("jupiter-tx");
-    expect(quoteBitget).not.toHaveBeenCalled();
-    expect(runBitget).not.toHaveBeenCalled();
+      source: "bitget", providers: [jupiter, alternate], request, build, quotedOut: () => 1n, log,
+    })).resolves.toBe("jupiter");
+    expect(alternate.quote).not.toHaveBeenCalled();
+    expect(build).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith("jupiter", "not_configured");
   });
 
-  it("bitget: falls back to Jupiter when the Bitget build fails", async () => {
-    const runJupiter = vi.fn(async () => "jupiter-tx");
+  it("bitget: falls back when that provider's build fails", async () => {
+    const jupiter = fake("jupiter", true);
+    const alternate = fake("bitget", false);
     const log = vi.fn();
+    const build = vi.fn(async (provider: SwapProvider) => {
+      if (!provider.fallback) throw new BitgetQuoteError("timeout", "slow");
+      return "jupiter-tx";
+    });
     await expect(selectSwapExecution({
-      source: "bitget", ready, runJupiter, quoteBitget: vi.fn(), runBitget: async () => { throw new BitgetQuoteError("timeout", "slow"); },
-      quotedOut: () => 1n, failure: (error) => swapBuildFailure(error), log,
+      source: "bitget", providers: [jupiter, alternate], request, build, quotedOut: () => 1n, log,
     })).resolves.toBe("jupiter-tx");
-    expect(runJupiter).toHaveBeenCalledOnce();
+    expect(alternate.quote).not.toHaveBeenCalled();
+    expect(build).toHaveBeenCalledTimes(2);
     expect(log).toHaveBeenCalledWith("jupiter", "timeout");
   });
 
-  it("best: executes Bitget only when its quote is executable and strictly larger, and keeps Jupiter on a tie", async () => {
+  it("best: builds an alternate only when its quote can be built and is strictly larger, and keeps the fallback on a tie", async () => {
+    const jupiter = fake("jupiter", true);
     const larger = quote(11n, true);
     const tie = quote(10n, true);
-    const runBitget = vi.fn(async (quoted?: SwapQuote) => ({ out: quoted?.outAmount ?? 0n }));
+    const alternate = fake("bitget", false);
     const log = vi.fn();
+    const build = vi.fn(async (provider: SwapProvider, quoted?: SwapQuote) => provider.fallback ? { out: 10n } : { out: quoted?.outAmount ?? 0n });
+    vi.mocked(alternate.quote).mockResolvedValueOnce(larger);
     await expect(selectSwapExecution({
-      source: "best", ready, runJupiter: async () => ({ out: 10n }), quoteBitget: async () => larger, runBitget,
-      quotedOut: jupiterOut, failure: () => "x", log,
+      source: "best", providers: [jupiter, alternate], request, build, quotedOut: jupiterOut, log,
     })).resolves.toEqual({ out: larger.outAmount });
-    expect(runBitget).toHaveBeenCalledWith(larger);
-    expect(log).toHaveBeenCalledWith("bitget");
+    expect(alternate.quote).toHaveBeenCalledWith(request);
+    expect(build).toHaveBeenLastCalledWith(alternate, larger);
+    expect(log).toHaveBeenCalledWith("bitget", undefined);
 
-    runBitget.mockClear();
+    build.mockClear();
     log.mockClear();
+    vi.mocked(alternate.quote).mockResolvedValueOnce(tie);
     await expect(selectSwapExecution({
-      source: "best", ready, runJupiter: async () => ({ out: 10n }), quoteBitget: async () => tie, runBitget,
-      quotedOut: jupiterOut, failure: () => "x", log,
+      source: "best", providers: [jupiter, alternate], request, build, quotedOut: jupiterOut, log,
     })).resolves.toEqual({ out: 10n });
-    expect(runBitget).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledWith("jupiter");
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(build).toHaveBeenCalledWith(jupiter);
+    expect(log).toHaveBeenCalledWith("jupiter", undefined);
   });
 
-  it("best: keeps the Jupiter result when a better Bitget quote cannot be built", async () => {
+  it("best: keeps the fallback when a better quote cannot be built", async () => {
+    const jupiter = fake("jupiter", true);
+    const alternate = fake("bitget", false, { quote: async () => quote(20n, true) });
     const log = vi.fn();
+    const build = vi.fn(async (provider: SwapProvider) => {
+      if (!provider.fallback) throw new BitgetRouteError("expired", "stale");
+      return { out: 10n };
+    });
     await expect(selectSwapExecution({
-      source: "best", ready, runJupiter: async () => ({ out: 10n }), quoteBitget: async () => quote(20n, true),
-      runBitget: async () => { throw new BitgetRouteError("expired", "stale"); },
-      quotedOut: jupiterOut, failure: (error) => swapBuildFailure(error), log,
+      source: "best", providers: [jupiter, alternate], request, build, quotedOut: jupiterOut, log,
     })).resolves.toEqual({ out: 10n });
     expect(log).toHaveBeenCalledWith("jupiter", "expired");
   });
 
-  it("best: builds Bitget when Jupiter failed and the Bitget quote is executable", async () => {
-    const bitget = quote(1n, true);
+  it("best: builds the alternate when the fallback failed and the quote can be built", async () => {
+    const jupiter = fake("jupiter", true);
+    const alternate = fake("bitget", false, { quote: async () => quote(1n, true) });
     const error = new Error("Jupiter has no route");
     await expect(selectSwapExecution({
-      source: "best", ready, runJupiter: async () => { throw error; }, quoteBitget: async () => bitget,
-      runBitget: async () => "bitget-tx", quotedOut: () => { throw new Error("no jupiter output"); }, failure: () => "x", log: vi.fn(),
+      source: "best", providers: [jupiter, alternate], request,
+      build: async (provider) => { if (provider.fallback) throw error; return "bitget-tx"; },
+      quotedOut: () => { throw new Error("no jupiter output"); }, log: vi.fn(),
     })).resolves.toBe("bitget-tx");
   });
 
-  it("best: raises the Jupiter error when both fail", async () => {
+  it("best: raises the fallback error when both fail", async () => {
+    const jupiter = fake("jupiter", true);
+    const alternate = fake("bitget", false, { quote: async () => { throw new BitgetQuoteError("http", "no"); } });
     const error = new Error("Jupiter has no route");
+    const build = vi.fn(async () => { throw error; });
     await expect(selectSwapExecution({
-      source: "best", ready, runJupiter: async () => { throw error; }, quoteBitget: async () => { throw new BitgetQuoteError("http", "no"); },
-      runBitget: vi.fn(), quotedOut: () => 1n, failure: () => "http", log: vi.fn(),
+      source: "best", providers: [jupiter, alternate], request, build, quotedOut: () => 1n, log: vi.fn(),
     })).rejects.toBe(error);
+    expect(build).toHaveBeenCalledTimes(1);
   });
 
-  it("starts Jupiter before the Bitget quote settles", async () => {
-    let jupiterStarted = false;
+  it("starts the fallback before the other quote settles", async () => {
+    const jupiter = fake("jupiter", true);
+    const alternate = fake("bitget", false);
+    let started = false;
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
+    vi.mocked(alternate.quote).mockImplementation(async () => { expect(started).toBe(true); await gate; return quote(1n, true); });
     const pending = selectSwapExecution({
-      source: "best", ready,
-      runJupiter: async () => { jupiterStarted = true; return { out: 1n }; },
-      quoteBitget: async () => { expect(jupiterStarted).toBe(true); await gate; return quote(1n, true); },
-      runBitget: vi.fn(), quotedOut: jupiterOut, failure: () => "x", log: vi.fn(),
+      source: "best", providers: [jupiter, alternate], request,
+      build: async () => { started = true; return { out: 1n }; },
+      quotedOut: jupiterOut, log: vi.fn(),
     });
     release();
     await pending;
   });
+
+  it("selects a registered provider by id without a named branch", async () => {
+    const jupiter = fake("jupiter", true);
+    const echo = fake("echo", false, { quote: async () => ({ ...quote(5n, true), provider: "bitget" }) });
+    const build = vi.fn(async (provider: SwapProvider) => provider.id);
+    await expect(selectSwapExecution({
+      source: "echo" as "bitget", providers: [jupiter, echo], request, build, quotedOut: () => 1n, log: vi.fn(),
+    })).resolves.toBe("echo");
+    expect(jupiter.quote).not.toHaveBeenCalled();
+    expect(echo.quote).not.toHaveBeenCalled();
+  });
 });
 
 describe("swapBuildFailure", () => {
-  it("keeps Bitget reasons and maps anything else to network unless the caller classifies it", () => {
-    expect(swapBuildFailure(new BitgetRouteError("min_out", "low"))).toBe("min_out");
-    expect(swapBuildFailure(new BitgetQuoteError("rate_limited", "skip"))).toBe("rate_limited");
-    expect(swapBuildFailure(new Error("boom"))).toBe("network");
-    expect(swapBuildFailure(new Error("spot"), () => "spot_swap_fee_mismatch")).toBe("spot_swap_fee_mismatch");
+  it("keeps a provider's reason and maps anything else to network unless the caller classifies it", () => {
+    const providers = [bitget];
+    expect(swapBuildFailure(new BitgetRouteError("min_out", "low"), providers)).toBe("min_out");
+    expect(swapBuildFailure(new BitgetQuoteError("rate_limited", "skip"), providers)).toBe("rate_limited");
+    expect(swapBuildFailure(new Error("boom"), providers)).toBe("network");
+    expect(swapBuildFailure(new Error("spot"), providers, () => "spot_swap_fee_mismatch")).toBe("spot_swap_fee_mismatch");
   });
 });

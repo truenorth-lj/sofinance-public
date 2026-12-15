@@ -38,7 +38,7 @@ describe("Jupiter adapter", () => {
     satisfiesProvider(provider, "jupiter");
     const request = { inputMint: USDC, outputMint: NVDAX, amount: 1000n, feeBps: 10 };
     const quoted = await provider.quote(request);
-    const built = await provider.build({ ...request, wallet, jupiter: { wrapAndUnwrapSol: false, feeMint: USDC } });
+    const built = await provider.build({ ...request, wallet, wrapAndUnwrapSol: false, feeMint: USDC });
     expect(quote).toHaveBeenCalledWith(USDC, NVDAX, 1000n, expect.objectContaining({ platformFeeBps: 10 }));
     expect(build).toHaveBeenCalledWith(wallet, USDC, NVDAX, 1000n, expect.objectContaining({ platformFeeBps: 10, feeMint: USDC, wrapAndUnwrapSol: false }));
     expect(quoted).toMatchObject({ provider: "jupiter", inAmount: 1000n, outAmount: 900n, executable: true, route: jupiterRoute });
@@ -59,7 +59,7 @@ describe("Bitget adapter", () => {
   const orderPayload = (includeFee: boolean) => ({
     status: 0, error_code: 0, data: {
       id: "order-1", market: "bgwaggregator", deadline: 120, amountUnit: "wei",
-      outAmount: "2000", minAmount: "1000", priceImpact: "0.001", version: "v0",
+      outAmount: "2000", minAmount: "1990", priceImpact: "0.001", version: "v0",
       swapFee: { feeRate: "0.0003", feeContract: USDC },
       addressLookupTableAccount: [],
       instructionLists: [
@@ -82,12 +82,10 @@ describe("Bitget adapter", () => {
     vi.stubEnv("SOFINANCE_FEE_BPS", "10");
   });
 
-  const buildRequest = (quote?: SwapQuote) => ({
+  const buildRequest = (quoted?: SwapQuote) => ({
     wallet, inputMint: USDC, outputMint: NVDAX, amount: 1_000_000n, feeBps: 10,
-    bitget: {
-      market: "bgwaggregator", inputAccount, outputAccount, feeAccount, feeWallet, feeAmount: 1_000n, minOutAtLeast: 100n,
-      ...(quote ? { quote } : {}),
-    },
+    inputAccount, outputAccount, feeAccount, feeWallet, feeAmount: 1_000n,
+    ...(quoted ? { quote: quoted } : {}),
   });
 
   it("quotes and builds through the provider interface and charges partner feeRate 0.001", async () => {
@@ -99,11 +97,11 @@ describe("Bitget adapter", () => {
     const bodies = fetcher.mock.calls.map(call => JSON.parse(String(call[1]?.body)) as { feeRate: number; feeRecipientAddress: string });
     expect(bodies).toEqual([
       expect.objectContaining({ feeRate: 0.001, feeRecipientAddress: feeWallet }),
-      expect.objectContaining({ feeRate: 0.001, feeRecipientAddress: feeWallet, toMinAmount: "100" }),
+      expect.objectContaining({ feeRate: 0.001, feeRecipientAddress: feeWallet, toMinAmount: "1990" }),
     ]);
     expect(built.provider).toBe("bitget");
     expect(built.feeCollection).toBe("partner");
-    expect(built.minOut).toBe(1000n);
+    expect(built.minOut).toBe(1990n);
     expect(built.route.swapInstruction.programId).toBe(BITGET_ROUTER_PROGRAM_ID);
     expect(built.quote).toMatchObject({ provider: "bitget", outAmount: 2000n, executable: true, market: "bgwaggregator" });
     expect(built.quote.route).toBeUndefined();

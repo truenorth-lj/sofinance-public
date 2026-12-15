@@ -4,7 +4,7 @@ import type { JupiterRetryBudget } from "../jupiter/client";
 import { computeSwapFee, netSwapInput, type SwapFeeConfig } from "./fee";
 import type { QuoteRoute } from "./jupiter";
 import { isPoolTokenPair, ownPoolDex, preferOwnPoolRoute, type OwnPool } from "./own-pool";
-import { createJupiterSwapProvider } from "./quote-source/jupiter";
+import { fallbackSwapProvider } from "./quote-source/registry";
 
 /**
  * Jupiter-only swap leg. Always the Jupiter adapter, never `SWAP_QUOTE_SOURCE`:
@@ -56,36 +56,30 @@ export async function feeSwapLeg(input: {
     : netSwapInput(spend, platformFeeBps ? 0 : feeBps);
   const feeInRoute = inputFee;
   const constraints = typeof input.constraints === "number" ? { maxAccounts: input.constraints } : input.constraints;
-  const provider = createJupiterSwapProvider();
-  const buildOptions = (routeConstraints = constraints, quoted?: QuoteRoute) => ({
+  // The registered fallback. This does not read SWAP_QUOTE_SOURCE, so these flows stay on Jupiter.
+  const provider = fallbackSwapProvider();
+  const buildRequest = (routeConstraints = constraints, quoted?: QuoteRoute) => ({
+    wallet, inputMint, outputMint, amount: swapAmount, feeBps: platformFeeBps, signal: input.signal,
     wrapAndUnwrapSol: input.native ?? false, constraints: routeConstraints, budget: input.budget,
-    maxPriceImpactBps: input.maxPriceImpactBps, feeMint, ...(quoted ? { quoted } : {}),
+    maxPriceImpactBps: input.maxPriceImpactBps, feeMint, ...(quoted ? { quotedRoute: quoted } : {}),
   });
   const request = async (routeConstraints = constraints) => {
     if (input.build === false) {
       const quoted = await provider.quote({
         inputMint, outputMint, amount: swapAmount, feeBps: platformFeeBps, signal: input.signal,
-        jupiter: {
-          constraints: routeConstraints, budget: input.budget,
-          ...(input.maxPriceImpactBps === undefined ? {} : { maxPriceImpactBps: input.maxPriceImpactBps }),
-        },
+        constraints: routeConstraints, budget: input.budget,
+        ...(input.maxPriceImpactBps === undefined ? {} : { maxPriceImpactBps: input.maxPriceImpactBps }),
       });
       if (!quoted.route) throw new Error("Jupiter quote is missing its route");
       return quoted.route;
     }
-    return (await provider.build({
-      wallet, inputMint, outputMint, amount: swapAmount, feeBps: platformFeeBps, signal: input.signal,
-      jupiter: buildOptions(routeConstraints),
-    })).route;
+    return (await provider.build(buildRequest(routeConstraints))).route;
   };
   if (input.quote && input.build !== false) {
     if (input.quote.inputMint !== inputMint || input.quote.outputMint !== outputMint || BigInt(input.quote.inAmount) !== swapAmount) {
       throw new Error("Swap route does not match selected assets or pool");
     }
-    const built = await provider.build({
-      wallet, inputMint, outputMint, amount: swapAmount, feeBps: platformFeeBps, signal: input.signal,
-      jupiter: buildOptions(constraints, input.quote),
-    });
+    const built = await provider.build(buildRequest(constraints, input.quote));
     return { inputMint, outputMint, spend, feeAmount, feeInRoute, minOut: built.minOut, route: built.route };
   }
   const route = input.ownPool && isPoolTokenPair(input.ownPool, inputMint, outputMint)
