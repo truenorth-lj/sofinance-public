@@ -47,9 +47,9 @@ test("Reclaim rent lists the leftovers, ticks all but USDC, and one approval per
     const transactions = groups.map((group) => {
       const blockhash = key().toBase58();
       const instructions = group.flatMap((item) => item.kind === "sweep-and-close"
-        ? [createTransferCheckedInstruction(new PublicKey(item.address!), new PublicKey(item.mint!), new PublicKey(item.destination!), owner, 243_100n, 8, [], TOKEN_2022_PROGRAM_ID),
-          createCloseAccountInstruction(new PublicKey(item.address), owner, owner, [], TOKEN_2022_PROGRAM_ID)]
-        : [createCloseAccountInstruction(new PublicKey(item.kind === "close-position" ? item.address ?? item.id : item.address), owner, owner)]);
+        ? [createTransferCheckedInstruction(new PublicKey(item.address!), new PublicKey(item.mint ?? ""), new PublicKey(item.destination ?? ""), owner, 243_100n, 8, [], TOKEN_2022_PROGRAM_ID),
+          createCloseAccountInstruction(new PublicKey(item.address!), owner, owner, [], TOKEN_2022_PROGRAM_ID)]
+        : [createCloseAccountInstruction(new PublicKey(item.id), owner, owner)]);
       const tx = new VersionedTransaction(new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions }).compileToV0Message());
       return { permit: "a".repeat(64), unsignedTransaction: Buffer.from(tx.serialize()).toString("base64"), summary: summaryOf(group, blockhash) };
     });
