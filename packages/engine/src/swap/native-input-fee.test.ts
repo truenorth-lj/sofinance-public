@@ -73,6 +73,21 @@ it("rejects a swap that does not pay the fee wSOL account", async () => {
     .rejects.toThrow("does not pay the protocol fee account");
 });
 
+it("stays on the Jupiter adapter when SWAP_QUOTE_SOURCE is bitget and does not call Bitget", async () => {
+  rpc.getAccountInfo.mockResolvedValue(wsolAccount());
+  vi.mocked(jupiterQuote).mockResolvedValue(quote());
+  vi.mocked(jupiterSwapInstructions).mockResolvedValue(swapInstructions(feeAta));
+  vi.stubEnv("SWAP_QUOTE_SOURCE", "bitget");
+  vi.stubEnv("BGW_API_KEY", "k");
+  vi.stubEnv("BGW_API_SECRET", "s");
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  const leg = await feeSwapLeg({ wallet, inputMint: NATIVE_SOL_MINT, outputMint, spend, feeBps: 10, inputFee: true });
+  expect(leg.feeInRoute).toBe(true);
+  expect(jupiterQuote).toHaveBeenCalledWith(expect.objectContaining({ platformFeeBps: 10 }));
+  expect(fetchSpy).not.toHaveBeenCalled();
+  fetchSpy.mockRestore();
+});
+
 it("token inputs also pay the fee inside Jupiter: input-mint platform fee on the full spend", async () => {
   const token = Keypair.generate().publicKey.toBase58();
   vi.mocked(jupiterQuote).mockResolvedValue({ ...quote(token), inAmount: "1000000" });

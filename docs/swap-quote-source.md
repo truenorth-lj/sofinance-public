@@ -1,7 +1,27 @@
 # Swap quote source (Jupiter / Bitget Wallet)
 
-Server-only setting that adds Bitget Wallet's Swap API as a second quote source next to Jupiter.
+Server-only setting that adds Bitget Wallet's Swap API as a second swap provider next to Jupiter.
 Default is Jupiter only; with the default nothing changes and no Bitget request is made.
+
+## Structure
+
+Quoting and building a swap route go through one interface, `SwapProvider`
+(`packages/engine/src/swap/quote-source/types.ts`): `quote` and `build`. Fee handling stays inside the adapter.
+
+- **Jupiter** (`createJupiterSwapProvider`) charges `platformFeeBps` and calls the existing `quoteRoute` / `buildRoute`.
+- **Bitget** (`createBitgetSwapProvider`) charges the partner `feeRate` (JSON number `0.001` at 10 bps) and `build` creates the v0 order, maps it, and applies the partner-fee blockers.
+- **Selection.** `selectSwapQuote` picks a quote. `selectSwapExecution` picks which adapter builds the homepage Buy and falls back to Jupiter when Bitget fails. Both read `SWAP_QUOTE_SOURCE`.
+
+The homepage Buy (`buildAndSimulateSpotSwap`) is the only caller of `selectSwapExecution`, so it is the only flow that can execute Bitget. Its simulation, fee window, and direct-transfer refusal are unchanged.
+
+Open, add-liquidity, withdraw swaps, the SOL swap step, and Byreal / Orca compound rebalance call `feeSwapLeg`, which always uses the Jupiter adapter and does not read `SWAP_QUOTE_SOURCE`. A non-USDC fee conversion (`collectSwapFee`) does the same.
+
+Left on their existing builders, because moving them would change the transaction:
+
+- **Raydium compound** builds a native `swap_v2` through the position's own pool (`buildCompoundSwapPlan`) so harvest, swap, and add fit one packet. That instruction is not a Jupiter or Bitget route.
+- **Exit conversion** (`buildExitSwapLeg`) quotes with the compact Jupiter client and requests swap instructions with an explicit fee account. Folding it into `buildRoute` would change that withdrawal transaction.
+
+Token USD prices stay on the Jupiter Price API and are not part of this interface.
 
 ## Configure
 
@@ -25,7 +45,7 @@ Default is Jupiter only; with the default nothing changes and no Bitget request 
 
 The quote shown to the user (`quoteSpotSwap`, `/api/spot-swap-quote`) stays Jupiter. That output is the minimum the
 Buy confirms. With `bitget` or `best`, the quote still asks Bitget in the background and logs one comparison line
-(`context: "spot-swap-quote"`). Execution happens later, only in `buildAndSimulateSpotSwap`:
+(`context: "spot-swap-quote"`). Execution happens later, only in `buildAndSimulateSpotSwap`, through `selectSwapExecution`:
 
 ```json
 {"swapQuoteSource":true,"context":"spot-swap-build","source":"bitget","executed":"bitget"}
@@ -33,8 +53,9 @@ Buy confirms. With `bitget` or `best`, the quote still asks Bitget in the backgr
 
 `executed` is `jupiter` when Bitget is not selected, not executable, or the order/simulation fails (`bitgetFailure`:
 `not_configured`, `rate_limited`, `timeout`, `aborted`, `http`, `api_error`, `invalid_response`, `network`, or the
-build error code). No key, secret, signature or wallet is logged. Open, add-liquidity, compound, withdraw and the SOL
-swap step are unchanged and stay Jupiter-only.
+build error code). No key, secret, signature or wallet is logged. Open, add-liquidity, withdraw, the SOL swap step,
+and Byreal / Orca compound still build through the Jupiter adapter only. Raydium compound and exit conversion stay on
+their existing builders (see Structure).
 
 ## Fees
 
@@ -70,8 +91,8 @@ when the wallet or the rate is missing. An order that comes back without the wri
 
 ## Execution
 
-LJ approved execution on 2026-12-14 (00:07 Taipei) for the homepage Buy only. `buildAndSimulateSpotSwap` builds the
-Bitget v0 transaction when the source is `bitget` or `best` and the route is executable:
+LJ approved execution on 2026-12-14 (00:07 Taipei) for the homepage Buy only. `selectSwapExecution` asks the Bitget
+adapter to build the v0 order when the source is `bitget` or `best` and the route is executable, then the Buy simulates it:
 
 1. Quote (unless `best` already has one) and order (`/pro/swap`, v0, `rich`, `wei`, partner `feeRate`, slippage =
    `SLIPPAGE_BPS`, `toMinAmount` = the larger of the confirmed Jupiter minimum and the quote minus slippage).
@@ -124,9 +145,10 @@ other signer and still requires the simulation balance checks above. Re-run the 
 
 ## Not in scope
 
-Only the homepage Buy is considered. Open, add-liquidity input swaps, compound, withdraw and the SOL swap step build
-Jupiter instructions into SoFinance's own atomic transactions and stay Jupiter-only; each would need the same fee and
-allowlist decisions plus its own route mapping.
+Bitget execution is still only the homepage Buy. The Jupiter-only flows above go through the Jupiter adapter so a
+provider can be swapped later, but this change does not enable Bitget for them. Each would need the same fee and
+allowlist decisions plus its own route mapping. Raydium compound and exit conversion are not behind the adapter;
+moving either one would change the transaction those flows sign. Token USD prices are unchanged.
 
 ## Cost and limits (paid-service cost guard)
 

@@ -6,9 +6,10 @@
 // There is no direct transfer to the fee wallet.
 //
 // SWAP_QUOTE_SOURCE=bitget|best can build a Bitget v0 order instead, only for this
-// homepage Buy. The same 10 bps is Bitget's partner feeRate (JSON number 0.001) to the main
-// fee wallet. Simulation accepts that USDC landing in the fee wallet's USDC account at
-// feeAmount or one raw unit below it, and at least 1 raw unit. Bitget adds its own 3 bps on top (about 13 bps total).
+// homepage Buy, through selectSwapExecution and the Bitget adapter. The same 10 bps is
+// Bitget's partner feeRate (JSON number 0.001) to the main fee wallet. Simulation accepts
+// that USDC landing in the fee wallet's USDC account at feeAmount or one raw unit below it,
+// and at least 1 raw unit. Bitget adds its own 3 bps on top (about 13 bps total).
 // Any Bitget failure falls back to the Jupiter build below.
 //
 // On top of the shared route checks, the server simulation must show:
@@ -37,13 +38,10 @@ import { assertNoDirectFeeWalletInstructions, computeSwapFee, readSwapFeeConfig,
 import { instruction, rejectUnselectedWalletTokenWrites, swapRouteInstructions, verifyIntermediateAccounts, type IntermediateAccount } from "./swap/instructions";
 import { JupiterNoRouteError, type BuildRoute } from "./swap/jupiter";
 import { feeSwapLeg } from "./swap/leg";
-import { compareSwapQuoteInBackground } from "./swap/quote-source";
+import { BitgetQuoteError, compareSwapQuoteInBackground, createBitgetQuoteProvider } from "./swap/quote-source";
 import { readSwapQuoteSourceConfig } from "./swap/quote-source/config";
-import { bitgetExecutionBlockers, bitgetPartnerFeeCreditMin, bitgetPartnerFeeCreditOk, bitgetRouteBlockers } from "./swap/quote-source/bitget/execution";
-import { BitgetQuoteError, bitgetFailureReason } from "./swap/quote-source/bitget/errors";
-import { fetchBitgetOrder } from "./swap/quote-source/bitget/order";
-import { createBitgetQuoteProvider } from "./swap/quote-source/bitget/provider";
-import { assertBitgetOrderFresh, BitgetRouteError, bitgetOrderRoute, capBitgetComputeUnitPrice, type BitgetRoute } from "./swap/quote-source/bitget/route";
+import { bitgetPartnerFeeCreditMin, bitgetPartnerFeeCreditOk } from "./swap/quote-source/bitget/execution";
+import { bitgetProviderReady, selectSwapExecution, swapBuildFailure } from "./swap/quote-source/execute";
 import type { SwapQuote } from "./swap/quote-source/types";
 import { shortAddress } from "./address";
 
@@ -472,10 +470,6 @@ async function simulateWithBalances(ctx: Context, transaction: VersionedTransact
   throw new SpotSwapError("spot_swap_state_changed", "Balances changed during the swap check; please try again");
 }
 
-function settle<T>(promise: Promise<T>): Promise<{ ok: true; value: T } | { ok: false; reason: unknown }> {
-  return promise.then(value => ({ ok: true as const, value }), (reason: unknown) => ({ ok: false as const, reason }));
-}
-
 type SpotSwapBuild = {
   connection: Connection; walletAddress: string; wallet: PublicKey;
   token: ReturnType<typeof spotSwapTokenFor>;
@@ -487,13 +481,6 @@ type SpotSwapBuild = {
   requirement: (networkFee: bigint, simulatedDebit?: bigint) => SpotSwapSolRequirement;
   minOutAtLeast?: bigint;
 };
-
-function bitgetBuildFailure(error: unknown): string {
-  if (error instanceof BitgetRouteError) return error.reason;
-  if (error instanceof BitgetQuoteError) return error.reason;
-  if (error instanceof SpotSwapError) return error.code;
-  return bitgetFailureReason(error);
-}
 
 function logBitgetBuild(source: string, executed: "bitget" | "jupiter", failure?: string) {
   // eslint-disable-next-line no-console -- provider id and failure only; no key, secret, or wallet
@@ -515,24 +502,23 @@ async function quoteBitgetSpotSwap(input: { outputMint: string; amount: bigint; 
 async function finishBitgetSpotSwap(input: SpotSwapBuild, quoted?: SwapQuote): Promise<{ summary: SpotSwapSummary; transaction: VersionedTransaction }> {
   const config = readSwapQuoteSourceConfig();
   if (!config.bitget) throw new BitgetQuoteError("not_configured", "BGW_API_KEY / BGW_API_SECRET not set");
-  const quote = quoted ?? await quoteBitgetSpotSwap({ outputMint: input.token.mint, amount: input.amount, feeBps: input.feeConfig.bps });
+  const provider = createBitgetQuoteProvider(config.bitget, { timeoutMs: config.bitgetTimeoutMs });
+  const quote = quoted ?? await provider.quote({
+    inputMint: USDC_MINT, outputMint: input.token.mint, amount: input.amount, feeBps: input.feeConfig.bps,
+  });
   if (!quote.executable || !quote.market) throw new Error("Bitget quote is not executable");
   const slippageFloor = quote.outAmount * BigInt(10_000 - SLIPPAGE_BPS) / 10_000n;
   if (slippageFloor <= 0n) throw new Error("Bitget quote output is too small");
   const minOutAtLeast = input.minOutAtLeast !== undefined && input.minOutAtLeast > slippageFloor ? input.minOutAtLeast : slippageFloor;
-  const order = await fetchBitgetOrder({
-    wallet: input.walletAddress, inputMint: USDC_MINT, outputMint: input.token.mint, inAmount: input.amount,
-    market: quote.market, minOut: minOutAtLeast, feeBps: input.feeConfig.bps, feeWallet: input.feeConfig.wallet.toBase58(),
-  }, { credentials: config.bitget, timeoutMs: config.bitgetTimeoutMs });
-  const route: BitgetRoute = bitgetOrderRoute(order, {
-    wallet: input.walletAddress, inputMint: USDC_MINT, outputMint: input.token.mint, inAmount: input.amount,
-    inputAccount: input.usdcAta.toBase58(), outputAccount: input.outputAta.toBase58(), minOutAtLeast,
+  const built = await provider.build({
+    wallet: input.walletAddress, inputMint: USDC_MINT, outputMint: input.token.mint, amount: input.amount, feeBps: input.feeConfig.bps,
+    bitget: {
+      market: quote.market, inputAccount: input.usdcAta.toBase58(), outputAccount: input.outputAta.toBase58(),
+      feeAccount: input.feeAta.toBase58(), feeWallet: input.feeConfig.wallet.toBase58(), feeAmount: input.feeAmount,
+      minOutAtLeast, quote,
+    },
   });
-  const blockers = bitgetRouteBlockers(route, {
-    recipient: input.feeConfig.wallet.toBase58(), feeAccount: input.feeAta.toBase58(),
-    feeBps: input.feeConfig.bps, feeAmount: input.feeAmount,
-  });
-  if (blockers.length) throw new BitgetRouteError(blockers[0]!, `Bitget route blocked: ${blockers.join(",")}`);
+  const route = built.route;
   // Bitget's own compute-budget instructions (heap frame and the jitodontfront marker) stay. No separate ATA
   // create and no transfer to the fee wallet: the router creates the output account and pays the partner fee.
   const routeInstructions: TransactionInstruction[] = [
@@ -550,7 +536,7 @@ async function finishBitgetSpotSwap(input: SpotSwapBuild, quoted?: SwapQuote): P
   const transaction = compileCompactOpenTransaction({ payerKey: input.wallet, recentBlockhash: blockhash, instructions: routeInstructions }, tables).transaction;
   assertOpenTransactionSize(transaction);
   assertWalletOnlySigner(transaction, input.wallet);
-  assertBitgetOrderFresh(route);
+  built.assertSignable();
   const simulated = await simulateWithBalances(input.ctx, transaction, intermediates);
   const checked = verifySpotSwapSimulation({
     amount: input.amount, feeAmount: input.feeAmount, minOut: BigInt(route.otherAmountThreshold),
@@ -560,13 +546,13 @@ async function finishBitgetSpotSwap(input: SpotSwapBuild, quoted?: SwapQuote): P
     readTokenAccountControl(input.usdcAta, simInfo(simulated.postAccounts[1]), TOKEN_PROGRAM_ID));
   assertTokenControlUnchanged("Output", readTokenAccountControl(input.outputAta, simulated.preRaw[2] ?? null, input.mint.program),
     readTokenAccountControl(input.outputAta, simInfo(simulated.postAccounts[2]), input.mint.program));
-  assertBitgetOrderFresh(route);
+  built.assertSignable();
   const units = measuredComputeUnitLimit(simulated.unitsConsumed);
   const limitIndex = routeInstructions.findIndex(ix => ix.programId.equals(ComputeBudgetProgram.programId) && ix.data[0] === 2);
   if (limitIndex < 0) throw new Error("Bitget order is missing its compute-unit limit");
   const sized = routeInstructions.map((ix, index) => {
     if (index === limitIndex) return ComputeBudgetProgram.setComputeUnitLimit({ units });
-    return capBitgetComputeUnitPrice(ix, units);
+    return built.capComputeUnitPrice(ix, units);
   });
   const latest = await input.connection.getLatestBlockhash("confirmed");
   const final = compileCompactOpenTransaction({ payerKey: input.wallet, recentBlockhash: latest.blockhash, instructions: sized }, tables).transaction;
@@ -729,58 +715,23 @@ export async function buildAndSimulateSpotSwap(walletAddress: string, outputMint
   return { summary, transaction: final };
   };
 
-  const source = readSwapQuoteSourceConfig().source;
-  if (source === "jupiter") return buildJupiter();
+  const sourceConfig = readSwapQuoteSourceConfig();
+  if (sourceConfig.source === "jupiter") return buildJupiter();
   const prepared: SpotSwapBuild = {
     connection, walletAddress, wallet, token, feeConfig: { wallet: feeConfig.wallet, bps: feeConfig.bps },
     amount, feeAmount, outputMint, usdcAta, outputAta, feeAta, mint, ctx, outputRent, requirement,
     minOutAtLeast: options.minOutAtLeast,
   };
-  const config = readSwapQuoteSourceConfig();
-  const blockers = bitgetExecutionBlockers();
-  if (!config.bitget || blockers.length) {
-    logBitgetBuild(source, "jupiter", !config.bitget ? "not_configured" : blockers.join(","));
-    return buildJupiter();
-  }
-  if (source === "best") {
-    // Attach the rejection handler before any await. A Jupiter failure while the Bitget quote is in flight
-    // must not become an unhandled rejection.
-    const jupiterSettled = settle(buildJupiter());
-    let bitgetQuote: SwapQuote;
-    try {
-      bitgetQuote = await quoteBitgetSpotSwap({ outputMint: token.mint, amount, feeBps: feeConfig.bps });
-    } catch (error) {
-      const jupiter = await jupiterSettled;
-      if (!jupiter.ok) throw jupiter.reason;
-      logBitgetBuild(source, "jupiter", bitgetBuildFailure(error));
-      return jupiter.value;
-    }
-    const jupiter = await jupiterSettled;
-    const bitgetExecutable = Boolean(bitgetQuote.executable && bitgetQuote.market);
-    const bitgetBetter = bitgetExecutable && (!jupiter.ok || bitgetQuote.outAmount > BigInt(jupiter.value.summary.quotedOut));
-    if (bitgetBetter) {
-      try {
-        const bitget = await finishBitgetSpotSwap(prepared, bitgetQuote);
-        logBitgetBuild(source, "bitget");
-        return bitget;
-      } catch (error) {
-        if (!jupiter.ok) throw jupiter.reason;
-        logBitgetBuild(source, "jupiter", bitgetBuildFailure(error));
-        return jupiter.value;
-      }
-    }
-    if (!jupiter.ok) throw jupiter.reason;
-    logBitgetBuild(source, "jupiter");
-    return jupiter.value;
-  }
-  try {
-    const bitget = await finishBitgetSpotSwap(prepared);
-    logBitgetBuild(source, "bitget");
-    return bitget;
-  } catch (error) {
-    logBitgetBuild(source, "jupiter", bitgetBuildFailure(error));
-    return buildJupiter();
-  }
+  return selectSwapExecution({
+    source: sourceConfig.source,
+    ready: bitgetProviderReady(sourceConfig),
+    runJupiter: buildJupiter,
+    quoteBitget: () => quoteBitgetSpotSwap({ outputMint: token.mint, amount, feeBps: feeConfig.bps }),
+    runBitget: (quoted) => finishBitgetSpotSwap(prepared, quoted),
+    quotedOut: (result) => BigInt(result.summary.quotedOut),
+    failure: (error) => swapBuildFailure(error, (err) => err instanceof SpotSwapError ? err.code : null),
+    log: (executed, failure) => logBitgetBuild(sourceConfig.source, executed, failure),
+  });
 }
 
 export type SpotSwapQuote = {
