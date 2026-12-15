@@ -24,6 +24,11 @@ export const raydiumClmmModule: DexModule = Object.freeze({
     range: async (positionMint: string) => (await import("./position-reads.server")).readRaydiumRange(positionMint),
   }),
   adapter: async () => (await import("./adapter.server")).createRaydiumClmmAdapter(),
+  // Reclaim rent: this venue's empty positions and the instruction that closes one (lazy, like the adapter).
+  emptyPositions: Object.freeze({
+    findEmpty: async (input) => (await import("./reclaim.server")).findEmptyRaydiumPositions(input),
+    closeInstruction: async (wallet, item) => (await import("./reclaim.server")).raydiumCloseEmptyPosition(wallet, item),
+  } satisfies NonNullable<DexModule["emptyPositions"]>),
   buildAdd: async (command, options) => (await import("./build-add.server")).buildRaydiumAdd(command, options),
   buildWithdrawal: async (command, preview) => (await import("./build-withdraw.server")).buildRaydiumWithdrawal(command, preview),
   buildCompound: async command => (await import("./build-compound.server")).buildRaydiumCompound(command),

@@ -4,6 +4,7 @@ import { notEnoughBalanceMessage } from "@sofinance/engine/balance-message";
 
 import { useLayoutEffect, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import { ReclaimRentButton } from "./reclaim-rent/reclaim-rent-button";
 import { assetMetadata, assetSymbol } from "./token-picker";
 import { resolveNftAccountLookup } from "@/lib/exit-account-lookup";
 import { useTokenMetadata } from "./use-token-metadata";
@@ -333,10 +334,13 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
       <div className="relative">
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 px-1">
         <h1 className="text-xl font-semibold text-cream sm:text-2xl">Portfolio</h1>
-        <button type="button" disabled={(!wallet && !(external && onRescan)) || anyBusy} onClick={refreshAll}
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-3 py-1.5 text-xs font-semibold text-cream/80 transition-colors hover:border-white/40 disabled:opacity-40">
-          <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${loadingDiscovery || compound.loading ? "animate-spin motion-reduce:animate-none" : ""}`} />Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ReclaimRentButton disabled={anyBusy} onReclaimed={refreshAll} />
+          <button type="button" disabled={(!wallet && !(external && onRescan)) || anyBusy} onClick={refreshAll}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-3 py-1.5 text-xs font-semibold text-cream/80 transition-colors hover:border-white/40 disabled:opacity-40">
+            <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${loadingDiscovery || compound.loading ? "animate-spin motion-reduce:animate-none" : ""}`} />Refresh
+          </button>
+        </div>
       </div>
 
       {allPositions.length > 0 && <PortfolioSummary totals={portfolio} cumulativeFeesUpdating={figureKeys.some((key) => !figures[key]?.historyError && figures[key]?.retained === true)}

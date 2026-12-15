@@ -43,6 +43,11 @@ export const meteoraDlmmModule: DexModule = Object.freeze({
   }),
   knownPool: async (poolId: string) => (await import("./listed-pools.server")).isListedMeteoraPool(poolId),
   adapter: async () => (await import("./adapter.server")).createMeteoraDlmmAdapter(),
+  // Reclaim rent: this venue's empty positions and the instruction that closes one (lazy, like the adapter).
+  emptyPositions: Object.freeze({
+    findEmpty: async (input) => (await import("./reclaim.server")).findEmptyMeteoraPositions(input),
+    closeInstruction: async (wallet, item) => (await import("./reclaim.server")).meteoraCloseEmptyPosition(wallet, item),
+  } satisfies NonNullable<DexModule["emptyPositions"]>),
   // A DLMM position id is its account address.
   portfolioAccountKeys: async (ids) => [...ids],
   prefetchPortfolioAccounts: async (ids, accounts) => (await import("@/lib/dex/meteora-dlmm/positions")).prefetchMeteoraPositionAccounts(ids, accounts),
