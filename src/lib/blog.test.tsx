@@ -365,12 +365,118 @@ describe("blog content", () => {
     });
   });
 
+  it("publishes the Oracle FQ2 AI-capex article with a self canonical, sitemap lastmod, and the approved copy", async () => {
+    const slug = "oracle-fq2-ai-capex-stock-tokens";
+    const article = getBlogArticle(slug);
+    expect(article).not.toBeNull();
+    expect(articles[0]?.slug).toBe(slug);
+    expect(articles[0]?.datePublished).toBe("2026-12-15");
+    expect(articles[1]?.slug).toBe("base-95-more-tokenized-stocks");
+    expect(article?.title).toBe(
+      "Oracle's AI-Capex Read: What's Confirmed, What's Noise, What ORCLx and NVDAx Holders Can Do",
+    );
+    expect(article?.description).toBe(
+      "Oracle's fiscal Q2 2027: cloud infrastructure +146% to $10.0B, $30.8B of capex in one quarter, and a $638B backlog. What's confirmed, what's noise, and what ORCLx and NVDA/NVDAx holders on Solana can do.",
+    );
+    expect(article?.datePublished).toBe("2026-12-15");
+    expect(article?.dateModified).toBe("2026-12-15");
+    expect(article?.faq).toEqual([]);
+    expect(article?.hero.src).toBe(`/blog/${slug}/card.png`);
+    expect(article?.hero.alt).toMatch(/\$30\.8B of capex in one quarter/);
+    expect(article?.hero.alt).toMatch(/\$117\.5K of 24h volume/);
+    for (const text of [
+      "Oracle reported fiscal Q2 2027",
+      "cloud infrastructure revenue rose 146% to $10.0B",
+      "remaining performance obligations (RPO) were $638B",
+      "| Total revenue | $22.1B | +38% |",
+      "Q2 capex: **$30.8B**",
+      "Full-year FY27 capex guide: $90B to $95B, reaffirmed",
+      "There is no same-stock Oracle pool yet.",
+      "| Meteora DLMM | 1 bp | $52.3K | $117.5K |",
+      "Fees are not guaranteed.",
+      "Hold the stock. Collect the fees.",
+      "](https://sofinancelab.xyz/pools)",
+      "https://www.oracle.com/news/announcement/q2fy27-earnings-release-2026-12-14/",
+      "https://www.sec.gov/Archives/edgar/data/1341439/000119312526495937/orcl-ex99_1.htm",
+      "https://www.cnbc.com/2026/12/14/oracle-orcl-q2-earnings-report-2027.html",
+      "https://sofinancelab.xyz/api/rwa-pairs",
+      "not a prediction",
+    ]) {
+      expect(article?.body, text).toContain(text);
+    }
+    expect(article?.body).not.toMatch(/\*\*Gaps:\*\*/);
+    expect(article?.body).not.toContain("sofinance-gtm");
+    const copy = [article!.title, article!.description, article!.hero.alt, article!.body].join("\n");
+    const stripped = copy.replaceAll("Fees are not guaranteed", "");
+    expect(stripped.toLowerCase()).not.toContain("guaranteed");
+    expect(englishCopyViolations(stripped)).toEqual([]);
+    expect(copy).not.toMatch(/\b(LJ|Taiwan|Taipei|Asia)\b/);
+    expect(copy).not.toMatch(/UTC\+8/);
+    expect(getPublicPngSize(article!.hero.src)).toEqual({ width: 1600, height: 900 });
+    expect(publicSitemapPaths()).toContain(`/blog/${slug}`);
+    expect(buildLlmsTxt()).toContain(`[Blog: ${article!.title}](https://sofinancelab.xyz/blog/${slug}): ${article!.description}`);
+    expect(publicSitemapEntries().find((entry) => entry.path === `/blog/${slug}`)).toMatchObject({
+      lastModified: "2026-12-15",
+      changeFrequency: "monthly",
+    });
+    expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
+      lastModified: "2026-12-15",
+    });
+    const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
+    const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
+    expect(block).toBeTruthy();
+    expect(block!.indexOf("<lastmod>2026-12-15</lastmod>")).toBeGreaterThan(block!.indexOf("</loc>"));
+    expect(block!.indexOf("<changefreq>monthly</changefreq>")).toBeGreaterThan(block!.indexOf("<lastmod>"));
+    expect(block).not.toContain("xhtml:link");
+    const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
+    expect(html).toContain("<table");
+    expect(html).toContain("$30.8B");
+    expect(html).toContain("$117.5K");
+    expect(html).toContain("Fees are not guaranteed.");
+    expect(html).toContain("not a prediction");
+    expect(html).toContain('href="/pools"');
+    expect(html).toContain('href="https://www.oracle.com/news/announcement/q2fy27-earnings-release-2026-12-14/"');
+    const index = renderToStaticMarkup(await BlogIndexPage({ params: Promise.resolve({ locale: "en" }) }));
+    expect(index).toContain(`href="/blog/${slug}"`);
+    expect(index).toContain(article!.title);
+    expect(index).toContain(article!.description);
+    const metadata = blogArticleMetadata(article!);
+    expect(metadata.alternates).toEqual({
+      canonical: `https://sofinancelab.xyz/blog/${slug}`,
+    });
+    expect(metadata.description).toBe(article!.description);
+    expect(metadata.openGraph).toMatchObject({
+      type: "article",
+      url: `https://sofinancelab.xyz/blog/${slug}`,
+      images: [
+        {
+          url: `https://sofinancelab.xyz/blog/${slug}/card.png`,
+          alt: article!.hero.alt,
+          width: 1600,
+          height: 900,
+        },
+      ],
+    });
+    expect(blogArticleJsonLd(article!)).toMatchObject({
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          headline: article!.title,
+          datePublished: "2026-12-15",
+          dateModified: "2026-12-15",
+          author: { "@type": "Organization", name: "SoFinance" },
+          publisher: { "@type": "Organization", name: "SoFinance" },
+          mainEntityOfPage: { "@id": `https://sofinancelab.xyz/blog/${slug}` },
+        },
+        { "@type": "BreadcrumbList" },
+      ],
+    });
+  });
+
   it("publishes the Fed, Broadcom and CPI article with a self canonical, sitemap lastmod, and the approved copy rules", async () => {
     const slug = "fed-broadcom-cpi-what-stock-token-holders-can-do";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
-    expect(articles[0]?.slug).toBe("base-95-more-tokenized-stocks");
-    expect(articles[0]?.datePublished).toBe("2026-12-14");
     const fedIndex = articles.findIndex((item) => item.slug === slug);
     expect(articles[fedIndex + 1]?.slug).toBe("boxabl-bxbl-tokenized-stock-solana");
     expect(article?.title).toBe(
@@ -425,7 +531,7 @@ describe("blog content", () => {
       changeFrequency: "monthly",
     });
     expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
-      lastModified: "2026-12-14",
+      lastModified: "2026-12-15",
     });
     const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
     const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
