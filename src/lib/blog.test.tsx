@@ -365,13 +365,109 @@ describe("blog content", () => {
     });
   });
 
+  it("publishes the xStocks Hong Kong 88 stocks article with a self canonical, sitemap lastmod, and the draft copy", async () => {
+    const slug = "xstocks-hong-kong-88-stocks-onchain-liquidity";
+    const article = getBlogArticle(slug);
+    expect(article).not.toBeNull();
+    expect(articles[0]?.slug).toBe(slug);
+    expect(articles[0]?.datePublished).toBe("2026-12-17");
+    expect(articles[1]?.slug).toBe("oracle-fq2-ai-capex-stock-tokens");
+    expect(article?.title).toBe(
+      "xStocks adds 88 Hong Kong-listed stocks onchain: listings are step one, liquidity is step two",
+    );
+    expect(article?.description).toBe(
+      "Payward's xStocks brought 88 Hong Kong-listed equities onchain. What changed, the numbers behind xStocks, and what same-stock pool depth on Solana looks like today.",
+    );
+    expect(article?.datePublished).toBe("2026-12-17");
+    expect(article?.dateModified).toBe("2026-12-17");
+    expect(article?.faq).toEqual([]);
+    expect(article?.hero.src).toBe(`/blog/${slug}/card.png`);
+    expect(article?.hero.alt).toMatch(/88 Hong Kong-listed stocks added as xStocks/);
+    expect(article?.hero.alt).toMatch(/\$1\.2M volume/);
+    for (const text of [
+      "On 16 Dec 2026, Payward announced that xStocks deployed an initial 88 tokens",
+      "## What's new",
+      "- 88 Hong Kong-listed equities as xStocks",
+      "$51B+ total transaction volume since the June 2025 launch",
+      "668,000+ unique holders",
+      "$1.1B+ assets under management",
+      "## Listings are step one. Liquidity is step two.",
+      "did $1.2M in 24h volume on about $799K of liquidity",
+      "Fees not guaranteed.",
+      "https://www.payward.com/press-release/xstocks-hong-kong-equities",
+      "https://www.theblock.co/news/web3/2026-12-17-kraken-payward-hong-kong-equities-xstocks-455896",
+      "https://www.ledgerinsights.com/krakens-xstocks-expands-to-hong-kong-korea-next/",
+      "Explore same-stock pools: https://sofinancelab.xyz/pools",
+    ]) {
+      expect(article?.body, text).toContain(text);
+    }
+    expect(article?.body).not.toContain("sofinance-gtm");
+    const copy = [article!.title, article!.description, article!.hero.alt, article!.body].join("\n");
+    const stripped = copy.replaceAll("Fees not guaranteed", "");
+    expect(stripped.toLowerCase()).not.toContain("guaranteed");
+    expect(englishCopyViolations(stripped)).toEqual([]);
+    expect(copy).not.toMatch(/\b(LJ|Taiwan|Taipei|Asia)\b/);
+    expect(copy).not.toMatch(/UTC\+8/);
+    expect(getPublicPngSize(article!.hero.src)).toEqual({ width: 1600, height: 900 });
+    expect(publicSitemapPaths()).toContain(`/blog/${slug}`);
+    expect(buildLlmsTxt()).toContain(`[Blog: ${article!.title}](https://sofinancelab.xyz/blog/${slug}): ${article!.description}`);
+    expect(publicSitemapEntries().find((entry) => entry.path === `/blog/${slug}`)).toMatchObject({
+      lastModified: "2026-12-17",
+      changeFrequency: "monthly",
+    });
+    expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
+      lastModified: "2026-12-17",
+    });
+    const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
+    const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
+    expect(block).toBeTruthy();
+    expect(block!.indexOf("<lastmod>2026-12-17</lastmod>")).toBeGreaterThan(block!.indexOf("</loc>"));
+    expect(block!.indexOf("<changefreq>monthly</changefreq>")).toBeGreaterThan(block!.indexOf("<lastmod>"));
+    expect(block).not.toContain("xhtml:link");
+    const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
+    expect(html).toContain("Fees not guaranteed.");
+    expect(html).toContain('href="https://www.payward.com/press-release/xstocks-hong-kong-equities"');
+    const index = renderToStaticMarkup(await BlogIndexPage({ params: Promise.resolve({ locale: "en" }) }));
+    expect(index).toContain(`href="/blog/${slug}"`);
+    expect(index).toContain(article!.title);
+    expect(index).toContain(article!.description);
+    const metadata = blogArticleMetadata(article!);
+    expect(metadata.alternates).toEqual({
+      canonical: `https://sofinancelab.xyz/blog/${slug}`,
+    });
+    expect(metadata.description).toBe(article!.description);
+    expect(metadata.openGraph).toMatchObject({
+      type: "article",
+      url: `https://sofinancelab.xyz/blog/${slug}`,
+      images: [
+        {
+          url: `https://sofinancelab.xyz/blog/${slug}/card.png`,
+          alt: article!.hero.alt,
+          width: 1600,
+          height: 900,
+        },
+      ],
+    });
+    expect(blogArticleJsonLd(article!)).toMatchObject({
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          headline: article!.title,
+          datePublished: "2026-12-17",
+          dateModified: "2026-12-17",
+          author: { "@type": "Organization", name: "SoFinance" },
+          publisher: { "@type": "Organization", name: "SoFinance" },
+          mainEntityOfPage: { "@id": `https://sofinancelab.xyz/blog/${slug}` },
+        },
+        { "@type": "BreadcrumbList" },
+      ],
+    });
+  });
+
   it("publishes the Oracle FQ2 AI-capex article with a self canonical, sitemap lastmod, and the approved copy", async () => {
     const slug = "oracle-fq2-ai-capex-stock-tokens";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
-    expect(articles[0]?.slug).toBe(slug);
-    expect(articles[0]?.datePublished).toBe("2026-12-15");
-    expect(articles[1]?.slug).toBe("base-95-more-tokenized-stocks");
     expect(article?.title).toBe(
       "Oracle's AI-Capex Read: What's Confirmed, What's Noise, What ORCLx and NVDAx Holders Can Do",
     );
@@ -418,9 +514,6 @@ describe("blog content", () => {
     expect(publicSitemapEntries().find((entry) => entry.path === `/blog/${slug}`)).toMatchObject({
       lastModified: "2026-12-15",
       changeFrequency: "monthly",
-    });
-    expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
-      lastModified: "2026-12-15",
     });
     const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
     const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
@@ -531,7 +624,7 @@ describe("blog content", () => {
       changeFrequency: "monthly",
     });
     expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
-      lastModified: "2026-12-15",
+      lastModified: "2026-12-17",
     });
     const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
     const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
