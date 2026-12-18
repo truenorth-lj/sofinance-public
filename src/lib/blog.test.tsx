@@ -365,13 +365,107 @@ describe("blog content", () => {
     });
   });
 
+  it("publishes the Micron FQ1 semiconductor rally NVDAx article with a self canonical, sitemap lastmod, and the draft copy", async () => {
+    const slug = "micron-fq1-semi-rally-nvdax-solana-pools";
+    const article = getBlogArticle(slug);
+    expect(article).not.toBeNull();
+    expect(articles[0]?.slug).toBe(slug);
+    expect(articles[0]?.datePublished).toBe("2026-12-18");
+    expect(articles[1]?.slug).toBe("xstocks-hong-kong-88-stocks-onchain-liquidity");
+    expect(article?.title).toBe(
+      "Semiconductor Surge Meets Onchain Liquidity: $NVDA +11.75%, Micron's $63.61B Q1, and $298K in Solana $NVDAx Pools",
+    );
+    expect(article?.description).toBe(
+      "As SOX jumped +8.65%, $NVDA closed +11.75% at $137.77, and Micron reported $63.61B Q1 FY27 revenue, Solana's three active $NVDA / $NVDAx same-stock pools processed $298.2K in 24h volume.",
+    );
+    expect(article?.datePublished).toBe("2026-12-18");
+    expect(article?.dateModified).toBe("2026-12-18");
+    expect(article?.faq).toEqual([]);
+    expect(article?.hero.src).toBe(`/blog/${slug}/card.png`);
+    expect(article?.hero.alt).toMatch(/\$NVDA \+11\.75% on semi surge/);
+    expect(article?.hero.alt).toMatch(/\$298\.2K volume/);
+    for (const text of [
+      "On 17 December 2026, semiconductor equities staged one of their sharpest single-session rallies",
+      "**Micron Technology ($MU)** added another catalyst with its fiscal Q1 2027 earnings release",
+      "- **Revenue:** $63.61 billion",
+      "## What happened onchain on Solana",
+      "| Meteora DLMM | 1 bps | $221.4K | $47.4K | $21.0 |",
+      "| Raydium CLMM | 5 bps | $67.2K | $51.4K | $33.6 |",
+      "| Orca Whirlpool | 4 bps | $9.7K | $6.5K | $3.6 |",
+      "## Previewing ranges before opening",
+      "[sofinancelab.xyz/pools/nvda-nvdax-meteora](https://sofinancelab.xyz/pools/nvda-nvdax-meteora)",
+      "Not a prediction. Fees not guaranteed.*",
+    ]) {
+      expect(article?.body, text).toContain(text);
+    }
+    expect(article?.body).not.toContain("sofinance-gtm");
+    expect(article?.body).not.toMatch(/^# /);
+    const copy = [article!.title, article!.description, article!.hero.alt, article!.body].join("\n");
+    const stripped = copy.replaceAll("Fees not guaranteed", "");
+    expect(stripped.toLowerCase()).not.toContain("guaranteed");
+    expect(englishCopyViolations(stripped)).toEqual([]);
+    expect(copy).not.toMatch(/\b(LJ|Taiwan|Taipei|Asia)\b/);
+    expect(copy).not.toMatch(/UTC\+8/);
+    expect(getPublicPngSize(article!.hero.src)).toEqual({ width: 1600, height: 900 });
+    expect(publicSitemapPaths()).toContain(`/blog/${slug}`);
+    expect(buildLlmsTxt()).toContain(`[Blog: ${article!.title}](https://sofinancelab.xyz/blog/${slug}): ${article!.description}`);
+    expect(publicSitemapEntries().find((entry) => entry.path === `/blog/${slug}`)).toMatchObject({
+      lastModified: "2026-12-18",
+      changeFrequency: "monthly",
+    });
+    expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
+      lastModified: "2026-12-18",
+    });
+    const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
+    const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
+    expect(block).toBeTruthy();
+    expect(block!.indexOf("<lastmod>2026-12-18</lastmod>")).toBeGreaterThan(block!.indexOf("</loc>"));
+    expect(block!.indexOf("<changefreq>monthly</changefreq>")).toBeGreaterThan(block!.indexOf("<lastmod>"));
+    expect(block).not.toContain("xhtml:link");
+    const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
+    expect(html).toContain("Fees not guaranteed.");
+    expect(html).toContain('href="/pools/nvda-nvdax-meteora"');
+    const index = renderToStaticMarkup(await BlogIndexPage({ params: Promise.resolve({ locale: "en" }) }));
+    expect(index).toContain(`href="/blog/${slug}"`);
+    expect(index).toContain(article!.title);
+    expect(index).toContain(article!.description);
+    const metadata = blogArticleMetadata(article!);
+    expect(metadata.alternates).toEqual({
+      canonical: `https://sofinancelab.xyz/blog/${slug}`,
+    });
+    expect(metadata.description).toBe(article!.description);
+    expect(metadata.openGraph).toMatchObject({
+      type: "article",
+      url: `https://sofinancelab.xyz/blog/${slug}`,
+      images: [
+        {
+          url: `https://sofinancelab.xyz/blog/${slug}/card.png`,
+          alt: article!.hero.alt,
+          width: 1600,
+          height: 900,
+        },
+      ],
+    });
+    expect(blogArticleJsonLd(article!)).toMatchObject({
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          headline: article!.title,
+          datePublished: "2026-12-18",
+          dateModified: "2026-12-18",
+          author: { "@type": "Organization", name: "SoFinance" },
+          publisher: { "@type": "Organization", name: "SoFinance" },
+          mainEntityOfPage: { "@id": `https://sofinancelab.xyz/blog/${slug}` },
+        },
+        { "@type": "BreadcrumbList" },
+      ],
+    });
+  });
+
   it("publishes the xStocks Hong Kong 88 stocks article with a self canonical, sitemap lastmod, and the draft copy", async () => {
     const slug = "xstocks-hong-kong-88-stocks-onchain-liquidity";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
-    expect(articles[0]?.slug).toBe(slug);
-    expect(articles[0]?.datePublished).toBe("2026-12-17");
-    expect(articles[1]?.slug).toBe("oracle-fq2-ai-capex-stock-tokens");
     expect(article?.title).toBe(
       "xStocks adds 88 Hong Kong-listed stocks onchain: listings are step one, liquidity is step two",
     );
@@ -414,9 +508,6 @@ describe("blog content", () => {
     expect(publicSitemapEntries().find((entry) => entry.path === `/blog/${slug}`)).toMatchObject({
       lastModified: "2026-12-17",
       changeFrequency: "monthly",
-    });
-    expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
-      lastModified: "2026-12-17",
     });
     const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
     const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
@@ -624,7 +715,7 @@ describe("blog content", () => {
       changeFrequency: "monthly",
     });
     expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
-      lastModified: "2026-12-17",
+      lastModified: "2026-12-18",
     });
     const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
     const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
