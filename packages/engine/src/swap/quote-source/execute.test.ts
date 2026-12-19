@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { RpcBehindError } from "../../rpc/context-slot";
 import { BitgetQuoteError } from "./bitget/errors";
 import { createBitgetSwapProvider } from "./bitget/provider";
 import { BitgetRouteError } from "./bitget/route";
@@ -167,11 +168,44 @@ describe("selectSwapExecution", () => {
 });
 
 describe("swapBuildFailure", () => {
-  it("keeps a provider's reason and maps anything else to network unless the caller classifies it", () => {
+  it("keeps a provider's reason and the caller's classification", () => {
     const providers = [bitget];
     expect(swapBuildFailure(new BitgetRouteError("min_out", "low"), providers)).toBe("min_out");
     expect(swapBuildFailure(new BitgetQuoteError("rate_limited", "skip"), providers)).toBe("rate_limited");
-    expect(swapBuildFailure(new Error("boom"), providers)).toBe("network");
     expect(swapBuildFailure(new Error("spot"), providers, () => "spot_swap_fee_mismatch")).toBe("spot_swap_fee_mismatch");
+  });
+
+  it("labels a lagging or failed simulation as simulation, not network", () => {
+    const providers = [bitget];
+    const behind = Object.assign(new Error("failed to simulate transaction: Minimum context slot has not been reached"), { code: -32016 });
+    expect(swapBuildFailure(behind, providers)).toBe("simulation");
+    expect(swapBuildFailure(new RpcBehindError(behind), providers)).toBe("simulation");
+    expect(swapBuildFailure(new Error("Spot swap simulation failed: {\"InstructionError\":[0]}"), providers)).toBe("simulation");
+    expect(swapBuildFailure(behind, providers)).not.toBe("network");
+  });
+
+  it("does not label other non-Bitget errors as network", () => {
+    const providers = [bitget];
+    expect(swapBuildFailure(new Error("Address lookup table does not exist: table"), providers)).toBe("lookup_table");
+    expect(swapBuildFailure(new TypeError("fetch failed"), providers)).toBe("network");
+    expect(swapBuildFailure(new Error("boom"), providers)).toBe("unknown");
+  });
+
+  it("logs a local interval rejection apart from Bitget HTTP 429", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const jupiter = fake("jupiter", true);
+    const alternate = fake("bitget", false);
+    const run = (error: BitgetQuoteError) => selectSwapExecution({
+      source: "bitget", providers: [jupiter, alternate], request,
+      build: async (provider) => { if (!provider.fallback) throw error; return "jupiter-tx"; },
+      quotedOut: () => 1n, context: "spot-swap-build",
+    });
+    await run(new BitgetQuoteError("rate_limited", "skip", { limiter: "local" }));
+    await run(new BitgetQuoteError("rate_limited", "limited", { status: 429, limiter: "upstream" }));
+    const lines = info.mock.calls.map((call) => JSON.parse(String(call[0])) as { detail?: string; httpStatus?: number; bitgetFailure?: string });
+    expect(lines[0]).toMatchObject({ bitgetFailure: "rate_limited", detail: "local" });
+    expect(lines[0]).not.toHaveProperty("httpStatus");
+    expect(lines[1]).toMatchObject({ bitgetFailure: "rate_limited", detail: "upstream", httpStatus: 429 });
+    info.mockRestore();
   });
 });

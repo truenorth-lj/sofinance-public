@@ -1,7 +1,7 @@
 import { ComputeBudgetProgram, Keypair, TransactionInstruction } from "@solana/web3.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BuildRoute } from "../jupiter";
-import { resetBitgetRateGate } from "./bitget/client";
+import { BITGET_MIN_INTERVAL_MS, resetBitgetRateGate } from "./bitget/client";
 import { BITGET_ROUTER_PROGRAM_ID, BitgetRouteError } from "./bitget/route";
 import { createBitgetSwapProvider } from "./bitget/provider";
 import { createJupiterSwapProvider } from "./jupiter";
@@ -115,6 +115,35 @@ describe("Bitget adapter", () => {
     await provider.build(buildRequest(quote));
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(String(fetcher.mock.calls[0]?.[0])).toContain("/swap");
+  });
+
+  it("reuses a fresh quote from another instance so quote then prepare does not rate-limit", async () => {
+    let clock = Date.now();
+    const fetcher = fetcherFor(url => url.endsWith("/quote") ? quotePayload : orderPayload(true));
+    const quoting = createBitgetSwapProvider({ apiKey: "k", apiSecret: "s" }, { timeoutMs: 1_000, fetcher, now: () => clock, sleep: () => Promise.reject(new Error("should reuse")) });
+    const preparing = createBitgetSwapProvider({ apiKey: "k", apiSecret: "s" }, { timeoutMs: 1_000, fetcher, now: () => clock, sleep: () => Promise.reject(new Error("should reuse")) });
+    await quoting.quote({ inputMint: USDC, outputMint: NVDAX, amount: 1_000_000n, feeBps: 10 });
+    clock += 200;
+    await preparing.build(buildRequest());
+    expect(fetcher.mock.calls.map(call => String(call[0]).endsWith("/quote") ? "quote" : "swap")).toEqual(["quote", "swap"]);
+  });
+
+  it("waits at most one interval when the cached quote is for a different amount", async () => {
+    let clock = Date.now();
+    const slept: number[] = [];
+    const fetcher = fetcherFor(url => url.endsWith("/quote") ? quotePayload : orderPayload(true));
+    const options = {
+      timeoutMs: 5_000, fetcher, now: () => clock,
+      sleep: async (ms: number) => { slept.push(ms); clock += ms; },
+    };
+    const quoting = createBitgetSwapProvider({ apiKey: "k", apiSecret: "s" }, options);
+    const preparing = createBitgetSwapProvider({ apiKey: "k", apiSecret: "s" }, options);
+    await quoting.quote({ inputMint: USDC, outputMint: NVDAX, amount: 2_000_000n, feeBps: 10 });
+    clock += 400;
+    await preparing.build(buildRequest());
+    expect(slept).toEqual([BITGET_MIN_INTERVAL_MS - 400]);
+    expect(slept[0]).toBeLessThanOrEqual(BITGET_MIN_INTERVAL_MS);
+    expect(fetcher.mock.calls.filter(call => String(call[0]).endsWith("/quote"))).toHaveLength(2);
   });
 
   it("refuses a route that does not write the fee wallet", async () => {

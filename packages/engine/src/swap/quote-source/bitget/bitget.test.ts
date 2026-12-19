@@ -41,14 +41,89 @@ describe("bitgetQuote", () => {
     expect(JSON.stringify(init.headers)).not.toContain("test-secret");
   });
 
-  it("skips (does not queue) a second request inside the 1 QPS window", async () => {
+  it("waits out the remainder of the interval instead of a false local rate limit", async () => {
     const fetcher = vi.fn().mockImplementation(async () => ok());
-    await bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now });
-    clock += BITGET_MIN_INTERVAL_MS - 1;
-    await expect(bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now })).rejects.toMatchObject({ reason: "rate_limited" });
-    clock += 1;
-    await bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now });
+    const slept: number[] = [];
+    const sleep = async (ms: number) => { slept.push(ms); clock += ms; };
+    await bitgetQuote(body, { credentials, timeoutMs: 5_000, fetcher, now });
+    clock += 400;
+    await bitgetQuote(body, { credentials, timeoutMs: 5_000, fetcher, now, sleep });
+    expect(slept).toEqual([BITGET_MIN_INTERVAL_MS - 400]);
+    expect(slept[0]).toBeLessThanOrEqual(BITGET_MIN_INTERVAL_MS);
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects when the wait would use the whole timeout, without calling Bitget", async () => {
+    const fetcher = vi.fn().mockImplementation(async () => ok());
+    const sleep = vi.fn();
+    await bitgetQuote(body, { credentials, timeoutMs: 5_000, fetcher, now });
+    clock += 100;
+    await expect(bitgetQuote(body, { credentials, timeoutMs: 500, fetcher, now, sleep })).rejects.toMatchObject({
+      reason: "rate_limited", detail: { limiter: "local" },
+    });
+    expect(sleep).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not queue a second waiter", async () => {
+    const fetcher = vi.fn().mockImplementation(async () => ok());
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const sleep = vi.fn(async (ms: number) => {
+      expect(ms).toBeLessThanOrEqual(BITGET_MIN_INTERVAL_MS);
+      return gate;
+    });
+    await bitgetQuote(body, { credentials, timeoutMs: 5_000, fetcher, now });
+    const first = bitgetQuote(body, { credentials, timeoutMs: 5_000, fetcher, now, sleep });
+    try {
+      const second = bitgetQuote(body, { credentials, timeoutMs: 5_000, fetcher, now, sleep });
+      await expect(second).rejects.toMatchObject({ reason: "rate_limited", detail: { limiter: "local" } });
+      expect(sleep).toHaveBeenCalledTimes(1);
+    } finally {
+      clock += BITGET_MIN_INTERVAL_MS;
+      release();
+    }
+    await first;
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases the lane when the wait is aborted", async () => {
+    const fetcher = vi.fn().mockImplementation(async () => ok());
+    const controller = new AbortController();
+    await bitgetQuote(body, { credentials, timeoutMs: 5_000, fetcher, now });
+    await expect(bitgetQuote(body, {
+      credentials, timeoutMs: 5_000, fetcher, now, signal: controller.signal,
+      sleep: async (_ms: number, signal?: AbortSignal) => {
+        controller.abort();
+        if (signal?.aborted) throw new BitgetQuoteError("aborted", "Bitget request aborted");
+      },
+    })).rejects.toMatchObject({ reason: "aborted" });
+    const slept: number[] = [];
+    await bitgetQuote(body, {
+      credentials, timeoutMs: 5_000, fetcher, now,
+      sleep: async (ms: number) => { slept.push(ms); clock += ms; },
+    });
+    expect(slept).toEqual([BITGET_MIN_INTERVAL_MS]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs a local interval rejection apart from Bitget HTTP 429", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(ok())
+      .mockResolvedValueOnce(json({}, 429));
+    await bitgetQuote(body, { credentials, timeoutMs: 5_000, fetcher, now });
+    await expect(bitgetQuote(body, { credentials, timeoutMs: 100, fetcher, now })).rejects.toMatchObject({
+      reason: "rate_limited", detail: { limiter: "local" },
+    });
+    clock += BITGET_MIN_INTERVAL_MS;
+    await expect(bitgetQuote(body, { credentials, timeoutMs: 5_000, fetcher, now })).rejects.toMatchObject({
+      reason: "rate_limited", detail: { limiter: "upstream", status: 429 },
+    });
+    const lines = info.mock.calls.map((call) => JSON.parse(String(call[0])) as { detail?: string; httpStatus?: number | null; reason?: string });
+    expect(lines[0]).toEqual({ bitgetRateLimit: true, reason: "rate_limited", detail: "local", httpStatus: null });
+    expect(lines[1]).toEqual({ bitgetRateLimit: true, reason: "rate_limited", detail: "upstream", httpStatus: 429 });
+    info.mockRestore();
   });
 
   it.each([
@@ -103,7 +178,7 @@ describe("createBitgetQuoteProvider", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("lets one quote and one order share a moment; a second quote inside the window is still skipped", async () => {
+  it("lets one quote and one order share a moment; a second quote is rejected when the wait does not fit the timeout", async () => {
     const fetcher = vi.fn().mockImplementation(() => Promise.resolve(ok()));
     const orderBody: BitgetSwapBody = {
       ...body, fromAddress: feeWallet, toAddress: feeWallet, market: "bgwaggregator", slippage: 0.5,
@@ -111,7 +186,9 @@ describe("createBitgetQuoteProvider", () => {
     };
     await bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now });
     await bitgetSwapOrderPayload(orderBody, { credentials, timeoutMs: 1_000, fetcher, now });
-    await expect(bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now })).rejects.toMatchObject({ reason: "rate_limited" });
+    await expect(bitgetQuote(body, { credentials, timeoutMs: 1_000, fetcher, now })).rejects.toMatchObject({
+      reason: "rate_limited", detail: { limiter: "local" },
+    });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(String(fetcher.mock.calls[1]![0])).toBe(`https://bopenapi.bgwapi.io${BITGET_SWAP_PATH}`);
   });

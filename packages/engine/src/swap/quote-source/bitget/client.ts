@@ -11,23 +11,103 @@ export const BITGET_QUOTE_PATH = "/bgw-pro/swapx/pro/quote";
  */
 export const BITGET_SWAP_PATH = "/bgw-pro/swapx/pro/swap";
 export const BITGET_SOLANA_CHAIN = "sol";
-/** Our test key is limited to 1 request per second; requests closer than this are skipped, never queued. */
+/**
+ * Our test key is limited to 1 request per second. A second call on the same lane waits out the
+ * remainder, and that wait is at most this long. A second waiter, or a wait that would not fit the
+ * caller's timeout, is rejected. Callers are never queued.
+ */
 export const BITGET_MIN_INTERVAL_MS = 1_100;
 
-/** Quote and order each have their own slot, so one Buy can quote and then create its order. A second call on the same lane inside the window is skipped. */
-const lastRequestAt: Record<"quote" | "order", number> = { quote: Number.NEGATIVE_INFINITY, order: Number.NEGATIVE_INFINITY };
+type BitgetLane = "quote" | "order";
+/** Quote and order each have their own slot, so one Buy can quote and then create its order. */
+const lastRequestAt: Record<BitgetLane, number> = { quote: Number.NEGATIVE_INFINITY, order: Number.NEGATIVE_INFINITY };
+/** At most one caller may be waiting on a lane. A second arrival is rejected. */
+const laneWaiter: Record<BitgetLane, boolean> = { quote: false, order: false };
 
-/** Test helper. */
+type RememberedQuote = { key: string; data: BitgetQuoteData; at: number };
+let rememberedQuote: RememberedQuote | null = null;
+
+/** Test helper. Clears the interval gate, any waiter, and the fresh-quote cache. */
 export function resetBitgetRateGate() {
   lastRequestAt.quote = Number.NEGATIVE_INFINITY;
   lastRequestAt.order = Number.NEGATIVE_INFINITY;
+  laneWaiter.quote = false;
+  laneWaiter.order = false;
+  rememberedQuote = null;
 }
 
-/** Claims one lane's request slot, or reports that it was used less than `BITGET_MIN_INTERVAL_MS` ago. */
-function claimSlot(lane: "quote" | "order", now: number): boolean {
-  if (now - lastRequestAt[lane] < BITGET_MIN_INTERVAL_MS) return false;
-  lastRequestAt[lane] = now;
-  return true;
+/** Remember a successful quote so a matching build can reuse it inside the interval gate. */
+export function rememberBitgetQuote(key: string, data: BitgetQuoteData, at: number): void {
+  rememberedQuote = { key, data, at };
+}
+
+/** A quote from the same pair, amount, and fee that is still inside the interval gate. */
+export function freshBitgetQuote(key: string, at: number): BitgetQuoteData | null {
+  const cached = rememberedQuote;
+  if (!cached || cached.key !== key) return null;
+  const age = at - cached.at;
+  if (age < 0 || age >= BITGET_MIN_INTERVAL_MS) return null;
+  return cached.data;
+}
+
+function logBitgetRateLimit(limiter: "local" | "upstream", httpStatus: number | null): void {
+  // eslint-disable-next-line no-console -- limiter vs upstream status only; no key, secret, or wallet
+  console.info(JSON.stringify({ bitgetRateLimit: true, reason: "rate_limited", detail: limiter, httpStatus }));
+}
+
+function localRateLimited(): BitgetQuoteError {
+  logBitgetRateLimit("local", null);
+  return new BitgetQuoteError("rate_limited", "Bitget request skipped: local 1 request per second limit", { limiter: "local" });
+}
+
+function sleepBitgetInterval(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(new BitgetQuoteError("aborted", "Bitget request aborted"));
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new BitgetQuoteError("aborted", "Bitget request aborted"));
+    };
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * Take the lane's slot. When the previous call was inside the interval, wait out the remainder
+ * (never longer than {@link BITGET_MIN_INTERVAL_MS}) if it fits `timeoutMs` and nobody else is
+ * already waiting. Otherwise reject. The reservation is released if the wait is aborted.
+ */
+async function acquireLane(lane: BitgetLane, options: BitgetRequestOptions): Promise<number> {
+  if (options.signal?.aborted) throw new BitgetQuoteError("aborted", "Bitget request aborted");
+  const now = options.now ?? Date.now;
+  const current = now();
+  const elapsed = current - lastRequestAt[lane];
+  if (elapsed >= BITGET_MIN_INTERVAL_MS) {
+    lastRequestAt[lane] = current;
+    return 0;
+  }
+  const waitMs = BITGET_MIN_INTERVAL_MS - elapsed;
+  if (waitMs > BITGET_MIN_INTERVAL_MS || laneWaiter[lane] || waitMs >= options.timeoutMs) throw localRateLimited();
+  laneWaiter[lane] = true;
+  const previous = lastRequestAt[lane];
+  const reservedAt = previous + BITGET_MIN_INTERVAL_MS;
+  lastRequestAt[lane] = reservedAt;
+  const sleep = options.sleep ?? sleepBitgetInterval;
+  try {
+    await sleep(waitMs, options.signal);
+    if (options.signal?.aborted) throw new BitgetQuoteError("aborted", "Bitget request aborted");
+    const sentAt = now();
+    if (sentAt > lastRequestAt[lane]) lastRequestAt[lane] = sentAt;
+    return waitMs;
+  } catch (error) {
+    if (lastRequestAt[lane] === reservedAt) lastRequestAt[lane] = previous;
+    throw error;
+  } finally {
+    laneWaiter[lane] = false;
+  }
 }
 
 type BitgetPairBody = {
@@ -62,7 +142,7 @@ export type BitgetSwapBody = BitgetPairBody & {
   solTxVersion: "v0";
 };
 
-type BitgetQuoteData = { toAmount: bigint; market: string | null; estimateRevert: boolean | null };
+export type BitgetQuoteData = { toAmount: bigint; market: string | null; estimateRevert: boolean | null };
 
 export type BitgetRequestOptions = {
   credentials: BitgetCredentials;
@@ -70,6 +150,8 @@ export type BitgetRequestOptions = {
   signal?: AbortSignal;
   fetcher?: typeof fetch;
   now?: () => number;
+  /** Test hook. Production waits with a timer that rejects when `signal` aborts. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 };
 
 const SMALLEST_UNIT = /^[1-9]\d*$/;
@@ -106,11 +188,10 @@ function readQuoteData(payload: unknown): BitgetQuoteData {
   };
 }
 
-/** One signed POST under that lane's 1 request/second gate. Never retries: a miss falls back to Jupiter upstream. */
-async function bitgetPost(path: string, body: object, options: BitgetRequestOptions, lane: "quote" | "order"): Promise<unknown> {
-  if (options.signal?.aborted) throw new BitgetQuoteError("aborted", "Bitget request aborted");
+/** One signed POST under that lane's 1 request/second gate. Never retries a Bitget error: a miss falls back to Jupiter upstream. */
+async function bitgetPost(path: string, body: object, options: BitgetRequestOptions, lane: BitgetLane): Promise<unknown> {
+  const waitedMs = await acquireLane(lane, options);
   const now = options.now ?? Date.now;
-  if (!claimSlot(lane, now())) throw new BitgetQuoteError("rate_limited", "Bitget request skipped: 1 request per second limit");
   const raw = JSON.stringify(body);
   const timestamp = String(now());
   const headers = {
@@ -118,7 +199,8 @@ async function bitgetPost(path: string, body: object, options: BitgetRequestOpti
     "x-api-key": options.credentials.apiKey, "x-api-timestamp": timestamp,
     "x-api-signature": bitgetSignature({ apiPath: path, body: raw, apiKey: options.credentials.apiKey, apiSecret: options.credentials.apiSecret, timestamp }),
   };
-  const timeout = AbortSignal.timeout(options.timeoutMs);
+  const fetchBudget = options.timeoutMs - waitedMs;
+  const timeout = AbortSignal.timeout(fetchBudget);
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   let response: Response;
   try {
@@ -128,7 +210,10 @@ async function bitgetPost(path: string, body: object, options: BitgetRequestOpti
     if (timeout.aborted) throw new BitgetQuoteError("timeout", `Bitget request timed out after ${options.timeoutMs} ms`);
     throw new BitgetQuoteError("network", "Bitget request failed");
   }
-  if (response.status === 429) throw new BitgetQuoteError("rate_limited", "Bitget rate limited", { status: 429 });
+  if (response.status === 429) {
+    logBitgetRateLimit("upstream", 429);
+    throw new BitgetQuoteError("rate_limited", "Bitget rate limited", { status: 429, limiter: "upstream" });
+  }
   if (!response.ok) throw new BitgetQuoteError("http", `Bitget HTTP ${response.status}`, { status: response.status });
   try { return await response.json(); } catch { throw new BitgetQuoteError("invalid_response", "Bitget response is not JSON"); }
 }
