@@ -365,13 +365,119 @@ describe("blog content", () => {
     });
   });
 
+  it("publishes the CoinGecko Long Tail Bonus Bounty Building SoFinance from zero article with a self canonical, sitemap lastmod, and the approved copy", async () => {
+    const slug = "building-sofinance-same-stock-lp-and-ai-agent-on-solana";
+    const article = getBlogArticle(slug);
+    expect(article).not.toBeNull();
+    expect(articles[0]?.slug).toBe("anthropic-2t-nasdaq-100-entry-antx-solana-pools");
+    expect(articles[1]?.slug).toBe(slug);
+    expect(articles[1]?.datePublished).toBe("2026-12-19");
+    expect(articles[2]?.slug).toBe("micron-fq1-semi-rally-nvdax-solana-pools");
+    expect(article?.title).toBe(
+      "Building SoFinance from zero: same-stock liquidity pools, on-chain data from GeckoTerminal, and an AI agent that never holds your keys",
+    );
+    expect(article?.description).toBe(
+      "How the SoFinance team went from a Raydium-only tool for same-stock tokenized stock pools to a multi-DEX, multi-chain app, and then to an MCP server that lets AI agents prepare LP transactions for the user's own wallet. What we chose, what broke, and what we would do again.",
+    );
+    expect(article?.datePublished).toBe("2026-12-19");
+    expect(article?.dateModified).toBe("2026-12-19");
+    expect(article?.faq).toEqual([]);
+    expect(article?.hero.src).toBe(`/blog/${slug}/card.png`);
+    expect(article?.hero.alt).toBe(
+      "Building SoFinance from zero: same-stock LP across Solana DEXes, GeckoTerminal on-chain data, and non-custodial AI agent MCP",
+    );
+    for (const text of [
+      "### Why we built it",
+      "Holders who want their tokens to work for them usually face two options",
+      "### Starting point: Raydium CLMM, Next.js, and one shared engine",
+      "### Growing past one DEX",
+      "### Not reinventing on-chain analytics: GeckoTerminal and the CoinGecko API",
+      "### Extending it to AI agents",
+      "[sofinance-coingecko-mcp](https://github.com/sofinancelab/sofinance-coingecko-mcp)",
+      "### Keeping keys in the user's wallet",
+      'Estimated fee APR is shown as "Est. fee APR X% (based on past data; Fees not guaranteed)"',
+      "### What we would tell other builders",
+      "7. **Keep signing with the user.**",
+      "### Try it",
+      "- Pools: https://sofinancelab.xyz/pools",
+    ]) {
+      expect(article?.body, text).toContain(text);
+    }
+    expect(article?.body).not.toContain("earn something");
+    expect(article?.body).not.toContain("**Title:**");
+    expect(article?.body).not.toContain("By the SoFinance team");
+    expect(article?.body).not.toContain("sofinance-gtm");
+    expect(article?.body).not.toMatch(/^# /);
+    const copy = [article!.title, article!.description, article!.hero.alt, article!.body].join("\n");
+    const stripped = copy.replaceAll("Fees not guaranteed", "");
+    expect(stripped.toLowerCase()).not.toContain("guaranteed");
+    expect(englishCopyViolations(stripped)).toEqual([]);
+    expect(copy).not.toMatch(/\b(LJ|Taiwan|Taipei|Asia)\b/);
+    expect(copy).not.toMatch(/UTC\+8/);
+    expect(getPublicPngSize(article!.hero.src)).toEqual({ width: 1600, height: 900 });
+    expect(publicSitemapPaths()).toContain(`/blog/${slug}`);
+    expect(buildLlmsTxt()).toContain(`[Blog: ${article!.title}](https://sofinancelab.xyz/blog/${slug}): ${article!.description}`);
+    expect(publicSitemapEntries().find((entry) => entry.path === `/blog/${slug}`)).toMatchObject({
+      lastModified: "2026-12-19",
+      changeFrequency: "monthly",
+    });
+    expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
+      lastModified: "2026-12-19",
+    });
+    const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
+    const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
+    expect(block).toBeTruthy();
+    expect(block!.indexOf("<lastmod>2026-12-19</lastmod>")).toBeGreaterThan(block!.indexOf("</loc>"));
+    expect(block!.indexOf("<changefreq>monthly</changefreq>")).toBeGreaterThan(block!.indexOf("<lastmod>"));
+    expect(block).not.toContain("xhtml:link");
+    const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
+    expect(html).toContain("Fees not guaranteed)");
+    expect(html).toContain('href="https://github.com/sofinancelab/sofinance-coingecko-mcp"');
+    const index = renderToStaticMarkup(await BlogIndexPage({ params: Promise.resolve({ locale: "en" }) }));
+    expect(index).toContain(`href="/blog/${slug}"`);
+    expect(index).toContain(article!.title);
+    expect(index).toContain(article!.description);
+    const metadata = blogArticleMetadata(article!);
+    expect(metadata.alternates).toEqual({
+      canonical: `https://sofinancelab.xyz/blog/${slug}`,
+    });
+    expect(metadata.description).toBe(article!.description);
+    expect(metadata.openGraph).toMatchObject({
+      type: "article",
+      url: `https://sofinancelab.xyz/blog/${slug}`,
+      images: [
+        {
+          url: `https://sofinancelab.xyz/blog/${slug}/card.png`,
+          alt: article!.hero.alt,
+          width: 1600,
+          height: 900,
+        },
+      ],
+    });
+    expect(blogArticleJsonLd(article!)).toMatchObject({
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          headline: article!.title,
+          datePublished: "2026-12-19",
+          dateModified: "2026-12-19",
+          author: { "@type": "Organization", name: "SoFinance" },
+          publisher: { "@type": "Organization", name: "SoFinance" },
+          mainEntityOfPage: { "@id": `https://sofinancelab.xyz/blog/${slug}` },
+        },
+        { "@type": "BreadcrumbList" },
+      ],
+    });
+  });
+
   it("publishes the Anthropic $2.12T Nasdaq-100 entry ANTx article with a self canonical, sitemap lastmod, and the draft copy", async () => {
     const slug = "anthropic-2t-nasdaq-100-entry-antx-solana-pools";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
     expect(articles[0]?.slug).toBe(slug);
     expect(articles[0]?.datePublished).toBe("2026-12-19");
-    expect(articles[1]?.slug).toBe("micron-fq1-semi-rally-nvdax-solana-pools");
+    expect(articles[1]?.slug).toBe("building-sofinance-same-stock-lp-and-ai-agent-on-solana");
+    expect(articles[2]?.slug).toBe("micron-fq1-semi-rally-nvdax-solana-pools");
     expect(article?.title).toBe(
       "Anthropic ($ANT) Crosses $2.12T Ahead of Nasdaq-100 Entry: What Same-Stock $ANT/$ANTx Pools Show on Solana",
     );

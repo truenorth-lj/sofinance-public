@@ -473,6 +473,7 @@ describe("zh blog index (B2)", () => {
     const englishOnly = listBlogArticles().filter((article) => !zhBlog.some((each) => each.slug === article.slug));
     expect(englishOnly.map((article) => article.slug)).toEqual([
       "anthropic-2t-nasdaq-100-entry-antx-solana-pools",
+      "building-sofinance-same-stock-lp-and-ai-agent-on-solana",
       "micron-fq1-semi-rally-nvdax-solana-pools",
       "xstocks-hong-kong-88-stocks-onchain-liquidity",
       "oracle-fq2-ai-capex-stock-tokens",
