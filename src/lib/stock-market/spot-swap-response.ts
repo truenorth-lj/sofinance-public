@@ -6,6 +6,7 @@ import "server-only";
  * safety failures get one generic sentence.
  */
 import { JupiterNoRouteError } from "@sofinance/engine/swap/jupiter";
+import { RPC_BEHIND_CODE, RPC_BEHIND_MESSAGE, RpcBehindError } from "@sofinance/engine/rpc/context-slot";
 import { SpotSwapError, type SpotSwapErrorCode } from "@sofinance/engine/spot-swap";
 import { selectedApiError } from "@/lib/api-response";
 import { FEE_ESTIMATE_USER_MESSAGE, isTransientFeeEstimateError } from "@/lib/rpc-fee-estimate";
@@ -48,6 +49,11 @@ export function spotSwapErrorResponse(error: unknown, fallback: string, route: s
     return Response.json({ error: new SpotSwapNoRouteError().message, code: "spot_swap_no_route" }, { status: 400, headers });
   }
   if (isTransientFeeEstimateError(error)) return Response.json({ error: FEE_ESTIMATE_USER_MESSAGE }, { status: 503, headers });
+  if (error instanceof RpcBehindError || (error instanceof Error && error.name === "RpcBehindError")) {
+    logSafeError(RPC_BEHIND_MESSAGE, error);
+    captureApiRouteError(error, { fallback: RPC_BEHIND_MESSAGE, status: 503, route });
+    return Response.json({ error: RPC_BEHIND_MESSAGE, code: RPC_BEHIND_CODE }, { status: 503, headers });
+  }
   logSafeError(fallback, error);
   captureApiRouteError(error, { fallback, status: 500, route });
   return Response.json({ error: fallback }, { status: 500, headers });

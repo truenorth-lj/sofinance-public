@@ -380,7 +380,7 @@ describe("buildAndSimulateSpotSwap Bitget execution", () => {
     seedTable = false;
     const { transaction } = await build();
     expect(uses(transaction, JUP)).toBe(true);
-    expect(logs()[0]).toContain("\"bitgetFailure\":\"network\"");
+    expect(logs()[0]).toContain("\"bitgetFailure\":\"lookup_table\"");
   });
 
   it("does not call Bitget when the fee wallet is missing", async () => {

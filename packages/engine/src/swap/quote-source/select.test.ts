@@ -55,6 +55,21 @@ describe("selectSwapQuote", () => {
     }
   });
 
+  it("logs a local limiter apart from Bitget HTTP 429", async () => {
+    const local = await selectSwapQuote(request, { source: "best",
+      jupiter: provider("jupiter", async () => quote("jupiter", 100n)),
+      bitget: provider("bitget", async () => { throw new BitgetQuoteError("rate_limited", "skip", { limiter: "local" }); }) });
+    const localLine = JSON.parse(formatSwapQuoteSelection(local, "spot-swap-quote")) as { detail?: string; httpStatus?: number };
+    expect(localLine).toMatchObject({ bitgetFailure: "rate_limited", detail: "local" });
+    expect(localLine).not.toHaveProperty("httpStatus");
+    const upstream = await selectSwapQuote(request, { source: "best",
+      jupiter: provider("jupiter", async () => quote("jupiter", 100n)),
+      bitget: provider("bitget", async () => { throw new BitgetQuoteError("rate_limited", "limited", { status: 429, limiter: "upstream" }); }) });
+    expect(JSON.parse(formatSwapQuoteSelection(upstream, "spot-swap-quote"))).toMatchObject({
+      bitgetFailure: "rate_limited", detail: "upstream", httpStatus: 429,
+    });
+  });
+
   it("an unexpected Bitget exception also falls back", async () => {
     const selection = await selectSwapQuote(request, { source: "best",
       jupiter: provider("jupiter", async () => quote("jupiter", 100n)), bitget: provider("bitget", async () => { throw new Error("boom"); }) });

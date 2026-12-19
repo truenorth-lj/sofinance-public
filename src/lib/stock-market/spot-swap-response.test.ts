@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ unstable_cache: <T,>(fn: T) => fn }));
 
+import { RPC_BEHIND_CODE, RPC_BEHIND_MESSAGE, RpcBehindError } from "@sofinance/engine/rpc/context-slot";
 import { SpotSwapError } from "@sofinance/engine/spot-swap";
 import { JupiterHttpError } from "@sofinance/engine/jupiter/errors";
 import { JupiterRelayMissingError } from "@sofinance/engine/jupiter/client";
@@ -49,6 +50,15 @@ describe("spotSwapErrorResponse", () => {
     expect(spotSwapErrorResponse(new JupiterHttpError(503, "/swap/v1/quote"), "Quote failed.", "/api/spot-swap-quote").status).toBe(503);
     const pending = new JupiterRelayMissingError({} as ConstructorParameters<typeof JupiterRelayMissingError>[0]);
     expect(() => spotSwapErrorResponse(pending, "x", "/api/spot-swap-quote")).toThrow(pending);
+  });
+
+  it("maps a node that stayed behind to 503 with the plain retry message", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const raw = Object.assign(new Error("Minimum context slot has not been reached"), { code: -32016 });
+    const { status, body } = await read(spotSwapErrorResponse(new RpcBehindError(raw), "Couldn't prepare the purchase. Nothing was sent; please try again.", "/api/spot-swap-prepare"));
+    expect(status).toBe(503);
+    expect(body).toEqual({ error: RPC_BEHIND_MESSAGE, code: RPC_BEHIND_CODE });
+    expect(body.error).not.toMatch(/context slot|-32016/i);
   });
 
   it("anything unexpected gets the route's plain fallback", async () => {

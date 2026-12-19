@@ -28,6 +28,7 @@ import { stampPreparedBlockhash } from "./fresh-blockhash";
 import { JUPITER_MAX_ACCOUNTS, withJupiterRouteRetries, type JupiterRouteConstraints } from "./jupiter-route-retry";
 import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader } from "./open-transaction";
 import { defaultRpcConnection, rpcConnection } from "./rpc";
+import { withContextSlotRetry } from "./rpc/context-slot";
 import { estimateFeeForMessage, OPEN_FEE_ESTIMATE_MESSAGE } from "./rpc/fee-estimate";
 import { associatedTokenAccountRents } from "./token-account-rent";
 import { mintBlockReasons, poolMintIssues } from "./token-safety";
@@ -447,15 +448,17 @@ async function simulateWithBalances(ctx: Context, transaction: VersionedTransact
   const addresses = [ctx.wallet, ctx.usdcAta, ctx.outputAta, ctx.feeAta].map((key) => key.toBase58());
   const extra = intermediates.map((item) => item.address);
   for (let attempt = 0; attempt < STATE_READ_ATTEMPTS; attempt++) {
-    const pre = await readBalances(ctx);
-    const simulation = await ctx.connection.simulateTransaction(transaction, {
+    // A load-balanced node can lag the slot we just read (JSON-RPC -32016). The other flows retry that;
+    // without the same wrapper this Buy check became a generic 500.
+    const pre = await withContextSlotRetry(() => readBalances(ctx));
+    const simulation = await withContextSlotRetry(() => ctx.connection.simulateTransaction(transaction, {
       sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed", minContextSlot: pre.slot,
       accounts: { encoding: "base64", addresses: [...addresses, ...extra] },
-    });
+    }));
     if (simulation.value.err) {
       throw new SpotSwapError("spot_swap_simulation_failed", `Spot swap simulation failed: ${JSON.stringify(simulation.value.err)}`);
     }
-    const after = await readBalances(ctx, simulation.context.slot);
+    const after = await withContextSlotRetry(() => readBalances(ctx, simulation.context.slot));
     if (!sameBalances(pre, after)) continue;
     const accounts = simulation.value.accounts ?? [];
     if (accounts.length !== addresses.length + extra.length) throw new SpotSwapError("spot_swap_simulation_failed", "Simulation did not return account state");

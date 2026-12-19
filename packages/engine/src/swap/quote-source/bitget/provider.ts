@@ -2,11 +2,22 @@ import { readSwapFeeConfig } from "../../fee";
 import { SLIPPAGE_BPS } from "../../../ids";
 import type { BitgetCredentials } from "../config";
 import type { SwapBuild, SwapBuildRequest, SwapProvider, SwapQuote, SwapQuoteRequest } from "../types";
-import { bitgetQuote, BITGET_SOLANA_CHAIN, type BitgetRequestOptions } from "./client";
+import { bitgetQuote, freshBitgetQuote, rememberBitgetQuote, BITGET_SOLANA_CHAIN, type BitgetQuoteData, type BitgetRequestOptions } from "./client";
 import { BitgetQuoteError } from "./errors";
 import { bitgetExecutionBlockers, bitgetRouteBlockers } from "./execution";
 import { bitgetPartnerFeeFields, fetchBitgetOrder } from "./order";
 import { assertBitgetOrderFresh, bitgetOrderRoute, capBitgetComputeUnitPrice, BitgetRouteError } from "./route";
+
+function bitgetQuoteCacheKey(request: { inputMint: string; outputMint: string; amount: bigint; feeBps: number }, feeWallet: string): string {
+  return `${request.inputMint}|${request.outputMint}|${request.amount.toString()}|${request.feeBps}|${feeWallet}`;
+}
+
+function quoteFromBitgetData(amount: bigint, data: BitgetQuoteData): SwapQuote {
+  return {
+    provider: "bitget", inAmount: amount, outAmount: data.toAmount,
+    executable: bitgetExecutionBlockers().length === 0, priceImpactPct: null, market: data.market,
+  };
+}
 
 /** The order minimum is the caller's confirmed minimum when that is stricter than the quote minus slippage. */
 function bitgetOrderMinOut(quoted: SwapQuote, requested?: bigint): bigint {
@@ -40,10 +51,21 @@ export function createBitgetSwapProvider(
       ...bitgetPartnerFeeFields({ bps: fee.bps, wallet: fee.wallet.toBase58() }),
     }, { ...options, credentials, signal: request.signal });
     if (data.estimateRevert === true) throw new BitgetQuoteError("invalid_response", "Bitget estimates this swap would revert");
-    return {
-      provider: "bitget", inAmount: request.amount, outAmount: data.toAmount,
-      executable: bitgetExecutionBlockers().length === 0, priceImpactPct: null, market: data.market,
-    };
+    const quoted = quoteFromBitgetData(request.amount, data);
+    if (quoted.executable && quoted.market && fee.wallet) {
+      rememberBitgetQuote(bitgetQuoteCacheKey(request, fee.wallet.toBase58()), data, (options.now ?? Date.now)());
+    }
+    return quoted;
+  }
+
+  /** A quote this process just fetched for the same pair, amount, and fee. Build reuses it instead of quoting again. */
+  function reusableQuote(request: SwapQuoteRequest): SwapQuote | null {
+    const fee = readSwapFeeConfig();
+    if (!fee.wallet) return null;
+    const data = freshBitgetQuote(bitgetQuoteCacheKey(request, fee.wallet.toBase58()), (options.now ?? Date.now)());
+    if (!data?.market) return null;
+    const quoted = quoteFromBitgetData(request.amount, data);
+    return quoted.executable && quoted.market ? quoted : null;
   }
 
   return {
@@ -71,7 +93,9 @@ export function createBitgetSwapProvider(
         throw new BitgetQuoteError("invalid_response", "Bitget build requires the wallet accounts and minimum output");
       }
       if (!credentials) throw new BitgetQuoteError("not_configured", "BGW_API_KEY / BGW_API_SECRET not set");
-      const quoted = request.quote ?? await quote({
+      const quoted = request.quote ?? reusableQuote({
+        inputMint: request.inputMint, outputMint: request.outputMint, amount: request.amount, feeBps: request.feeBps, signal: request.signal,
+      }) ?? await quote({
         inputMint: request.inputMint, outputMint: request.outputMint, amount: request.amount, feeBps: request.feeBps, signal: request.signal,
       });
       const market = quoted.market;

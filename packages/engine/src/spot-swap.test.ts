@@ -3,6 +3,7 @@ import { ExtensionType, getAssociatedTokenAddressSync, getExtensionTypes, getTyp
 import { AddressLookupTableProgram, Keypair, PublicKey, SystemProgram, type AccountInfo, type Connection } from "@solana/web3.js";
 vi.mock("./swap/leg", () => ({ feeSwapLeg: vi.fn() }));
 vi.mock("./rpc/fee-estimate", () => ({ estimateFeeForMessage: vi.fn(async () => 5_000), OPEN_FEE_ESTIMATE_MESSAGE: "x" }));
+import { RpcBehindError } from "./rpc/context-slot";
 import { feeSwapLeg } from "./swap/leg";
 import { JupiterNoRouteError } from "./swap/jupiter";
 import { swapFeeRecipientAta } from "./swap/fee";
@@ -357,6 +358,78 @@ describe("buildAndSimulateSpotSwap", () => {
     feeMovesDuringSimulation = 5;
     expect(await code(build())).toBe("spot_swap_state_changed");
     expect(connection.simulateTransaction).toHaveBeenCalledTimes(3);
+  });
+
+  const behind = (where: string) => Object.assign(new Error(`${where}: Minimum context slot has not been reached`), { code: -32016 });
+
+  it("retries a lagging simulateTransaction and still prepares", async () => {
+    vi.useFakeTimers();
+    const simulate = vi.mocked(connection.simulateTransaction);
+    const original = simulate.getMockImplementation()!;
+    let left = 1;
+    simulate.mockImplementation(async (...args) => {
+      if (left > 0) {
+        left -= 1;
+        throw behind("failed to simulate transaction");
+      }
+      return original(...args);
+    });
+    try {
+      const pending = build();
+      await vi.runAllTimersAsync();
+      await expect(pending).resolves.toMatchObject({ summary: expect.objectContaining({ operation: "spot-swap", feeAmount: "2000" }) });
+      expect(simulate).toHaveBeenCalledTimes(2);
+    } finally {
+      simulate.mockImplementation(original);
+      vi.useRealTimers();
+    }
+  });
+
+  it("retries a balance read that has not reached the simulation slot and still prepares", async () => {
+    vi.useFakeTimers();
+    const read = vi.mocked(connection.getMultipleAccountsInfoAndContext);
+    const original = read.getMockImplementation()!;
+    let left = 1;
+    read.mockImplementation(async (keys, config) => {
+      const minContextSlot = config && typeof config === "object" && "minContextSlot" in config ? config.minContextSlot : undefined;
+      if (minContextSlot && left > 0) {
+        left -= 1;
+        throw behind("failed to get info for accounts");
+      }
+      return original(keys, config);
+    });
+    try {
+      const pending = build();
+      await vi.runAllTimersAsync();
+      await expect(pending).resolves.toMatchObject({ summary: expect.objectContaining({ operation: "spot-swap" }) });
+      const slotted = read.mock.calls.filter((call) => {
+        const config = call[1];
+        return typeof config === "object" && config !== null && "minContextSlot" in config && Boolean(config.minContextSlot);
+      });
+      expect(slotted.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      read.mockImplementation(original);
+      vi.useRealTimers();
+    }
+  });
+
+  it("throws RpcBehindError when the node stays behind the context slot", async () => {
+    vi.useFakeTimers();
+    const simulate = vi.mocked(connection.simulateTransaction);
+    const original = simulate.getMockImplementation()!;
+    simulate.mockImplementation(async () => { throw behind("failed to simulate transaction"); });
+    try {
+      const pending = build();
+      const captured = pending.then(() => null, (error: unknown) => error);
+      await vi.runAllTimersAsync();
+      const error = await captured;
+      expect(error).toBeInstanceOf(RpcBehindError);
+      expect(error).toMatchObject({ code: "rpc_behind" });
+      expect(simulate).toHaveBeenCalledTimes(3);
+    } finally {
+      simulate.mockImplementation(original);
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -1,6 +1,23 @@
+import { RpcBehindError } from "../../rpc/context-slot";
+import { isMinContextSlotError } from "../../rpc/errors";
+import { bitgetRateLimitFields } from "./bitget/errors";
 import type { SwapProvider, SwapQuote, SwapQuoteRequest, SwapQuoteSource } from "./types";
 
-/** The first provider that recognizes the error supplies the log reason. Anything else is `network` unless the caller classifies it. */
+/**
+ * Reason for a build error no provider claimed and the caller did not classify.
+ * A lagging simulation (-32016) is `simulation`. Only a real transport failure is `network`.
+ */
+export function externalBuildFailure(error: unknown): string {
+  if (error instanceof RpcBehindError || isMinContextSlotError(error)) return "simulation";
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (/simulat/i.test(message) || /minimum context slot has not been reached|-32016\b/i.test(message)) return "simulation";
+  if (/address lookup table/i.test(message)) return "lookup_table";
+  if (/fetch failed|\bnetwork\b|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket hang up/i.test(message)) return "network";
+  if (error instanceof Error && error.name && error.name !== "Error") return error.name;
+  return "unknown";
+}
+
+/** The first provider that recognizes the error supplies the log reason. The caller may classify the rest. */
 export function swapBuildFailure(
   error: unknown,
   providers: readonly Pick<SwapProvider, "failureReason">[],
@@ -10,7 +27,7 @@ export function swapBuildFailure(
     const reason = provider.failureReason(error);
     if (reason) return reason;
   }
-  return classify?.(error) ?? "network";
+  return classify?.(error) ?? externalBuildFailure(error);
 }
 
 function settle<T>(promise: Promise<T>): Promise<{ ok: true; value: T } | { ok: false; reason: unknown }> {
@@ -43,15 +60,18 @@ export async function selectSwapExecution<T>(input: {
   if (!fallback) throw new Error("No fallback swap provider");
   const alternates = input.providers.filter(provider => !provider.fallback);
   const describe = (error: unknown) => swapBuildFailure(error, input.providers, input.classify);
-  const report = (executed: SwapProvider, failure?: string, about?: SwapProvider) => {
+  const report = (executed: SwapProvider, failure?: string, about?: SwapProvider, error?: unknown) => {
     const fields = failure ? (about ?? executed).failureLog(failure) : executed.executedLog();
+    const limit = bitgetRateLimitFields(error);
     if (input.log) {
       input.log(executed.id, failure);
       return;
     }
-    // eslint-disable-next-line no-console -- provider id and failure only; no key, secret, or wallet
+    // eslint-disable-next-line no-console -- provider id, failure, and limiter vs HTTP status only; no key, secret, or wallet
     console.info(JSON.stringify({
       swapQuoteSource: true, context: input.context, source: input.source, executed: executed.id, ...fields,
+      ...(limit.detail ? { detail: limit.detail } : {}),
+      ...(limit.httpStatus !== undefined ? { httpStatus: limit.httpStatus } : {}),
     }));
   };
 
@@ -72,7 +92,7 @@ export async function selectSwapExecution<T>(input: {
       report(chosen);
       return built;
     } catch (error) {
-      report(fallback, describe(error), chosen);
+      report(fallback, describe(error), chosen, error);
       return input.build(fallback);
     }
   }
@@ -86,9 +106,9 @@ export async function selectSwapExecution<T>(input: {
   const fallbackSettled = settle(input.build(fallback));
   const quotes = await Promise.all(ready.map(async provider => {
     try {
-      return { provider, quote: await provider.quote(input.request), failure: null as string | null };
+      return { provider, quote: await provider.quote(input.request), failure: null as string | null, error: undefined as unknown };
     } catch (error) {
-      return { provider, quote: null, failure: describe(error) };
+      return { provider, quote: null, failure: describe(error), error };
     }
   }));
   const settled = await fallbackSettled;
@@ -106,13 +126,14 @@ export async function selectSwapExecution<T>(input: {
       return built;
     } catch (error) {
       if (!settled.ok) throw settled.reason;
-      report(fallback, describe(error), winner.provider);
+      report(fallback, describe(error), winner.provider, error);
       return settled.value;
     }
   }
   if (!settled.ok) throw settled.reason;
   const failed = quotes.find(item => item.failure);
   const everyQuoteFailed = quotes.every(item => !item.quote);
-  report(fallback, everyQuoteFailed ? failed?.failure ?? undefined : undefined, failed?.provider);
+  const failure = everyQuoteFailed ? failed?.failure ?? undefined : undefined;
+  report(fallback, failure, failed?.provider, failure ? failed?.error : undefined);
   return settled.value;
 }
