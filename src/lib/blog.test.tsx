@@ -365,14 +365,118 @@ describe("blog content", () => {
     });
   });
 
+  it("publishes the 21 Dec Solana 2.35M tokenized-stock holders and Raydium $10B article with a self canonical, sitemap lastmod, and the draft copy", async () => {
+    const slug = "solana-tokenized-stocks-235m-holders-raydium-10b";
+    const article = getBlogArticle(slug);
+    expect(article).not.toBeNull();
+    expect(articles[0]?.slug).toBe(slug);
+    expect(articles[0]?.datePublished).toBe("2026-12-21");
+    expect(articles[1]?.slug).toBe("anthropic-2t-nasdaq-100-entry-antx-solana-pools");
+    expect(articles[2]?.slug).toBe("building-sofinance-same-stock-lp-and-ai-agent-on-solana");
+    expect(articles[3]?.slug).toBe("micron-fq1-semi-rally-nvdax-solana-pools");
+    expect(article?.title).toBe(
+      "Solana Hits 2.35M Tokenized-Stock Holders and Raydium Tops $10B: What It Means for Same-Stock LPs",
+    );
+    expect(article?.description).toBe(
+      "Solana reached 2.35M tokenized-stock holder addresses (23x YTD) as Raydium crossed $10B in cumulative tokenized equity volume. Live same-stock pool turnover on Meteora and Raydium.",
+    );
+    expect(article?.datePublished).toBe("2026-12-21");
+    expect(article?.dateModified).toBe("2026-12-21");
+    expect(article?.faq).toEqual([]);
+    expect(article?.hero.src).toBe(`/blog/${slug}/card.png`);
+    expect(article?.hero.alt).toMatch(/2\.35M Holders\. \$10B Volume/);
+    expect(article?.hero.alt).toMatch(/\$ANTx \/ \$ANT Raydium CLMM 1 bp/);
+    for (const text of [
+      "Solana's tokenized equity market crossed two major milestones",
+      "> **Looking at live same-stock pools?**",
+      "## Why Off-Hours Flow Is Driving On-Chain Turnover",
+      "roughly **60% of its $10B tokenized-stock volume occurred outside regular U.S. equity trading hours**",
+      "## Live Solana Same-Stock Pool Snapshot (21 Dec 12:04 UTC)",
+      "| `$NVDA / $NVDAx` | Meteora DLMM | 1 bp | $51,845 | $115,615 | **2.23x** |",
+      "| `$SPCX / $SPCXx` | Raydium CLMM | 1 bp | $305,949 | $113,478 | **0.37x** |",
+      "| `$MSTR / $MSTRx` | Raydium CLMM | 5 bp | $88,255 | $92,080 | **1.04x** |",
+      "| `$ANTx / $ANT` | Raydium CLMM | 1 bp | $28,158 | $47,810 | **1.70x** |",
+      "## How Holders Use SoFinance",
+      "[sofinancelab.xyz/pools](/pools)",
+      "Trading fees vary with market activity. Fees not guaranteed.",
+    ]) {
+      expect(article?.body, text).toContain(text);
+    }
+    expect(article?.body).not.toContain("sofinance-gtm");
+    expect(article?.body).not.toContain("ctaPoolSlug");
+    expect(article?.body).not.toMatch(/^# /);
+    const copy = [article!.title, article!.description, article!.hero.alt, article!.body].join("\n");
+    const stripped = copy.replaceAll("Fees not guaranteed", "");
+    expect(stripped.toLowerCase()).not.toContain("guaranteed");
+    expect(englishCopyViolations(stripped)).toEqual([]);
+    expect(copy).not.toMatch(/\b(LJ|Taiwan|Taipei|Asia)\b/);
+    expect(copy).not.toMatch(/UTC\+8/);
+    expect(getPublicPngSize(article!.hero.src)).toEqual({ width: 1600, height: 900 });
+    expect(publicSitemapPaths()).toContain(`/blog/${slug}`);
+    expect(buildLlmsTxt()).toContain(`[Blog: ${article!.title}](https://sofinancelab.xyz/blog/${slug}): ${article!.description}`);
+    expect(publicSitemapEntries().find((entry) => entry.path === `/blog/${slug}`)).toMatchObject({
+      lastModified: "2026-12-21",
+      changeFrequency: "monthly",
+    });
+    expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
+      lastModified: "2026-12-21",
+    });
+    const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
+    const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
+    expect(block).toBeTruthy();
+    expect(block!.indexOf("<lastmod>2026-12-21</lastmod>")).toBeGreaterThan(block!.indexOf("</loc>"));
+    expect(block!.indexOf("<changefreq>monthly</changefreq>")).toBeGreaterThan(block!.indexOf("<lastmod>"));
+    expect(block).not.toContain("xhtml:link");
+    const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
+    expect(html).toContain("Fees not guaranteed.");
+    expect(html).toContain('href="/pools"');
+    expect(html).not.toContain("<h1");
+    const index = renderToStaticMarkup(await BlogIndexPage({ params: Promise.resolve({ locale: "en" }) }));
+    expect(index).toContain(`href="/blog/${slug}"`);
+    expect(index).toContain(article!.title);
+    expect(index).toContain(article!.description);
+    const metadata = blogArticleMetadata(article!);
+    expect(metadata.alternates).toEqual({
+      canonical: `https://sofinancelab.xyz/blog/${slug}`,
+    });
+    expect(metadata.description).toBe(article!.description);
+    expect(metadata.openGraph).toMatchObject({
+      type: "article",
+      url: `https://sofinancelab.xyz/blog/${slug}`,
+      images: [
+        {
+          url: `https://sofinancelab.xyz/blog/${slug}/card.png`,
+          alt: article!.hero.alt,
+          width: 1600,
+          height: 900,
+        },
+      ],
+    });
+    expect(blogArticleJsonLd(article!)).toMatchObject({
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          headline: article!.title,
+          datePublished: "2026-12-21",
+          dateModified: "2026-12-21",
+          author: { "@type": "Organization", name: "SoFinance" },
+          publisher: { "@type": "Organization", name: "SoFinance" },
+          mainEntityOfPage: { "@id": `https://sofinancelab.xyz/blog/${slug}` },
+        },
+        { "@type": "BreadcrumbList" },
+      ],
+    });
+  });
+
   it("publishes the CoinGecko Long Tail Bonus Bounty Building SoFinance from zero article with a self canonical, sitemap lastmod, and the approved copy", async () => {
     const slug = "building-sofinance-same-stock-lp-and-ai-agent-on-solana";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
-    expect(articles[0]?.slug).toBe("anthropic-2t-nasdaq-100-entry-antx-solana-pools");
-    expect(articles[1]?.slug).toBe(slug);
-    expect(articles[1]?.datePublished).toBe("2026-12-19");
-    expect(articles[2]?.slug).toBe("micron-fq1-semi-rally-nvdax-solana-pools");
+    expect(articles[0]?.slug).toBe("solana-tokenized-stocks-235m-holders-raydium-10b");
+    expect(articles[1]?.slug).toBe("anthropic-2t-nasdaq-100-entry-antx-solana-pools");
+    expect(articles[2]?.slug).toBe(slug);
+    expect(articles[2]?.datePublished).toBe("2026-12-19");
+    expect(articles[3]?.slug).toBe("micron-fq1-semi-rally-nvdax-solana-pools");
     expect(article?.title).toBe(
       "Building SoFinance from zero: same-stock liquidity pools, on-chain data from GeckoTerminal, and an AI agent that never holds your keys",
     );
@@ -422,7 +526,7 @@ describe("blog content", () => {
       changeFrequency: "monthly",
     });
     expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
-      lastModified: "2026-12-19",
+      lastModified: "2026-12-21",
     });
     const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
     const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
@@ -474,10 +578,10 @@ describe("blog content", () => {
     const slug = "anthropic-2t-nasdaq-100-entry-antx-solana-pools";
     const article = getBlogArticle(slug);
     expect(article).not.toBeNull();
-    expect(articles[0]?.slug).toBe(slug);
-    expect(articles[0]?.datePublished).toBe("2026-12-19");
-    expect(articles[1]?.slug).toBe("building-sofinance-same-stock-lp-and-ai-agent-on-solana");
-    expect(articles[2]?.slug).toBe("micron-fq1-semi-rally-nvdax-solana-pools");
+    expect(articles[1]?.slug).toBe(slug);
+    expect(articles[1]?.datePublished).toBe("2026-12-19");
+    expect(articles[2]?.slug).toBe("building-sofinance-same-stock-lp-and-ai-agent-on-solana");
+    expect(articles[3]?.slug).toBe("micron-fq1-semi-rally-nvdax-solana-pools");
     expect(article?.title).toBe(
       "Anthropic ($ANT) Crosses $2.12T Ahead of Nasdaq-100 Entry: What Same-Stock $ANT/$ANTx Pools Show on Solana",
     );
@@ -521,7 +625,7 @@ describe("blog content", () => {
       changeFrequency: "monthly",
     });
     expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
-      lastModified: "2026-12-19",
+      lastModified: "2026-12-21",
     });
     const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
     const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
@@ -615,7 +719,7 @@ describe("blog content", () => {
       changeFrequency: "monthly",
     });
     expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
-      lastModified: "2026-12-19",
+      lastModified: "2026-12-21",
     });
     const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
     const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
@@ -916,7 +1020,7 @@ describe("blog content", () => {
       changeFrequency: "monthly",
     });
     expect(publicSitemapEntries().find((entry) => entry.path === "/blog")).toMatchObject({
-      lastModified: "2026-12-19",
+      lastModified: "2026-12-21",
     });
     const xml = renderSitemapXml(toSitemapUrls(publicSitemapEntries()));
     const block = xml.split("<url>").find((part) => part.includes(`https://sofinancelab.xyz/blog/${slug}</loc>`));
