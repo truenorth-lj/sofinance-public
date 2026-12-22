@@ -1,4 +1,5 @@
 import * as z from "zod/mini";
+import { readApiJson, type ApiJsonStep } from "./read-api-json";
 
 /**
  * Browser-side readers of our own API responses. `zod/mini` keeps the client bundle small. Each field is read leniently,
@@ -12,10 +13,10 @@ export const lenient = <T extends z.ZodMiniType>(schema: T) => z.catch(z.optiona
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * `response.json()` read through `schema` (an object of {@link lenient} fields). A body that is not a JSON object reads as
- * `{}`; a body that is not JSON at all still throws, as `response.json()` did.
+ * JSON body read through `schema` (an object of {@link lenient} fields). A body that is not a JSON object reads as
+ * `{}`. A body that is not JSON at all throws {@link ApiJsonError} with the HTTP status, never a raw parse SyntaxError.
  */
-export async function readJsonResponse<S extends z.ZodMiniType>(response: Response, schema: S): Promise<z.output<S>> {
-  const body: unknown = await response.json();
+export async function readJsonResponse<S extends z.ZodMiniType>(response: Response, schema: S, step: ApiJsonStep = "prepare"): Promise<z.output<S>> {
+  const body: unknown = await readApiJson(response, step);
   return schema.parse(isRecord(body) ? body : {});
 }

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod/mini";
+import { ApiJsonError } from "./read-api-json";
 import { lenient, readJsonResponse } from "./read-json-response";
 
 const schema = z.object({ status: lenient(z.string()), checked: lenient(z.array(z.unknown())) });
-const read = (body: string) => readJsonResponse(new Response(body), schema);
+const read = (body: string, status = 200) => readJsonResponse(new Response(body, { status }), schema);
 
 describe("readJsonResponse", () => {
   it("returns the fields of a well-formed body", async () => {
@@ -19,7 +20,10 @@ describe("readJsonResponse", () => {
     for (const body of ["null", "[]", "\"text\"", "1"]) expect(await read(body), body).toEqual({ status: undefined, checked: undefined });
   });
 
-  it("still throws for a body that is not JSON", async () => {
-    await expect(read("<html>")).rejects.toThrow(SyntaxError);
+  it("throws a structured error, not a JSON SyntaxError, for a body that is not JSON", async () => {
+    const error = await read("<html>", 502).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ApiJsonError);
+    expect(error).not.toBeInstanceOf(SyntaxError);
+    expect(error).toMatchObject({ status: 502, sent: false });
   });
 });

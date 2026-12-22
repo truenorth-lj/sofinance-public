@@ -2,13 +2,21 @@
 import type { CleanupBatchConfirmation, CleanupBatchPrepared, CleanupBatchPreparedTransaction } from "@/lib/compound-cleanup-batch-types";
 import type { CleanupBatchTransaction } from "@/lib/compound-cleanup-batch-attempt";
 import type { CompoundReceipt } from "@sofinance/engine/compound-attempt";
+import { ApiJsonError, apiJsonStepFromPath, readApiJson } from "@/lib/api/read-api-json";
 import { ApiRequestError } from "@/lib/public-error";
 import { validConfirmation } from "./cleanup-batch-model";
 
 async function post<T>(url: string, body: unknown, timeoutMs = 15_000): Promise<T> {
   const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
-  const value = await response.json();
+  const step = apiJsonStepFromPath(url);
+  let value: T & { error?: string; sent?: boolean };
+  try {
+    value = await readApiJson(response, step) as T & { error?: string; sent?: boolean };
+  } catch (error) {
+    if (error instanceof ApiJsonError) throw new ApiRequestError(error.message, error.sent);
+    throw error;
+  }
   if (!response.ok) throw new ApiRequestError(value.error || "Cleanup request failed", value.sent === false ? false : undefined);
   return value;
 }

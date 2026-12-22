@@ -26,6 +26,7 @@ import type { PositionKey, WithdrawOutput } from "@/lib/unified-positions/model"
 import type { OpenRequest, StepContext, StepResult } from "./adapter";
 import type { DexDescriptor } from "./types";
 import * as z from "zod/mini";
+import { ApiJsonError } from "@/lib/api/read-api-json";
 import { lenient, readJsonResponse } from "@/lib/api/read-json-response";
 
 /** Hard cap so a prepare cannot spin past a Jupiter 429 wait with no UI error. */
@@ -97,7 +98,14 @@ export function dexTxAdapter<Op extends DexStepOp>(op: Op): TxAdapter<DexStepInp
           : { request: { ...input.request, owner: wallet, ...(cosigner ? { cosigner: cosigner.publicKey.toBase58() } : {}) }, ...step };
         const response = await postWithJupiterRelay(`/api/dex/${encodeURIComponent(descriptor.id)}/${op}`, body,
           { store: input.relayStore, signal: AbortSignal.timeout(DEX_PREPARE_TIMEOUT_MS) });
-        const data = await readJsonResponse(response, StepResponse);
+        let data: z.infer<typeof StepResponse>;
+        try {
+          data = await readJsonResponse(response, StepResponse);
+        } catch (error) {
+          // Edge/proxy HTML (or an empty body) is a prepare failure: nothing reached the wallet.
+          if (error instanceof ApiJsonError) throw new TxNotSentError(error.message, error);
+          throw error;
+        }
         if (!response.ok) throw Object.assign(new TxNotSentError(data.error || "Preparation failed. Nothing was sent."), { code: data.code });
         const { prepared } = data;
         if (data.step !== context.step || !prepared) throw new TxNotSentError(MISMATCH);

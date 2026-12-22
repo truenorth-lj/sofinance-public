@@ -2,7 +2,7 @@ import { ComputeBudgetProgram, Keypair, PublicKey, TransactionInstruction, Trans
 import { afterEach, describe, expect, it } from "vitest";
 import { setFetchReplay } from "@/lib/test-support/offline-fetch";
 import { createJupiterRelayStore } from "@/lib/jupiter/browser-relay";
-import { TxNotSentError } from "@/lib/tx-pipeline";
+import { TxNotSentError, txFailureKind } from "@/lib/tx-pipeline";
 import { dexTxAdapter } from "./tx-adapter";
 import type { DexDescriptor } from "./types";
 
@@ -67,6 +67,34 @@ describe("dexTxAdapter", () => {
   it("surfaces the route's plain-English error and code", async () => {
     serve(() => ({ status: 422, body: { error: "This range is not available to open yet.", code: "RANGE_UNSUPPORTED" } }));
     await expect(dexTxAdapter("open").prepare(input("none"), { wallet: wallet.publicKey.toBase58() })).rejects.toMatchObject({ message: "This range is not available to open yet.", code: "RANGE_UNSUPPORTED" });
+  });
+
+  it("treats a 502 HTML prepare page as not sent, with the HTTP status, not a JSON SyntaxError", async () => {
+    restore = setFetchReplay(async () => new Response("<!DOCTYPE html><html><body>Bad gateway</body></html>", {
+      status: 502, headers: { "Content-Type": "text/html" },
+    }));
+    const error = await dexTxAdapter("compound").prepare(
+      { descriptor: descriptor("none"), context: { step: 1, priorSignatures: [] }, relayStore: createJupiterRelayStore(), positionKey: "meteora-dlmm:abc" as never },
+      { wallet: wallet.publicKey.toBase58() },
+    ).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(TxNotSentError);
+    expect(error).not.toBeInstanceOf(SyntaxError);
+    expect(txFailureKind(error)).toBe("not-sent");
+    expect((error as Error).message).toMatch(/HTTP 502/);
+    expect((error as Error).message).toMatch(/temporarily unavailable/);
+    expect((error as Error).message).toMatch(/safe to retry/);
+    expect((error as Error).message).not.toMatch(/Unexpected token/);
+  });
+
+  it("treats an empty non-JSON prepare response as not sent, with the HTTP status", async () => {
+    restore = setFetchReplay(async () => new Response("", { status: 503 }));
+    const error = await dexTxAdapter("compound").prepare(
+      { descriptor: descriptor("none"), context: { step: 1, priorSignatures: [] }, relayStore: createJupiterRelayStore(), positionKey: "orca-whirlpool:abc" as never },
+      { wallet: wallet.publicKey.toBase58() },
+    ).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(TxNotSentError);
+    expect(txFailureKind(error)).toBe("not-sent");
+    expect((error as Error).message).toMatch(/HTTP 503/);
   });
 
   it("treats a malformed answer as not sent: a non-object error body, a wrong step, an EVM or incomplete Solana step", async () => {
