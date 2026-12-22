@@ -59,13 +59,13 @@ function fakeConnection() {
   } as unknown as Connection;
 }
 
-function fetcher(options: { gecko?: number; hourly?: number } = {}) {
+function fetcher(options: { gecko?: number; hourly?: number; daily?: number } = {}) {
   const calls: string[] = [];
   const impl: typeof fetch = async (input) => {
     const url = String(input);
     calls.push(url);
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-    if (url.includes("/ohlcv/day")) return json(daily);
+    if (url.includes("/ohlcv/day")) return json(daily, options.daily ?? 200);
     if (url.includes("/ohlcv/hour")) return json(hourly, options.hourly ?? 200);
     if (url.endsWith(`/pools/${POOL}`)) return json(geckoPoolBody, options.gecko ?? 200);
     return json({}, 404);
@@ -205,6 +205,94 @@ describe("fetchByrealRangeApr (read-only, SPCX/SPCXx)", () => {
       vi.useRealTimers();
       vi.restoreAllMocks();
     }
+  });
+
+  describe("daily candles unavailable (Byreal publishes no 7-day volume)", () => {
+    const cached = (f: ReturnType<typeof fetcher>, seconds: number) =>
+      fetchByrealRangeApr(POOL, { fetcher: f.impl, connection: fakeConnection(), nowSeconds: seconds, retry: NO_WAIT, gate: gate() });
+
+    it("reuses the last good daily volume (< 48 h), marked delayed, when the daily candles fail and the hourly ones load", async () => {
+      useSnapshot();
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        const good = await run();
+        const down = await run(fetcher({ daily: 500 }), NOW + 60);
+        expect(down.sample).toMatchObject({ degraded: false, priceHistoryStale: true });
+        expect(down.sample.issues.some((issue) => /daily volume unavailable now; using the daily volume cached 1 min ago/.test(issue))).toBe(true);
+        expect(down.model.avgDailyVolumeUsd).toBe(good.model.avgDailyVolumeUsd);
+        expect(down.presets.map((preset) => preset.estimate)).toEqual(good.presets.map((preset) => preset.estimate));
+        expect(summarizeApr7d(down, "byreal-clmm", (NOW + 60) * 1000)).toMatchObject({ status: "ready", freshness: { delayed: true } });
+        expect(log.mock.calls.map((call) => String(call[0]))).toContain("Range APR: daily volume unavailable");
+        expect(JSON.stringify(log.mock.calls)).toMatch(/"protocol":"byreal-clmm".*"status":500/);
+      } finally {
+        log.mockRestore();
+      }
+    });
+
+    it("derives the daily volume from the hourly candles when the daily candles fail and there is no last good profile", async () => {
+      useSnapshot();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        const payload = await run(fetcher({ daily: 500 }));
+        expect(payload.sample).toMatchObject({ degraded: false, volumeSource: "geckoterminal-daily" });
+        expect(payload.sample.priceHistoryStale).toBeUndefined();
+        expect(payload.sample.issues).toContain("daily candles unavailable; daily volume derived from the hourly candles");
+        // 4 hourly candles a day of 10 quote (SPCXx) tokens each, priced at the quote token's USD price from TVL and amounts.
+        expect(payload.model.avgDailyVolumeUsd).toBeGreaterThan(0);
+        expect(payload.presets.every((preset) => preset.estimate.status === "ok")).toBe(true);
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    it("does not reuse a last good daily volume older than 48 h", async () => {
+      useSnapshot();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(new Date(NOW * 1000));
+        await cached(fetcher(), NOW);
+        vi.setSystemTime(new Date((NOW + 49 * 3_600) * 1000));
+        const later = await cached(fetcher({ daily: 500 }), NOW + 49 * 3_600);
+        expect(later.sample.issues).toContain("daily candles unavailable; daily volume derived from the hourly candles");
+        expect(later.sample.priceHistoryStale).toBeUndefined();
+      } finally {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+      }
+    });
+
+    it("degrades (no estimates) instead of throwing when daily and hourly candles fail and nothing is cached", async () => {
+      useSnapshot();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        const payload = await run(fetcher({ daily: 500, hourly: 500 }));
+        expect(payload.sample.degraded).toBe(true);
+        expect(payload.sample.issues).toContain("pool volume unavailable");
+        expect(payload.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
+        expect(summarizeApr7d(payload, "byreal-clmm", NOW * 1000).status).toBe("missing");
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    it("never caches a volume-less profile for 30 min: the next read after 45 s tries again and recovers", async () => {
+      useSnapshot();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(new Date(NOW * 1000));
+        const broken = await cached(fetcher({ daily: 500, hourly: 500 }), NOW);
+        expect(broken.sample.degraded).toBe(true);
+        vi.setSystemTime(new Date((NOW + 50) * 1000));
+        const recovered = await cached(fetcher(), NOW + 50);
+        expect(recovered.sample.degraded).toBe(false);
+        expect(recovered.model.avgDailyVolumeUsd).toBe(400_000);
+      } finally {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+      }
+    });
   });
 
   it("refuses non-allowlisted pools without any upstream call", async () => {

@@ -9,7 +9,7 @@ import { fetchUniv4MarketData } from "@sofinance/engine/protocols/uniswap-v4/mar
 import { createRhcClient } from "@sofinance/engine/rpc-evm/index";
 import { AsyncCache } from "@/lib/async-cache";
 import {
-  assemblePoolRangeApr, hasPriceHistory, loadVolumeProfileResilient, type FetchPoolRangeAprOptions,
+  assemblePoolRangeApr, hasPriceHistory, loadVolumeProfileResilient, volumeMissing, type FetchPoolRangeAprOptions,
   type LoadedPoolEconomicsSource, type VolumeProfile,
 } from "@/lib/pool-range-apr";
 import { geckoGate } from "@/lib/pool-metrics/gecko";
@@ -47,7 +47,7 @@ const DEGRADED_TTL_MS = 45_000;
 const STALE_TTL_MS = 60_000;
 
 const profileTtl = (profile: VolumeProfile) =>
-  !hasPriceHistory(profile) ? DEGRADED_TTL_MS : profile.stale ? STALE_TTL_MS : ECONOMICS_TTL_MS;
+  !hasPriceHistory(profile) || volumeMissing(profile) ? DEGRADED_TTL_MS : profile.stale ? STALE_TTL_MS : ECONOMICS_TTL_MS;
 
 const volumeCache = new AsyncCache<VolumeProfile>({ ttlMs: ECONOMICS_TTL_MS, failureTtlMs: FAILURE_TTL_MS, ttlFor: profileTtl });
 const chainCache = new AsyncCache<OnchainPoolLiquidity>({ ttlMs: CHAIN_TTL_MS, failureTtlMs: FAILURE_TTL_MS });

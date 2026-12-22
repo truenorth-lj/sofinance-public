@@ -111,9 +111,24 @@ describe("fetchMeteoraRangeApr (read-only, cbBTC/WBTC)", () => {
     expect(payload.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
   });
 
-  it("fails when Meteora economics are unavailable, or without daily volume (datapi has no 7d)", async () => {
+  it("fails when Meteora economics are unavailable", async () => {
     await expect(run(fetcher({ meteora: 503 }))).rejects.toThrow(/economics unavailable from Meteora/);
-    await expect(run(fetcher({ daily: 500 }))).rejects.toThrow(/volume unavailable/);
+  });
+
+  it("derives the daily volume from the hourly candles when the daily candles fail (datapi has no 7d)", async () => {
+    const payload = await run(fetcher({ daily: 500 }));
+    expect(payload.sample).toMatchObject({ degraded: false, volumeSource: "geckoterminal-daily" });
+    expect(payload.sample.issues).toContain("daily candles unavailable; daily volume derived from the hourly candles");
+    expect(payload.sources).toContain("GeckoTerminal hourly candles (daily USD volume: token volume x token USD price)");
+    // Hourly volume is 10 quote tokens per candle, 4 candles a day: 40 x the quote token's USD price.
+    expect(payload.model.avgDailyVolumeUsd).toBeGreaterThan(0);
+  });
+
+  it("degrades (200, no estimates) instead of failing when daily and hourly candles both fail and nothing is cached", async () => {
+    const payload = await run(fetcher({ daily: 500, hourly: 500 }));
+    expect(payload.sample.degraded).toBe(true);
+    expect(payload.sample.issues).toContain("pool volume unavailable");
+    expect(payload.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
   });
 
   it("refuses non-allowlisted pools before any request", async () => {
