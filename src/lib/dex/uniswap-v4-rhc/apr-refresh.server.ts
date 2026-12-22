@@ -85,7 +85,7 @@ type Plan = { action: RhcProfileAction; cached: StoredProfile | null };
 function usableProfile(spec: Univ4AllowlistedPool, cached: StoredProfile | null | undefined): StoredProfile | null {
   if (!cached || cached.algorithmVersion !== ALGORITHM_VERSION) return null;
   const economics = cached.profile.economics;
-  return economics.mintA.toLowerCase() === spec.currency0.address.toLowerCase()
+  return !!economics && economics.mintA.toLowerCase() === spec.currency0.address.toLowerCase()
     && economics.mintB.toLowerCase() === spec.currency1.address.toLowerCase() ? cached : null;
 }
 

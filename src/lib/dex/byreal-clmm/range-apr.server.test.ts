@@ -142,9 +142,35 @@ describe("fetchByrealRangeApr (read-only, SPCX/SPCXx)", () => {
     expect(payload.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
   });
 
-  it("fails clearly when no USD TVL can be established (GeckoTerminal pool missing)", async () => {
+  it("degrades (no estimates, no guessed TVL) when GeckoTerminal cannot price the pool and nothing is cached", async () => {
     useSnapshot();
-    await expect(run(fetcher({ gecko: 404 }))).rejects.toThrow(/Pool economics unavailable from Byreal/);
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const payload = await run(fetcher({ gecko: 404 }));
+      expect(payload.sample.degraded).toBe(true);
+      expect(payload.sample.issues).toContain("pool economics unavailable");
+      expect(payload.pool.tvlUsd).toBeNull();
+      expect(payload.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
+      expect(summarizeApr7d(payload, "byreal-clmm", NOW * 1000).status).toBe("missing");
+      expect(log.mock.calls.map((call) => String(call[0]))).toContain("Range APR: pool economics unavailable");
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("degrades on a GeckoTerminal 429 at cold start instead of throwing", async () => {
+    useSnapshot();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const payload = await run(fetcher({ gecko: 429 }));
+      expect(payload.sample.degraded).toBe(true);
+      expect(payload.pool.tvlUsd).toBeNull();
+      expect(payload.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("serves the last good profile, marked delayed, when the pool read fails later (no 503), and says so in the log", async () => {
@@ -172,13 +198,19 @@ describe("fetchByrealRangeApr (read-only, SPCX/SPCXx)", () => {
     }
   });
 
-  it("still fails clearly when the last good profile is older than the bound, or there is none", async () => {
+  it("degrades when there is no last good profile, serves last good within 6 h, and degrades again after the bound", async () => {
     useSnapshot();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await expect(run(fetcher({ gecko: 503 }))).rejects.toThrow(/Pool economics unavailable from Byreal/); // none yet
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const cold = await run(fetcher({ gecko: 503 }));
+    expect(cold.sample.degraded).toBe(true);
+    expect(cold.pool.tvlUsd).toBeNull();
     await run();
     await expect(run(fetcher({ gecko: 503 }), NOW + 5 * 3_600)).resolves.toMatchObject({ sample: { priceHistoryStale: true } });
-    await expect(run(fetcher({ gecko: 503 }), NOW + 7 * 3_600)).rejects.toThrow(/Pool economics unavailable from Byreal/);
+    const tooOld = await run(fetcher({ gecko: 503 }), NOW + 7 * 3_600);
+    expect(tooOld.sample.degraded).toBe(true);
+    expect(tooOld.pool.tvlUsd).toBeNull();
+    expect(tooOld.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
     vi.restoreAllMocks();
   });
 

@@ -79,8 +79,17 @@ describe("fetchOrcaRangeApr (read-only, cbBTC/WBTC)", () => {
     expect(payload.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
   });
 
-  it("fails clearly when Orca economics are unavailable", async () => {
-    await expect(run(fetcher({ orca: 404 }))).rejects.toThrow(/Pool economics unavailable from Orca/);
+  it("degrades (no estimates, no guessed TVL) when Orca economics are unavailable and nothing is cached", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const payload = await run(fetcher({ orca: 404 }));
+      expect(payload.sample.degraded).toBe(true);
+      expect(payload.sample.issues).toContain("pool economics unavailable");
+      expect(payload.pool.tvlUsd).toBeNull();
+      expect(payload.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("refuses non-allowlisted pools without any upstream call", async () => {

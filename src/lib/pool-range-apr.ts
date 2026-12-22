@@ -22,7 +22,7 @@ import { feeTotals, invertCandles, type FeeTotals, type PoolHistory, type PoolHi
 import { SAVED_PRICE_HISTORY_MAX_AGE_MS } from "./rwa-freshness";
 import { retryJson, type JsonResult, type RetryOptions } from "./range-apr/upstream-retry";
 import { geckoGatedJson } from "./pool-metrics/gecko-fetch";
-import { logSafeError } from "./safe-error-log";
+import { logSafeError, logSafeWarn } from "./safe-error-log";
 import type { OccupancySource, PoolRangeAprPayload, VolumeSource } from "./range-apr/types";
 import type { Connection } from "@solana/web3.js";
 import { NotRaydiumClmmPoolError } from "./range-apr/not-clmm-pool";
@@ -65,7 +65,12 @@ const ECONOMICS_REVALIDATE_S = 5 * 60;
 
 export type VolumeProfile = {
   observedAt?: { economics: string; daily: string | null; hourly: string | null };
-  economics: PoolEconomics;
+  /**
+   * Pool fee, TVL, prices and token amounts. Null only on a live stand-in when economics could not be read and no
+   * recent last-good profile exists: assembly then ships a degraded payload with no estimates and no guessed figures.
+   * The cron loader (`loadVolumeProfile`) still throws instead of returning null.
+   */
+  economics: PoolEconomics | null;
   /** Protocol whose published economics back the `protocol-7d` volume fallback (e.g. "raydium-clmm"). */
   protocol?: string;
   /** `source` defaults to GeckoTerminal daily candles. */
@@ -110,7 +115,20 @@ export const profileTtl = (profile: VolumeProfile) =>
 
 /** No daily volume and no published 7-day volume: the payload can only be degraded (no estimates). */
 export function volumeMissing(profile: Pick<VolumeProfile, "daily" | "economics">): boolean {
-  return profile.daily === null && profile.economics.weekVolumeUsd === null;
+  return profile.economics === null || (profile.daily === null && profile.economics.weekVolumeUsd === null);
+}
+
+/** Live read: economics missing and nothing recent to stand in. Cron loaders still throw this instead. */
+export function isPoolEconomicsUnavailable(error: unknown): boolean {
+  return error instanceof Error && /^Pool economics unavailable from /.test(error.message);
+}
+
+function economicsUnavailableProfile(error: unknown, protocol?: string): VolumeProfile {
+  const reason = error instanceof Error ? error.message : "Pool economics unavailable";
+  return {
+    economics: null, protocol, daily: null, candles: null, sources: [],
+    issues: [reason, "pool economics unavailable"],
+  };
 }
 
 const volumeCache = new AsyncCache<VolumeProfile>({ ttlMs: ECONOMICS_TTL_MS, failureTtlMs: FAILURE_TTL_MS, ttlFor: profileTtl });
@@ -336,7 +354,8 @@ function withFallbackDailyVolume(poolId: string, fresh: VolumeProfile, nowMs: nu
  *  - when this fetch lost its price history but an earlier one for the same pool (< 48 h) had it, keep the old
  *    history/volume with fresh economics instead of degrading;
  *  - when the pool's economics (fee, TVL) cannot be read at all, serve the last good profile (< `STALE_ECONOMICS_MAX_MS`)
- *    marked stale ("Data delayed") instead of failing the request. Older than that, or with none, it still throws.
+ *    marked stale ("Data delayed") instead of failing the request. Older than that, or with none, return a profile
+ *    with `economics: null` so assembly ships a degraded 200 (no estimates, no guessed TVL/APR) instead of a 503.
  *  - when this fetch lost only its daily volume (price history present) the last good daily volume (< 48 h) stands
  *    in, marked stale; else the daily volume derived from the hourly candles does. A profile left without volume is
  *    never remembered as good, so it cannot replace a usable last-good daily volume.
@@ -351,14 +370,21 @@ export async function loadVolumeProfileResilient(
     fresh = await loadVolumeProfile(poolId, fetcher, nowSeconds, upstream);
   } catch (error) {
     const last = lastGoodProfiles.get(poolId);
-    if (upstream.retry?.signal?.aborted || !last || nowMs - last.atMs > STALE_ECONOMICS_MAX_MS) throw error;
-    const minutes = Math.round((nowMs - last.atMs) / 60_000);
-    logSafeError("Range APR: pool data unavailable, serving the last good profile", { poolId, minutes, error });
-    return {
-      ...last.profile,
-      issues: [...last.profile.issues, `pool data unavailable now; using the profile cached ${minutes} min ago`],
-      stale: true, economicsStale: true, standInSinceMs: last.atMs,
-    };
+    if (upstream.retry?.signal?.aborted) throw error;
+    if (last && nowMs - last.atMs <= STALE_ECONOMICS_MAX_MS) {
+      const minutes = Math.round((nowMs - last.atMs) / 60_000);
+      logSafeError("Range APR: pool data unavailable, serving the last good profile", { poolId, minutes, error });
+      return {
+        ...last.profile,
+        issues: [...last.profile.issues, `pool data unavailable now; using the profile cached ${minutes} min ago`],
+        stale: true, economicsStale: true, standInSinceMs: last.atMs,
+      };
+    }
+    if (!isPoolEconomicsUnavailable(error)) throw error;
+    logSafeWarn("Range APR: pool economics unavailable", {
+      poolId, protocol: upstream.economics?.protocol, error,
+    });
+    return economicsUnavailableProfile(error, upstream.economics?.protocol);
   }
   if (hasPriceHistory(fresh)) {
     if (!volumeMissing(fresh)) {
@@ -391,8 +417,53 @@ function pickVolume(profile: Pick<VolumeProfile, "daily" | "economics" | "protoc
     const { avgDailyVolumeUsd, days, source, dayVolumes } = profile.daily;
     return { avgDailyVolumeUsd, days, source: source ?? "geckoterminal-daily", ...(dayVolumes ? { dayVolumes } : {}) };
   }
-  const week = profile.economics.weekVolumeUsd;
+  const week = profile.economics?.weekVolumeUsd ?? null;
   return week === null ? null : { avgDailyVolumeUsd: week / 7, days: 7, source: "protocol-7d", protocol: profile.protocol ?? "raydium-clmm" };
+}
+
+/** On-chain UI price (B per 1 A) from sqrtPriceX64. Used when economics are missing so the payload does not invent a USD price. */
+function uiPriceFromChain(chain: Pick<OnchainPoolLiquidity, "sqrtPriceX64" | "decimalsA" | "decimalsB">): number {
+  const sqrt = sqrtPriceX64ToNumber(chain.sqrtPriceX64);
+  return sqrt * sqrt * 10 ** (chain.decimalsA - chain.decimalsB);
+}
+
+/**
+ * Ranges from the chain read, every estimate unavailable, TVL left null. No APR, TVL or USD price is filled in.
+ */
+function assembleDegradedWithoutEconomics(
+  poolId: string, profile: VolumeProfile, chain: OnchainPoolLiquidity, nowSeconds: number, options: AssembleOptions,
+): PoolRangeAprPayload {
+  const currentSqrt = sqrtPriceX64ToNumber(chain.sqrtPriceX64);
+  const currentPrice = uiPriceFromChain(chain);
+  if (!(currentPrice > 0) || !Number.isFinite(currentPrice)) throw new Error("Pool price unavailable");
+  const bins = buildAprBins(chain.bins, null, 0, chain.tickCurrent, chain.tickSpacing);
+  const presets = (options.presets ?? resolvePresetRanges(chain)).map((range) => ({
+    ...range,
+    estimate: { status: "unavailable" as const, reason: "degraded-data" as const },
+  }));
+  return {
+    poolId,
+    fetchedAt: new Date(nowSeconds * 1000).toISOString(),
+    label: RANGE_APR_LABEL,
+    assumptions: options.assumptions ?? RANGE_APR_ASSUMPTIONS,
+    pool: {
+      tickSpacing: chain.tickSpacing, tickCurrent: chain.tickCurrent,
+      currentPrice,
+      decimalsA: chain.decimalsA, decimalsB: chain.decimalsB,
+      // Unknown without economics: degraded estimates never read these, and TVL stays null rather than a guessed figure.
+      feeRate: 0, lpFeeFraction: 0, tvlUsd: null,
+    },
+    model: { bins, currentSqrt, usdPerRawB: 0, avgDailyVolumeUsd: 0 },
+    sample: {
+      days: VOLUME_WINDOW_DAYS, volumeSource: "geckoterminal-daily", occupancySource: "current-price",
+      candleCount: 0, unplacedVolumePct: 0, confidence: "low", degraded: true,
+      issues: profile.issues.includes("pool economics unavailable") ? profile.issues : [...profile.issues, "pool economics unavailable"],
+    },
+    referenceCapitalUsd: RANGE_APR_REFERENCE_CAPITAL_USD,
+    presets,
+    sources: [...profile.sources, options.chainSource ?? SOLANA_CLMM_CHAIN_SOURCE],
+    published: { dayFeeApr: null, weekFeeApr: null },
+  };
 }
 
 type AssembleOptions = {
@@ -411,6 +482,7 @@ export function assemblePoolRangeApr(
   options: AssembleOptions = {},
 ): PoolRangeAprPayload {
   const { economics } = profile;
+  if (!economics) return assembleDegradedWithoutEconomics(poolId, profile, chain, nowSeconds, options);
   const picked = pickVolume(profile);
   // No daily volume, no fallback and no published 7-day volume: ship the ranges with no estimate (degraded), the
   // same answer as missing hourly price history, instead of failing the request with a 503.

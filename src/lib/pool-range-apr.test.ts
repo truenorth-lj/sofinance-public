@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 const readChain = vi.hoisted(() => vi.fn());
 vi.mock("./range-apr/onchain-liquidity", () => ({ readOnchainPoolLiquidity: readChain }));
 
-import { clearPoolRangeAprCache, fetchPoolRangeApr, RANGE_APR_ASSUMPTIONS } from "./pool-range-apr";
+import { clearPoolRangeAprCache, fetchPoolRangeApr, loadVolumeProfile, RANGE_APR_ASSUMPTIONS } from "./pool-range-apr";
 import { ThrottleGate } from "./range-apr/throttle-gate";
 import { summarizeApr7d } from "@/lib/unified-pools/apr7d";
 import { createCronGeckoGate } from "./pool-metrics/gecko";
@@ -268,8 +268,11 @@ describe("fetchPoolRangeApr", () => {
       expect(log).toHaveBeenCalledWith("Range APR: pool data unavailable, serving the last good profile", expect.anything());
       const hours5 = await fetchPoolRangeApr(POOL, { fetcher: noEconomics, nowSeconds: NOW + 5 * 3_600, retry: NO_WAIT, gate: gate(), bypassCache: true });
       expect(hours5.sample.priceHistoryStale).toBe(true);
-      await expect(fetchPoolRangeApr(POOL, { fetcher: noEconomics, nowSeconds: NOW + 7 * 3_600, retry: NO_WAIT, gate: gate(), bypassCache: true }))
-        .rejects.toThrow(/economics unavailable/i);
+      const tooOld = await fetchPoolRangeApr(POOL, { fetcher: noEconomics, nowSeconds: NOW + 7 * 3_600, retry: NO_WAIT, gate: gate(), bypassCache: true });
+      expect(tooOld.sample.degraded).toBe(true);
+      expect(tooOld.sample.issues).toContain("pool economics unavailable");
+      expect(tooOld.pool.tvlUsd).toBeNull();
+      expect(tooOld.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
     } finally {
       log.mockRestore();
     }
@@ -317,9 +320,25 @@ describe("fetchPoolRangeApr", () => {
     }
   });
 
-  it("fails clearly when Raydium pool economics are unavailable", async () => {
-    await expect(fetchPoolRangeApr(POOL, { fetcher: fetcher({ ids: null }).impl, nowSeconds: NOW, retry: NO_WAIT, gate: gate(), bypassCache: true }))
+  it("the cron loader still throws when pool economics are unavailable", async () => {
+    await expect(loadVolumeProfile(POOL, fetcher({ ids: null }).impl, NOW, { retry: NO_WAIT, gate: gate() }))
       .rejects.toThrow(/economics unavailable/i);
+  });
+
+  it("degrades (no estimates, no guessed TVL) when Raydium pool economics are unavailable and nothing is cached", async () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const payload = await fetchPoolRangeApr(POOL, { fetcher: fetcher({ ids: null }).impl, nowSeconds: NOW, retry: NO_WAIT, gate: gate(), bypassCache: true });
+      expect(payload.sample.degraded).toBe(true);
+      expect(payload.sample.issues).toContain("pool economics unavailable");
+      expect(payload.pool.tvlUsd).toBeNull();
+      expect(payload.presets.length).toBeGreaterThan(0);
+      expect(payload.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
+      expect(payload.published).toEqual({ dayFeeApr: null, weekFeeApr: null });
+      expect(log.mock.calls.map((call) => String(call[0]))).toContain("Range APR: pool economics unavailable");
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("degrades (no estimates, no error) when no volume source exists, and fails clearly when TVL is zero", async () => {
@@ -352,11 +371,21 @@ describe("fetchPoolRangeApr", () => {
     expect(readChain).toHaveBeenCalledTimes(1);
   });
 
-  it("does not retry a failing upstream on every call (short negative cache)", async () => {
-    const { impl, calls } = fetcher({ ids: null });
-    await expect(fetchPoolRangeApr(POOL, { fetcher: impl, nowSeconds: NOW, retry: NO_WAIT, gate: gate() })).rejects.toThrow();
-    const before = calls.length;
-    await expect(fetchPoolRangeApr(POOL, { fetcher: impl, nowSeconds: NOW, retry: NO_WAIT, gate: gate() })).rejects.toThrow();
-    expect(calls.length).toBe(before);
+  it("does not retry a failing economics read on every call (degraded profile cached briefly)", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(NOW * 1000));
+      const { impl, calls } = fetcher({ ids: null });
+      const first = await fetchPoolRangeApr(POOL, { fetcher: impl, nowSeconds: NOW, retry: NO_WAIT, gate: gate() });
+      expect(first.sample.degraded).toBe(true);
+      const before = calls.length;
+      const second = await fetchPoolRangeApr(POOL, { fetcher: impl, nowSeconds: NOW, retry: NO_WAIT, gate: gate() });
+      expect(second.sample.degraded).toBe(true);
+      expect(calls.length).toBe(before);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
   });
 });

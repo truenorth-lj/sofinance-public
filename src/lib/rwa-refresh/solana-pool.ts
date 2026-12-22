@@ -40,6 +40,7 @@ export async function refreshProfile(
   const config = getRwaConfig(),
     cached = pool.profile;
   const sameMints = (profile: VolumeProfile) =>
+    !!profile.economics &&
     profile.economics.mintA === pool.pair.mintA &&
     profile.economics.mintB === pool.pair.mintB;
   if (
@@ -142,6 +143,7 @@ export async function refreshSolanaPool(input: {
     const chain = chainSnapshot.chain,
       chainObservedAt = chainSnapshot.observedAt;
     if (
+      !profile.profile.economics ||
       chain.mintA !== profile.profile.economics.mintA ||
       chain.mintB !== profile.profile.economics.mintB
     )
