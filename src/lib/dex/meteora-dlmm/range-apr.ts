@@ -105,22 +105,25 @@ export function assembleMeteoraRangeApr(
   const onchainFeeRate = feeFraction(chain.state.baseFeeRate);
   const onchainProtocolFeeRate = chain.state.protocolShare * 100; // bps → parts per million
   const dataNotes: string[] = [];
-  if (Math.abs(economics.feeRate - onchainFeeRate) > 1e-12) {
-    dataNotes.push(`base fee: datapi ${economics.feeRate}, on-chain ${onchainFeeRate}`);
+  if (economics) {
+    if (Math.abs(economics.feeRate - onchainFeeRate) > 1e-12) {
+      dataNotes.push(`base fee: datapi ${economics.feeRate}, on-chain ${onchainFeeRate}`);
+    }
+    if (economics.protocolFeeRate !== onchainProtocolFeeRate) {
+      dataNotes.push(`protocol share: datapi ${(economics.protocolFeeRate ?? 0) / 10_000}%, on-chain ${chain.state.protocolShare / 100}%`);
+    }
+    if (profile.feeTotals) dataNotes.push(...datapiFeeCrossCheck(profile.feeTotals, onchainFeeRate, chain.state.protocolShare / 10_000));
   }
-  if (economics.protocolFeeRate !== onchainProtocolFeeRate) {
-    dataNotes.push(`protocol share: datapi ${(economics.protocolFeeRate ?? 0) / 10_000}%, on-chain ${chain.state.protocolShare / 100}%`);
-  }
-  if (profile.feeTotals) dataNotes.push(...datapiFeeCrossCheck(profile.feeTotals, onchainFeeRate, chain.state.protocolShare / 10_000));
-  const onchainProfile: VolumeProfile = {
-    ...profile,
-    economics: { ...economics, feeRate: onchainFeeRate, protocolFeeRate: onchainProtocolFeeRate, fundFeeRate: 0 },
-  };
+  const onchainProfile: VolumeProfile = economics
+    ? { ...profile, economics: { ...economics, feeRate: onchainFeeRate, protocolFeeRate: onchainProtocolFeeRate, fundFeeRate: 0 } }
+    : profile;
   const payload = assemblePoolRangeApr(poolId, onchainProfile, chain, nowSeconds, {
     assumptions, chainSource: METEORA_CHAIN_SOURCE, presets: meteoraPresetRanges(chain),
   });
+  const pool = economics ? payload.pool : { ...payload.pool, feeRate: onchainFeeRate, lpFeeFraction: 1 - onchainProtocolFeeRate / 1_000_000 };
   return {
     ...payload,
+    pool,
     label: METEORA_RANGE_APR_LABEL,
     assumptions,
     protocol: "meteora-dlmm",

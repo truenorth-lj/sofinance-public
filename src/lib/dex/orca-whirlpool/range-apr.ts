@@ -48,8 +48,14 @@ export function assembleOrcaRangeApr(
   poolId: string, profile: VolumeProfile, chain: OrcaPoolLiquidity, nowSeconds: number,
 ): OrcaRangeAprPayload {
   const payload = assemblePoolRangeApr(poolId, profile, chain, nowSeconds, { assumptions: ORCA_RANGE_APR_ASSUMPTIONS, chainSource: ORCA_CHAIN_SOURCE });
+  const pool = profile.economics ? payload.pool : {
+    ...payload.pool,
+    feeRate: chain.state.feeRate / 1_000_000,
+    lpFeeFraction: 1 - chain.state.protocolFeeRate / 10_000,
+  };
   return {
     ...payload,
+    pool,
     assumptions: ORCA_RANGE_APR_ASSUMPTIONS,
     protocol: "orca-whirlpool",
     readOnly: true,

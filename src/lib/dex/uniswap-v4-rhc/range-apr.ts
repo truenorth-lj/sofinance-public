@@ -169,10 +169,10 @@ export function assembleRhcRangeApr(
   const payload = assemblePoolRangeApr(poolId, profile, chain, nowSeconds, {
     assumptions: RHC_RANGE_APR_ASSUMPTIONS, chainSource: RHC_CHAIN_SOURCE, presets,
   });
-  const feeRate = profile.economics.feeRate;
-  const avg = payload.model.avgDailyVolumeUsd;
-  const tvl = profile.economics.tvlUsd;
-  const poolFeeApr7dPct = poolFeeAprPct({ feeRate, dailyVolumeUsd: avg, tvlUsd: tvl });
+  const economics = profile.economics;
+  const poolFeeApr7dPct = economics
+    ? poolFeeAprPct({ feeRate: economics.feeRate, dailyVolumeUsd: payload.model.avgDailyVolumeUsd, tvlUsd: economics.tvlUsd })
+    : null;
   return { ...payload, protocol: "uniswap-v4-rhc", readOnly: true, poolFeeApr7dPct };
 }
 

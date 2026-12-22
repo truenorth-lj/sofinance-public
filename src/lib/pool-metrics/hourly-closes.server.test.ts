@@ -42,9 +42,56 @@ describe("loadHourlyCloses", () => {
       calls += 1;
       return new Response("{}", { status: 429, headers: { "retry-after": "2" } });
     }) as typeof fetch;
-    await expect(loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate })).rejects.toThrow(/not available/);
-    await expect(loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate })).rejects.toThrow(/not available/);
-    expect(calls).toBe(1);
-    expect(gate.hit429).toBe(true);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      await expect(loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate })).rejects.toThrow(/not available/);
+      await expect(loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate })).rejects.toThrow(/not available/);
+      expect(calls).toBe(1);
+      expect(gate.hit429).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("returns last good closes marked stale when a later read is rate-limited", async () => {
+    const gate = new ThrottleGate({ minSpacingMs: 0 });
+    let status = 200;
+    const fetcher = (async () => new Response(JSON.stringify(body([1, 1.01, 0.99])), { status, headers: { "retry-after": "2" } })) as typeof fetch;
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-07T00:00:00.000Z"));
+      const first = await loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate });
+      expect(first.stale).toBeUndefined();
+      status = 429;
+      vi.setSystemTime(new Date("2026-12-07T00:31:00.000Z"));
+      const stale = await loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate });
+      expect(stale.stale).toBe(true);
+      expect(stale.closes).toEqual(first.closes);
+      expect(stale.fetchedAt).toBe(first.fetchedAt);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("does not reuse last good closes older than 48 h", async () => {
+    const gate = new ThrottleGate({ minSpacingMs: 0 });
+    let status = 200;
+    const fetcher = (async () => new Response(JSON.stringify(body([1, 1.01])), { status })) as typeof fetch;
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-07T00:00:00.000Z"));
+      await loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate });
+      status = 429;
+      vi.setSystemTime(new Date("2026-12-09T01:00:00.000Z"));
+      await expect(loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate })).rejects.toMatchObject({
+        name: "HourlyClosesUnavailableError", retryAfterSeconds: expect.any(Number),
+      });
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
   });
 });

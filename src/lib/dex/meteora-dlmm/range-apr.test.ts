@@ -111,8 +111,17 @@ describe("fetchMeteoraRangeApr (read-only, cbBTC/WBTC)", () => {
     expect(payload.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
   });
 
-  it("fails when Meteora economics are unavailable", async () => {
-    await expect(run(fetcher({ meteora: 503 }))).rejects.toThrow(/economics unavailable from Meteora/);
+  it("degrades (no estimates, no guessed TVL) when Meteora economics are unavailable and nothing is cached", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const payload = await run(fetcher({ meteora: 503 }));
+      expect(payload.sample.degraded).toBe(true);
+      expect(payload.sample.issues).toContain("pool economics unavailable");
+      expect(payload.pool.tvlUsd).toBeNull();
+      expect(payload.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("derives the daily volume from the hourly candles when the daily candles fail (datapi has no 7d)", async () => {

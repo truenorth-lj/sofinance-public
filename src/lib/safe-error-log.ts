@@ -59,3 +59,9 @@ export function logSafeError(message: string, error: unknown): void {
   // eslint-disable-next-line no-console
   console.error(scrubSensitiveText(message), snapshot(error));
 }
+
+/** Same scrubbing as `logSafeError`, at warning level: transient upstream misses that the caller already handled. */
+export function logSafeWarn(message: string, error: unknown): void {
+  // eslint-disable-next-line no-console
+  console.warn(scrubSensitiveText(message), snapshot(error));
+}

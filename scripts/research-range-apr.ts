@@ -31,6 +31,7 @@ async function main() {
     const noPath = assemblePoolRangeApr(poolId, { ...profile, candles: null }, chain, now);
     const absolute = assemblePoolRangeApr(poolId, profile, chain, now, { rebase: false });
     const e = profile.economics;
+    if (!e) throw new Error(`Pool economics unavailable for ${poolId}`);
     const grossPool = (c.model.avgDailyVolumeUsd * e.feeRate * 365 / e.tvlUsd) * 100;
     console.log(`\n=== ${poolId} spacing=${c.pool.tickSpacing} fee=${e.feeRate} tvl=$${e.tvlUsd.toFixed(0)} ` +
       `avgVol(${c.sample.days}d,${c.sample.volumeSource})=$${c.model.avgDailyVolumeUsd.toFixed(0)}/d candles=${c.sample.candleCount} confidence=${c.sample.confidence} unplaced=${c.sample.unplacedVolumePct.toFixed(1)}%`);
