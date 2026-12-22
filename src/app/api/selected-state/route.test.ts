@@ -46,6 +46,18 @@ describe("GET /api/selected-state", () => {
     expect(captureApiRouteError).not.toHaveBeenCalled();
   });
 
+  it("answers 409 mint_unavailable without reporting it when a mint account is missing or the token program mismatches", async () => {
+    vi.mocked(readSelectedPositionState).mockRejectedValue(new Error("Pool asset or NFT mint does not exist or token program mismatch"));
+    const response = await GET(request());
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      error: "Pool asset or NFT mint does not exist or token program mismatch",
+      code: "mint_unavailable",
+    });
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(captureApiRouteError).not.toHaveBeenCalled();
+  });
+
   it("still answers 503 and reports unexpected read failures", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(readSelectedPositionState).mockRejectedValue(new Error("Pool vault does not exist"));

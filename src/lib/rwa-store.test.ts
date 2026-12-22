@@ -110,6 +110,18 @@ describe("saved RWA foreground reads", () => {
     await expect(getRwaPairs({ minTvl: 0, maxPages: 10, sortBy: "tvl", feedKeys: ["raydium-clmm-rwa-v1"] })).rejects.toMatchObject({ code: "INVALID_REQUEST" });
   });
 
+  it("deduplicates concurrent identical APR snapshot reads", async () => {
+    config();
+    const fetcher = vi.fn(async () => Response.json({ stored: true }));
+    vi.stubGlobal("fetch", fetcher);
+    const poolId = "2".repeat(32);
+    await expect(Promise.all([
+      getPoolAprSnapshot(poolId),
+      getPoolAprSnapshot(poolId),
+      getPoolAprSnapshot(poolId),
+    ])).resolves.toEqual([{ stored: true }, { stored: true }, { stored: true }]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
   it("fails closed when the gateway fails and returns no credential details", async () => {
     config();
     vi.stubGlobal(

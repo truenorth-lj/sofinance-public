@@ -15,6 +15,7 @@ import {
   type RwaStore,
 } from "./rwa-store-types";
 import { NO_STORE_HEADERS } from "@/lib/http/no-store";
+import { memoizeRequest } from "./request-memo";
 import { createRoutedStore } from "./routed-store";
 
 export const getRwaStore = createRoutedStore<RwaStore>({
@@ -55,7 +56,7 @@ export async function getRwaPairs(input: PairOptions & {
   // A gateway running an older store build returns no `tokenIcons`; keep the manual list in that case.
   return { ...snapshot, pairs: listablePairs(snapshot.pairs), tokenIcons: snapshot.tokenIcons ?? tokenIconMap([]) };
 }
-export async function getPoolAprSnapshot(poolId: string) {
+async function readPoolAprSnapshot(poolId: string) {
   if (!getRwaConfig().enabled) return fetchPoolRangeApr(poolId);
   try {
     return await getRwaStore().request({ op: "apr", poolId });
@@ -74,6 +75,9 @@ export async function getPoolAprSnapshot(poolId: string) {
     throw error;
   }
 }
+
+/** Saved APR snapshot read. Concurrent identical pool ids share a single store query. */
+export const getPoolAprSnapshot = memoizeRequest(readPoolAprSnapshot, (poolId: string) => poolId);
 
 export function snapshotError(error: unknown) {
   const code =

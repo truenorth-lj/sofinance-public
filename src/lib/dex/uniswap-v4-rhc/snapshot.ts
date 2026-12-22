@@ -1,5 +1,6 @@
 import "server-only";
 import { getRwaConfig } from "@/lib/config/rwa-env";
+import { memoizeRequest } from "@/lib/request-memo";
 import { getRwaStore } from "@/lib/rwa-store";
 import { fetchRhcRangeApr } from "./range-apr";
 import { discoverRhcUniv4Pools, rhcPoolsResult, type RhcUniv4PoolsResult } from "./pools";
@@ -15,11 +16,14 @@ import { discoverRhcUniv4Pools, rhcPoolsResult, type RhcUniv4PoolsResult } from 
  * Robinhood Chain 7d APR for one allowlisted pool. With the RWA store on (production) it is only ever the cron's
  * saved snapshot; the live read is a local-dev fallback when no store is configured.
  */
-export async function getRhcAprSnapshot(poolId: string) {
+async function readRhcAprSnapshot(poolId: string) {
   const id = poolId.toLowerCase();
   if (!getRwaConfig().enabled) return fetchRhcRangeApr(id);
   return getRwaStore().request({ op: "apr", poolId: id });
 }
+
+/** Saved `rwa_apr_latest` read for one RHC pool. Identical ids in one request share a single store query. */
+export const getRhcAprSnapshot = memoizeRequest(readRhcAprSnapshot, (poolId: string) => poolId.toLowerCase());
 
 /** Saved RHC pool summaries (TVL, 24h volume, hook fee, checks) from the cron; live read only without a store. */
 export async function getRhcPoolsSnapshot(): Promise<RhcUniv4PoolsResult> {
