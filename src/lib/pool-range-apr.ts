@@ -9,6 +9,7 @@ import { buildAprBins, lpFeeFraction, sampleConfidence, usdPerRawTokenB } from "
 import { candlesInWindow, averageDailyVolume, dailyVolumesFromHourly, VOLUME_WINDOW_DAYS, type DailyVolumeSample } from "./range-apr/daily-volume";
 import { countDataDays } from "./min-data-days";
 import { orientCandles, parseGeckoHourlyCandles, type RawCandle } from "./range-apr/gecko-candles";
+import { type AddressChain, sameChainAddress } from "@/lib/dex/address-key";
 import { binVolumeShares, candlesToTickCandles, type OccupancyResult } from "./range-apr/occupancy";
 import { readOnchainPoolLiquidity, type OnchainPoolLiquidity } from "./range-apr/onchain-liquidity";
 import { resolvePresetRanges, type PresetTickRange } from "./range-apr/preset-ranges";
@@ -81,6 +82,12 @@ export type VolumeProfile = {
   standInSinceMs?: number;
   /** Volume and fees over the window from a history source that publishes fees, for cross-checks. */
   feeTotals?: FeeTotals;
+  /**
+   * Daily volume derived from the GeckoTerminal hourly candles (token volume x the quote token's USD price), kept
+   * aside when the daily candles failed and the protocol publishes no 7-day volume. Used only when no recent
+   * last-good daily volume can stand in (see the resilient loader below).
+   */
+  hourlyDailyFallback?: NonNullable<VolumeProfile["daily"]>;
 };
 
 /**
@@ -98,7 +105,13 @@ export function hasPriceHistory(profile: Pick<VolumeProfile, "candles" | "daily"
  * re-checked as soon as a failure would have been (FAILURE_TTL_MS), so one bad read never pins old numbers.
  */
 export const profileTtl = (profile: VolumeProfile) =>
-  !hasPriceHistory(profile) ? DEGRADED_TTL_MS : profile.economicsStale ? FAILURE_TTL_MS : profile.stale ? STALE_TTL_MS : ECONOMICS_TTL_MS;
+  !hasPriceHistory(profile) || volumeMissing(profile) ? DEGRADED_TTL_MS
+    : profile.economicsStale ? FAILURE_TTL_MS : profile.stale ? STALE_TTL_MS : ECONOMICS_TTL_MS;
+
+/** No daily volume and no published 7-day volume: the payload can only be degraded (no estimates). */
+export function volumeMissing(profile: Pick<VolumeProfile, "daily" | "economics">): boolean {
+  return profile.daily === null && profile.economics.weekVolumeUsd === null;
+}
 
 const volumeCache = new AsyncCache<VolumeProfile>({ ttlMs: ECONOMICS_TTL_MS, failureTtlMs: FAILURE_TTL_MS, ttlFor: profileTtl });
 const chainCache = new AsyncCache<OnchainPoolLiquidity>({ ttlMs: CHAIN_TTL_MS, failureTtlMs: FAILURE_TTL_MS });
@@ -209,7 +222,8 @@ export async function loadVolumeProfile(
   if (!economics) throw new Error(`Pool economics unavailable from ${economicsSource.name}`);
   const sources = [economicsSource.source];
   const issues: string[] = [];
-  const candles: RawCandle[] | null = hourly.ok ? orientCandles(network, parseGeckoHourlyCandles(hourly.body), economics.mintA, economics.mintB) : null;
+  const parsedHourly = hourly.ok ? parseGeckoHourlyCandles(hourly.body) : null;
+  const candles: RawCandle[] | null = parsedHourly ? orientCandles(network, parsedHourly, economics.mintA, economics.mintB) : null;
   let dailySample: VolumeProfile["daily"] = null, dailyObservedAt: string | null = null;
   if (daily) {
     dailySample = daily.ok ? averageDailyVolume(parseGeckoDailyVolumes(daily.body), nowSeconds) : null;
@@ -226,7 +240,29 @@ export async function loadVolumeProfile(
   } else {
     issues.push(`GeckoTerminal hourly candles: ${hourly.reason}`);
   }
-  return { economics, protocol: economicsSource.protocol, daily: dailySample, candles, sources, issues, observedAt: { economics: ids.observedAt, daily: dailyObservedAt, hourly: candles?.length ? hourly.observedAt : null } };
+  if (daily && !dailySample) {
+    logSafeError("Range APR: daily volume unavailable", {
+      poolId, protocol: economicsSource.protocol, reason: daily.ok ? "no complete days" : daily.reason,
+      ...(daily.ok || daily.status === undefined ? {} : { status: daily.status }),
+    });
+  }
+  // Daily candles failed and the protocol publishes no 7-day volume (e.g. Byreal): the hourly candles can still
+  // give the daily USD volume, the same way Robinhood Chain derives it (dailyVolumesFromHourly). Only for a
+  // same-value pair, where the quote token's USD price prices every trade; listed pools are same-asset pairs.
+  let hourlyDailyFallback: VolumeProfile["hourlyDailyFallback"];
+  if (!dailySample && daily && economics.weekVolumeUsd === null && parsedHourly && candles?.length) {
+    const quotePriceUsd = geckoQuotePriceUsd(economics, parsedHourly.quoteAddress, network);
+    const derived = quotePriceUsd === null ? null
+      : averageDailyVolume(dailyVolumesFromHourly(parsedHourly.candles, quotePriceUsd), nowSeconds);
+    if (derived) {
+      hourlyDailyFallback = { ...derived, source: "geckoterminal-daily" };
+    }
+  }
+  return {
+    economics, protocol: economicsSource.protocol, daily: dailySample, candles, sources, issues,
+    ...(hourlyDailyFallback ? { hourlyDailyFallback } : {}),
+    observedAt: { economics: ids.observedAt, daily: dailyObservedAt, hourly: candles?.length ? hourly.observedAt : null },
+  };
 }
 
 /** A profile from an injected history source: candles oriented to the economics' B per A, plus the window's fee totals. */
@@ -249,11 +285,61 @@ export function profileFromHistory(
 }
 
 /**
+ * USD price of the token GeckoTerminal lists as the pool's quote: its hourly currency=token volume is in quote-token
+ * units. Token prices come from the pool's TVL and token amounts (the model's usdPerRawTokenB). Null when the quote
+ * token is neither pool mint or the amounts cannot price it.
+ */
+function geckoQuotePriceUsd(
+  economics: Pick<PoolEconomics, "tvlUsd" | "mintAmountA" | "mintAmountB" | "price" | "decimalsB" | "mintA" | "mintB">,
+  quoteAddress: string | null, network: GeckoNetwork,
+): number | null {
+  if (!quoteAddress) return null;
+  const usdPerRawB = usdPerRawTokenB({
+    tvlUsd: economics.tvlUsd, mintAmountA: economics.mintAmountA, mintAmountB: economics.mintAmountB,
+    priceBPerA: economics.price, decimalsB: economics.decimalsB,
+  });
+  if (usdPerRawB === null) return null;
+  const usdPerB = usdPerRawB * 10 ** economics.decimalsB;
+  const chain: AddressChain = network;
+  if (sameChainAddress(chain, quoteAddress, economics.mintB)) return usdPerB;
+  // Price is B per A, so one A is worth `price` B.
+  if (sameChainAddress(chain, quoteAddress, economics.mintA)) return usdPerB * economics.price;
+  return null;
+}
+
+/** Fill a profile whose daily volume is missing from the last good daily volume (< 48 h) or the hourly fallback. */
+function withFallbackDailyVolume(poolId: string, fresh: VolumeProfile, nowMs: number): VolumeProfile {
+  if (!volumeMissing(fresh)) return fresh;
+  const last = lastGoodProfiles.get(poolId);
+  if (last?.profile.daily && nowMs - last.atMs <= STALE_GOOD_MAX_MS) {
+    const minutes = Math.round((nowMs - last.atMs) / 60_000);
+    return {
+      ...fresh,
+      daily: last.profile.daily,
+      issues: [...fresh.issues, "daily volume unavailable now; using the daily volume cached " + minutes + " min ago"],
+      stale: true, standInSinceMs: last.atMs,
+    };
+  }
+  if (fresh.hourlyDailyFallback) {
+    return {
+      ...fresh,
+      daily: fresh.hourlyDailyFallback,
+      sources: [...fresh.sources, "GeckoTerminal hourly candles (daily USD volume: token volume x token USD price)"],
+      issues: [...fresh.issues, "daily candles unavailable; daily volume derived from the hourly candles"],
+    };
+  }
+  return fresh;
+}
+
+/**
  * `loadVolumeProfile` with stale-if-error, for every venue:
  *  - when this fetch lost its price history but an earlier one for the same pool (< 48 h) had it, keep the old
  *    history/volume with fresh economics instead of degrading;
  *  - when the pool's economics (fee, TVL) cannot be read at all, serve the last good profile (< `STALE_ECONOMICS_MAX_MS`)
  *    marked stale ("Data delayed") instead of failing the request. Older than that, or with none, it still throws.
+ *  - when this fetch lost only its daily volume (price history present) the last good daily volume (< 48 h) stands
+ *    in, marked stale; else the daily volume derived from the hourly candles does. A profile left without volume is
+ *    never remembered as good, so it cannot replace a usable last-good daily volume.
  * A stand-in profile is not remembered as good, so the age bound keeps counting from the last real read.
  */
 export async function loadVolumeProfileResilient(
@@ -275,15 +361,18 @@ export async function loadVolumeProfileResilient(
     };
   }
   if (hasPriceHistory(fresh)) {
-    lastGoodProfiles.set(poolId, { atMs: nowMs, profile: fresh });
-    return fresh;
+    if (!volumeMissing(fresh)) {
+      lastGoodProfiles.set(poolId, { atMs: nowMs, profile: fresh });
+      return fresh;
+    }
+    return withFallbackDailyVolume(poolId, fresh, nowMs);
   }
   const last = lastGoodProfiles.get(poolId);
-  if (!last || nowMs - last.atMs > STALE_GOOD_MAX_MS) return fresh;
+  if (!last || nowMs - last.atMs > STALE_GOOD_MAX_MS) return withFallbackDailyVolume(poolId, fresh, nowMs);
   const minutes = Math.round((nowMs - last.atMs) / 60_000);
   return {
     ...fresh,
-    daily: fresh.daily ?? last.profile.daily,
+    daily: fresh.daily ?? last.profile.daily ?? fresh.hourlyDailyFallback ?? null,
     candles: last.profile.candles,
     sources: last.profile.sources,
     issues: [...fresh.issues, `using price history cached ${minutes} min ago`],
@@ -322,8 +411,10 @@ export function assemblePoolRangeApr(
   options: AssembleOptions = {},
 ): PoolRangeAprPayload {
   const { economics } = profile;
-  const volume = pickVolume(profile);
-  if (!volume) throw new Error("Pool volume unavailable");
+  const picked = pickVolume(profile);
+  // No daily volume, no fallback and no published 7-day volume: ship the ranges with no estimate (degraded), the
+  // same answer as missing hourly price history, instead of failing the request with a 503.
+  const volume: Volume = picked ?? { avgDailyVolumeUsd: 0, days: VOLUME_WINDOW_DAYS, source: "geckoterminal-daily" };
   const usdPerRawB = usdPerRawTokenB({
     tvlUsd: economics.tvlUsd, mintAmountA: economics.mintAmountA, mintAmountB: economics.mintAmountB,
     priceBPerA: economics.price, decimalsB: chain.decimalsB,
@@ -357,7 +448,7 @@ export function assemblePoolRangeApr(
   // ranks, headlines or highlights them (see `docs/rwa-range-apr.md`).
   // The exception is a pool that traded nothing in the window: no volume to place, an honest 0%.
   const idle = occupancy === null && hasPriceHistory(profile);
-  const degraded = occupancy === null && !idle;
+  const degraded = picked === null || (occupancy === null && !idle);
   const presets = (options.presets ?? resolvePresetRanges(chain)).map((range) => ({
     ...range,
     estimate: degraded
@@ -389,7 +480,8 @@ export function assemblePoolRangeApr(
       ...(profile.stale && !degraded ? { priceHistoryStale: true } : {}),
       ...(profile.stale && !degraded && profile.standInSinceMs !== undefined
         ? { priceHistoryStaleSince: new Date(profile.standInSinceMs).toISOString() } : {}),
-      issues: idle ? [...profile.issues, "no trades in the sample window"] : profile.issues,
+      issues: picked === null ? [...profile.issues, "pool volume unavailable"]
+        : idle ? [...profile.issues, "no trades in the sample window"] : profile.issues,
     },
     referenceCapitalUsd: RANGE_APR_REFERENCE_CAPITAL_USD,
     presets,

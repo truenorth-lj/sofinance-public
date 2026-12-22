@@ -51,14 +51,14 @@ const hourly = {
   meta: { base: { address: MINT_A }, quote: { address: MINT_B } },
 };
 
-function fetcher(options: { daily?: unknown; hourly?: unknown; ids?: unknown; hourlyOk?: boolean } = {}) {
+function fetcher(options: { daily?: unknown; hourly?: unknown; ids?: unknown; hourlyOk?: boolean; dailyStatus?: number } = {}) {
   const calls: string[] = [];
   const impl: typeof fetch = async (input) => {
     const url = String(input);
     calls.push(url);
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
     if (url.includes("/pools/info/ids")) return json(options.ids ?? ids, options.ids === null ? 503 : 200);
-    if (url.includes("/ohlcv/day")) return json(options.daily ?? daily, options.daily === null ? 429 : 200);
+    if (url.includes("/ohlcv/day")) return json(options.daily ?? daily, options.dailyStatus ?? (options.daily === null ? 429 : 200));
     if (url.includes("/ohlcv/hour")) return json(options.hourly ?? hourly, options.hourlyOk === false ? 429 : 200);
     return json({}, 404);
   };
@@ -322,10 +322,19 @@ describe("fetchPoolRangeApr", () => {
       .rejects.toThrow(/economics unavailable/i);
   });
 
-  it("fails clearly when no volume source exists or TVL is zero", async () => {
+  it("degrades (no estimates, no error) when no volume source exists, and fails clearly when TVL is zero", async () => {
     const noWeek = { ...ids, data: [{ ...ids.data[0], week: {} }] };
-    await expect(fetchPoolRangeApr(POOL, { fetcher: fetcher({ ids: noWeek, daily: null }).impl, nowSeconds: NOW, retry: NO_WAIT, gate: gate(), bypassCache: true }))
-      .rejects.toThrow(/volume unavailable/i);
+    // Daily candles fail, hourly candles load: the daily volume is derived from the hourly candles.
+    const derived = await fetchPoolRangeApr(POOL, { fetcher: fetcher({ ids: noWeek, dailyStatus: 500 }).impl, nowSeconds: NOW, retry: NO_WAIT, gate: gate(), bypassCache: true });
+    expect(derived.sample.degraded).toBe(false);
+    expect(derived.sample.issues).toContain("daily candles unavailable; daily volume derived from the hourly candles");
+    expect(derived.model.avgDailyVolumeUsd).toBeGreaterThan(0);
+    // Daily and hourly candles both fail, no published 7-day volume: degraded payload instead of a thrown error.
+    const degraded = await fetchPoolRangeApr(POOL, { fetcher: fetcher({ ids: noWeek, daily: null, hourlyOk: false }).impl, nowSeconds: NOW, retry: NO_WAIT, gate: gate(), bypassCache: true });
+    expect(degraded.sample.degraded).toBe(true);
+    expect(degraded.sample.issues).toContain("pool volume unavailable");
+    expect(degraded.presets.length).toBeGreaterThan(0);
+    expect(degraded.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
     const noTvl = { ...ids, data: [{ ...ids.data[0], tvl: 0 }] };
     await expect(fetchPoolRangeApr(POOL, { fetcher: fetcher({ ids: noTvl }).impl, nowSeconds: NOW, retry: NO_WAIT, gate: gate(), bypassCache: true }))
       .rejects.toThrow(/TVL unavailable/i);
