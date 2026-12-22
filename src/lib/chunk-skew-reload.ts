@@ -1,8 +1,10 @@
 /**
  * Recover from Next.js / webpack deploy skew: a tab that kept old HTML or
  * hashed chunks after a Railway deploy can throw ChunkLoadError (old file is
- * gone) or a minified export TypeError such as `n.YjP is not a function`
- * (SOFINANCE-PUBLIC-1Z / 1P: stale chunk mixed with a new module graph).
+ * gone), a minified export TypeError such as `n.YjP is not a function`
+ * (SOFINANCE-PUBLIC-1Z / 1P: stale chunk mixed with a new module graph), or
+ * Safari's `undefined is not an object (evaluating 'b[e].call')`
+ * (SOFINANCE-PUBLIC-2A: webpack module table miss on a Next chunk).
  *
  * Reloads the page at most once per Next/Railway build (or once per tab
  * session if no build id is available) so the browser picks up the current
@@ -77,8 +79,24 @@ export function isMinifiedExportMismatch(error: unknown): boolean {
   return stackLooksLikeNextChunk(stack);
 }
 
+/**
+ * Safari/iOS WKWebView wording for a webpack module table miss after deploy skew
+ * (SOFINANCE-PUBLIC-2A): `undefined is not an object (evaluating 'b[e].call')`.
+ * Both identifiers are required, and the stack must name a Next chunk file.
+ * The same TypeError from app source, or with no stack, is left alone.
+ */
+const SAFARI_WEBPACK_MODULE_CALL =
+  /undefined is not an object \(evaluating '[A-Za-z_$][\w$]*\[[A-Za-z_$][\w$]*\]\.call'\)/;
+
+export function isSafariWebpackModuleCall(error: unknown): boolean {
+  const { message, stack } = normalizeChunkSkewError(error);
+  if (!SAFARI_WEBPACK_MODULE_CALL.test(message ?? "")) return false;
+  if (!stack) return false;
+  return /_next\/static\/chunks/.test(stack);
+}
+
 export function isChunkSkewError(error: unknown): boolean {
-  return isChunkLoadFailure(error) || isMinifiedExportMismatch(error);
+  return isChunkLoadFailure(error) || isMinifiedExportMismatch(error) || isSafariWebpackModuleCall(error);
 }
 
 type ChunkSkewBuildIdInput = {

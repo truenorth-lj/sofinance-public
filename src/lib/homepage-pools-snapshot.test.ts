@@ -61,6 +61,11 @@ it("reads both saved APR sources when the same RHC flag is on", async () => {
   expect(backend.solanaApr).toHaveBeenCalledExactlyOnceWith("solana-pool");
   expect(backend.rhcApr).toHaveBeenCalledExactlyOnceWith(spec.poolId);
 });
+it("shares one snapshot load when generateMetadata and the page ask together", async () => {
+  const [first, second] = await Promise.all([loadHomepagePoolsSnapshot(), loadHomepagePoolsSnapshot()]);
+  expect(first).toBe(second);
+  expect(backend.solanaApr).toHaveBeenCalledExactlyOnceWith("solana-pool");
+});
 it("puts a ready 7d APR on the snapshot so a pool page model shows the same percent", async () => {
   const snapshot = await loadHomepagePoolsSnapshot();
   expect(snapshotFailedToLoadAprs(snapshot)).toBe(false);

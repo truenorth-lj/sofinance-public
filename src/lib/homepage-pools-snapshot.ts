@@ -1,10 +1,12 @@
 import "server-only";
+import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { withTimeout as withTimeoutMs } from "@sofinance/engine/async";
 import { getRwaConfig } from "@/lib/config/rwa-env";
 import { dexRegistry, protocolPoolReadPolicyFor, readProtocolPools, readProtocolRangeApr } from "@/lib/dex";
 import { getPoolAprSnapshot, getRwaPairs } from "@/lib/rwa-store";
 import { getRhcAprSnapshot } from "@/lib/dex/uniswap-v4-rhc/snapshot";
+import { memoizeRequest } from "@/lib/request-memo";
 import { poolAprUnavailableReason } from "@/lib/unified-pools/apr-read-policy";
 import { summarizeApr7d } from "@/lib/unified-pools/apr7d";
 import { RWA_PAIRS_LIST_QUERY } from "@/lib/rwa-pairs-list";
@@ -159,14 +161,7 @@ async function loadListed(): Promise<{ solana: SolanaSource | null; rhc: RhcSour
   return { solana, rhc };
 }
 
-/**
- * Pools for the homepage, `/pools` and `/pools/[slug]`. The saved `/api/rwa-pairs` list (Raydium, and the Meteora
- * and Orca rows the store publishes) is merged with every registry venue whose public discovery is enabled.
- * Byreal stays on `/api/protocol-pools` (live, not the RWA snapshot): MCP `readListedPairs` and `/api/rwa-pairs`
- * stay the saved store, with no RPC on that path. Byreal is included here once per regeneration, not per visitor.
- * If every source fails, this returns null and the page loads from the client.
- */
-export async function loadHomepagePoolsSnapshot(): Promise<HomepagePoolsSnapshot | null> {
+async function readHomepagePoolsSnapshot(): Promise<HomepagePoolsSnapshot | null> {
   const input = await loadListed();
   if (!input.solana && !input.rhc) return null;
   // The homepage ranks every candidate by its 7-day APR (top 5 above the TVL floor; "See all N" uses /pools'
@@ -179,3 +174,14 @@ export async function loadHomepagePoolsSnapshot(): Promise<HomepagePoolsSnapshot
   const apr7d = await withTimeout(cachedApr7d(refs)).catch(() => ({}));
   return toHomepagePoolsSnapshot({ ...input, apr7d });
 }
+
+/**
+ * Pools for the homepage, `/pools` and `/pools/[slug]`. The saved `/api/rwa-pairs` list (Raydium, and the Meteora
+ * and Orca rows the store publishes) is merged with every registry venue whose public discovery is enabled.
+ * Byreal stays on `/api/protocol-pools` (live, not the RWA snapshot): MCP `readListedPairs` and `/api/rwa-pairs`
+ * stay the saved store, with no RPC on that path. Byreal is included here once per regeneration, not per visitor.
+ * If every source fails, this returns null and the page loads from the client.
+ * `/pools/[slug]` calls this from both `generateMetadata` and the page; memoize so those two reads share one
+ * `rwa_apr_latest` pass.
+ */
+export const loadHomepagePoolsSnapshot = cache(memoizeRequest(readHomepagePoolsSnapshot, () => "homepage-pools"));

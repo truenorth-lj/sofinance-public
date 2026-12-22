@@ -5,6 +5,7 @@ import {
   isChunkLoadFailure,
   isChunkSkewError,
   isMinifiedExportMismatch,
+  isSafariWebpackModuleCall,
   parseChunkSkewReloadRecord,
   resolveChunkSkewBuildId,
   shouldReloadForChunkSkew,
@@ -94,11 +95,53 @@ describe("isMinifiedExportMismatch", () => {
   });
 });
 
+describe("isSafariWebpackModuleCall", () => {
+  const safari = {
+    name: "TypeError",
+    message: "undefined is not an object (evaluating 'b[e].call')",
+    stack: NEXT_STACK,
+  };
+
+  it("matches SOFINANCE-PUBLIC-2A Safari webpack module-table misses on a Next chunk stack", () => {
+    expect(isSafariWebpackModuleCall(safari)).toBe(true);
+    expect(isSafariWebpackModuleCall({
+      ...safari,
+      message: "undefined is not an object (evaluating 't[e].call')",
+    })).toBe(true);
+  });
+
+  it("does not match without a Next chunk stack, or for a different Safari TypeError", () => {
+    expect(isSafariWebpackModuleCall({ message: safari.message })).toBe(false);
+    expect(isSafariWebpackModuleCall({ message: safari.message, stack: "" })).toBe(false);
+    expect(isSafariWebpackModuleCall({ message: safari.message, stack: APP_STACK })).toBe(false);
+    expect(isSafariWebpackModuleCall({
+      message: "undefined is not an object (evaluating 'foo.bar')",
+      stack: NEXT_STACK,
+    })).toBe(false);
+    expect(isSafariWebpackModuleCall({
+      message: "undefined is not an object (evaluating 'b.call')",
+      stack: NEXT_STACK,
+    })).toBe(false);
+    expect(isSafariWebpackModuleCall({
+      message: "Cannot read properties of undefined (reading 'call')",
+      stack: NEXT_STACK,
+    })).toBe(false);
+  });
+});
+
 describe("isChunkSkewError", () => {
-  it("is the union of load failures and minified export mismatches", () => {
+  it("is the union of load failures, minified export mismatches, and Safari webpack module-table misses", () => {
     expect(isChunkSkewError({ name: "ChunkLoadError", message: "Loading chunk 1 failed." })).toBe(true);
     expect(isChunkSkewError({ message: "n.YjP is not a function", stack: NEXT_STACK })).toBe(true);
+    expect(isChunkSkewError({
+      message: "undefined is not an object (evaluating 'b[e].call')",
+      stack: NEXT_STACK,
+    })).toBe(true);
     expect(isChunkSkewError({ message: "Wallet scan failed" })).toBe(false);
+    expect(isChunkSkewError({
+      message: "undefined is not an object (evaluating 'b[e].call')",
+      stack: APP_STACK,
+    })).toBe(false);
   });
 });
 
@@ -156,6 +199,16 @@ describe("shouldReloadForChunkSkew", () => {
     const storage = memoryStorage();
     expect(shouldReloadForChunkSkew({ message: "boom" }, storage, "build-a")).toBe(false);
     expect(storage.store[CHUNK_SKEW_RELOAD_STORAGE_KEY]).toBeUndefined();
+  });
+
+  it("reloads once per build for the Safari webpack module-table miss, then stops", () => {
+    const storage = memoryStorage();
+    const safari = {
+      message: "undefined is not an object (evaluating 'b[e].call')",
+      stack: NEXT_STACK,
+    };
+    expect(shouldReloadForChunkSkew(safari, storage, "build-a")).toBe(true);
+    expect(shouldReloadForChunkSkew(safari, storage, "build-a")).toBe(false);
   });
 
   it("does not reload when storage throws (private mode)", () => {

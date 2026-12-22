@@ -4,6 +4,7 @@ import { apiError } from "@/lib/api-response";
 import { readAddState, type AddReadCommand } from "@/lib/dex";
 import { PublicKey } from "@solana/web3.js";
 import { isInputAssetNotHeldError, INPUT_ASSET_NOT_HELD_CODE, INPUT_ASSET_NOT_HELD_MESSAGE } from "@/lib/selected-input-asset-not-held";
+import { isMintUnavailableError, MINT_UNAVAILABLE_CODE, MINT_UNAVAILABLE_MESSAGE } from "@/lib/selected-mint-unavailable";
 import { isPositionNotHeldError, POSITION_NOT_HELD_CODE, POSITION_NOT_HELD_MESSAGE } from "@/lib/selected-position-not-held";
 
 export async function GET(request: Request) {
@@ -29,6 +30,10 @@ export async function GET(request: Request) {
     }
     if (isInputAssetNotHeldError(error)) {
       return Response.json({ error: INPUT_ASSET_NOT_HELD_MESSAGE, code: INPUT_ASSET_NOT_HELD_CODE },
+        { status: 409, headers: { "Cache-Control": "no-store" } });
+    }
+    if (isMintUnavailableError(error)) {
+      return Response.json({ error: MINT_UNAVAILABLE_MESSAGE, code: MINT_UNAVAILABLE_CODE },
         { status: 409, headers: { "Cache-Control": "no-store" } });
     }
     return apiError(error, "Selected position state reading failed", 503);
