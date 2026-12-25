@@ -85,10 +85,33 @@ it("leaves a saved APR snapshot older than 48h out of the snapshot's apr7d (the 
   expect(snapshot).not.toBeNull();
   expect(snapshot!.pools.length).toBeGreaterThan(0);
   expect(snapshot!.apr7d).toEqual({});
+  expect(snapshot!.apr7dDelayed).toBeUndefined();
 
   const recent = new Date(Date.now() - 47 * 3_600_000).toISOString();
   payload.freshness = { snapshotAt: recent, chainObservedAt: recent, volumeObservedAt: recent, stale: true };
-  expect(Object.keys((await loadHomepagePoolsSnapshot())!.apr7d).length).toBeGreaterThan(0); // under 48h: kept (labelled delayed)
+  const delayed = await loadHomepagePoolsSnapshot();
+  expect(Object.keys(delayed!.apr7d).length).toBeGreaterThan(0); // under 48h: kept (labelled delayed)
+  expect(Object.keys(delayed!.apr7dDelayed ?? {}).length).toBeGreaterThan(0);
+});
+
+it("keeps a fresh APR unmarked and a 26–48h snapshot labelled delayed", async () => {
+  const freshAt = new Date().toISOString();
+  const payload = payloadFixture();
+  payload.freshness = { snapshotAt: freshAt, chainObservedAt: freshAt, volumeObservedAt: freshAt, stale: false };
+  backend.solanaApr.mockResolvedValue(payload);
+  const fresh = await loadHomepagePoolsSnapshot();
+  expect(Object.keys(fresh!.apr7d).length).toBeGreaterThan(0);
+  expect(fresh!.apr7dDelayed).toBeUndefined();
+
+  const delayedAt = new Date(Date.now() - 27 * 3_600_000).toISOString();
+  payload.freshness = { snapshotAt: delayedAt, chainObservedAt: delayedAt, volumeObservedAt: delayedAt, stale: true };
+  const delayed = await loadHomepagePoolsSnapshot();
+  const [key] = Object.keys(delayed!.apr7d);
+  expect(key).toBeTruthy();
+  expect(delayed!.apr7dDelayed?.[key!]).toBe(true);
+  const model = listPublicPoolPageModels(delayed).find((page) => page.pool.key === key);
+  expect(model?.aprDelayed).toBe(true);
+  expect(model?.apr7d).not.toBe("—");
 });
 
 it("does not record an empty APR map when every read fails (homepage still renders the pools)", async () => {

@@ -1,5 +1,6 @@
 import "@/lib/engine-host";
 import "server-only";
+import { METEORA_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/meteora/constants";
 import { METEORA_APR_POOLS_PER_RUN, METEORA_APR_POOL_TIMEOUT_MS } from "./cron-policy";
 import type { PoolCronLaneStats } from "../pool-cron";
 import { discoverMeteoraRwaPairs, METEORA_SCAN_MIN_TVL_USD, type MeteoraScanStats } from "@/lib/dex/meteora-dlmm/rwa-scan";
@@ -10,13 +11,20 @@ import { refreshSolanaPool } from "@/lib/rwa-refresh/solana-pool";
 import type { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 
 /**
- * Meteora DLMM lane of the APR job: pools of the `meteora-dlmm-rwa-v1` feed with TVL ≥
- * $5k, oldest first, `METEORA_APR_POOLS_PER_RUN` per run, `METEORA_APR_CONCURRENCY` at a time, each within
+ * Meteora DLMM lane of the APR job: pools of the `meteora-dlmm-rwa-v1` feed (scan-found pools need TVL ≥
+ * $5k; curated SOL/hSOL and cbBTC/WBTC refresh at any TVL), oldest first, `METEORA_APR_POOLS_PER_RUN` per run, `METEORA_APR_CONCURRENCY` at a time, each within
  * `METEORA_APR_POOL_TIMEOUT_MS`. Price history comes from Meteora's datapi (no GeckoTerminal call), so the lane runs
  * beside the GeckoTerminal queue on the same job deadline. A datapi 429 ends the lane (that pool saves nothing).
  * Datapi cost per pool: 1 pool + 1 daily volume + 3 hourly OHLCV spans = 5 requests (8 pools ≈ 40 per run).
  */
 const METEORA_APR_CONCURRENCY = 3;
+/** Curated pools stay listed under the scan TVL floor, so the APR lane must still refresh them. */
+const METEORA_CURATED_APR_POOLS = new Set(METEORA_ALLOWLISTED_POOLS.map((pool) => pool.poolAddress));
+
+/** Scan-found pools need the $5k floor; curated SOL/hSOL and cbBTC/WBTC refresh at any TVL. */
+export function meteoraAprLaneIncludes(poolAddress: string, tvlUsd: number | null | undefined): boolean {
+  return METEORA_CURATED_APR_POOLS.has(poolAddress) || (tvlUsd ?? 0) >= METEORA_SCAN_MIN_TVL_USD;
+}
 
 /**
  * The Meteora DLMM scan, published as the `meteora-dlmm-rwa-v1` generation. Seeds include the Raydium feed's mints.
@@ -46,7 +54,7 @@ export async function refreshMeteoraLane(input: {
   const { store, clock, signal, jobDeadline } = input;
   // Feed lists are Raydium-first (store contract), so read both Solana feeds and keep the Meteora rows.
   const pools = (await store.request({ op: "activePools", feedKeys: [FEED_KEY, FEED_KEY_METEORA] }))
-    .filter((pool) => pool.pair.protocol === SOLANA_FEED_PROTOCOL[FEED_KEY_METEORA] && (pool.pair.tvlUsd ?? 0) >= METEORA_SCAN_MIN_TVL_USD);
+    .filter((pool) => pool.pair.protocol === SOLANA_FEED_PROTOCOL[FEED_KEY_METEORA] && meteoraAprLaneIncludes(pool.pair.poolAddress, pool.pair.tvlUsd));
   const selected = orderAprQueue(pools.map((pool) => ({ poolId: pool.pair.poolAddress, refreshedAt: activePoolRefreshedAt(pool), pool })))
     .slice(0, METEORA_APR_POOLS_PER_RUN);
   const stats: PoolCronLaneStats = { pools: pools.length, selected: selected.length, done: 0, stoppedBy: null, failed: 0 };

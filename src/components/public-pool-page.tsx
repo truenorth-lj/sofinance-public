@@ -100,7 +100,7 @@ export function PublicPoolPage({ model, locale = DEFAULT_LOCALE }: { model: Publ
             <Fact term={d.feeTier} value={model.feeTier} />
             <Fact term={d.tvl} value={model.tvl} />
             <Fact term={d.volume24h} value={model.volume24h} />
-            <Fact term={d.apr} value={model.apr7d} />
+            <Fact term={d.apr} value={model.aprDelayed ? `${model.apr7d} · ${copy.apr.delayed}` : model.apr7d} />
             {model.scaledUiFair && <Fact term={d.multiplier} value={model.scaledUiFair} testId="scaled-ui-fair" />}
           </dl>
           <p className="mt-3 text-sm leading-6 text-cream/70" data-testid="apr-help">{model.aprHelp}</p>

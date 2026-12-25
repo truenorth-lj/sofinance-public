@@ -1,4 +1,4 @@
-import { unstable_noStore as noStore } from "next/cache";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { PublicPoolPage } from "@/components/public-pool-page";
 import { PublicPoolPageFallback } from "@/components/public-pool-page-fallback";
@@ -22,14 +22,14 @@ export const dynamicParams = true;
 type PageProps = { params: Promise<{ slug: string; locale?: string }> };
 
 async function modelFor(params: PageProps["params"]) {
+  // Request-time render: ISR stale-while-revalidate would otherwise serve a days-old APR on the first visit.
+  // `connection()` waits for the incoming request without the Next.js 16 DYNAMIC_SERVER_USAGE 500.
+  await connection();
   const { slug, locale: raw = "en" } = await params;
   const locale: Locale = isLocale(raw) ? raw : "en";
   const snapshot = await loadHomepagePoolsSnapshot();
   const found = findPublicPoolPageModel(snapshot, slug);
   const snapshotMissing = snapshot === null;
-  // A loaded snapshot that lacks this slug is a 404. Opt that response out of the 900s ISR cache so a miss
-  // during the first regeneration (for example a discovery timeout) is not served until the next window.
-  if (!snapshotMissing && !found) noStore();
   return { locale, slug, snapshotMissing, model: found && localizedPoolPageModel(found, locale) };
 }
 
@@ -37,7 +37,6 @@ export async function generateStaticParams() {
   const snapshot = await loadHomepagePoolsSnapshot();
   // If the build-time APR fetch failed entirely, do not prerender every slug with "—".
   // dynamicParams + ISR will fill each page on first request once the snapshot cache is warm.
-  // (Calling noStore() here would mark the whole route per-request dynamic.)
   if (snapshotFailedToLoadAprs(snapshot)) return [];
   // A partial APR map must not prerender the missing slugs with "—"; those pages would stay
   // stale until the next ISR refresh. Only slugs with a ready 7d APR are prerendered;

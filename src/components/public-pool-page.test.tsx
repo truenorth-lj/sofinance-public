@@ -40,6 +40,7 @@ describe("PublicPoolPage (HTML without JS)", () => {
     expect(markup).toContain("24h volume");
     expect(markup).toContain(PUBLIC_POOL_APR_LABEL);
     expect(markup).toContain("10.50%");
+    expect(markup).not.toContain("Data delayed");
     expect(markup).toContain("Fees not guaranteed");
     expect(markup).toContain("past 7 days");
     expect(markup).toContain('href="/pools?openPool=tsla-raydium"');
@@ -112,5 +113,13 @@ describe("PublicPoolPage calculator support", () => {
     expect(html).toContain("Open position");
     expect(html).not.toContain("Calculate");
     expect(html).not.toContain("?calc=");
+  });
+
+  it("labels a delayed 7d APR and still hides a missing one as —", () => {
+    const delayed = renderToStaticMarkup(createElement(PublicPoolPage, { model: publicPoolPageModel(pool, 10.5, "tsla-tslax", true) }));
+    expect(delayed).toContain("10.50% · Data delayed");
+    const missing = renderToStaticMarkup(createElement(PublicPoolPage, { model: publicPoolPageModel(pool, null, "tsla-tslax", true) }));
+    expect(missing).toContain("—");
+    expect(missing).not.toContain("Data delayed");
   });
 });

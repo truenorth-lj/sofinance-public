@@ -30,6 +30,9 @@ export function rhcPool(summary: RhcPoolSummary): UnifiedPool | null {
   // Robinhood token first (see `rhcDisplayTokens`); names follow the same order.
   const { first, second, flipped } = rhcDisplayTokens(spec);
   const [name0, name1] = [summary.token0?.name || spec.currency0.symbol, summary.token1?.name || spec.currency1.symbol];
+  // The 24h / 7d APR models use the StablePairHook's live LP fee (`feeRatePct`). Show that DEX pool fee, not a platform fee.
+  const feeRatePct = apr?.feeRatePct;
+  const feeTierBps = typeof feeRatePct === "number" && Number.isFinite(feeRatePct) && feeRatePct >= 0 ? feeRatePct * 100 : null;
   return {
     key: `robinhood:${spec.poolId.toLowerCase()}`,
     chain: "robinhood",
@@ -42,7 +45,8 @@ export function rhcPool(summary: RhcPoolSummary): UnifiedPool | null {
     nameB: flipped ? name0 : name1,
     mintA: first.address,
     mintB: second.address,
-    feeTierBps: null,
+    feeTierBps,
+    ...(feeTierBps !== null ? { adaptiveFee: true as const } : {}),
     tvlUsd: apr?.tvlUsd ?? null,
     volume24hUsd: apr?.volume24hUsd ?? null,
     poolFeeApr24hPct: apr?.estimatedPoolFeeAprPct ?? null,

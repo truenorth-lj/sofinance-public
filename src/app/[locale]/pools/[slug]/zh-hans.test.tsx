@@ -6,6 +6,7 @@ import { USDC_MINT, USDT_MINT } from "@/lib/rwa-allowlist";
 
 const { loadHomepagePoolsSnapshot, nav } = vi.hoisted(() => ({ loadHomepagePoolsSnapshot: vi.fn(), nav: { pathname: "/zh-hans/pools/tsla-tslax" } }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); }, usePathname: () => nav.pathname }));
+vi.mock("next/server", () => ({ connection: async () => undefined }));
 vi.mock("@/lib/homepage-pools-snapshot", () => ({ loadHomepagePoolsSnapshot }));
 
 import PublicPoolSlugPage, { generateMetadata } from "./page";
@@ -194,5 +195,10 @@ describe("/zh-hans/pools/[slug] (noindex)", () => {
     for (const [, path] of html.matchAll(/href="\/zh-hans(\/[^"#?]*)/g)) expect(isCovered("zh-hans", path!), path).toBe(true);
     expect(html).not.toMatch(/>(Pool facts|All pools|Open position|Home)</);
     expect(html).toContain(`SoFinance · ${chromeMessages("zh-hans").footer.tagline}`); // zh footer
+  });
+
+  it("404s an unknown zh-hans slug instead of rendering a pool page", async () => {
+    await expect(PublicPoolSlugPage(params("zh-hans", "nonexistent-slug-zz"))).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(generateMetadata(params("zh-hans", "nonexistent-slug-zz"))).resolves.toEqual({ title: "Pool not found" });
   });
 });

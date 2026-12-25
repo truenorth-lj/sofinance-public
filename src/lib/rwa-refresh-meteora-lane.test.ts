@@ -22,7 +22,7 @@ vi.mock("./dex/meteora-dlmm/pool-source", async (load) => {
   return { ...actual, meteoraPoolSource: { ...actual.meteoraPoolSource, loadProfile: fake.loadProfile, readLiquidity: fake.readLiquidity,
     assemble: (poolId: string) => payloadFixture({ poolId }) } };
 });
-import { METEORA_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/meteora/constants";
+import { METEORA_ALLOWLISTED_POOLS, SOL_HSOL_DLMM_POOL_ID } from "@sofinance/engine/protocols/meteora/constants";
 import { MeteoraDatapiError } from "./range-apr/meteora-datapi-history";
 import { METEORA_APR_POOL_TIMEOUT_MS, METEORA_APR_POOLS_PER_RUN, runJob } from "./rwa-refresh";
 import { ThrottleGate } from "./range-apr/throttle-gate";
@@ -88,12 +88,24 @@ describe("APR job: Meteora lane", () => {
     expect(calls.filter((c) => c.op === "activePools").map((c) => c.feedKeys)).toContainEqual([FEED_KEY, FEED_KEY_ORCA]);
     expect(result.meteoraQueue).toEqual({ pools: 10, selected: METEORA_APR_POOLS_PER_RUN, done: 8, stoppedBy: null, failed: 0 });
     expect(saved().map((d) => d.poolId).sort()).toEqual(["m0", "m1", "m2", "m5", "m6", "m7", "m8", "m9"]);
+    expect(saved().map((d) => d.poolId)).not.toContain("small");
     expect(saved().every((d) => d.protocol === "meteora-dlmm" && d.payload)).toBe(true);
     expect(fake.peak).toBeLessThanOrEqual(3);
     expect(fake.peak).toBeGreaterThan(1);
     expect(fake.loadProfile.mock.calls[0]![3]).toMatchObject({ pair: { binStep: 1 } });
     expect(fake.readLiquidity.mock.calls[0]![2]).toMatchObject({ binStep: 1 });
     expect(result.status).toBe("ok");
+  });
+
+  it("still refreshes curated SOL/hSOL when its TVL is under the $5k scan floor", async () => {
+    ok();
+    const { s, saved } = store([
+      pool(SOL_HSOL_DLMM_POOL_ID, 827, "2026-12-04T00:17:46Z"),
+      pool("m-stock", 10_000, "2026-12-25T00:17:34Z"),
+    ]);
+    const result = await run(s);
+    expect(result.meteoraQueue).toMatchObject({ pools: 2, selected: 2, done: 2, failed: 0 });
+    expect(saved().map((d) => d.poolId).sort()).toEqual([SOL_HSOL_DLMM_POOL_ID, "m-stock"].sort());
   });
 
   it("a thrown daily TVL record is an issue, and the Meteora lane still runs", async () => {
