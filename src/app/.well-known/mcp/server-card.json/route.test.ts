@@ -15,10 +15,10 @@ describe("/.well-known/mcp/server-card.json", () => {
     expect(card.tools.every((tool: { annotations?: unknown }) => tool.annotations)).toBe(true);
   });
 
-  it("takes its short description from server.json: Raydium and Meteora, at most 100 characters", async () => {
+  it("takes its short description from server.json: Solana and Base, at most 100 characters", async () => {
     const card = await GET().json();
     expect(card.description).toBe(serverJson.description);
-    expect(card.description).toBe("List same-stock LP pools on Raydium and Meteora, with 7-day fee APR estimates. Fees not guaranteed.");
+    expect(card.description).toBe("Same-stock LP pools on Solana and Base for AI agents. 7-day range fee APR. Fees not guaranteed.");
     expect(card.description.length).toBeLessThanOrEqual(100);
     expect(serverJson.version).toBe(card.serverInfo.version);
   });
