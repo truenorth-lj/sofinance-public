@@ -6,7 +6,7 @@ import {
 } from "@sofinance/engine/protocols/base-cl";
 import { BASE_MARKET_CACHE_MS } from "./live";
 import { basePublicClient } from "./pool-state";
-import { readBasePoolApr } from "./apr-store";
+import { readBasePoolApr, readBasePoolAprs, type BaseAprRecord } from "./apr-store";
 
 const FEE_ABI = parseAbi(["function fee() view returns (uint24)"]);
 const UNSTAKED_FEE_ABI = parseAbi(["function unstakedFee() view returns (uint24)"]);
@@ -29,6 +29,7 @@ export type BasePoolFee = {
 
 type CacheRow = { at: number; fees: Map<string, BasePoolFee> };
 let cache: CacheRow | null = null;
+let inflight: Promise<Map<string, BasePoolFee>> | null = null;
 const lastLive = new Map<string, { feePips: number; unstakedFeePips: number | null }>();
 
 type Reader = (pool: BasePool) => Promise<BasePoolFee>;
@@ -40,6 +41,7 @@ export function setBasePoolFeeReader(reader: Reader | null): void {
 
 export function resetBasePoolFeesForTests(): void {
   cache = null;
+  inflight = null;
   lastLive.clear();
   override = null;
 }
@@ -72,15 +74,30 @@ function fromPips(feePips: number, source: BaseFeeSource, unstakedFeePips: numbe
   };
 }
 
-async function fallbackFee(pool: BasePool): Promise<BasePoolFee> {
+function savedFeePips(saved: BaseAprRecord | null | undefined): number | undefined {
+  return saved?.feePips ?? [...(saved?.days ?? [])].reverse().find((day) => typeof day.feePips === "number")?.feePips;
+}
+
+function feeFromSaved(pool: BasePool, saved: BaseAprRecord | null | undefined): BasePoolFee {
   const remembered = lastLive.get(pool.poolId.toLowerCase());
   if (remembered) return fromPips(remembered.feePips, "saved", remembered.unstakedFeePips);
-  const saved = await readBasePoolApr(pool.poolId).catch(() => null);
-  const savedPips = saved?.feePips ?? [...(saved?.days ?? [])].reverse().find((day) => typeof day.feePips === "number")?.feePips;
+  const savedPips = savedFeePips(saved);
   if (typeof savedPips === "number" && Number.isFinite(savedPips) && savedPips >= 0) {
     return fromPips(savedPips, "saved", saved?.unstakedFeePips ?? null);
   }
   return listedFee(pool, saved?.unstakedFeePips ?? null);
+}
+
+async function fallbackFee(pool: BasePool): Promise<BasePoolFee> {
+  const saved = await readBasePoolApr(pool.poolId).catch(() => null);
+  return feeFromSaved(pool, saved);
+}
+
+async function fallbackFees(pools: readonly BasePool[]): Promise<Map<string, BasePoolFee>> {
+  const saved = await readBasePoolAprs(pools.map((pool) => pool.poolId)).catch(() => new Map<string, BaseAprRecord>());
+  const fees = new Map<string, BasePoolFee>();
+  for (const pool of pools) fees.set(pool.poolId, feeFromSaved(pool, saved.get(pool.poolId.toLowerCase())));
+  return fees;
 }
 
 type FeeCall =
@@ -128,6 +145,32 @@ async function readLiveFees(client: PublicClient): Promise<Map<string, { feePips
   return out;
 }
 
+async function loadBasePoolFees(now: number): Promise<Map<string, BasePoolFee>> {
+  const fees = new Map<string, BasePoolFee>();
+  let live: Map<string, { feePips: number; unstakedFeePips: number | null }> | null = null;
+  try {
+    live = await readLiveFees(basePublicClient() as PublicClient);
+  } catch {
+    live = null;
+  }
+  const missing: BasePool[] = [];
+  for (const pool of BASE_POOLS) {
+    const observed = live?.get(pool.poolId);
+    if (observed && Number.isFinite(observed.feePips) && observed.feePips >= 0) {
+      lastLive.set(pool.poolId.toLowerCase(), observed);
+      fees.set(pool.poolId, fromPips(observed.feePips, "live", observed.unstakedFeePips));
+    } else {
+      missing.push(pool);
+    }
+  }
+  if (missing.length > 0) {
+    const fallback = await fallbackFees(missing);
+    for (const pool of missing) fees.set(pool.poolId, fallback.get(pool.poolId) ?? listedFee(pool));
+  }
+  cache = { at: now, fees };
+  return fees;
+}
+
 /** Live on-chain fee for every Base pool, cached with the market TTL. Failed reads fall back without looking live. */
 export async function readBasePoolFees(now = Date.now()): Promise<Map<string, BasePoolFee>> {
   if (override) {
@@ -136,24 +179,12 @@ export async function readBasePoolFees(now = Date.now()): Promise<Map<string, Ba
     return rows;
   }
   if (cache && now - cache.at < BASE_MARKET_CACHE_MS) return cache.fees;
-  const fees = new Map<string, BasePoolFee>();
-  let live: Map<string, { feePips: number; unstakedFeePips: number | null }> | null = null;
-  try {
-    live = await readLiveFees(basePublicClient() as PublicClient);
-  } catch {
-    live = null;
-  }
-  for (const pool of BASE_POOLS) {
-    const observed = live?.get(pool.poolId);
-    if (observed && Number.isFinite(observed.feePips) && observed.feePips >= 0) {
-      lastLive.set(pool.poolId.toLowerCase(), observed);
-      fees.set(pool.poolId, fromPips(observed.feePips, "live", observed.unstakedFeePips));
-    } else {
-      fees.set(pool.poolId, await fallbackFee(pool));
-    }
-  }
-  cache = { at: now, fees };
-  return fees;
+  if (inflight) return inflight;
+  const load = loadBasePoolFees(now).finally(() => {
+    if (inflight === load) inflight = null;
+  });
+  inflight = load;
+  return load;
 }
 
 export async function readBasePoolFee(pool: BasePool, now = Date.now()): Promise<BasePoolFee> {
