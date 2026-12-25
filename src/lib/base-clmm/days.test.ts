@@ -30,6 +30,16 @@ describe("mergeCronDays precedence", () => {
     expect(merged.find((entry) => entry.time === day(0))?.tvlUsd).toBe(400_000);
     expect(merged.find((entry) => entry.time === day(-1))).toMatchObject({ tvlUsd: null, aprPct: null });
   });
+
+  it("keeps an older day's recorded feePips instead of rewriting its APR with today's fee", () => {
+    const saved: BaseAprDay[] = [{ time: day(0), volumeUsd: 1000, tvlUsd: 1_000_000, aprPct: feeApr(1000, 1_000_000, 0.000032), feePips: 32 }];
+    const merged = mergeCronDays({
+      saved, volumes: [{ time: day(0), volumeUsd: 1000 }, { time: day(1), volumeUsd: 2000 }],
+      todayStart: day(1), liveTvlUsd: 1_000_000, feeRate: 0.00041, feePips: 410,
+    });
+    expect(merged[0]).toMatchObject({ feePips: 32, aprPct: feeApr(1000, 1_000_000, 0.000032) });
+    expect(merged[1]).toMatchObject({ feePips: 410, aprPct: feeApr(2000, 1_000_000, 0.00041) });
+  });
 });
 
 describe("applyBackfill", () => {

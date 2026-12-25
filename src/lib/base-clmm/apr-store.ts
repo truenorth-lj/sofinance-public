@@ -17,6 +17,10 @@ export type BaseAprRecord = {
   tick: number;
   sqrtPriceX96: string;
   days: BaseAprDay[];
+  /** Last live `fee()` / v4 `lpFee` observed by the cron, in pips. */
+  feePips?: number;
+  /** Last Aerodrome `unstakedFee()` observed by the cron, in pips. */
+  unstakedFeePips?: number | null;
 };
 
 const memory = new Map<string, BaseAprRecord>();

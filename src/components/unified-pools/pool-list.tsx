@@ -39,6 +39,12 @@ export function rangeApr7dLabel(rangeLabel: string | null | undefined, days?: nu
   if (days !== undefined && isShortAprWindow(days)) return `${base} · ${copy.apr.basedOnDays(days)}`;
   return name ? `${base} · 7 天` : copy.apr.short;
 }
+
+/** Pool-wide fee APR label used when no uncapped range can be recommended. */
+export function poolFeeAprLabel(window: "7d" | "24h", copy: PoolsCopy = POOLS_COPY.en): string {
+  if (copy === POOLS_COPY.en) return window === "24h" ? "Pool fee APR · 24h" : "Pool fee APR · 7d";
+  return window === "24h" ? copy.apr.poolFee24h : copy.apr.poolFee7d;
+}
 export const chip = "inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 font-data text-[10px] uppercase tracking-[0.12em]";
 
 export function ChainBadge({ chain, tone = "light", wrapBelowMd }: { chain: PoolChain; tone?: "light" | "dark"; wrapBelowMd?: boolean }) {

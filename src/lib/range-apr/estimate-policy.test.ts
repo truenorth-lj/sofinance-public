@@ -19,6 +19,7 @@ describe("capRangeEstimate", () => {
     const capped = capRangeEstimate(payload, ok(500)) as Extract<RangeAprEstimate, { status: "ok" }>;
     expect(capped.aprPct).toBeCloseTo(average * MAX_POOL_AVERAGE_APR_MULTIPLE, 10);
     expect(capped.feesPerDayUsd).toBeCloseTo(capped.aprPct / 100 * 100 / 365, 10);
+    expect(capped.capped).toBe(true);
   });
 
   it("leaves a plausible estimate untouched (same object)", () => {

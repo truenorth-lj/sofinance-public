@@ -12,8 +12,9 @@ export type BaseToken = {
 /**
  * One verified Base mainnet same-asset pool.
  * `token0` / `token1` are the on-chain order. `labelA` / `labelB` are the names shown on `/pools`.
- * `listedFeeBps` is the published tier (1 bp = 0.01%). Aerodrome's on-chain `fee()` moves; `feePips` is the
- * fee used when a mint or swap must name one, and `tickSpacing` is what Slipstream mint uses.
+ * `listedFeeBps` is the published fallback tier (1 bp = 0.01%) used only when a live `fee()` read and every
+ * saved observation are missing. Aerodrome's on-chain `fee()` moves; `feePips` is the fee used when a mint
+ * or swap must name one, and `tickSpacing` is what Slipstream mint uses.
  * `tickCurrent` and `sqrtPriceX96` are the 2026-12-13 chain read used by offline tests.
  * Listings, quotes and APR read the live pool. They do not display these as a fresh snapshot.
  */

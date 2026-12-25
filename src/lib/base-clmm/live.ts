@@ -75,9 +75,9 @@ export async function readLiveBaseMarkets(now = Date.now(), fetcher: typeof fetc
   }
 }
 
-export function liveFeeApr(pool: BasePool, market: LiveBaseMarket): number | null {
+export function liveFeeApr(pool: BasePool, market: LiveBaseMarket, feeBps = pool.listedFeeBps, lpFeeFraction = 1): number | null {
   return poolFeeAprPct({
-    feeRate: pool.listedFeeBps / 10_000,
+    feeRate: (feeBps / 10_000) * lpFeeFraction,
     dailyVolumeUsd: market.volume24hUsd,
     tvlUsd: market.tvlUsd,
   });

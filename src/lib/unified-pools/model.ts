@@ -46,6 +46,10 @@ export type UnifiedPool = {
   feeTierBps: number | null;
   /** `feeTierBps` is the pool's base fee; the DEX adjusts the charged fee with volatility. */
   adaptiveFee?: true;
+  /** `feeTierBps` is the live on-chain pool fee (Base adaptive-fee pools). */
+  liveFee?: true;
+  /** Live fee read failed; `feeTierBps` is a saved or listed stand-in. */
+  feeDelayed?: true;
   tvlUsd: number | null;
   volume24hUsd: number | null;
   /** Raw UI price, token B per token A, when known. */

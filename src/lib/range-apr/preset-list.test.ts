@@ -38,6 +38,18 @@ describe("pickHighestAprPreset", () => {
     expect(pickHighestAprPreset([])).toBeNull();
   });
 
+  it("ignores a capped preset and does not let an all-capped tie default to Wide", () => {
+    const single = payloadWithAprs({ micro: 10, tight: 38, standard: 20, wide: 5 });
+    single.presets = single.presets.map((preset) => preset.id === "tight" && preset.estimate.status === "ok"
+      ? { ...preset, estimate: { ...preset.estimate, capped: true } } : preset);
+    expect(pickHighestAprPreset(single.presets)?.id).toBe("standard");
+    const all = payloadWithAprs({ micro: 9, tight: 9, standard: 9, wide: 9 });
+    all.presets = all.presets.map((preset) => preset.estimate.status === "ok"
+      ? { ...preset, estimate: { ...preset.estimate, capped: true } } : preset);
+    expect(pickHighestAprPreset(all.presets)).toBeNull();
+    expect(highestRangeSummary(OPEN_RANGE_UI_PRESETS, all)).toBeNull();
+  });
+
   it("treats a 0% estimate as a usable candidate", () => {
     expect(pickHighestAprPreset(payloadWithAprs({ micro: 0, tight: null, standard: null, wide: null }).presets)?.id).toBe("micro");
   });

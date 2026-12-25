@@ -60,6 +60,8 @@ export type RangeAprEstimate =
     inRangeVolumePct: number;
     /** Estimated fees per day, USD, for `capitalUsd`. */
     feesPerDayUsd: number;
+    /** True when the 25× pool-average display cap reduced this estimate. */
+    capped?: boolean;
   }
   | { status: "unavailable"; reason: RangeAprUnavailableReason };
 
