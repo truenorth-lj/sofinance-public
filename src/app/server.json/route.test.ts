@@ -12,7 +12,7 @@ describe("/server.json", () => {
     const onDisk = JSON.parse(readFileSync(join(process.cwd(), "server.json"), "utf8"));
     expect(await response.json()).toEqual(onDisk);
     expect(onDisk.description.length).toBeLessThanOrEqual(100);
-    expect(onDisk.description).toMatch(/Raydium and Meteora/);
+    expect(onDisk.description).toMatch(/Solana and Base/);
     expect(onDisk.version).toBe("0.3.1");
     expect(onDisk.repository).toEqual({
       url: "https://github.com/truenorth-lj/sofinance-public",

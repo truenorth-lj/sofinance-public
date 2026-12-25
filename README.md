@@ -21,7 +21,7 @@ The marketing landing page lives at `/`. Product UI lives under `/app` (Position
 
 Former page paths permanently redirect. MCP `prepare_*` tools now emit `/app/sign/<token>`.
 
-**Docs:** [Self-hosting](#self-hosting) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md)
+**Docs:** [Self-hosting](#self-hosting) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Glama MCP Directory](https://glama.ai/mcp/connectors/xyz.sofinancelab/sofinance)
 
 ## Quick start for judges
 
@@ -274,6 +274,13 @@ wallet / API / MCP
 3. Confirm the history line shows a tx count / elapsed ms and `provider: default`.
 
 ## Quickstart — MCP for AI Agents (Remote, Zero Local Secrets)
+
+### Glama MCP Directory
+
+SoFinance is listed and verified on the [Glama MCP Directory](https://glama.ai/mcp/connectors/xyz.sofinancelab/sofinance). You can use the Glama listing to:
+
+- browse the server's tools and check its quality score
+- test the remote server online using [MCP Inspector](https://glama.ai/mcp/inspector)
 
 **Recommended:** Use the remote MCP endpoint with zero local secrets. The MCP server runs on Vercel; your laptop needs only a connection URL + auth token.
 
