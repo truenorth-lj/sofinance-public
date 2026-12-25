@@ -6,16 +6,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HomepagePool, HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import { USDC_MINT, USDT_MINT } from "@/lib/rwa-allowlist";
 
-const { notFound, loadHomepagePoolsSnapshot, connection } = vi.hoisted(() => ({
+const { notFound, loadHomepagePoolsSnapshot } = vi.hoisted(() => ({
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
   loadHomepagePoolsSnapshot: vi.fn(),
-  connection: vi.fn(async () => undefined),
 }));
 
 vi.mock("next/navigation", () => ({ notFound, usePathname: () => "/pools/tsla-tslax" }));
-vi.mock("next/server", () => ({ connection }));
 vi.mock("@/lib/homepage-pools-snapshot", () => ({ loadHomepagePoolsSnapshot }));
 vi.mock("@/components/public-pool-page-fallback", () => ({ PublicPoolPageFallback: () => null }));
 
@@ -49,7 +47,6 @@ const snapshot: HomepagePoolsSnapshot = {
 describe("/pools/[slug]", () => {
   beforeEach(() => {
     notFound.mockClear();
-    connection.mockClear();
     loadHomepagePoolsSnapshot.mockReset();
     loadHomepagePoolsSnapshot.mockResolvedValue(snapshot);
     vi.stubEnv("NEXT_PUBLIC_REOWN_PROJECT_ID", "test-reown-id");
@@ -88,7 +85,7 @@ describe("/pools/[slug]", () => {
     expect(notFound).not.toHaveBeenCalled();
     const src = readFileSync(resolve("src/app/[locale]/pools/[slug]/page.tsx"), "utf8");
     expect(src).not.toMatch(/noStore|unstable_noStore/);
-    expect(src).toContain("await connection()");
+    expect(src).toContain('export const dynamic = "force-dynamic"');
     expect(src).toContain("notFound()");
   });
 

@@ -6,7 +6,6 @@ import { USDC_MINT, USDT_MINT } from "@/lib/rwa-allowlist";
 
 const { loadHomepagePoolsSnapshot, nav } = vi.hoisted(() => ({ loadHomepagePoolsSnapshot: vi.fn(), nav: { pathname: "/zh-hans/pools/tsla-tslax" } }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); }, usePathname: () => nav.pathname }));
-vi.mock("next/server", () => ({ connection: async () => undefined }));
 vi.mock("@/lib/homepage-pools-snapshot", () => ({ loadHomepagePoolsSnapshot }));
 
 import PublicPoolSlugPage, { generateMetadata } from "./page";

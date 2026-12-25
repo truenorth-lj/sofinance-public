@@ -1,4 +1,3 @@
-import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { PublicPoolPage } from "@/components/public-pool-page";
 import { PublicPoolPageFallback } from "@/components/public-pool-page-fallback";
@@ -18,13 +17,12 @@ import {
 /** Same window as the cached homepage / /pools snapshot. No per-request RPC. */
 export const revalidate = 900;
 export const dynamicParams = true;
+/** Request-time render: ISR must not serve a days-old APR, and this route must not be statically generated. */
+export const dynamic = "force-dynamic";
 
 type PageProps = { params: Promise<{ slug: string; locale?: string }> };
 
 async function modelFor(params: PageProps["params"]) {
-  // Request-time render: ISR stale-while-revalidate would otherwise serve a days-old APR on the first visit.
-  // `connection()` waits for the incoming request without the Next.js 16 DYNAMIC_SERVER_USAGE 500.
-  await connection();
   const { slug, locale: raw = "en" } = await params;
   const locale: Locale = isLocale(raw) ? raw : "en";
   const snapshot = await loadHomepagePoolsSnapshot();
