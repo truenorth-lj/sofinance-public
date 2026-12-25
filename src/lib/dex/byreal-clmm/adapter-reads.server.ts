@@ -94,6 +94,8 @@ export function buildByrealReadMethods({ options, connectionOf, deps }: ByrealAd
         : undefined);
       const report = await (options.readPerformance ?? getByrealPositionPerformance)(id, {
         ...(connection ? { connection: connection as unknown as NonNullable<ByrealPerformanceOptions["connection"]> } : {}),
+        ...(readOptions?.signal ? { signal: readOptions.signal } : {}),
+        ...(readOptions?.skipHistory ? { skipHistory: true } : {}),
       });
       if (!report) throw new DexError("POSITION_NOT_FOUND", "No Byreal position exists for that NFT.");
       return positionPerformanceOf(key, report);

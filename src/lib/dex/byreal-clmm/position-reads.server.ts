@@ -12,7 +12,7 @@ import { rpcConnection, rpcProvider, type RpcProvider } from "@sofinance/engine/
 import { mintAccountHint } from "@sofinance/engine/valuation/multiplier-sources/token2022-scaled-ui";
 import { capitalTimelineFromHistory } from "@/lib/position-capital-flows";
 import { aggregateCashflowsForPosition, type PositionEventContext } from "@/lib/position-performance-events";
-import { fetchPositionHistoryTransactions, toChronological, type HistoryConnection } from "@/lib/position-performance-history";
+import { fetchPositionHistoryTransactions, skippedPositionHistory, toChronological, type HistoryConnection } from "@/lib/position-performance-history";
 import type { PositionHistoryEvent, PositionPerformanceResult } from "@/lib/position-performance";
 import { assemblePerformanceResult, capMaxSignatures, PERFORMANCE_READ_TIMEOUT_MS, priceAndLabel, resolveSymbols } from "@/lib/position-performance-assemble";
 import type { PositionRangeFacts } from "@/lib/position-range-onchain";
@@ -139,6 +139,9 @@ export type ByrealPerformanceOptions = {
   connection?: ByrealConnection & Pick<Connection, "getSignaturesForAddress" | "getParsedTransaction">;
   wallet?: string; maxSignatures?: number; skipPricing?: boolean; fetcher?: typeof fetch; jupiterApiKey?: string;
   nowSeconds?: number; provider?: RpcProvider; fallbackConnection?: HistoryConnection;
+  signal?: AbortSignal;
+  /** Live holdings and prices only; skip the signature-history rebuild. Portfolio uses this before the full read. */
+  skipHistory?: boolean;
 };
 
 /**
@@ -148,7 +151,8 @@ export type ByrealPerformanceOptions = {
  */
 export async function getByrealPositionPerformance(positionMint: string, options: ByrealPerformanceOptions = {}): Promise<PositionPerformanceResult | null> {
   const started = Date.now();
-  const signal = AbortSignal.timeout(PERFORMANCE_READ_TIMEOUT_MS);
+  const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(PERFORMANCE_READ_TIMEOUT_MS)])
+    : AbortSignal.timeout(PERFORMANCE_READ_TIMEOUT_MS);
   const connection = options.connection ?? rpcConnection(undefined, { signal });
   const snapshot = await readSnapshot(positionMint, connection);
   if (!snapshot) return null;
@@ -163,7 +167,8 @@ export async function getByrealPositionPerformance(positionMint: string, options
     mintA: pool.mint0, mintB: pool.mint1, vaultA: pool.vault0, vaultB: pool.vault1,
   };
   const [fetched, ownsNft] = await Promise.all([
-    fetchPositionHistoryTransactions({ address: new PublicKey(snapshot.positionAccount), maxSignatures, connection, provider, fallbackConnection: options.fallbackConnection }),
+    options.skipHistory ? Promise.resolve(skippedPositionHistory())
+      : fetchPositionHistoryTransactions({ address: new PublicKey(snapshot.positionAccount), maxSignatures, connection, provider, fallbackConnection: options.fallbackConnection }),
     options.wallet ? walletHoldsNft(connection, options.wallet, positionMint) : Promise.resolve(null),
   ]);
   const history: PositionHistoryEvent[] = toChronological(fetched.items).flatMap((item) => {

@@ -18,7 +18,7 @@ import { mintAccountHint } from "@sofinance/engine/valuation/multiplier-sources/
 import { parseOrcaPositionCashflowEvents } from "./position-events";
 import { aggregateCashflowsForPosition, type PositionEventContext } from "@/lib/position-performance-events";
 import { capitalTimelineFromHistory } from "@/lib/position-capital-flows";
-import { fetchPositionHistoryTransactions, toChronological, type HistoryConnection } from "@/lib/position-performance-history";
+import { fetchPositionHistoryTransactions, skippedPositionHistory, toChronological, type HistoryConnection } from "@/lib/position-performance-history";
 import { type PositionHistoryEvent, type PositionPerformanceResult } from "@/lib/position-performance";
 import {
   assemblePerformanceResult, capMaxSignatures, PERFORMANCE_READ_TIMEOUT_MS,
@@ -260,6 +260,9 @@ export type OrcaPerformanceOptions = {
   nowSeconds?: number;
   provider?: RpcProvider;
   fallbackConnection?: HistoryConnection;
+  signal?: AbortSignal;
+  /** Live holdings and prices only; skip the signature-history rebuild. Portfolio uses this before the full read. */
+  skipHistory?: boolean;
 };
 
 /**
@@ -269,7 +272,8 @@ export type OrcaPerformanceOptions = {
  */
 export async function getOrcaPositionPerformance(positionMint: string, options: OrcaPerformanceOptions = {}): Promise<PositionPerformanceResult | null> {
   const started = Date.now();
-  const signal = AbortSignal.timeout(PERFORMANCE_READ_TIMEOUT_MS);
+  const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(PERFORMANCE_READ_TIMEOUT_MS)])
+    : AbortSignal.timeout(PERFORMANCE_READ_TIMEOUT_MS);
   const connection = options.connection ?? rpcConnection(undefined, { signal });
   const read = await readOrcaPosition(positionMint, { connection });
   if (!read) return null;
@@ -286,7 +290,8 @@ export async function getOrcaPositionPerformance(positionMint: string, options: 
     mintA: pool.tokenMintA, mintB: pool.tokenMintB, vaultA: pool.tokenVaultA, vaultB: pool.tokenVaultB,
   };
   const [fetched, ownsNft] = await Promise.all([
-    fetchPositionHistoryTransactions({ address: new PublicKey(snapshot.positionAccount), maxSignatures, connection, provider, fallbackConnection }),
+    options.skipHistory ? Promise.resolve(skippedPositionHistory())
+      : fetchPositionHistoryTransactions({ address: new PublicKey(snapshot.positionAccount), maxSignatures, connection, provider, fallbackConnection }),
     options.wallet ? walletHoldsNft(connection, options.wallet, positionMint) : Promise.resolve(null),
   ]);
   const history: PositionHistoryEvent[] = toChronological(fetched.items).flatMap((item) => {

@@ -66,21 +66,25 @@ export function usePortfolioFigures(wallet: string | null, keys: readonly string
               if (!checked.success) throw new Error("Invalid Portfolio row");
               if (round && checked.data.status === "failed" && rows[key]) {
                 rows[key] = keep(stopped(rows[key]!));
+                if (rows[key]!.status === "failed") next.push(key);
                 continue;
               }
               rows[key] = keep(checked.data);
               const marker = markers.get(key);
               const acknowledged = rows[key]!.historyComplete && rows[key]!.historyRefreshResolved;
               if (marker && rows[key]!.status !== "failed" && acknowledged) clearPositionHistoryRefresh(key.split(":")[1]!, marker.version);
-              if (rows[key]!.historyStatus === "updating") next.push(key);
+              if (rows[key]!.historyStatus === "updating" || rows[key]!.status === "failed") next.push(key);
             }
           } catch {
             if (controller.signal.aborted) return;
-            for (const key of batch) rows[key] = keep(round && rows[key] ? stopped(rows[key]!) : failed(key));
+            for (const key of batch) {
+              rows[key] = keep(round && rows[key] ? stopped(rows[key]!) : failed(key));
+              if (rows[key]!.status === "failed") next.push(key);
+            }
           }
           setLoaded({ wallet, rows: { ...rows } });
         }
-        pending = next.filter((key) => rows[key]?.historyStatus === "updating");
+        pending = next.filter((key) => rows[key]?.historyStatus === "updating" || rows[key]?.status === "failed");
         if (round === MAX_POLL_ROUNDS || requests >= maxRequests) {
           for (const key of pending) rows[key] = keep(stopped(rows[key]!));
           setLoaded({ wallet, rows: { ...rows } });

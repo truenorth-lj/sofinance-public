@@ -219,6 +219,15 @@ describe("getMeteoraPositionPerformance", () => {
     expect(fetchPositionHistoryTransactions).not.toHaveBeenCalled();
   });
 
+  it("skipHistory values live holdings without reading signature history", async () => {
+    const result = (await getMeteoraPositionPerformance(EMPTY, { connection, skipPricing: true, skipHistory: true, nowSeconds: 1_800_000_000,
+      fetcher: vi.fn(async () => { throw new Error("offline"); }) as never }))!;
+    expect(fetchPositionHistoryTransactions).not.toHaveBeenCalled();
+    expect(result.truncated).toBe(true);
+    expect(result.metrics.currentEquityUsd === null || typeof result.metrics.currentEquityUsd === "number").toBe(true);
+    expect(result.history).toEqual([]);
+  });
+
   it("is null for non-Meteora addresses and never reads the open log or the signature history for provenance", async () => {
     expect(await getMeteoraPositionPerformance(POOL, { connection })).toBeNull();
     expect(fetchPositionHistoryTransactions).not.toHaveBeenCalled();

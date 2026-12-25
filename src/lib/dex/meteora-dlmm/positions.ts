@@ -18,7 +18,7 @@ import type { MultiplierHint } from "@sofinance/engine/valuation/types";
 import { parseMeteoraPositionCashflowEvents, type MeteoraEventContext } from "./position-events";
 import { aggregateCashflowsForPosition } from "@/lib/position-performance-events";
 import { capitalTimelineFromHistory } from "@/lib/position-capital-flows";
-import { fetchPositionHistoryTransactions, toChronological, type HistoryConnection } from "@/lib/position-performance-history";
+import { fetchPositionHistoryTransactions, skippedPositionHistory, toChronological, type HistoryConnection } from "@/lib/position-performance-history";
 import { type PositionHistoryEvent, type PositionPerformanceResult } from "@/lib/position-performance";
 import {
   assemblePerformanceResult, capMaxSignatures, PERFORMANCE_READ_TIMEOUT_MS,
@@ -312,6 +312,8 @@ export type MeteoraPerformanceOptions = {
   wallet?: string;
   maxSignatures?: number;
   skipPricing?: boolean;
+  /** Live holdings and prices only; skip the signature-history rebuild. Portfolio uses this before the full read. */
+  skipHistory?: boolean;
   fetcher?: typeof fetch;
   jupiterApiKey?: string;
   nowSeconds?: number;
@@ -347,8 +349,9 @@ export async function getMeteoraPositionPerformance(positionAccount: string, opt
     mintA: pool.tokenXMint, mintB: pool.tokenYMint, vaultA: pool.reserveX, vaultB: pool.reserveY,
     lowerBinId: position.lowerBinId, upperBinId: position.upperBinId,
   };
-  const fetched = await fetchPositionHistoryTransactions({ address: new PublicKey(snapshot.positionAccount), maxSignatures,
-    connection, provider: options.provider ?? rpcProvider(), fallbackConnection: options.fallbackConnection });
+  const fetched = options.skipHistory ? skippedPositionHistory()
+    : await fetchPositionHistoryTransactions({ address: new PublicKey(snapshot.positionAccount), maxSignatures,
+      connection, provider: options.provider ?? rpcProvider(), fallbackConnection: options.fallbackConnection });
   const history: PositionHistoryEvent[] = toChronological(fetched.items).flatMap((item) => {
     if (item.err) return [];
     const events = parseMeteoraPositionCashflowEvents(item.parsedTransaction, context);

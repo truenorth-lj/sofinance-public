@@ -84,6 +84,22 @@ type PositionHistoryFetch = {
 };
 
 /**
+ * Empty incomplete ledger for a live-holdings read that must not wait on signature history.
+ * `truncated` stays true so callers treat cumulative fees as unknown.
+ */
+export function skippedPositionHistory(): PositionHistoryFetch {
+  return {
+    items: [],
+    truncated: true,
+    signatureCount: 0,
+    metric: {
+      txCount: 0, elapsedMs: 0, provider: "default", source: "getParsedTransactionBatch",
+      defaultTxCount: 0, fallbackReasons: [], historyComplete: false,
+    },
+  };
+}
+
+/**
  * Run `fn` over `items` in chunks of `batchSize` so we never open unbounded
  * parallel RPC calls (the previous sequential loop was N+1).
  */

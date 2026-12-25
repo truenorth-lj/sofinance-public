@@ -82,6 +82,8 @@ export function buildOrcaReadMethods({ options, connectionOf }: OrcaAdapterConte
         : undefined);
       const report = await (options.readPerformance ?? getOrcaPositionPerformance)(id, {
         ...(connection ? { connection: connection as unknown as NonNullable<OrcaPerformanceOptions["connection"]> } : {}),
+        ...(readOptions?.signal ? { signal: readOptions.signal } : {}),
+        ...(readOptions?.skipHistory ? { skipHistory: true } : {}),
       });
       if (!report) throw new DexError("POSITION_NOT_FOUND", "No Orca position exists for that NFT.");
       return positionPerformanceOf(key, report);

@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PublicKey } from "@solana/web3.js";
 vi.mock("server-only", () => ({}));
-const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), figures: vi.fn(), prices: vi.fn(), metadata: vi.fn(), symbols: vi.fn(), rpc: vi.fn(), reset: vi.fn(), adapter: vi.fn() }));
+const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), figures: vi.fn(), prices: vi.fn(), metadata: vi.fn(), symbols: vi.fn(), rpc: vi.fn(), reset: vi.fn(), adapter: vi.fn(), warn: vi.fn() }));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: mocks.rpc }));
 vi.mock("@sofinance/engine/rpc/cache", () => ({ resetRpcCache: mocks.reset }));
 vi.mock("@sofinance/engine/protocols/raydium/position-snapshot", () => ({ readRaydiumPositionAccounts: mocks.snapshot }));
 vi.mock("@sofinance/engine/token-prices", () => ({ fetchTokenPricesUsd: mocks.prices }));
 vi.mock("@sofinance/engine/token-metadata", () => ({ getTokenMetadata: mocks.metadata }));
 vi.mock("@/lib/position-performance", () => ({ getPositionFigures: mocks.figures, fetchRaydiumPoolSymbolsBatch: mocks.symbols }));
+vi.mock("@/lib/safe-error-log", () => ({ logSafeWarn: mocks.warn, logSafeError: vi.fn() }));
 import { readPortfolio } from "../dex/portfolio.server";
 const mint = (n: number) => new PublicKey(Buffer.alloc(32, n)).toBase58();
 const key = (n: number) => `raydium-clmm:${mint(n)}`;
@@ -30,7 +31,7 @@ describe("Portfolio aggregation", () => {
     expect(result.totals).toMatchObject({ positions: 2, valueUsd: 200, unclaimedFeesUsd: 2, cumulativeFeesUsd: 10, missing: 0 });
     expect(mocks.prices).toHaveBeenCalledExactlyOnceWith(["A", "B"]);
     expect(mocks.symbols).toHaveBeenCalledTimes(1); expect(mocks.metadata).not.toHaveBeenCalled();
-    expect(mocks.reset).toHaveBeenCalledTimes(1);
+    expect(mocks.reset).not.toHaveBeenCalled();
     expect(mocks.figures).toHaveBeenCalledWith(mint(1), expect.objectContaining({ wallet: mint(7), prices: expect.any(Map), symbols: { symbolA: "TSLA", symbolB: "TSLAx" }, refreshHistory: true, historyAfterSignatures: ["receipt"] }));
   });
   it("carries the raw unclaimed fees so Compound all still works when a USD figure is missing", async () => {
@@ -66,6 +67,13 @@ describe("Portfolio aggregation", () => {
     // Catching-up classification is covered in figures.test.ts.
     expect(result.totals).toMatchObject({ valueUsd: 200, unclaimedFeesUsd: 2, cumulativeFeesUsd: null, missing: 3, cumulativePending: 0 });
     expect(JSON.stringify(result)).not.toContain("secret");
+    expect(mocks.warn).toHaveBeenCalledWith("Portfolio position read failed", expect.objectContaining({
+      key: key(2), source: "raydium-clmm", reason: expect.any(Error),
+    }));
+  });
+  it("does not clear the process-wide RPC cache on a fresh Raydium load", async () => {
+    await readPortfolio({ wallet: mint(7), positions: [{ key: key(1) }], fresh: true }, signal());
+    expect(mocks.reset).not.toHaveBeenCalled();
   });
   it("isolates bad accounts and unknown sources, and stops dispatch after cancellation", async () => {
     mocks.snapshot.mockRejectedValue(new Error("bad account"));

@@ -20,7 +20,8 @@ describe("generic Portfolio reader and the shared account batch", () => {
     expect(prefetch).toHaveBeenCalledExactlyOnceWith(["A", "B"], accounts);
     const signal = new AbortController().signal;
     await reader!({ key: "meteora-dlmm:A" }, signal);
-    expect(performance).toHaveBeenCalledWith("meteora-dlmm:A", { signal, accountReads: accounts });
+    expect(performance).toHaveBeenNthCalledWith(1, "meteora-dlmm:A", { signal, accountReads: accounts, skipHistory: true });
+    expect(performance).toHaveBeenNthCalledWith(2, "meteora-dlmm:A", { signal, accountReads: accounts });
   });
   it("still serves rows when the warm-up fails, and skips it without a shared batch", async () => {
     const prefetch = vi.fn(async () => { throw new Error("rpc down"); });
@@ -31,6 +32,8 @@ describe("generic Portfolio reader and the shared account batch", () => {
     const unshared = await dexes.preparePortfolio("meteora-dlmm", input(["A"]), new AbortController().signal);
     const signal = new AbortController().signal;
     await unshared!({ key: "meteora-dlmm:A" }, signal);
-    expect(prefetch).not.toHaveBeenCalled(); expect(performance).toHaveBeenLastCalledWith("meteora-dlmm:A", { signal });
+    expect(prefetch).not.toHaveBeenCalled();
+    expect(performance).toHaveBeenNthCalledWith(3, "meteora-dlmm:A", { signal, skipHistory: true });
+    expect(performance).toHaveBeenLastCalledWith("meteora-dlmm:A", { signal });
   });
 });

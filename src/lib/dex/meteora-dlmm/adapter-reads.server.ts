@@ -107,6 +107,7 @@ export function buildMeteoraReadMethods({ options, descriptor, deps, notYet }: M
       const report = await (options.readPerformance ?? getMeteoraPositionPerformance)(id, {
         connection: readConnection as unknown as NonNullable<MeteoraPerformanceOptions["connection"]>, listedPool,
         ...(readOptions?.signal ? { signal: readOptions.signal } : {}),
+        ...(readOptions?.skipHistory ? { skipHistory: true } : {}),
       });
       if (!report) throw new DexError("POSITION_NOT_FOUND", "No Meteora position exists at that address.");
       return positionPerformanceOf(key, report);

@@ -197,4 +197,30 @@ describe("Portfolio client request lifecycle", () => {
     fetchMock.mockResolvedValue(Response.json({ wallet: "A", positions: [] }));
     await render("A"); expect(latest[key]?.status).toBe("failed"); expect(latest[key]?.figures.valueUsd).toBeNull();
   });
+  it("retries a failed row on the poll schedule and recovers without a manual Refresh", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValueOnce(Response.json({ wallet: "A", positions: [{ ...row(), status: "failed",
+      figures: { stock: null, shares: null, valueUsd: null, unclaimedFeesUsd: null, cumulativeFeesUsd: null },
+      historyComplete: false, historyRefreshResolved: false }] }))
+      .mockResolvedValueOnce(Response.json({ wallet: "A", positions: [row(20)] }));
+    await render("A");
+    expect(latest[key]?.status).toBe("failed"); expect(container.textContent).toBe("loading");
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_999); });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(fetchMock).toHaveBeenCalledTimes(2); expect(container.textContent).toBe("20");
+    expect(latest[key]?.status).toBe("ready");
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it("stops retrying a failed row after the poll schedule ends", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValue(Response.json({ wallet: "A", positions: [{ ...row(), status: "failed",
+      figures: { stock: null, shares: null, valueUsd: null, unclaimedFeesUsd: null, cumulativeFeesUsd: null },
+      historyComplete: false, historyRefreshResolved: false }] }));
+    await render("A");
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(fetchMock).toHaveBeenCalledTimes(1 + PORTFOLIO_POLL_DELAYS_MS.length);
+    expect(latest[key]?.status).toBe("failed");
+  });
 });
