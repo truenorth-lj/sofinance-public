@@ -63,10 +63,11 @@ function OpenPositionControl({ model, copy }: { model: PublicPoolPageModel; copy
 }
 
 /** Server-rendered public pool page: facts from the cached snapshot, no per-request RPC. */
-export function PublicPoolPage({ model, locale = DEFAULT_LOCALE }: { model: PublicPoolPageModel; locale?: Locale }) {
+export function PublicPoolPage({ model, locale = DEFAULT_LOCALE, aprDelayed = false }: { model: PublicPoolPageModel; locale?: Locale; aprDelayed?: boolean }) {
   const copy = poolsCopy(locale);
   const d = copy.detail;
   const listHref = localizedHref(model.listHref, locale);
+  const aprValue = aprDelayed && model.apr7d !== "—" ? `${model.apr7d} · ${copy.apr.delayed}` : model.apr7d;
   return (
     <InkShell>
       <SiteHeader />
@@ -100,7 +101,7 @@ export function PublicPoolPage({ model, locale = DEFAULT_LOCALE }: { model: Publ
             <Fact term={d.feeTier} value={model.feeTier} />
             <Fact term={d.tvl} value={model.tvl} />
             <Fact term={d.volume24h} value={model.volume24h} />
-            <Fact term={d.apr} value={model.apr7d} />
+            <Fact term={d.apr} value={aprValue} />
             {model.scaledUiFair && <Fact term={d.multiplier} value={model.scaledUiFair} testId="scaled-ui-fair" />}
           </dl>
           <p className="mt-3 text-sm leading-6 text-cream/70" data-testid="apr-help">{model.aprHelp}</p>

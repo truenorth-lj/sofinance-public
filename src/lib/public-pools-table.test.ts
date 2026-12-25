@@ -105,6 +105,10 @@ describe("publicPoolRows", () => {
   it("formats a missing fee tier and missing 7-day estimate as a dash, never 0.00%", () => {
     const row = toPublicPoolRow({ ...rhc, feeTierBps: null, tvlUsd: null, volume24hUsd: null }, null, "/pools/spcx-spcxon");
     expect(row.feeTier).toBe("—");
+    const withFee = toPublicPoolRow({ ...rhc, feeTierBps: 0.505, adaptiveFee: true }, 9, "/pools/spcx-spcxon");
+    expect(withFee.feeTier).toBe("0.51 bps base (adaptive)");
+    const expired = publicPoolRows({ ...snapshot, apr7d: { [meteora.key]: 22.25 } });
+    expect(expired.find((item) => item.href === "/pools/tsla-tslax")?.apr7d).toBe("—");
     expect(row.tvl).toBe("—");
     expect(row.volume24h).toBe("—");
     expect(row.apr7d).toBe("—");

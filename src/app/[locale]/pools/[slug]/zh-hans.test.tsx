@@ -195,4 +195,9 @@ describe("/zh-hans/pools/[slug] (noindex)", () => {
     expect(html).not.toMatch(/>(Pool facts|All pools|Open position|Home)</);
     expect(html).toContain(`SoFinance · ${chromeMessages("zh-hans").footer.tagline}`); // zh footer
   });
+
+  it("404s an unknown zh-hans slug instead of rendering a pool page", async () => {
+    await expect(PublicPoolSlugPage(params("zh-hans", "nonexistent-slug-zz"))).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(generateMetadata(params("zh-hans", "nonexistent-slug-zz"))).resolves.toEqual({ title: "Pool not found" });
+  });
 });

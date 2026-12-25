@@ -44,6 +44,16 @@ describe("rhcPool", () => {
     expect(rhcPool(summary())).toMatchObject({
       chain: "robinhood", protocol: "uniswap-v4-rhc", pairLabel: "SPCX/SPCXon", tvlUsd: 5000, volume24hUsd: 700, poolFeeApr24hPct: 12,
     });
+    expect(rhcPool(summary())!.feeTierBps).toBeNull();
+  });
+  it("shows the live DEX pool fee the APR model uses, and keeps — when that fee is missing", () => {
+    const withFee = rhcPool(summary({
+      estimatedApr: { tvlUsd: 5000, volume24hUsd: 700, estimatedPoolFeeAprPct: 12, feeRatePct: 0.00505 } as RhcPoolSummary["estimatedApr"],
+    }))!;
+    expect(withFee.feeTierBps).toBeCloseTo(0.505, 6);
+    expect(withFee.adaptiveFee).toBe(true);
+    expect(rhcPool(summary())!.feeTierBps).toBeNull();
+    expect(rhcPool(summary())!.adaptiveFee).toBeUndefined();
   });
   it("lists every pair as Robinhood token / Ondo token, also when the pool's currency0 is the Ondo token", () => {
     const mstr = UNIV4_RHC_ALLOWLISTED_POOLS.find((pool) => pool.currency1.symbol === "MSTR")!;

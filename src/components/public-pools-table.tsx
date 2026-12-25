@@ -12,8 +12,11 @@ const PUBLIC_POOLS_SSR_ID = "public-pools-ssr";
  * UI; the markup stays in the HTML for curl and AEO.
  */
 export function PublicPoolsTable({ snapshot, locale = DEFAULT_LOCALE }: { snapshot: HomepagePoolsSnapshot | null; locale?: Locale }) {
-  const rows = publicPoolRows(snapshot, locale);
+  const delayed = snapshot?.apr7dDelayed ?? {};
   const copy = poolsCopy(locale);
+  const rows = publicPoolRows(snapshot, locale).map((row) => (
+    delayed[row.key] && row.apr7d !== "—" ? { ...row, apr7d: `${row.apr7d} · ${copy.apr.delayed}` } : row
+  ));
   const t = copy.table;
   return (
     <section

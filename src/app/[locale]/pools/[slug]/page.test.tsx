@@ -6,16 +6,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HomepagePool, HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import { USDC_MINT, USDT_MINT } from "@/lib/rwa-allowlist";
 
-const { notFound, loadHomepagePoolsSnapshot, noStore } = vi.hoisted(() => ({
+const { notFound, loadHomepagePoolsSnapshot } = vi.hoisted(() => ({
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
   loadHomepagePoolsSnapshot: vi.fn(),
-  noStore: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound, usePathname: () => "/pools/tsla-tslax" }));
-vi.mock("next/cache", () => ({ unstable_noStore: noStore }));
 vi.mock("@/lib/homepage-pools-snapshot", () => ({ loadHomepagePoolsSnapshot }));
 vi.mock("@/components/public-pool-page-fallback", () => ({ PublicPoolPageFallback: () => null }));
 
@@ -49,7 +47,6 @@ const snapshot: HomepagePoolsSnapshot = {
 describe("/pools/[slug]", () => {
   beforeEach(() => {
     notFound.mockClear();
-    noStore.mockClear();
     loadHomepagePoolsSnapshot.mockReset();
     loadHomepagePoolsSnapshot.mockResolvedValue(snapshot);
     vi.stubEnv("NEXT_PUBLIC_REOWN_PROJECT_ID", "test-reown-id");
@@ -70,7 +67,26 @@ describe("/pools/[slug]", () => {
     expect(notFound).toHaveBeenCalled();
     await expect(generateMetadata({ params: Promise.resolve({ slug: "usdc-usdt" }) })).resolves.toEqual({ title: "Pool not found" });
     await expect(generateMetadata({ params: Promise.resolve({ slug: "not-a-pool" }) })).resolves.toEqual({ title: "Pool not found" });
-    expect(noStore).toHaveBeenCalled();
+  });
+
+  it("404s every unknown slug in en and zh-hans, including reserved misses, and still renders a listed pool", async () => {
+    for (const slug of ["cbeth-weth", "usdc-usdt", "nonexistent-slug-zz", "nvda-nvdax"]) {
+      notFound.mockClear();
+      await expect(PublicPoolSlugPage({ params: Promise.resolve({ slug, locale: "en" }) })).rejects.toThrow("NEXT_NOT_FOUND");
+      expect(notFound).toHaveBeenCalled();
+      notFound.mockClear();
+      await expect(PublicPoolSlugPage({ params: Promise.resolve({ slug, locale: "zh-hans" }) })).rejects.toThrow("NEXT_NOT_FOUND");
+      expect(notFound).toHaveBeenCalled();
+    }
+    notFound.mockClear();
+    const html = renderToStaticMarkup(await PublicPoolSlugPage({ params: Promise.resolve({ slug: "tsla-tslax", locale: "en" }) }) as ReactElement);
+    expect(html).toContain("TSLAx / TSLA");
+    expect(html).toContain("10.00%");
+    expect(notFound).not.toHaveBeenCalled();
+    const src = readFileSync(resolve("src/app/[locale]/pools/[slug]/page.tsx"), "utf8");
+    expect(src).not.toMatch(/noStore|unstable_noStore/);
+    expect(src).toContain('export const dynamic = "force-dynamic"');
+    expect(src).toContain("notFound()");
   });
 
   it("does not call a missing snapshot Pool not found, and leaves a resolved page on the ISR cache", async () => {
@@ -81,11 +97,27 @@ describe("/pools/[slug]", () => {
     });
     await PublicPoolSlugPage({ params: Promise.resolve({ slug: "spcx-spcxx-byreal" }) });
     expect(notFound).not.toHaveBeenCalled();
-    expect(noStore).not.toHaveBeenCalled();
     loadHomepagePoolsSnapshot.mockResolvedValue(snapshot);
     const html = renderToStaticMarkup(await PublicPoolSlugPage({ params: Promise.resolve({ slug: "tsla-tslax" }) }) as ReactElement);
     expect(html).toContain("TSLAx / TSLA");
-    expect(noStore).not.toHaveBeenCalled();
+  });
+
+  it("shows a fresh APR as current, labels a delayed snapshot, and hides an expired snapshot as —", async () => {
+    const fresh = renderToStaticMarkup(await PublicPoolSlugPage({ params: Promise.resolve({ slug: "tsla-tslax" }) }) as ReactElement);
+    expect(fresh).toContain("10.00%");
+    expect(fresh).not.toContain("Data delayed");
+
+    loadHomepagePoolsSnapshot.mockResolvedValue({ ...snapshot, apr7dDelayed: { "solana:tsla-raydium": true } });
+    const delayed = renderToStaticMarkup(await PublicPoolSlugPage({ params: Promise.resolve({ slug: "tsla-tslax" }) }) as ReactElement);
+    expect(delayed).toContain("10.00%");
+    expect(delayed).toContain("Data delayed");
+
+    loadHomepagePoolsSnapshot.mockResolvedValue({ ...snapshot, apr7d: { "solana:tsla-meteora": 11 } });
+    const expired = renderToStaticMarkup(await PublicPoolSlugPage({ params: Promise.resolve({ slug: "tsla-tslax" }) }) as ReactElement);
+    expect(expired).toContain("7d APR");
+    expect(expired).toContain("—");
+    expect(expired).not.toContain("10.00%");
+    expect(expired).not.toContain("223.65%");
   });
 
   it("server-renders unique metadata, H1, JSON-LD breadcrumbs and facts under a Reown id", async () => {

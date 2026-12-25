@@ -189,7 +189,7 @@ describe("buildHomepagePools / two chains", () => {
     expect(labels.every((label) => /^([A-Z]+)\/\1on$/.test(label))).toBe(true);
   });
 
-  it("tags Robinhood Chain rows with chain, protocol and a dynamic (null) fee tier, and skips delisted pools", () => {
+  it("tags Robinhood Chain rows with chain, protocol and a missing fee when the snapshot has no feeRatePct, and skips delisted pools", () => {
     const summaries = rhcSummaries();
     summaries[0] = { ...summaries[0]!, status: "delisted" } as RhcPoolSummary;
     const pools = buildHomepagePools({ rhc: summaries });
@@ -398,6 +398,10 @@ describe("collectedApr7d / snapshotFailedToLoadAprs", () => {
       { status: "fulfilled", value: null },
     ]);
     expect(apr7d).toEqual({ "solana:a": 81.28 });
+    expect(collectedApr7d(refs, [
+      { status: "fulfilled", value: ["solana:a", 81.28, true] },
+      { status: "fulfilled", value: ["solana:b", 12.5, false] },
+    ])).toEqual({ "solana:a": 81.28, "solana:b": 12.5 });
     expect(snapshotFailedToLoadAprs({
       pools: [{ key: "solana:a" }, { key: "solana:b" }] as never,
       apr7d,

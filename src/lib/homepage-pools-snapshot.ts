@@ -13,7 +13,7 @@ import { RWA_PAIRS_LIST_QUERY } from "@/lib/rwa-pairs-list";
 import type { ProtocolPoolListing } from "@/lib/protocol-pool-types";
 import type { TokenIconMap } from "@/lib/token-icons/map";
 import type { RhcPoolSummary } from "@/lib/unified-pools/rows";
-import { buildHomepagePools, collectedApr7d, toHomepagePoolsSnapshot, type HomepagePool, type HomepagePoolsSnapshot, type HomepageSolanaRow } from "@/lib/homepage-pools";
+import { buildHomepagePools, collectedApr7d, collectedApr7dDelayed, toHomepagePoolsSnapshot, type HomepagePool, type HomepagePoolsSnapshot, type HomepageSolanaRow } from "@/lib/homepage-pools";
 
 /** Give up on one server snapshot read after this long; the page then falls back to the client fetch. */
 const SNAPSHOT_TIMEOUT_MS = 8_000;
@@ -93,16 +93,17 @@ type AprRef = { key: string; chain: HomepagePool["chain"]; protocol: HomepagePoo
  * and the Robinhood Chain snapshot. A failed read, or an estimate that is missing, expired or has no complete
  * day (`status: "new"`), is omitted. Nothing here invents a series.
  */
-async function readApr7d(refs: AprRef[]): Promise<Record<string, number>> {
+async function readApr7d(refs: AprRef[]): Promise<{ apr7d: Record<string, number>; apr7dDelayed: Record<string, true> }> {
   const now = Date.now();
   const results = await Promise.allSettled(refs.map(async (ref) => {
     const registryApr = await readProtocolRangeApr(ref.protocol, ref.poolAddress);
     const payload = registryApr ?? (ref.chain === "robinhood" ? await getRhcAprSnapshot(ref.poolAddress) : await getPoolAprSnapshot(ref.poolAddress));
     const state = summarizeApr7d(payload, ref.protocol, now);
-    return state.status === "ready" ? ([ref.key, state.aprPct] as const) : null;
+    // Expired snapshots are omitted (`summarizeApr7d` → missing). Delayed but still inside 48h keep the number.
+    return state.status === "ready" ? ([ref.key, state.aprPct, state.freshness?.delayed === true] as const) : null;
   }));
   // Empty or all-failed results throw, so unstable_cache does not pin {} for 15 minutes.
-  return collectedApr7d(refs, results);
+  return { apr7d: collectedApr7d(refs, results), apr7dDelayed: collectedApr7dDelayed(results) };
 }
 
 /*
@@ -120,7 +121,7 @@ const cachedDiscovery = unstable_cache(readDiscovery, ["homepage-pools-discovery
   tags: ["homepage-pools"],
 });
 
-const cachedApr7d = unstable_cache(readApr7d, ["homepage-pools-apr7d-v6"], {
+const cachedApr7d = unstable_cache(readApr7d, ["homepage-pools-apr7d-v7"], {
   revalidate: HOMEPAGE_POOLS_REVALIDATE_SECONDS,
   tags: ["homepage-pools"],
 });
@@ -171,8 +172,8 @@ async function readHomepagePoolsSnapshot(): Promise<HomepagePoolsSnapshot | null
     .filter((pool) => poolAprUnavailableReason(pool.chain) === null)
     .map(({ key, chain, protocol, poolAddress }) => ({ key, chain, protocol, poolAddress }));
   // If the APR read fails, the snapshot keeps an empty map: the top 5 then has no rows until the client has APRs.
-  const apr7d = await withTimeout(cachedApr7d(refs)).catch(() => ({}));
-  return toHomepagePoolsSnapshot({ ...input, apr7d });
+  const apr = await withTimeout(cachedApr7d(refs)).catch(() => ({ apr7d: {}, apr7dDelayed: {} }));
+  return toHomepagePoolsSnapshot({ ...input, apr7d: apr.apr7d, apr7dDelayed: apr.apr7dDelayed });
 }
 
 /**

@@ -38,6 +38,8 @@ export { updatedLabel, utcMinuteLabel, type SnapshotSourceTime as HomepageSource
 export type HomepagePoolsSnapshot = {
   pools: HomepagePool[];
   apr7d: Record<string, number>;
+  /** Pool keys whose ready 7d APR is past the 26h freshness window (still shown, labelled delayed, until 48h). */
+  apr7dDelayed?: Record<string, true>;
   tokenIcons?: TokenIconMap;
   updated: HomepageSourceTime[];
 };
@@ -124,16 +126,27 @@ export function snapshotFailedToLoadAprs(snapshot: HomepagePoolsSnapshot | null)
  */
 export function collectedApr7d(
   refs: readonly { key: string }[],
-  results: readonly PromiseSettledResult<readonly [string, number] | null>[],
+  results: readonly PromiseSettledResult<readonly [string, number] | readonly [string, number, boolean] | null>[],
 ): Record<string, number> {
   if (refs.length > 0 && results.every((result) => result.status === "rejected")) {
     throw new Error("APR snapshots unavailable");
   }
-  const apr7d = Object.fromEntries(results.flatMap((result) => (result.status === "fulfilled" && result.value ? [result.value] : [])));
+  const apr7d = Object.fromEntries(results.flatMap((result) => (
+    result.status === "fulfilled" && result.value ? [[result.value[0], result.value[1]] as const] : []
+  )));
   if (refs.length > 0 && Object.keys(apr7d).length === 0) {
     throw new Error("APR snapshots unavailable");
   }
   return apr7d;
+}
+
+/** Ready APRs whose snapshot is past the delayed window, keyed like `apr7d`. */
+export function collectedApr7dDelayed(
+  results: readonly PromiseSettledResult<readonly [string, number] | readonly [string, number, boolean] | null>[],
+): Record<string, true> {
+  return Object.fromEntries(results.flatMap((result) => (
+    result.status === "fulfilled" && result.value && result.value[2] === true ? [[result.value[0], true] as const] : []
+  )));
 }
 
 
@@ -145,10 +158,14 @@ export function toHomepagePoolsSnapshot(input: {
   solana?: { pairs: readonly HomepageSolanaRow[]; tokenIcons?: TokenIconMap; fetchedAt: string; stale: boolean } | null;
   rhc?: { pools: readonly RhcPoolSummary[]; fetchedAt: string; stale: boolean } | null;
   apr7d?: Readonly<Record<string, number>>;
+  apr7dDelayed?: Readonly<Record<string, true>>;
 }): HomepagePoolsSnapshot {
   const pools = buildHomepagePools({ solana: input.solana?.pairs, rhc: input.rhc?.pools });
   const keys = new Set(pools.map((pool) => pool.key));
   const apr7d = Object.fromEntries(Object.entries(input.apr7d ?? {}).filter(([key, value]) => keys.has(key) && Number.isFinite(value)));
+  const apr7dDelayed = Object.fromEntries(
+    Object.entries(input.apr7dDelayed ?? {}).filter(([key, delayed]) => delayed === true && key in apr7d),
+  ) as Record<string, true>;
   const mints = (chain: PoolChain) => new Set(pools.filter((row) => row.chain === chain)
     .flatMap((row) => [row.mintA, row.mintB].map((mint) => chainAddressKey(chain, mint))));
   const icons = input.solana?.tokenIcons;
@@ -162,7 +179,7 @@ export function toHomepagePoolsSnapshot(input: {
   const updated: HomepageSourceTime[] = [];
   if (input.solana) updated.push({ chain: "solana", fetchedAt: input.solana.fetchedAt, stale: input.solana.stale });
   if (input.rhc) updated.push({ chain: "robinhood", fetchedAt: input.rhc.fetchedAt, stale: input.rhc.stale });
-  return { pools, apr7d, tokenIcons, updated };
+  return { pools, apr7d, ...(Object.keys(apr7dDelayed).length ? { apr7dDelayed } : {}), tokenIcons, updated };
 }
 
 /** The `/pools` APR formatter: "—" when missing, "<0.01%" for a real but tiny APR, otherwise two decimals. */

@@ -1,4 +1,3 @@
-import { unstable_noStore as noStore } from "next/cache";
 import { notFound } from "next/navigation";
 import { PublicPoolPage } from "@/components/public-pool-page";
 import { PublicPoolPageFallback } from "@/components/public-pool-page-fallback";
@@ -18,6 +17,8 @@ import {
 /** Same window as the cached homepage / /pools snapshot. No per-request RPC. */
 export const revalidate = 900;
 export const dynamicParams = true;
+/** Request-time render: ISR must not serve a days-old APR, and this route must not be statically generated. */
+export const dynamic = "force-dynamic";
 
 type PageProps = { params: Promise<{ slug: string; locale?: string }> };
 
@@ -27,17 +28,15 @@ async function modelFor(params: PageProps["params"]) {
   const snapshot = await loadHomepagePoolsSnapshot();
   const found = findPublicPoolPageModel(snapshot, slug);
   const snapshotMissing = snapshot === null;
-  // A loaded snapshot that lacks this slug is a 404. Opt that response out of the 900s ISR cache so a miss
-  // during the first regeneration (for example a discovery timeout) is not served until the next window.
-  if (!snapshotMissing && !found) noStore();
-  return { locale, slug, snapshotMissing, model: found && localizedPoolPageModel(found, locale) };
+  const model = found && localizedPoolPageModel(found, locale);
+  const aprDelayed = !!model && model.apr7d !== "—" && snapshot?.apr7dDelayed?.[model.pool.key] === true;
+  return { locale, slug, snapshotMissing, model, aprDelayed };
 }
 
 export async function generateStaticParams() {
   const snapshot = await loadHomepagePoolsSnapshot();
   // If the build-time APR fetch failed entirely, do not prerender every slug with "—".
   // dynamicParams + ISR will fill each page on first request once the snapshot cache is warm.
-  // (Calling noStore() here would mark the whole route per-request dynamic.)
   if (snapshotFailedToLoadAprs(snapshot)) return [];
   // A partial APR map must not prerender the missing slugs with "—"; those pages would stay
   // stale until the next ISR refresh. Only slugs with a ready 7d APR are prerendered;
@@ -60,12 +59,12 @@ export async function generateMetadata({ params }: PageProps) {
 }
 
 export default async function PublicPoolSlugPage({ params }: PageProps) {
-  const { locale, slug, snapshotMissing, model } = await modelFor(params);
+  const { locale, slug, snapshotMissing, model, aprDelayed } = await modelFor(params);
   if (model) {
     return (
       <>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(publicPoolJsonLd(model, locale)) }} />
-        <PublicPoolPage model={model} locale={locale} />
+        <PublicPoolPage model={model} locale={locale} aprDelayed={aprDelayed} />
       </>
     );
   }
