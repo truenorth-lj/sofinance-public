@@ -30,7 +30,9 @@ async function modelFor(params: PageProps["params"]) {
   const snapshot = await loadHomepagePoolsSnapshot();
   const found = findPublicPoolPageModel(snapshot, slug);
   const snapshotMissing = snapshot === null;
-  return { locale, slug, snapshotMissing, model: found && localizedPoolPageModel(found, locale) };
+  const model = found && localizedPoolPageModel(found, locale);
+  const aprDelayed = !!model && model.apr7d !== "—" && snapshot?.apr7dDelayed?.[model.pool.key] === true;
+  return { locale, slug, snapshotMissing, model, aprDelayed };
 }
 
 export async function generateStaticParams() {
@@ -59,12 +61,12 @@ export async function generateMetadata({ params }: PageProps) {
 }
 
 export default async function PublicPoolSlugPage({ params }: PageProps) {
-  const { locale, slug, snapshotMissing, model } = await modelFor(params);
+  const { locale, slug, snapshotMissing, model, aprDelayed } = await modelFor(params);
   if (model) {
     return (
       <>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(publicPoolJsonLd(model, locale)) }} />
-        <PublicPoolPage model={model} locale={locale} />
+        <PublicPoolPage model={model} locale={locale} aprDelayed={aprDelayed} />
       </>
     );
   }

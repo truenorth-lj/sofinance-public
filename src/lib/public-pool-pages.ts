@@ -63,8 +63,6 @@ export type PublicPoolPageModel = {
   tvl: string;
   volume24h: string;
   apr7d: string;
-  /** Ready APR is past the 26h freshness window; the page labels it delayed until the 48h cutoff. */
-  aprDelayed: boolean;
   aprHelp: string;
   scaledUiFair: string | null;
   openInAppHref: string;
@@ -191,7 +189,7 @@ function tokenIdentityLabel(pool: HomepagePool): string | null {
   return `${part(pool.symbolA, pool.mintA)} · ${part(pool.symbolB, pool.mintB)}`;
 }
 
-export function publicPoolPageModel(pool: HomepagePool, apr7dPct: number | null, slug: string, aprDelayed = false): PublicPoolPageModel {
+export function publicPoolPageModel(pool: HomepagePool, apr7dPct: number | null, slug: string): PublicPoolPageModel {
   const pairLabel = poolPairLabel(pool, " / ");
   const dex = publicDexLabel(pool.protocol);
   const chain = CHAIN_LABELS[pool.chain];
@@ -217,7 +215,6 @@ export function publicPoolPageModel(pool: HomepagePool, apr7dPct: number | null,
     tvl: formatPoolUsd(pool.tvlUsd),
     volume24h: formatPoolUsd(pool.volume24hUsd),
     apr7d: formatAprPct(apr7dPct),
-    aprDelayed: aprDelayed && apr7dPct !== null,
     aprHelp: HIGHEST_RANGE_APR_7D_HELP,
     scaledUiFair: scaledUiFairNote(pool),
     openInAppHref: buildOpenPositionPath(pool.poolAddress),
@@ -230,12 +227,11 @@ export function listPublicPoolPageModels(snapshot: HomepagePoolsSnapshot | null)
   if (!snapshot || pools.length === 0) return [];
   const slugs = assignPublicPoolSlugs(pools);
   const lookup = aprLookupFrom(snapshot.apr7d);
-  const delayed = snapshot.apr7dDelayed ?? {};
   return [...pools]
     .sort((a, b) => a.key.localeCompare(b.key))
     .flatMap((pool) => {
       const slug = slugs.get(pool.key);
-      return slug ? [publicPoolPageModel(pool, lookup(pool), slug, delayed[pool.key] === true)] : [];
+      return slug ? [publicPoolPageModel(pool, lookup(pool), slug)] : [];
     });
 }
 

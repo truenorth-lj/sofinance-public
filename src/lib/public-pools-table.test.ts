@@ -107,10 +107,6 @@ describe("publicPoolRows", () => {
     expect(row.feeTier).toBe("—");
     const withFee = toPublicPoolRow({ ...rhc, feeTierBps: 0.505, adaptiveFee: true }, 9, "/pools/spcx-spcxon");
     expect(withFee.feeTier).toBe("0.51 bps base (adaptive)");
-    const delayed = toPublicPoolRow(raydium, 18.5, "/pools/tsla-tslax", true);
-    expect(delayed.apr7d).toBe("18.50% · Data delayed");
-    const delayedRows = publicPoolRows({ ...snapshot, apr7dDelayed: { [raydium.key]: true } });
-    expect(delayedRows.find((item) => item.href === "/pools/tsla-tslax")?.apr7d).toBe("18.50% · Data delayed");
     const expired = publicPoolRows({ ...snapshot, apr7d: { [meteora.key]: 22.25 } });
     expect(expired.find((item) => item.href === "/pools/tsla-tslax")?.apr7d).toBe("—");
     expect(row.tvl).toBe("—");

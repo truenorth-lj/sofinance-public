@@ -116,9 +116,9 @@ describe("PublicPoolPage calculator support", () => {
   });
 
   it("labels a delayed 7d APR and still hides a missing one as —", () => {
-    const delayed = renderToStaticMarkup(createElement(PublicPoolPage, { model: publicPoolPageModel(pool, 10.5, "tsla-tslax", true) }));
+    const delayed = renderToStaticMarkup(createElement(PublicPoolPage, { model: publicPoolPageModel(pool, 10.5, "tsla-tslax"), aprDelayed: true }));
     expect(delayed).toContain("10.50% · Data delayed");
-    const missing = renderToStaticMarkup(createElement(PublicPoolPage, { model: publicPoolPageModel(pool, null, "tsla-tslax", true) }));
+    const missing = renderToStaticMarkup(createElement(PublicPoolPage, { model: publicPoolPageModel(pool, null, "tsla-tslax"), aprDelayed: true }));
     expect(missing).toContain("—");
     expect(missing).not.toContain("Data delayed");
   });

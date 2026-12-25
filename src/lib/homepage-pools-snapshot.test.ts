@@ -110,7 +110,7 @@ it("keeps a fresh APR unmarked and a 26–48h snapshot labelled delayed", async 
   expect(key).toBeTruthy();
   expect(delayed!.apr7dDelayed?.[key!]).toBe(true);
   const model = listPublicPoolPageModels(delayed).find((page) => page.pool.key === key);
-  expect(model?.aprDelayed).toBe(true);
+  expect(delayed!.apr7dDelayed?.[key!]).toBe(true);
   expect(model?.apr7d).not.toBe("—");
 });
 

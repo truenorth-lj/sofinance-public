@@ -44,8 +44,7 @@ type PublicPoolRow = {
 
 const dash = "—";
 
-export function toPublicPoolRow(pool: UnifiedPool, apr7dPct: number | null, href: string, aprDelayed = false, locale: Locale = DEFAULT_LOCALE): PublicPoolRow {
-  const apr7d = formatAprPct(apr7dPct);
+export function toPublicPoolRow(pool: UnifiedPool, apr7dPct: number | null, href: string): PublicPoolRow {
   return {
     key: pool.key,
     pairLabel: poolPairLabel(pool, " / "),
@@ -54,7 +53,7 @@ export function toPublicPoolRow(pool: UnifiedPool, apr7dPct: number | null, href
     feeTier: poolFeeTierLabel(pool.feeTierBps, pool.adaptiveFee === true) ?? dash,
     tvl: formatPoolUsd(pool.tvlUsd),
     volume24h: formatPoolUsd(pool.volume24hUsd),
-    apr7d: aprDelayed && apr7d !== dash ? `${apr7d} · ${poolsCopy(locale).apr.delayed}` : apr7d,
+    apr7d: formatAprPct(apr7dPct),
     href,
   };
 }
@@ -66,12 +65,11 @@ export function publicPoolRows(snapshot: HomepagePoolsSnapshot | null, locale: L
   const pools = seoPublicPools(snapshot);
   if (pools.length === 0) return [];
   const lookup = aprLookupFrom(snapshot.apr7d);
-  const delayed = snapshot.apr7dDelayed ?? {};
   const slugs = assignPublicPoolSlugs(pools);
   return rwaPairsDefaultOrder(pools, lookup).map((pool) => {
     const slug = slugs.get(pool.key);
     if (!slug) throw new Error(`missing public slug for ${pool.key}`);
-    return toPublicPoolRow(pool, lookup(pool), localizedHref(publicPoolPath(slug), locale), delayed[pool.key] === true, locale);
+    return toPublicPoolRow(pool, lookup(pool), localizedHref(publicPoolPath(slug), locale));
   });
 }
 

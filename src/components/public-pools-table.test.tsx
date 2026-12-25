@@ -67,6 +67,14 @@ describe("PublicPoolsTable (HTML without JS)", () => {
     expect(markup.replaceAll("Fees not guaranteed", "")).not.toMatch(/guaranteed|\byield\b|\bearn\b|backtest|auto-rebalance/i);
   });
 
+  it("labels a delayed 7d APR and hides an expired snapshot as —", () => {
+    const delayed = html({ ...snapshot, apr7dDelayed: { "solana:tsla-raydium": true } });
+    expect(delayed).toContain("10.00% · Data delayed");
+    const expired = html({ ...snapshot, apr7d: { "solana:tsla-meteora": 11 } });
+    expect(expired).toContain("—");
+    expect(expired).not.toContain("10.00%");
+  });
+
   it("renders a fallback when the snapshot is missing, still with the heading and window copy", () => {
     const markup = html(null);
     expect(markup).toContain(PUBLIC_POOLS_SSR_HEADING);
