@@ -190,8 +190,11 @@ export interface DexFeeStrategy {
   feeFor(op: FeeOp, baseRaw: bigint): bigint;
 }
 
-/** Options for one performance read. `accountReads` is a request-local account batch shared across rows and DEXes. */
-export type PerformanceReadOptions = { signal?: AbortSignal; accountReads?: Connection };
+/**
+ * Options for one performance read. `accountReads` is a request-local account batch shared across rows and DEXes.
+ * `skipHistory` reads live holdings, unclaimed fees and current prices only; MCP and the Performance tab omit it.
+ */
+export type PerformanceReadOptions = { signal?: AbortSignal; accountReads?: Connection; skipHistory?: boolean };
 
 export interface DexAdapter<N = unknown> {
   readonly descriptor: DexDescriptor<N>;

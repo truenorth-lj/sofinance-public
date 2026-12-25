@@ -60,6 +60,12 @@ beforeEach(() => {
       positions: positions.map(position), assets: eligible ? [{ kind: "token", mint: USDC_MINT, decimals: 6,
         balance: "1000000", totalBalance: "1000000", account: fixture.state.nftAta, tokenProgram: null, eligible: true, reason: null }] : [] });
     if (url === "/api/compound-state") return Response.json({ ...fixture.state, positionMint: JSON.parse(String(init?.body)).positionMint });
+    if (url === "/api/portfolio") {
+      const request = JSON.parse(String(init?.body)) as { wallet: string; positions: { key: string }[] };
+      return Response.json({ wallet: request.wallet, positions: request.positions.map(({ key }) => ({ key, status: "ready",
+        figures: { stock: null, shares: null, valueUsd: 1, unclaimedFeesUsd: 0, cumulativeFeesUsd: 0 },
+        evaluatedAt: "2026-12-25T00:00:00Z", historyComplete: true, historyRefreshResolved: true })) });
+    }
     // A deliberate prepare rejection proves reachability, without constructing/signing/sending any transaction.
     if (url.endsWith("-prepare")) return Response.json({ error: "Offline prepare boundary reached" }, { status: 400 });
     return Response.json({});

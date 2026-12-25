@@ -1,10 +1,24 @@
 import type { Connection } from "@solana/web3.js";
 import type { PortfolioInput, PortfolioReader } from "@/lib/portfolio/model";
 import { positionFigures } from "@/lib/portfolio/figures";
+import { logSafeWarn } from "@/lib/safe-error-log";
 import { portfolioAbortable, PORTFOLIO_POSITION_DEADLINE_MS } from "./portfolio-workers";
 import type { PositionKey } from "@/lib/unified-positions/model";
 import type { DexRegistry } from "./registry";
 import type { DexModuleLookup } from "./registry-lookup";
+import type { PerformanceReadOptions, PositionPerformance } from "./adapter";
+
+function liveFigures(result: PositionPerformance) {
+  const figures = positionFigures(result.report);
+  figures.cumulativeFeesUsd = null;
+  return figures;
+}
+
+function historyFigures(result: PositionPerformance) {
+  const figures = positionFigures(result.report);
+  if (result.partial) figures.cumulativeFeesUsd = null;
+  return figures;
+}
 
 /** The Portfolio's per-DEX reader and its shared first-round account keys. */
 export function buildPortfolioRegistry(lookup: DexModuleLookup): Pick<DexRegistry, "portfolioAccountKeys" | "preparePortfolio"> {
@@ -29,11 +43,28 @@ export function buildPortfolioRegistry(lookup: DexModuleLookup): Pick<DexRegistr
           AbortSignal.any([signal, AbortSignal.timeout(PORTFOLIO_POSITION_DEADLINE_MS)])).catch(() => {});
       }
       return async (position, readSignal) => {
-        const result = await adapter.performance(position.key as PositionKey, { signal: readSignal, ...(accounts ? { accountReads: accounts } : {}) });
-        const figures = positionFigures(result.report);
-        if (result.partial) figures.cumulativeFeesUsd = null;
-        return { figures, evaluatedAt: result.report?.evaluatedAtIso ?? null, historyComplete: !result.partial,
-          historyRefreshResolved: false };
+        const key = position.key as PositionKey;
+        const readOptions = (skipHistory: boolean): PerformanceReadOptions => ({
+          signal: readSignal, ...(accounts ? { accountReads: accounts } : {}), ...(skipHistory ? { skipHistory: true } : {}),
+        });
+        // Live holdings first: a later history timeout must not blank Shares, Value, or Unclaimed fees.
+        let live: PositionPerformance | null = null;
+        try {
+          live = await adapter.performance(key, readOptions(true));
+        } catch (error) {
+          logSafeWarn("Portfolio live holdings read failed", { key: position.key, source: id, reason: error });
+        }
+        try {
+          readSignal.throwIfAborted();
+          const result = await adapter.performance(key, readOptions(false));
+          return { figures: historyFigures(result), evaluatedAt: result.report?.evaluatedAtIso ?? null, historyComplete: !result.partial,
+            historyRefreshResolved: false };
+        } catch (error) {
+          if (!live) throw error;
+          logSafeWarn("Portfolio fee history read failed; keeping live holdings", { key: position.key, source: id, reason: error });
+          return { figures: liveFigures(live), evaluatedAt: live.report?.evaluatedAtIso ?? null, historyComplete: false,
+            historyRefreshResolved: false, historyStatus: "updating" };
+        }
       };
     },
   };

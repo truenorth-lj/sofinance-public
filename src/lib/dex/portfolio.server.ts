@@ -6,6 +6,7 @@ import { batchAccountReads } from "@/lib/portfolio/account-batch";
 import { positionFigures, portfolioTotals } from "@/lib/portfolio/figures";
 import type { PortfolioPosition, PortfolioReader, PortfolioInput, PortfolioResponse } from "@/lib/portfolio/model";
 import { mapPortfolioPositions, portfolioAbortable, PORTFOLIO_POSITION_DEADLINE_MS } from "./portfolio-workers";
+import { logSafeWarn } from "@/lib/safe-error-log";
 
 export async function readPortfolio(input: PortfolioInput, signal: AbortSignal): Promise<PortfolioResponse> {
   const started = Date.now();
@@ -27,7 +28,10 @@ export async function readPortfolio(input: PortfolioInput, signal: AbortSignal):
     try {
       signal.throwIfAborted();
       return [source, await portfolioAbortable(dexRegistry.preparePortfolio(source, { ...input, positions: items }, signal, accounts), signal)] as const;
-    } catch { return [source, null] as const; }
+    } catch (error) {
+      logSafeWarn("Portfolio source prepare failed", { source, reason: error });
+      return [source, null] as const;
+    }
   }));
   const timings: Record<string, unknown> = {};
   const results = await mapPortfolioPositions(positions, async (item): Promise<PortfolioPosition> => {
@@ -43,7 +47,8 @@ export async function readPortfolio(input: PortfolioInput, signal: AbortSignal):
       const complete = historyComplete && [figures.valueUsd, figures.unclaimedFeesUsd, figures.cumulativeFeesUsd].every((value) => value !== null);
       return { key: item.key, status: complete ? "ready" : "partial", figures, ...(unclaimedFeesRaw ? { unclaimedFeesRaw } : {}), evaluatedAt, historyComplete, historyRefreshResolved, historyUpdatedAt, historyStatus, historyRefreshAfter,
         ...(historyError ? { historyError } : {}) };
-    } catch {
+    } catch (error) {
+      logSafeWarn("Portfolio position read failed", { key: item.key, source: item.key.split(":")[0], reason: error });
       return { key: item.key, status: "failed", figures: positionFigures(null), evaluatedAt: null, historyComplete: false, historyRefreshResolved: false };
     } finally {
       // Promise.all rejection does not cancel siblings; abort them before refilling the worker slot.

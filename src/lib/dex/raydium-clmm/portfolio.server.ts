@@ -1,7 +1,6 @@
 import "server-only";
 import "@/lib/engine-host";
 import { rpcConnection } from "@sofinance/engine/rpc";
-import { resetRpcCache } from "@sofinance/engine/rpc/cache";
 import { readRaydiumPositionAccounts } from "@sofinance/engine/protocols/raydium/position-snapshot";
 import { fetchTokenPricesUsd, type TokenPriceQuote } from "@sofinance/engine/token-prices";
 import { getTokenMetadata } from "@sofinance/engine/token-metadata";
@@ -62,7 +61,8 @@ function accountReader(signal: AbortSignal, accounts?: Connection): Connection {
 }
 
 export async function prepareRaydiumPortfolio(input: PortfolioInput, signal: AbortSignal, accounts?: Connection): Promise<PortfolioReader> {
-  if (input.fresh || input.positions.some((item) => item.afterSignatures?.length)) resetRpcCache();
+  // Fresh / afterSignatures still bypass the in-memory history cache via refreshHistory below. Do not clear the
+  // process-wide RPC cache: concurrent Meteora/Byreal/Orca rows (and other requests) reuse those entries.
   const { snapshots, prices, labels } = await readInputs(input.positions, signal, accounts);
   return async (item, readSignal) => {
     const snapshot = snapshots.get(item.key);
