@@ -19,6 +19,10 @@ export type BaseAprDay = {
   aprPct: number | null;
   /** Where `tvlUsd` came from when it is not the cron's own market read, e.g. "backfill:rpc-archive-v1". */
   tvlSource?: string;
+  /** Pool fee observed on this UTC day, in pips. Older days keep this instead of taking today's fee. */
+  feePips?: number;
+  /** Aerodrome unstaked-fee cut observed on this UTC day, in pips. */
+  unstakedFeePips?: number | null;
 };
 
 export const isBackfilledDay = (day: Pick<BaseAprDay, "tvlSource"> | undefined): boolean =>
@@ -39,17 +43,33 @@ export function mergeCronDays(input: {
   todayStart: number;
   liveTvlUsd: number;
   feeRate: number;
+  feePips?: number;
+  /** Share of the swap fee an LP keeps after Aerodrome `unstakedFee`. Defaults to 1. */
+  lpFeeFraction?: number;
+  unstakedFeePips?: number | null;
 }): BaseAprDay[] {
   const byTime = new Map<number, BaseAprDay>();
   for (const day of input.saved) byTime.set(day.time, { ...day });
+  const liveShare = typeof input.lpFeeFraction === "number" && Number.isFinite(input.lpFeeFraction) ? input.lpFeeFraction : 1;
   for (const volume of input.volumes) {
     const existing = byTime.get(volume.time);
     const live = volume.time === input.todayStart ? input.liveTvlUsd : null;
     const keepExisting = typeof existing?.tvlUsd === "number" && !(isBackfilledDay(existing) && live !== null);
     const tvlUsd = keepExisting ? existing!.tvlUsd : live;
+    const recordedPips = typeof existing?.feePips === "number" && Number.isFinite(existing.feePips) ? existing.feePips : undefined;
+    const today = volume.time === input.todayStart;
+    const feePips = today ? (input.feePips ?? recordedPips) : recordedPips;
+    const recordedUnstaked = existing && "unstakedFeePips" in existing ? existing.unstakedFeePips : undefined;
+    const unstakedFeePips = today ? (input.unstakedFeePips ?? recordedUnstaked) : recordedUnstaked;
+    const share = typeof unstakedFeePips === "number" && unstakedFeePips > 0
+      ? Math.min(1, Math.max(0, 1 - unstakedFeePips / 1_000_000))
+      : (today ? liveShare : 1);
+    const feeRate = typeof feePips === "number" ? (feePips / 1_000_000) * share : input.feeRate;
     const row: BaseAprDay = {
-      time: volume.time, volumeUsd: volume.volumeUsd, tvlUsd, aprPct: feeApr(volume.volumeUsd, tvlUsd, input.feeRate),
+      time: volume.time, volumeUsd: volume.volumeUsd, tvlUsd, aprPct: feeApr(volume.volumeUsd, tvlUsd, feeRate),
     };
+    if (typeof feePips === "number") row.feePips = feePips;
+    if (unstakedFeePips !== undefined) row.unstakedFeePips = unstakedFeePips;
     if (keepExisting && existing?.tvlSource) row.tvlSource = existing.tvlSource;
     byTime.set(volume.time, row);
   }
@@ -80,7 +100,10 @@ export function applyBackfill(input: {
     if (!Number.isFinite(point.tvlUsd) || point.tvlUsd <= 0) { skipped.push({ time: day.time, reason: "invalid TVL" }); return { ...day }; }
     if (!point.source.startsWith(TVL_BACKFILL_PREFIX)) { skipped.push({ time: day.time, reason: "untagged source" }); return { ...day }; }
     applied += 1;
-    return { ...day, tvlUsd: point.tvlUsd, aprPct: feeApr(day.volumeUsd, point.tvlUsd, input.feeRate), tvlSource: point.source };
+    const share = typeof day.unstakedFeePips === "number" && day.unstakedFeePips > 0
+      ? Math.min(1, Math.max(0, 1 - day.unstakedFeePips / 1_000_000)) : 1;
+    const feeRate = typeof day.feePips === "number" ? (day.feePips / 1_000_000) * share : input.feeRate;
+    return { ...day, tvlUsd: point.tvlUsd, aprPct: feeApr(day.volumeUsd, point.tvlUsd, feeRate), tvlSource: point.source };
   });
   for (const time of points.keys()) skipped.push({ time, reason: "no volume row" });
   return { days, applied, skipped };

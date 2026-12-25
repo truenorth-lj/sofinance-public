@@ -2,6 +2,7 @@ import { basePoolById, type BaseVenueId } from "@sofinance/engine/protocols/base
 import type { PoolDailyAprResult } from "@/lib/pool-daily-apr";
 import { publishedFromDays } from "./apr-refresh";
 import { readBasePoolApr } from "./apr-store";
+import { feeRateFromPips, readBasePoolFee } from "./fee";
 
 const ASSUMPTIONS = "Each complete UTC day uses that day's volume and the TVL saved for that day. A day without both is a gap. The 24h figure is not copied into the 7d or 30d window. Fees not guaranteed.";
 
@@ -12,11 +13,15 @@ export async function basePoolDailyApr(venue: BaseVenueId, poolId: string, nowMs
   const saved = await readBasePoolApr(pool.poolId);
   if (!saved) return null;
   const published = publishedFromDays(saved.days, nowMs);
+  const fee = await readBasePoolFee(pool, nowMs);
+  const feePips = fee.feePips ?? saved.feePips ?? pool.listedFeeBps * 100;
   return {
     poolId: pool.poolId,
     label: `${pool.labelA}/${pool.labelB} fee APR`,
-    assumptions: ASSUMPTIONS,
-    feeRate: pool.listedFeeBps / 10_000,
+    assumptions: fee.delayed
+      ? `${ASSUMPTIONS} The pool fee is delayed (${fee.source}).`
+      : ASSUMPTIONS,
+    feeRate: feeRateFromPips(feePips) * fee.lpFeeFraction,
     published,
     points: saved.days.map((day) => ({
       time: day.time,

@@ -30,7 +30,7 @@ describe("shared Best policy", () => {
   });
   it("ranks the same highest-APR range on the card and the form, including thin pools", () => {
     const base = payloadFixture();
-    const data = { ...base, model: { ...base.model, bins: base.model.bins.map((bin) => ({ ...bin, liquidity: 1e7 })) } };
+    const data = { ...base, model: { ...base.model, bins: base.model.bins.map((bin) => ({ ...bin, liquidity: 2e8 })) } };
     const preview = rangeAprPayload(data);
     for (const preset of preview.presets) expect(preset).not.toHaveProperty("sizeFit");
     const best = highestRangeSummary(ui, preview)!;

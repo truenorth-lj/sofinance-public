@@ -51,6 +51,8 @@ export type BasePoolRow = {
   nameB: string;
   feeTierBps: number | null;
   adaptiveFee?: boolean;
+  liveFee?: boolean;
+  feeDelayed?: boolean;
   tvlUsd: number | null;
   volume24hUsd: number | null;
   estimatedFeeAprPct: number | null;
@@ -72,6 +74,8 @@ export function basePool(row: BasePoolRow): UnifiedPool | null {
     mintB: row.mintB,
     feeTierBps: row.feeTierBps,
     ...(row.adaptiveFee === true ? { adaptiveFee: true as const } : {}),
+    ...(row.liveFee === true ? { liveFee: true as const } : {}),
+    ...(row.feeDelayed === true ? { feeDelayed: true as const } : {}),
     tvlUsd: row.tvlUsd,
     volume24hUsd: row.volume24hUsd,
     poolFeeApr24hPct: row.estimatedFeeAprPct,

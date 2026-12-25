@@ -85,7 +85,8 @@ describe("summarizeApr7d: the best range's APR at a $1,000 deposit, held only to
     const average = poolLpFeesPerDayUsd(payload)! * 365 / payload.pool.tvlUsd! * 100;
     expect(uncappedAt1000(payload)).toBeGreaterThan(average * MAX_POOL_AVERAGE_APR_MULTIPLE);
     const state = summarizeApr7d(payload, "raydium-clmm", NOW);
-    expect(state.status === "ready" && state.aprPct).toBeCloseTo(average * MAX_POOL_AVERAGE_APR_MULTIPLE, 9);
+    expect(state).toMatchObject({ status: "ready", poolWide: true, rangeLabel: "" });
+    expect(state.status === "ready" && state.aprPct).toBeCloseTo(average, 9);
   });
   it("caps a fitting reference-capital range at the pool's entire LP fee income", () => {
     const payload = cardPayloadWithAprs({ micro: 100, tight: 80, standard: 60, wide: 40 });

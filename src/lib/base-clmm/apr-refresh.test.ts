@@ -9,7 +9,11 @@ import { isShortAprWindow } from "@/lib/min-data-days";
 import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 import { resetLiveBaseMarketsForTests } from "./live";
 import { setBasePoolStateReader } from "./pool-state";
+import { setBasePoolFeeReader, resetBasePoolFeesForTests } from "./fee";
+import { setBasePoolLiquidityReader, resetBasePoolLiquidityForTests } from "./liquidity";
 import { baseRangeApr } from "./range-apr";
+import { resetBaseHourlyHistoryForTests } from "./history";
+import { buildLiquidityBins } from "@/lib/range-apr/liquidity-bins";
 
 const pool = basePoolById("0xa44d3bb767d953711ea4bce8c0f01f4d7d299af6")!;
 const dayOne = Date.parse("2026-01-01T12:00:00Z");
@@ -47,7 +51,24 @@ beforeEach(() => {
   vi.stubEnv("SOFINANCE_RWA_DATABASE_URL", "");
   vi.stubEnv("DATABASE_URL", "");
   resetLiveBaseMarketsForTests();
+  resetBasePoolFeesForTests();
+  resetBasePoolLiquidityForTests();
+  resetBaseHourlyHistoryForTests();
   setBasePoolStateReader(async (item) => ({ tick: item.tickCurrent, sqrtPriceX96: item.sqrtPriceX96 }));
+  setBasePoolFeeReader(async (item) => ({
+    feePips: item.feePips, feeBps: item.feePips / 100, source: "live", delayed: false,
+    unstakedFeePips: item.adaptiveFee ? 0 : null, lpFeeFraction: 1,
+  }));
+  setBasePoolLiquidityReader(async (item, tickCurrent) => {
+    const halfWindowBins = 50;
+    const poolLiquidity = 10n ** 18n;
+    return {
+      tickCurrent, poolLiquidity, halfWindowBins,
+      bins: buildLiquidityBins({
+        tickCurrent, tickSpacing: item.tickSpacing, poolLiquidity, liquidityNet: new Map(), halfWindowBins,
+      }),
+    };
+  });
 });
 
 describe("Base APR refresh", () => {
@@ -112,6 +133,25 @@ describe("Base APR refresh", () => {
     const ready = await baseRangeApr(pool.venue, pool.poolId, Date.parse("2026-01-09T12:00:00Z"));
     expect(ready?.sample.days).toBe(7);
     expect(ready && isShortAprWindow(ready.sample.days)).toBe(false);
+    expect(ready?.model.bins.length).toBeGreaterThan(0);
+    expect(ready?.model.bins.every((bin) => bin.liquidity > 0)).toBe(true);
+    expect(ready?.presets.every((preset) => preset.estimate.status === "ok" || preset.estimate.status === "unavailable")).toBe(true);
+  });
+
+  it("returns unavailable range estimates when on-chain liquidity cannot be read", async () => {
+    const day = (index: number) => Date.parse("2026-01-01T00:00:00Z") / 1000 + index * 86_400;
+    await saveBasePoolApr({
+      poolId: pool.poolId, fetchedAt: "2026-01-08T00:00:00.000Z", tvlUsd: 1_000_000, volume24hUsd: 1000,
+      price0Usd: 48586, price1Usd: 48510, tick: pool.tickCurrent, sqrtPriceX96: pool.sqrtPriceX96.toString(),
+      days: Array.from({ length: 7 }, (_, index) => ({
+        time: day(index), volumeUsd: 1000, tvlUsd: 1_000_000, aprPct: 1,
+      })),
+    });
+    setBasePoolLiquidityReader(async () => { throw new Error("rpc down"); });
+    const payload = await baseRangeApr(pool.venue, pool.poolId, Date.parse("2026-01-09T12:00:00Z"));
+    expect(payload?.presets.every((preset) => preset.estimate.status === "unavailable")).toBe(true);
+    expect(payload?.model.bins).toEqual([]);
+    expect(payload?.sample.issues).toContain("On-chain tick liquidity unavailable");
   });
 
   it("does not persist when daily candles fail", async () => {

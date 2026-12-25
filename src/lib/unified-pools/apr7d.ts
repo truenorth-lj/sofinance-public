@@ -39,6 +39,13 @@ export type Apr7dState =
      * with `freshness.delayed` ("Data delayed").
      */
     snapshot?: true;
+    /**
+     * The number is the whole pool's fee APR, not a range estimate. Set when every range is capped,
+     * unavailable, or anomalous, so the card does not recommend a Highest range.
+     */
+    poolWide?: true;
+    /** Window of a pool-wide fallback: 7d when a week figure exists, otherwise 24h. */
+    poolWideWindow?: "7d" | "24h";
   }
   /**
    * No complete UTC day in the volume window: no APR is shown ("Too new"). `days` is the window length (0).
@@ -117,6 +124,18 @@ export function summarizeApr7d(payload: PoolRangeAprPayload, protocol: UnifiedPr
     return { status: "new", days, freshness };
   }
   if (!summary) {
+    const poolWide = !expired && payload.sample.degraded !== true ? poolWideFeeApr(payload) : null;
+    if (poolWide) {
+      return {
+        status: "ready", freshness, aprPct: poolWide.aprPct, days,
+        rangeLabel: "",
+        lowConfidence: payload.sample.confidence === "low",
+        avgDailyVolumeUsd: Number.isFinite(payload.model?.avgDailyVolumeUsd) ? payload.model.avgDailyVolumeUsd : null,
+        volumeSource: payload.sample.volumeSource,
+        poolWide: true,
+        poolWideWindow: poolWide.window,
+      };
+    }
     return {
       status: "missing", freshness, degraded: payload.sample.degraded,
       reason: payload.sample.degraded ? APR7D_MISSING_DEGRADED : APR7D_MISSING,
@@ -131,6 +150,22 @@ export function summarizeApr7d(payload: PoolRangeAprPayload, protocol: UnifiedPr
     avgDailyVolumeUsd: Number.isFinite(payload.model?.avgDailyVolumeUsd) ? payload.model.avgDailyVolumeUsd : null,
     volumeSource: payload.sample.volumeSource,
   };
+}
+
+/** Whole-pool fee APR used when no uncapped range estimate can be recommended. */
+export function poolWideFeeApr(payload: PoolRangeAprPayload): { aprPct: number; window: "7d" | "24h" } | null {
+  const week = payload.published?.weekFeeApr;
+  if (typeof week === "number" && Number.isFinite(week) && week >= 0) return { aprPct: week, window: "7d" };
+  const day = payload.published?.dayFeeApr;
+  if (typeof day === "number" && Number.isFinite(day) && day >= 0) return { aprPct: day, window: "24h" };
+  const volume = payload.model?.avgDailyVolumeUsd;
+  const tvl = payload.pool.tvlUsd;
+  const feeRate = payload.pool.feeRate;
+  const share = payload.pool.lpFeeFraction;
+  if (typeof volume === "number" && volume >= 0 && typeof tvl === "number" && tvl > 0 && Number.isFinite(feeRate) && feeRate >= 0) {
+    return { aprPct: (volume * feeRate * share * 365 / tvl) * 100, window: "7d" };
+  }
+  return null;
 }
 
 /** Rank groups for the list (`RankGroup`): Low TVL and Not supported yet. A short or missing APR no longer has its own group. */

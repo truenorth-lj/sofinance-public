@@ -15,7 +15,8 @@ const TIE_RELATIVE_EPSILON = 1e-9;
 
 type OkPreset = RangeAprPresetEstimate & { estimate: Extract<RangeAprEstimate, { status: "ok" }> };
 
-const isOk = (preset: RangeAprPresetEstimate): preset is OkPreset => preset.estimate.status === "ok";
+const isOk = (preset: RangeAprPresetEstimate): preset is OkPreset =>
+  preset.estimate.status === "ok" && preset.estimate.capped !== true;
 
 const width = (preset: RangeAprPresetEstimate) => preset.tickUpper - preset.tickLower;
 const sameRange = (left: RangeAprPresetEstimate, right: RangeAprPresetEstimate) =>

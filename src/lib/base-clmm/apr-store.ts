@@ -17,6 +17,10 @@ export type BaseAprRecord = {
   tick: number;
   sqrtPriceX96: string;
   days: BaseAprDay[];
+  /** Last live `fee()` / v4 `lpFee` observed by the cron, in pips. */
+  feePips?: number;
+  /** Last Aerodrome `unstakedFee()` observed by the cron, in pips. */
+  unstakedFeePips?: number | null;
 };
 
 const memory = new Map<string, BaseAprRecord>();
@@ -118,6 +122,32 @@ export async function readBasePoolApr(poolId: string): Promise<BaseAprRecord | n
     }
   }
   return memory.get(key) ?? null;
+}
+
+/** One store read for a fee fallback across every Base pool. A failed query still returns this process's memory rows. */
+export async function readBasePoolAprs(poolIds: readonly string[]): Promise<Map<string, BaseAprRecord>> {
+  const keys = [...new Set(poolIds.map((poolId) => poolId.toLowerCase()))];
+  const out = new Map<string, BaseAprRecord>();
+  const config = safeConfig();
+  if (config?.databaseUrl && keys.length > 0) {
+    try {
+      const db = getRwaDatabase();
+      const rows = await db<{ pool_id: string; payload: BaseAprRecord }[]>`
+        select pool_id, payload from base_pool_apr_daily where pool_id in ${db(keys)}
+      `;
+      for (const row of rows) {
+        if (row.payload) out.set(row.pool_id.toLowerCase(), row.payload);
+      }
+    } catch (error) {
+      logBaseAprStoreFailure("read", error);
+    }
+  }
+  for (const key of keys) {
+    if (out.has(key)) continue;
+    const cached = memory.get(key);
+    if (cached) out.set(key, cached);
+  }
+  return out;
 }
 
 function safeConfig(): { databaseUrl?: string } | null {

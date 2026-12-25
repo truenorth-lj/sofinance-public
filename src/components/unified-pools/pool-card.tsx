@@ -17,7 +17,8 @@ import { PairTokenIcons } from "../pair-token-icons";
 import { basedOnDataDaysLabel, isShortAprWindow, MIN_APR_DATA_DAYS } from "@/lib/min-data-days";
 import { shortAddress } from "@/lib/format/address";
 import { delayedSnapshotTitle } from "@/lib/snapshot-updated";
-import { APR7D_SHORT, Apr7dValue, NEW_POOL_LABEL, newPoolTitle, rangeApr7dLabel, ChainBadge, chip, iconPair, LowTvlTag, money, OpenButton, type OpenAction } from "./pool-list";
+import { APR7D_SHORT, Apr7dValue, NEW_POOL_LABEL, newPoolTitle, poolFeeAprLabel, rangeApr7dLabel, ChainBadge, chip, iconPair, LowTvlTag, money, OpenButton, type OpenAction } from "./pool-list";
+import { unifiedPoolFeeLabel } from "@/lib/pool-names";
 import type { Apr7dState } from "./use-pools-apr7d";
 import { chainMeta } from "./use-pool-sources";
 import { POOLS_COPY } from "@/lib/pools-copy";
@@ -88,8 +89,8 @@ export function PoolCard({ pool, apr, action, icons, onCalculate, calculateHref,
       {/* The APR pill with its ⓘ beside it on one row; what the number is lives in the ⓘ, not in a label line. */}
       <div className="flex shrink-0 items-center gap-1.5" data-testid="apr7d-row">
         <Apr7dValue state={apr} />
-        {ready ? <AprTip label={rangeApr7dLabel(ready.rangeLabel, ready.days, copy)}>
-          {withVolumeNote(en ? cardRangeAprHelp(ready.days) : copy.apr.cardHelp(ready.days))}{ready.lowConfidence ? copy.apr.lowConfidence : ""}
+        {ready ? <AprTip label={ready.poolWide ? poolFeeAprLabel(ready.poolWideWindow ?? "7d", copy) : rangeApr7dLabel(ready.rangeLabel, ready.days, copy)}>
+          {withVolumeNote(ready.poolWide ? copy.apr.poolFeeHelp : (en ? cardRangeAprHelp(ready.days) : copy.apr.cardHelp(ready.days)))}{ready.lowConfidence ? copy.apr.lowConfidence : ""}
         </AprTip>
           : apr?.status === "new" ? <AprTip label={en ? NEW_POOL_LABEL : copy.apr.tooNew}>{en ? newPoolTitle() : copy.apr.tooNewTitle}</AprTip>
           : apr?.status === "missing" ? <AprTip label={en ? APR7D_SHORT : copy.apr.short}>{apr.degraded ? `${copy.notes.degradedData}${en ? "." : "。"}` : copy.notes.missing(false)}</AprTip>
@@ -104,7 +105,7 @@ export function PoolCard({ pool, apr, action, icons, onCalculate, calculateHref,
     {/* No "Updated …" time on the card; only a late snapshot says so (its time in the title, like the table). */}
     {freshness?.delayed && <p className="mt-2 text-xs text-ink/60" data-testid="apr-delayed"
       title={delayedSnapshotTitle(freshness.snapshotAt)}>{copy.apr.delayed}</p>}
-    {chain?.showHighestRange && <div className="mt-4">
+    {chain?.showHighestRange && !ready?.poolWide && <div className="mt-4">
       <p className={cn("flex items-center gap-1", cardEyebrow)}>
         {en ? HIGHEST_RANGE_COLUMN_LABEL : copy.apr.highestRange}
         {ready && <InfoTip label={copy.apr.aboutHighestRange} placement="above" tone="light">{en ? HIGHEST_RANGE_HELP : copy.apr.highestRangeHelp}</InfoTip>}
@@ -117,7 +118,7 @@ export function PoolCard({ pool, apr, action, icons, onCalculate, calculateHref,
       <div><dt className={cardEyebrow}>{copy.card.tvl}</dt><dd className="mt-1 font-semibold tabular-nums">{money(pool.tvlUsd)}</dd></div>
       <div><dt className={cardEyebrow}>{copy.card.volume}</dt><dd className="mt-1 font-semibold tabular-nums">{money(pool.volume24hUsd)}</dd></div>
       <div><dt className={cardEyebrow}>{copy.card.fee}</dt><dd className="mt-1 font-semibold tabular-nums">{pool.feeTierBps === null ? (chain?.nullFeeLabel === "Dynamic" ? copy.notes.dynamicFee : chain?.nullFeeLabel ?? "—")
-        : pool.adaptiveFee ? copy.card.adaptiveFeeTier(`${pool.feeTierBps} bps`) : `${pool.feeTierBps} bps`}</dd></div>
+        : unifiedPoolFeeLabel(pool, copy)}</dd></div>
     </dl>
     <div className="mt-auto flex flex-wrap items-center gap-3 pt-5">
       <OpenButton action={action} label={pool.pairLabel} />

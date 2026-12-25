@@ -26,4 +26,23 @@ describe("PoolCard fee tier", () => {
     expect(feeOf(row({ adaptiveFee: true }))).toBe("4 bps base (adaptive)");
     expect(feeOf(row({}))).toBe("4 bps");
   });
+
+  it("shows a live Base adaptive fee as the DEX pool fee", () => {
+    const html = renderToString(createElement(PoolCard, {
+      pool: { ...row({}), chain: "base", protocol: "aerodrome-slipstream", adaptiveFee: true, liveFee: true, feeTierBps: 0.32 },
+      apr: undefined, icons: undefined, action: { kind: "none", reason: "Not yet" },
+    }));
+    expect(html).toContain("0.32 bps live (adaptive)");
+  });
+
+  it("shows pool-wide fee APR and hides Highest range when every range is capped or unavailable", () => {
+    const html = renderToString(createElement(PoolCard, {
+      pool: { ...row({}), chain: "base", protocol: "aerodrome-slipstream", adaptiveFee: true, liveFee: true, feeTierBps: 0.32 },
+      apr: { status: "ready", aprPct: 1.53, rangeLabel: "", lowConfidence: false, avgDailyVolumeUsd: 1000, days: 7, poolWide: true, poolWideWindow: "7d" },
+      icons: undefined, action: { kind: "none", reason: "Not yet" },
+    }));
+    expect(html).toContain("1.53%");
+    expect(html).not.toContain("data-testid=\"highest-range\"");
+    expect(html).not.toContain("Highest range");
+  });
 });

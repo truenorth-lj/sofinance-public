@@ -45,6 +45,17 @@ export function capRangeEstimate(payload: PoolRangeAprPayload, estimate: RangeAp
   });
   const multipleCap = averageMultipleCapPct(payload);
   const aprPct = multipleCap === null ? feeCapped : Math.min(feeCapped, multipleCap);
-  if (aprPct === estimate.aprPct) return estimate;
-  return { ...estimate, aprPct, feesPerDayUsd: Math.min(estimate.feesPerDayUsd, aprPct / 100 * payload.referenceCapitalUsd / 365) };
+  const hitMultipleCap = multipleCap !== null && estimate.aprPct > multipleCap;
+  if (aprPct === estimate.aprPct && !hitMultipleCap) return estimate;
+  return {
+    ...estimate,
+    aprPct,
+    feesPerDayUsd: Math.min(estimate.feesPerDayUsd, aprPct / 100 * payload.referenceCapitalUsd / 365),
+    ...(hitMultipleCap ? { capped: true } : {}),
+  };
+}
+
+/** True when a displayed estimate was reduced by the 25× pool-average cap. */
+export function isCappedRangeEstimate(estimate: RangeAprEstimate): boolean {
+  return estimate.status === "ok" && estimate.capped === true;
 }

@@ -6,7 +6,7 @@ import { formatPoolUsd } from "@/lib/format/usd";
 import { aprLookupFrom, type HomepagePool, type HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import { isBtcPool, isCuratedCryptoPool, isPublicSeoPool } from "@/lib/pool-metrics/same-stock-pair";
 import type { JsonLd } from "@/lib/json-ld";
-import { poolFeeTierLabel, poolPairLabel } from "@/lib/pool-names";
+import { poolFeeTierLabel, poolPairLabel, unifiedPoolFeeLabel } from "@/lib/pool-names";
 import {
   APP_ROUTES,
   CANONICAL_SITE_URL,
@@ -196,7 +196,7 @@ export function publicPoolPageModel(pool: HomepagePool, apr7dPct: number | null,
   const title = `${pairLabel} pool on ${dex}`;
   // The meta title keeps the plain tier; the page shows an adaptive pool's tier as its base fee.
   const feeTier = poolFeeTierLabel(pool.feeTierBps);
-  const feeTierShown = poolFeeTierLabel(pool.feeTierBps, pool.adaptiveFee === true);
+  const feeTierShown = unifiedPoolFeeLabel(pool) ?? poolFeeTierLabel(pool.feeTierBps, pool.adaptiveFee === true);
   const path = publicPoolPath(slug);
   return {
     slug,
@@ -262,7 +262,7 @@ export function localizedPoolPageModel(model: PublicPoolPageModel, locale: Local
   return {
     ...model,
     title,
-    ...(feeTier && model.pool.adaptiveFee ? { feeTier: copy.card.adaptiveFeeTier(feeTier) } : {}),
+    ...(feeTier && model.pool.adaptiveFee ? { feeTier: unifiedPoolFeeLabel(model.pool, copy) ?? copy.card.adaptiveFeeTier(feeTier) } : {}),
     metaTitle: copy.detail.metaTitle(title, model.chain, feeTier),
     metaDescription: copy.detail.metaDescription(model.pairLabel, model.dex, model.chain, isCuratedCryptoPool(model.pool)),
     aprHelp: copy.apr.aprHelp,
