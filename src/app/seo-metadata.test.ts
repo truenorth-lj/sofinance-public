@@ -7,7 +7,7 @@ import { articleCanonicalPath, listBlogArticles } from "@/lib/blog";
 import { DOCS_PAGES } from "@/lib/docs-nav";
 import { GUIDE_PAGES } from "@/lib/guides";
 import { APP_ROUTES, BLOG_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES, MCP_ROUTE } from "@/lib/public-urls";
-import { SITEMAP_REVALIDATE_SECONDS, PUBLIC_COPY_UPDATED, MCP_PAGE_UPDATED, TERMS_UPDATED, publicSitemapEntries, publicSitemapPaths, renderSitemapXml, toSitemapUrls } from "@/lib/public-sitemap";
+import { SITEMAP_REVALIDATE_SECONDS, PUBLIC_COPY_UPDATED, MCP_PAGE_UPDATED, FAQ_PAGE_UPDATED, TERMS_UPDATED, publicSitemapEntries, publicSitemapPaths, renderSitemapXml, toSitemapUrls, buildPublicSitemap } from "@/lib/public-sitemap";
 import { localizedAlternates } from "@/lib/seo";
 import { config as proxyConfig } from "@/proxy";
 import robots, { AI_CRAWLER_USER_AGENTS } from "./robots";
@@ -94,7 +94,9 @@ describe("SEO metadata routes", () => {
       expect(Number.isFinite(Date.parse(String(entry.lastModified))), entry.url).toBe(true);
     }
     const byUrl = new Map(entries.map((entry) => [entry.url, entry]));
-    expect(byUrl.get(`${CANONICAL_SITE_URL}/faq`)?.lastModified).toBe(PUBLIC_COPY_UPDATED);
+    expect(byUrl.get(`${CANONICAL_SITE_URL}/faq`)?.lastModified).toBe(FAQ_PAGE_UPDATED);
+    expect(FAQ_PAGE_UPDATED).toBe("2026-12-09");
+    expect(MCP_PAGE_UPDATED).toBe("2026-12-09");
     expect(byUrl.get(`${CANONICAL_SITE_URL}/mcp`)?.lastModified).toBe(MCP_PAGE_UPDATED);
     expect(byUrl.get(`${CANONICAL_SITE_URL}/terms`)?.lastModified).toBe(TERMS_UPDATED);
     expect(byUrl.get(`${CANONICAL_SITE_URL}/docs/fee-apr`)?.lastModified).toBe(PUBLIC_COPY_UPDATED);
@@ -275,6 +277,16 @@ describe("SEO metadata routes", () => {
     expect(readFileSync(resolve("src/app/sitemap.xml/route.ts"), "utf8")).toContain("buildPublicSitemap");
     const pagesSource = readFileSync(resolve("src/lib/public-pool-pages.ts"), "utf8");
     expect(pagesSource).toMatch(/snapshot\.pools\.filter\(isPublicSeoPool\)/);
+  });
+
+  it("serves /sitemap.xml as UTF-8 XML", () => {
+    // The route pulls in the server-only snapshot loader, so assert the header on the route source.
+    const routeSource = readFileSync(resolve("src/app/sitemap.xml/route.ts"), "utf8");
+    expect(routeSource).toContain('"Content-Type": "application/xml; charset=utf-8"');
+    expect(routeSource).not.toMatch(/"Content-Type": "application\/xml"/);
+    const xml = renderSitemapXml(buildPublicSitemap(new Date().toISOString(), null));
+    expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+    expect(xml).toContain("<loc>https://sofinancelab.xyz/blog/anthropic-ant-record-close-xstocks-frxusd-same-stock-lp</loc>");
   });
 
   it("exports an ISR revalidate window so /sitemap.xml can pick up new pool slugs without a redeploy", () => {

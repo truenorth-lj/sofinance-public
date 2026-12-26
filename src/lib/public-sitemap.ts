@@ -14,8 +14,10 @@ import { APP_ROUTES, BLOG_ROUTES, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES, MCP_ROU
  * claim changes that did not happen.
  */
 export const PUBLIC_COPY_UPDATED = "2026-10-30";
-/** First publish of the CoinGecko RWA MCP intro at /mcp. */
-export const MCP_PAGE_UPDATED = "2026-12-05";
+/** Last visible edit of /mcp (#625 added the code links section, 2026-12-09; later commits only refactored). */
+export const MCP_PAGE_UPDATED = "2026-12-09";
+/** Last visible edit of /faq (#625 added the compound Q&A, 2026-12-09). */
+export const FAQ_PAGE_UPDATED = "2026-12-09";
 /** Last legal-copy edit of /terms (#139). Later commits only swapped the marketing header. */
 export const TERMS_UPDATED = "2026-10-24";
 
@@ -40,7 +42,7 @@ export function publicSitemapEntries(buildTime = new Date().toISOString(), extra
     { path: "/", lastModified: buildTime, changeFrequency: "daily" },
     { path: APP_ROUTES.rwaPairs, lastModified: buildTime, changeFrequency: "daily" },
     ...DOCS_PAGES.map((page) => ({ path: page.href, lastModified: PUBLIC_COPY_UPDATED, changeFrequency: "monthly" as const })),
-    { path: FAQ_ROUTE, lastModified: PUBLIC_COPY_UPDATED, changeFrequency: "monthly" },
+    { path: FAQ_ROUTE, lastModified: FAQ_PAGE_UPDATED, changeFrequency: "monthly" },
     { path: MCP_ROUTE, lastModified: MCP_PAGE_UPDATED, changeFrequency: "monthly" },
     { path: LEGAL_ROUTES.terms, lastModified: TERMS_UPDATED, changeFrequency: "yearly" },
     { path: GUIDE_ROUTES.learn, lastModified: GUIDES_UPDATED, changeFrequency: "monthly" },
