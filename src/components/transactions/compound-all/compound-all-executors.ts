@@ -3,12 +3,12 @@ import "@/lib/engine-host";
 
 import type { AtomicStatus } from "@/lib/attempt-status";
 import { sendEvmCalls } from "@/lib/base-clmm/evm-steps-client";
-import { dexTxAdapter, type DexDescriptor } from "@/lib/dex/client";
+import { dexTxAdapter, type DexDescriptor, type DexPreparedStep } from "@/lib/dex/client";
 import type { Eip1193Provider } from "@/lib/rhc-wallet/eip1193";
 import { createJupiterRelayStore } from "@/lib/jupiter/browser-relay";
 import { loadCleanupBatch } from "@/lib/compound-cleanup-batch-attempt";
 import { ApiRequestError, resolveCompoundBroadcastFailure } from "@/lib/public-error";
-import { pollSignature, runTx, TX_PREFLIGHT_POLICY, TxCancelCheckPendingError, TxLandedUnknownError, TxNotLandedError, TxRunError, TxVoidUnconfirmedError, TxNotSentError, TxWalletCancelledError, type RunTxOptions, type TxChainStatus, type TxStage, type TxWallet, type WaitVoided } from "@/lib/tx-pipeline";
+import { pollSignature, runTx, TX_PREFLIGHT_POLICY, TxCancelCheckPendingError, TxLandedUnknownError, TxNotLandedError, TxRunError, TxVoidUnconfirmedError, TxNotSentError, TxWalletCancelledError, type PreparedTx, type RunTxOptions, type TxAdapter, type TxChainStatus, type TxStage, type TxWallet, type WaitVoided } from "@/lib/tx-pipeline";
 import { compoundAllFlowFor, type CompoundAllRow, type RowStage } from "@/lib/compound-all/state";
 import type { CleanupOutcome, CompoundAllDeps, RowContext, RowOutcome } from "@/lib/compound-all/runner";
 import { beginDetachedWalletCheck } from "@/lib/compound-all/detached-wallet-check";
@@ -24,14 +24,15 @@ import type { CompoundChainStatus, CompoundSummary } from "@sofinance/engine/com
 import { beginPositionOp, trackPositionSignature } from "../../unified-positions/position-op-lock";
 import { post } from "../compound/compound-client";
 import { isSettledStatus, recoveryMayProceed, type AttemptResolution } from "../compound/compound-admission";
-import { acceptRaydiumPrepared, requestRaydiumPrepare, sendRaydiumPrepared, type RaydiumSendTarget } from "../compound/raydium-compound-send";
+import { acceptRaydiumPrepared, requestRaydiumPrepare, type RaydiumSendTarget } from "../compound/raydium-compound-send";
 
 /**
  * Compound all's per-row sends: each one is the position's existing compound flow, unchanged in its transaction,
- * fee and signing. Raydium: `/api/compound-prepare` → `sendAndTrack` → `/api/compound-confirm` (the row's Compound
- * code, extracted into `raydium-compound-send.ts`), with the same prompt void as the preflight flows. Meteora / Orca (any
- * registry DEX that supports compound): `runTx(dexTxAdapter("compound"))` → Solana confirmation, gated on the `walletLamports`
- * the compound prepare returns. A row is prepared only when the runner calls it, right before its wallet prompt.
+ * fee and signing. Every Solana row goes through `runCompoundPosition` (`runTx`): Raydium prepares at
+ * `/api/compound-prepare` and confirms at `/api/compound-confirm`; Meteora / Orca / Byreal (any registry DEX that
+ * supports compound) prepare at `dexTxAdapter("compound")` and confirm on Solana. SOL budget, attempt persistence,
+ * wallet-interrupt recovery and confirmation live in that one runner. A row is prepared only when the runner calls
+ * it, right before its wallet prompt.
  */
 type Storage = NonNullable<RunTxOptions["storage"]>;
 
@@ -210,6 +211,117 @@ type RaydiumRowInput = {
   getFeePayerLamports?: () => Promise<bigint>;
 };
 
+const CANCELLED_BEFORE_SIGN = "Cancelled before signing, so nothing was sent.";
+
+type SharedCompoundInput<Input, Prepared extends PreparedTx> = {
+  wallet: TxWallet; storage: Storage; context: RowContext;
+  adapter: TxAdapter<Input, Prepared>; adapterInput: Input;
+  reserveKey: string; reserves?: Map<string, SolBudgetSlice>;
+  gate?: (prepared: Prepared) => void;
+  persistSent?: (signature: string, prepared: Prepared) => void;
+  /** After persist, before confirm: a finished-but-unexpected send (registry multi-step) stops here. */
+  afterSend?: (prepared: Prepared) => RowOutcome | null;
+  confirm: (signature: string, prepared: Prepared) => Promise<RowOutcome>;
+  interruptLanded: (signature: string, prepared: Prepared) => Promise<RowOutcome>;
+  mapUnsentFailure: (error: unknown, prompted: boolean) => RowOutcome;
+  mapSentFailure: (error: unknown) => RowOutcome;
+  detachChecking?: boolean; overlapConfirm?: boolean;
+  check?: { windowMs?: number; sleep?: (ms: number) => Promise<void> };
+  simulate?: RunTxOptions["simulate"]; waitVoided?: WaitVoided; signal?: AbortSignal;
+  voidPrompt?: RunTxOptions["voidPrompt"]; inlineFailure?: boolean; scope?: string;
+};
+
+/**
+ * One Solana compound through `runTx`: prepare (the adapter), SOL budget (`gate`), wallet send, persist, then
+ * confirm. Wallet-interrupt recovery and confirm-overlap are the same for Raydium and registry DEXes.
+ */
+async function runCompoundPosition<Input, Prepared extends PreparedTx>(input: SharedCompoundInput<Input, Prepared>): Promise<RowOutcome> {
+  const { wallet, storage, context } = input;
+  let preparedSeen: Prepared | undefined;
+  let prompted = false;
+  const sent = await runTx(input.adapter, input.adapterInput, {
+    wallet, storage, isCurrent: context.isCurrent,
+    onStage: (stage, detail) => context.onStage(stageOf(stage), detail?.signature),
+    onPrepared: (prepared) => {
+      preparedSeen = prepared;
+      input.gate?.(prepared);
+      prompted = true;
+    },
+    ...(input.scope ? { scope: input.scope } : {}),
+    ...(input.inlineFailure ? { inlineFailure: true } : {}),
+    ...(input.detachChecking ? { detachChecking: true } : {}),
+    ...(input.simulate ? { simulate: input.simulate } : {}),
+    ...(input.waitVoided ? { waitVoided: input.waitVoided } : {}),
+    ...(input.signal ? { signal: input.signal } : {}),
+    ...(input.voidPrompt ? { voidPrompt: input.voidPrompt, waitVoided: input.waitVoided, signal: input.signal } : {}),
+  }).then((result) => ({ kind: "sent" as const, result }), (error: unknown) => {
+    const cancelled = walletCancelled(error);
+    if (input.detachChecking && cancelled && preparedSeen) return { kind: "checking" as const, cancelled, prepared: preparedSeen };
+    input.reserves?.delete(input.reserveKey);
+    return { kind: "unsent" as const, outcome: input.mapUnsentFailure(error, prompted) };
+  });
+  if (sent.kind === "checking") {
+    context.onStage("checking");
+    const { cancelled, prepared } = sent;
+    return {
+      status: "check-pending",
+      release: beginDetachedWalletCheck(cancelled, {
+        confirmLanded: (signature) => input.interruptLanded(signature, prepared),
+        onLateLanded: (_signature, outcome) => context.onLateOutcome?.(outcome),
+        ...(input.check ?? {}),
+      }),
+    };
+  }
+  if (sent.kind === "unsent") return sent.outcome;
+  const landed = sent.result;
+  try {
+    input.persistSent?.(landed.signature, landed.prepared);
+    const early = input.afterSend?.(landed.prepared);
+    if (early) return early;
+    const confirm = () => {
+      context.onStage("confirming", landed.signature);
+      return input.confirm(landed.signature, landed.prepared);
+    };
+    if (input.overlapConfirm) return { status: "confirm-pending", signature: landed.signature, release: confirm() };
+    return await confirm();
+  } catch (error) {
+    input.reserves?.delete(input.reserveKey);
+    return input.mapSentFailure(error);
+  }
+}
+
+type RaydiumPrepared = PreparedTx & {
+  loaded: ReturnType<typeof acceptRaydiumPrepared>;
+  feePayerLamports?: bigint;
+};
+
+function raydiumAttempt(wallet: string, positionMint: string, signature: string, summary: CompoundSummary): Extract<CompoundAttempt, { kind: "compound" }> {
+  return { version: 1, kind: "compound", wallet, positionMint, signature, createdAt: Date.now(), summary };
+}
+
+/** Prepare / budget / cancel failures keep the pre-runTx Raydium mapping; a send that reached the wallet uses the pipeline. */
+function raydiumUnsentFailure(error: unknown, prompted: boolean): RowOutcome {
+  if (error instanceof TxCancelCheckPendingError) return rowFailureOf(error, true);
+  if (prompted && error instanceof TxRunError) return rowFailureOf(error, false);
+  const cause = unwrap(error);
+  if (cause instanceof Error && cause.message === CANCELLED_BEFORE_SIGN) {
+    return { status: "failed", error: CANCELLED_BEFORE_SIGN, retryable: false, notSigned: true };
+  }
+  const sent = cause instanceof ApiRequestError ? cause.sent : undefined;
+  const outcome = resolveCompoundBroadcastFailure({ persisted: false, sent, message: text(cause) });
+  return { status: "failed", error: outcome.error || text(cause), retryable: true, notSigned: true };
+}
+
+function raydiumSentFailure(storage: Storage, error: unknown, created: CompoundAttempt | undefined, persisted: boolean): RowOutcome {
+  if (created && !persisted) return { status: "failed", error: text(error), retryable: false };
+  if (error instanceof TxRunError) return rowFailureOf(error, false);
+  const sent = error instanceof ApiRequestError ? error.sent : undefined;
+  const outcome = resolveCompoundBroadcastFailure({ persisted, sent, message: text(error) });
+  if (outcome.abandon && created) abandonUnsentCompoundAttempt(storage, created);
+  // Before a signature exists nothing was sent: a retry prepares a fresh transaction.
+  return { status: "failed", error: outcome.error || text(error), retryable: true, notSigned: true };
+}
+
 /** One Raydium position's compound, bound to nothing but its arguments (no selected position). */
 export async function compoundRaydiumPosition(input: RaydiumRowInput): Promise<RowOutcome> {
   const { wallet, positionMint, storage, context } = input;
@@ -221,69 +333,54 @@ export async function compoundRaydiumPosition(input: RaydiumRowInput): Promise<R
   const target: RaydiumSendTarget = { kind: "compound", wallet: wallet.address, positionMint, sourceSignatures: [] };
   let created: CompoundAttempt | undefined;
   let persisted = false;
-  let loaded: ReturnType<typeof acceptRaydiumPrepared> | undefined;
-  try {
-    const response = await requestRaydiumPrepare(target);
-    if (!context.isCurrent()) return { status: "failed", error: "Cancelled before signing, so nothing was sent.", retryable: false, notSigned: true };
-    loaded = acceptRaydiumPrepared(target, response as CompoundPrepared);
-    if (loaded.summary && loaded.summary.operation === "compound" && input.reserves) {
-      const summary = loaded.summary;
-      const slice = solBudgetFromCompoundSummary(summary);
-      const observed = summary.walletLamports ? BigInt(summary.walletLamports) : undefined;
-      const balance = await resolveFeePayerLamports(observed, input.getFeePayerLamports);
-      assertSolBudget(balance, [...input.reserves.values(), slice]);
-      input.reserves.set(positionMint, slice);
-    }
-    created = await sendRaydiumPrepared(target, loaded, {
-      signer: wallet, storage, isCurrent: context.isCurrent,
-      onStage: (stage, detail) => context.onStage(stageOf(stage), detail?.signature),
-      voidPrompt: TX_PREFLIGHT_POLICY, waitVoided: input.waitVoided, signal: input.signal,
-      ...(input.detachChecking ? { detachChecking: true, inlineFailure: true } : {}),
-    });
-    persistCompoundAttempt(storage, created);
-    persisted = true;
-    const confirm = () => {
-      context.onStage("confirming", created!.signature);
-      return confirmRaydium(storage, created!, input.confirm ?? {}, input.onResolved);
-    };
-    if (input.overlapConfirm) {
-      return { status: "confirm-pending", signature: created.signature, release: confirm() };
-    }
-    return await confirm();
-  } catch (error) {
-    const cancelled = walletCancelled(error);
-    if (!(input.detachChecking && cancelled && loaded)) input.reserves?.delete(positionMint);
-    if (input.detachChecking && cancelled && loaded) {
-      context.onStage("checking");
-      const prepared = loaded;
-      const take = async (signature: string): Promise<RowOutcome> => {
-        const attempt: Extract<CompoundAttempt, { kind: "compound" }> = {
-          version: 1, kind: "compound", wallet: target.wallet, positionMint, signature, createdAt: Date.now(),
-          summary: prepared.summary as CompoundSummary,
-        };
-        persistRaydiumAttemptIfCurrent(storage, attempt);
-        context.onStage("confirming", signature);
-        return confirmRaydium(storage, attempt, input.confirm ?? {}, input.onResolved);
-      };
+  const adapter: TxAdapter<RaydiumSendTarget, RaydiumPrepared> = {
+    flow: "compound",
+    successTitle: "Compound confirmed",
+    scope: () => positionMint,
+    async prepare(request) {
+      const response = await requestRaydiumPrepare(request);
+      if (!context.isCurrent()) throw new Error(CANCELLED_BEFORE_SIGN);
+      const loaded = acceptRaydiumPrepared(request, response as CompoundPrepared);
+      let feePayerLamports: bigint | undefined;
+      if (input.reserves && loaded.summary.operation === "compound") {
+        const summary = loaded.summary as CompoundSummary;
+        const observed = summary.walletLamports ? BigInt(summary.walletLamports) : undefined;
+        feePayerLamports = await resolveFeePayerLamports(observed, input.getFeePayerLamports);
+      }
+      const permits = loaded.prepared as { sendPermit?: string; landedPermit?: string };
       return {
-        status: "check-pending",
-        release: beginDetachedWalletCheck(cancelled, {
-          confirmLanded: take,
-          onLateLanded: (_signature, outcome) => context.onLateOutcome?.(outcome),
-          ...(input.check ?? {}),
-        }),
+        transaction: loaded.unsigned, lastValidBlockHeight: loaded.summary.lastValidBlockHeight,
+        sendPermit: permits.sendPermit, landedPermit: permits.landedPermit, positionMint,
+        loaded, feePayerLamports,
       };
-    }
-    if (created && !persisted) return { status: "failed", error: text(error), retryable: false };
-    if (error instanceof TxRunError) return rowFailureOf(error, false);
-    const sent = error instanceof ApiRequestError ? error.sent : undefined;
-    const outcome = resolveCompoundBroadcastFailure({ persisted, sent, message: text(error) });
-    if (outcome.abandon && created) abandonUnsentCompoundAttempt(storage, created);
-    // Before a signature exists nothing was sent: a retry prepares a fresh transaction.
-    return { status: "failed", error: outcome.error || text(error), retryable: true, notSigned: true };
-  }
-  // Unreachable: success returns inside the try; TypeScript cannot see that `created` is set.
-  return { status: "failed", error: "The transaction did not complete.", retryable: false };
+    },
+  };
+  return runCompoundPosition({
+    wallet, storage, context, adapter, adapterInput: target, reserveKey: positionMint, reserves: input.reserves,
+    gate: (prepared) => {
+      if (!input.reserves || prepared.loaded.summary.operation !== "compound" || prepared.feePayerLamports === undefined) return;
+      const slice = solBudgetFromCompoundSummary(prepared.loaded.summary as CompoundSummary);
+      assertSolBudget(prepared.feePayerLamports, [...input.reserves.values(), slice]);
+      input.reserves.set(positionMint, slice);
+    },
+    persistSent: (signature, prepared) => {
+      created = raydiumAttempt(wallet.address, positionMint, signature, prepared.loaded.summary as CompoundSummary);
+      persistCompoundAttempt(storage, created);
+      persisted = true;
+    },
+    confirm: (signature) => confirmRaydium(storage, created ?? raydiumAttempt(wallet.address, positionMint, signature, {} as CompoundSummary), input.confirm ?? {}, input.onResolved),
+    interruptLanded: async (signature, prepared) => {
+      const attempt = raydiumAttempt(wallet.address, positionMint, signature, prepared.loaded.summary as CompoundSummary);
+      persistRaydiumAttemptIfCurrent(storage, attempt);
+      context.onStage("confirming", signature);
+      return confirmRaydium(storage, attempt, input.confirm ?? {}, input.onResolved);
+    },
+    mapUnsentFailure: raydiumUnsentFailure,
+    mapSentFailure: (error) => raydiumSentFailure(storage, error, created, persisted),
+    detachChecking: input.detachChecking, overlapConfirm: input.overlapConfirm, check: input.check,
+    waitVoided: input.waitVoided, signal: input.signal, voidPrompt: TX_PREFLIGHT_POLICY,
+    inlineFailure: Boolean(input.detachChecking), scope: positionMint,
+  });
 }
 
 type RegistryRowInput = {
@@ -298,74 +395,42 @@ type RegistryRowInput = {
   reserves?: Map<string, SolBudgetSlice>;
 };
 
-/** One registry-DEX position's compound (Meteora today): the row's own `dexTxAdapter("compound")` through `runTx`. */
+/** One registry-DEX position's compound (Meteora / Orca / Byreal): `dexTxAdapter("compound")` through the shared runner. */
 export async function compoundRegistryPosition(input: RegistryRowInput): Promise<RowOutcome> {
   const { wallet, descriptor, positionKey, storage, context } = input;
-  let preparedHeight: number | undefined;
-  // runTx threw: whether anything was sent is what the pipeline says.
-  const sent = await runTx(dexTxAdapter("compound"),
-    { descriptor, positionKey, context: { step: 1, priorSignatures: [] }, relayStore: createJupiterRelayStore() },
-    { wallet, storage, scope: positionKey, isCurrent: context.isCurrent, inlineFailure: true,
-      onStage: (stage, detail) => context.onStage(stageOf(stage), detail?.signature),
-      // Runs before the wallet prompt, with the balance the server read while preparing this row.
-      onPrepared: (prepared) => {
-        preparedHeight = prepared.lastValidBlockHeight;
-        if (input.reserves) {
-          const slice = solBudgetFromNetworkFee(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX, 1, positionKey);
-          const reported = prepared.result.walletLamports;
-          // Absent or malformed: the balance is genuinely unknown, so refuse the prompt.
-          if (reported === undefined || !/^\d+$/.test(reported)) throw new TxNotSentError(SOL_BALANCE_UNKNOWN);
-          try { assertSolBudget(BigInt(reported), [...input.reserves.values(), slice]); }
-          catch (error) { throw error instanceof TxNotSentError ? error : new TxNotSentError(text(error)); }
-          input.reserves.set(positionKey, slice);
-        }
-      },
-      ...(input.detachChecking ? { detachChecking: true } : {}),
-      ...(input.simulate ? { simulate: input.simulate } : {}), ...(input.waitVoided ? { waitVoided: input.waitVoided } : {}),
-      ...(input.signal ? { signal: input.signal } : {}) })
-    .catch((error: unknown) => {
-      const cancelled = walletCancelled(error);
-      if (input.detachChecking && cancelled && preparedHeight !== undefined) return { checking: cancelled, lastValidBlockHeight: preparedHeight };
-      input.reserves?.delete(positionKey);
-      return { unsent: rowFailureOf(error, true) };
-    });
-  if ("checking" in sent && sent.checking && sent.lastValidBlockHeight !== undefined) {
-    context.onStage("checking");
-    const cancelled = sent.checking;
-    const height = sent.lastValidBlockHeight;
-    const take = async (signature: string): Promise<RowOutcome> => {
+  return runCompoundPosition({
+    wallet, storage, context, adapter: dexTxAdapter("compound"),
+    adapterInput: { descriptor, positionKey, context: { step: 1, priorSignatures: [] }, relayStore: createJupiterRelayStore() },
+    reserveKey: positionKey, reserves: input.reserves,
+    gate: (prepared) => {
+      if (!input.reserves) return;
+      const slice = solBudgetFromNetworkFee(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX, 1, positionKey);
+      const reported = prepared.result.walletLamports;
+      // Absent or malformed: the balance is genuinely unknown, so refuse the prompt.
+      if (reported === undefined || !/^\d+$/.test(reported)) throw new TxNotSentError(SOL_BALANCE_UNKNOWN);
+      try { assertSolBudget(BigInt(reported), [...input.reserves.values(), slice]); }
+      catch (error) { throw error instanceof TxNotSentError ? error : new TxNotSentError(text(error)); }
+      input.reserves.set(positionKey, slice);
+    },
+    persistSent: (signature) => { (input.track ?? trackPositionSignature)(positionKey, signature); },
+    afterSend: (prepared: DexPreparedStep) => prepared.result.done ? null
+      : { status: "failed", error: "This compound has more steps than expected, so nothing more was sent.", retryable: false },
+    confirm: async (signature, prepared) => {
+      const status = await (input.poll ?? pollSignature)({ signature, lastValidBlockHeight: prepared.lastValidBlockHeight });
+      return chainOutcome(status, signature);
+    },
+    interruptLanded: async (signature, prepared) => {
       (input.track ?? trackPositionSignature)(positionKey, signature);
       context.onStage("confirming", signature);
-      const status = await (input.poll ?? pollSignature)({ signature, lastValidBlockHeight: height });
+      const status = await (input.poll ?? pollSignature)({ signature, lastValidBlockHeight: prepared.lastValidBlockHeight });
       return chainOutcome(status, signature);
-    };
-    return {
-      status: "check-pending",
-      release: beginDetachedWalletCheck(cancelled, {
-        confirmLanded: take,
-        onLateLanded: (_signature, outcome) => context.onLateOutcome?.(outcome),
-        ...(input.check ?? {}),
-      }),
-    };
-  }
-  if ("unsent" in sent) return sent.unsent;
-  try {
-    // From here runTx has resolved: the transaction was handed to Solana, so no failure below may offer a Retry (a
-    // resend). `rowFailureOf(error, false)` = failed, not retryable (PM review of #535).
-    (input.track ?? trackPositionSignature)(positionKey, sent.signature);
-    if (!sent.prepared.result.done) return { status: "failed", error: "This compound has more steps than expected, so nothing more was sent.", retryable: false };
-    const poll = async (): Promise<RowOutcome> => {
-      context.onStage("confirming", sent.signature);
-      const status = await (input.poll ?? pollSignature)({ signature: sent.signature, lastValidBlockHeight: sent.prepared.lastValidBlockHeight });
-      return chainOutcome(status, sent.signature);
-    };
-    if (input.overlapConfirm) return { status: "confirm-pending", signature: sent.signature, release: poll() };
-    return await poll();
-  } catch (error) {
-    input.reserves?.delete(positionKey);
-    // = rowFailureOf(error, false) for anything but a pipeline error, which cannot be thrown here.
-    return { status: "failed", error: text(error), retryable: false };
-  }
+    },
+    mapUnsentFailure: (error) => rowFailureOf(error, true),
+    mapSentFailure: (error) => ({ status: "failed", error: text(error), retryable: false }),
+    detachChecking: input.detachChecking, overlapConfirm: input.overlapConfirm, check: input.check,
+    simulate: input.simulate, waitVoided: input.waitVoided, signal: input.signal,
+    inlineFailure: true, scope: positionKey,
+  });
 }
 
 type CompoundAllExecutorOptions = {

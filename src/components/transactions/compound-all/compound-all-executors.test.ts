@@ -658,3 +658,143 @@ describe("fee-payer SOL budget gate", () => {
     if (first.status === "confirm-pending") expect((await first.release).status).toBe("done");
   });
 });
+
+describe("multi-position compound-all across Raydium and registry DEXes", () => {
+  const plenty = "1000000000";
+  const registryDexes = ["meteora-dlmm", "orca-whirlpool", "byreal-clmm"] as const;
+  function registryStep(positionMint: string) {
+    const tx = new VersionedTransaction(new TransactionMessage({ payerKey: testKeypair(1).publicKey, recentBlockhash: BLOCKHASH, instructions: [] }).compileToV0Message());
+    return { step: 1, of: 1, done: true, label: "Claim the position's fees and add them back into it.", walletLamports: plenty,
+      prepared: { kind: "solana-tx", transaction: Buffer.from(tx.serialize()).toString("base64"), lastValidBlockHeight: 150, positionMint,
+        sendPermit: "s", landedPermit: "l" } };
+  }
+  const raydiumRow = (mint = positionMint): CompoundAllRow => ({
+    key: `raydium-clmm:${mint}` as const, dex: "raydium-clmm", flow: "native-harvest", positionId: mint,
+    partToWallet: false, selected: true, status: "preparing", attempts: 1,
+  });
+  const registryRow = (dex: typeof registryDexes[number], id: string): CompoundAllRow => ({
+    key: `${dex}:${id}` as CompoundAllRow["key"], dex, flow: "registry", positionId: id,
+    partToWallet: false, selected: true, status: "preparing", attempts: 1,
+  });
+  const executors = (wallet: TxWallet) =>
+    createCompoundAllExecutors({ wallet, storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
+      cleanupBatch: async () => ({ status: "done" }), confirm: noWait });
+
+  beforeEach(() => {
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const href = String(url);
+      if (href === "/api/transaction-finality") { requests.push(href); return Response.json({ status: "confirmed" }); }
+      if (href === "/api/tx-simulate") { requests.push(href); return Response.json({ ok: true }); }
+      const registry = registryDexes.find((dex) => href === `/api/dex/${dex}/compound`);
+      if (registry) {
+        requests.push(href);
+        const body = JSON.parse(String(init?.body || "{}")) as { positionKey?: string };
+        return Response.json(registryStep(body.positionKey?.split(":")[1] ?? registry));
+      }
+      return base(url, init);
+    });
+  });
+
+  it("compounds Raydium, Meteora, Orca and Byreal rows end to end on the shared runTx path", async () => {
+    const wallet = signingWallet();
+    const deps = executors(wallet);
+    const rows = [raydiumRow(), registryRow("meteora-dlmm", "met-a"), registryRow("orca-whirlpool", "orc-a"), registryRow("byreal-clmm", "byr-a")];
+    const outcomes = [];
+    for (const row of rows) outcomes.push(await settle(await deps.runRow(row, context())));
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(["done", "done", "done", "done"]);
+    expect(wallet.sign).toHaveBeenCalledTimes(4);
+    expect(requests).toContain("/api/compound-prepare");
+    expect(requests).toContain("/api/compound-confirm");
+    expect(requests).toContain("/api/dex/meteora-dlmm/compound");
+    expect(requests).toContain("/api/dex/orca-whirlpool/compound");
+    expect(requests).toContain("/api/dex/byreal-clmm/compound");
+    expect(requests.filter((url) => url === "/api/tx-send")).toHaveLength(4);
+    const raydiumPrepare = JSON.parse(String(vi.mocked(fetch).mock.calls.find(([url]) => url === "/api/compound-prepare")![1]!.body));
+    expect(raydiumPrepare).toEqual({ wallet: walletAddress, positionMint, sourceSignatures: [] });
+    expect(loadCompoundAttempt(window.localStorage, walletAddress, positionMint).attempt).toMatchObject({ kind: "compound", positionMint });
+  });
+
+  it("a Raydium row in flight reserves SOL so a later Meteora row is refused before signing when the shared budget is short", async () => {
+    const prepared = raydiumCompoundPrepared(positionMint);
+    const raySlice = solBudgetFromCompoundSummary(prepared.summary);
+    const metSlice = solBudgetFromNetworkFee(COMPOUND_ALL_ESTIMATED_NETWORK_LAMPORTS_PER_TX, 1, "meteora-dlmm:short");
+    const neededBoth = solBudgetNeededLamports([raySlice, metSlice]);
+    const short = neededBoth - 1n;
+    expect(short).toBeGreaterThanOrEqual(solBudgetNeededLamports([raySlice]));
+    let holdConfirm = true;
+    let releaseConfirm!: () => void;
+    const held = new Promise<void>((resolve) => { releaseConfirm = resolve; });
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (url === "/api/compound-confirm" && holdConfirm) await held;
+      const res = await base(url, init);
+      if (url === "/api/compound-prepare") {
+        const body = await res.clone().json();
+        return Response.json({ ...body, summary: { ...body.summary, walletLamports: short.toString() } });
+      }
+      if (String(url) === "/api/dex/meteora-dlmm/compound") {
+        const body = await res.clone().json();
+        return Response.json({ ...body, walletLamports: short.toString() });
+      }
+      return res;
+    });
+    const wallet = signingWallet();
+    const deps = executors(wallet);
+    const first = await deps.runRow(raydiumRow(), context());
+    expect(first.status).toBe("confirm-pending");
+    expect(wallet.sign).toHaveBeenCalledTimes(1);
+    const second = await settle(await deps.runRow(registryRow("meteora-dlmm", "short"), context()));
+    expect(second).toMatchObject({ status: "failed", error: expect.stringContaining(INSUFFICIENT_SOL_FOR_BATCH), retryable: true, notSigned: true });
+    expect(wallet.sign).toHaveBeenCalledTimes(1);
+    holdConfirm = false;
+    releaseConfirm();
+    if (first.status !== "confirm-pending") throw new Error("expected confirm-pending");
+    expect((await first.release).status).toBe("done");
+  });
+
+  it("a registry wallet interrupt returns check-pending and a landing inside the window confirms without a second prepare", async () => {
+    const descriptor = dexDescriptors.descriptorFor("orca-whirlpool")!;
+    const walletError = {
+      address: walletAddress,
+      signTransaction: vi.fn(async () => { throw Object.assign(new Error("Wallet disconnected"), { code: 400 }); }),
+    };
+    const landed = bs58.encode(new Uint8Array(64).fill(5));
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url) === "/api/tx-landed") return Response.json({ status: "landed", signature: landed });
+      return base(url, init);
+    });
+    const poll = vi.fn(async () => "confirmed" as const);
+    const outcome = await compoundRegistryPosition({
+      wallet: walletError, descriptor, positionKey: "orca-whirlpool:orc-int", storage: window.localStorage, context: context(),
+      simulate: async () => ({ ok: true }), poll, detachChecking: true, check: { windowMs: 20_000, sleep: () => new Promise(() => {}) },
+    });
+    expect(outcome.status).toBe("check-pending");
+    expect(stages).toContain("checking");
+    if (outcome.status !== "check-pending") throw new Error("expected check-pending");
+    await expect(outcome.release).resolves.toEqual({ status: "done", signature: landed });
+    expect(poll).toHaveBeenCalledWith(expect.objectContaining({ signature: landed, lastValidBlockHeight: 150 }));
+    expect(requests.filter((url) => url === "/api/dex/orca-whirlpool/compound")).toHaveLength(1);
+  });
+
+  it("after a Raydium wallet interrupt the next Byreal row still compounds on the shared runner", async () => {
+    const pending = new Promise<Response>(() => {});
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => String(url) === "/api/tx-landed" ? pending : base(url, init));
+    const rayWallet = {
+      address: walletAddress,
+      signTransaction: vi.fn(async () => { throw Object.assign(new Error("Wallet disconnected"), { code: 400 }); }),
+    };
+    const deps = createCompoundAllExecutors({ wallet: rayWallet, storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
+      cleanupBatch: async () => ({ status: "done" }), confirm: noWait });
+    const interrupted = await deps.runRow(raydiumRow(), context());
+    expect(interrupted.status).toBe("check-pending");
+    const byrealWallet = signingWallet();
+    const next = createCompoundAllExecutors({ wallet: byrealWallet, storage: window.localStorage, descriptorFor: (dex) => dexDescriptors.descriptorFor(dex),
+      cleanupBatch: async () => ({ status: "done" }), confirm: noWait });
+    expect((await settle(await next.runRow(registryRow("byreal-clmm", "byr-b"), context()))).status).toBe("done");
+    expect(byrealWallet.sign).toHaveBeenCalledTimes(1);
+    expect(requests).toContain("/api/dex/byreal-clmm/compound");
+  });
+});
