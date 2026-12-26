@@ -153,7 +153,7 @@ describe("Orca position reads (shown wherever they were opened)", () => {
       err: null, logMessages: tx.meta!.logMessages ?? null, parsedTransaction: tx }));
     vi.mocked(fetchPositionHistoryTransactions).mockResolvedValue({ items, truncated: false, signatureCount: items.length, metric: {} as never });
     const result = await getOrcaPositionPerformance(mintOf(BELOW), {
-      connection: fakeConnection(store), skipPricing: true,
+      connection: fakeConnection(store), historyStore: null, skipPricing: true,
       nowSeconds: 1_800_000_000,
     });
     expect(result).toMatchObject({
@@ -169,7 +169,7 @@ describe("Orca position reads (shown wherever they were opened)", () => {
     // History that does not reach the open is reported as incomplete.
     vi.mocked(fetchPositionHistoryTransactions).mockResolvedValue({ items: items.slice(1), truncated: true, signatureCount: 500, metric: {} as never });
     const partial = await getOrcaPositionPerformance(mintOf(BELOW), {
-      connection: fakeConnection(store), skipPricing: true,
+      connection: fakeConnection(store), historyStore: null, skipPricing: true,
     });
     expect(partial!.assumptions).toMatch(/incomplete/);
     expect(partial!.metrics.feeOnlyAprPct).toBeNull();

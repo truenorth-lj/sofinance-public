@@ -23,7 +23,7 @@ export function isPositionHistoryStoreFallback(error: unknown): boolean {
   const { pgCode, storeCode } = classifyObservedError(error);
   if (pgCode && STORE_FALLBACK_PG.has(pgCode)) return true;
   if (storeCode && STORE_FALLBACK_CODES.has(storeCode)) return true;
-  return error instanceof PositionHistoryStoreError;
+  return false;
 }
 
 /** Durable and legacy readers produce the same event ledger for valuation. */

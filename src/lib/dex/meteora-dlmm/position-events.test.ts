@@ -179,7 +179,7 @@ describe("getMeteoraPositionPerformance", () => {
 
   it("reports cashflows, live equity and holding period for a position opened anywhere", async () => {
     vi.mocked(fetchPositionHistoryTransactions).mockResolvedValue({ items, truncated: false, signatureCount: items.length, metric: { elapsedMs: 1 } as never });
-    const result = (await getMeteoraPositionPerformance(EMPTY, { connection, skipPricing: true, nowSeconds: 1_800_000_000,
+    const result = (await getMeteoraPositionPerformance(EMPTY, { connection, historyStore: null, skipPricing: true, nowSeconds: 1_800_000_000,
       wallet: expected[EMPTY]!.owner, fetcher: vi.fn(async () => { throw new Error("offline"); }) as never }))!;
     expect(result).toMatchObject({
       positionAccount: EMPTY, positionMint: EMPTY, poolId: POOL, mintA: CBBTC, mintB: WBTC, tickLower: -34, tickUpper: 35, ownsNft: true,
@@ -192,7 +192,7 @@ describe("getMeteoraPositionPerformance", () => {
     expect(result.metrics.holdingDays).toBeGreaterThan(0);
 
     vi.mocked(fetchPositionHistoryTransactions).mockResolvedValue({ items: items.slice(1), truncated: true, signatureCount: 500, metric: { elapsedMs: 1 } as never });
-    const partial = (await getMeteoraPositionPerformance(EMPTY, { connection, skipPricing: true, nowSeconds: 1_800_000_000,
+    const partial = (await getMeteoraPositionPerformance(EMPTY, { connection, historyStore: null, skipPricing: true, nowSeconds: 1_800_000_000,
       fetcher: vi.fn(async () => { throw new Error("offline"); }) as never }))!;
     expect(partial.assumptions).toMatch(/incomplete/);
     expect(partial.metrics.feeOnlyAprPct).toBeNull();
@@ -203,7 +203,7 @@ describe("getMeteoraPositionPerformance", () => {
     try {
       vi.mocked(fetchPositionHistoryTransactions).mockResolvedValue({ items, truncated: false, signatureCount: items.length, metric: { elapsedMs: 1 } as never });
       const listedPool = vi.fn(async () => ({ mints: [CBBTC, WBTC] as const, binStep: null }));
-      const result = (await getMeteoraPositionPerformance(EMPTY, { connection, listedPool, skipPricing: true, nowSeconds: 1_800_000_000,
+      const result = (await getMeteoraPositionPerformance(EMPTY, { connection, listedPool, historyStore: null, skipPricing: true, nowSeconds: 1_800_000_000,
         fetcher: vi.fn(async () => { throw new Error("offline"); }) as never }))!;
       expect(result).toMatchObject({ poolId: POOL, mintA: CBBTC, mintB: WBTC });
       expect(result.tokenNative).toMatchObject({ symbolA: null, symbolB: null });
@@ -214,13 +214,13 @@ describe("getMeteoraPositionPerformance", () => {
 
   it("a position in a pool the listing lookup does not list is refused before any history is read", async () => {
     const listedPool = vi.fn(async () => null);
-    await expect(getMeteoraPositionPerformance(EMPTY, { connection, listedPool, skipPricing: true })).rejects.toThrow(METEORA_POOL_NOT_SUPPORTED);
+    await expect(getMeteoraPositionPerformance(EMPTY, { connection, listedPool, historyStore: null, skipPricing: true })).rejects.toThrow(METEORA_POOL_NOT_SUPPORTED);
     expect(listedPool).toHaveBeenCalledWith(POOL);
     expect(fetchPositionHistoryTransactions).not.toHaveBeenCalled();
   });
 
   it("skipHistory values live holdings without reading signature history", async () => {
-    const result = (await getMeteoraPositionPerformance(EMPTY, { connection, skipPricing: true, skipHistory: true, nowSeconds: 1_800_000_000,
+    const result = (await getMeteoraPositionPerformance(EMPTY, { connection, historyStore: null, skipPricing: true, skipHistory: true, nowSeconds: 1_800_000_000,
       fetcher: vi.fn(async () => { throw new Error("offline"); }) as never }))!;
     expect(fetchPositionHistoryTransactions).not.toHaveBeenCalled();
     expect(result.truncated).toBe(true);
@@ -229,7 +229,7 @@ describe("getMeteoraPositionPerformance", () => {
   });
 
   it("is null for non-Meteora addresses and never reads the open log or the signature history for provenance", async () => {
-    expect(await getMeteoraPositionPerformance(POOL, { connection })).toBeNull();
+    expect(await getMeteoraPositionPerformance(POOL, { connection, historyStore: null })).toBeNull();
     expect(fetchPositionHistoryTransactions).not.toHaveBeenCalled();
     expect(connection!.getSignaturesForAddress).not.toHaveBeenCalled();
   });

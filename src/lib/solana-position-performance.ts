@@ -95,9 +95,11 @@ export type SolanaPositionPerformanceInput = {
 const INCOMPLETE_MESSAGE = "Position history is incomplete; return percentages are unavailable until the full history is available.";
 
 function resolveHistoryStore(options: SolanaPositionPerformanceOptions): PositionHistoryStore | null {
+  // Skip the durable store only when the caller passes historyStore: null.
+  // Production adapters always pass a connection (Meteora always; Orca/Byreal
+  // whenever Portfolio shares an accountReads batch), so connection must not
+  // decide whether Postgres is used.
   if (options.historyStore !== undefined) return options.historyStore;
-  // Injected connections are the existing test/offline path and keep the RPC reader.
-  if (options.connection) return null;
   try {
     return getRwaConfig().positionHistoryEnabled ? getPositionHistoryStore() : null;
   } catch {

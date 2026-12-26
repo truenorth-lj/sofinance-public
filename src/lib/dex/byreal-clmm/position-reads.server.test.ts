@@ -36,7 +36,7 @@ describe("Byreal position reads (MCP list / range / matches)", () => {
   });
 
   it("performance is null for a mint that is not a Byreal position", async () => {
-    expect(await getByrealPositionPerformance(PublicKey.unique().toBase58(), { connection: connection() })).toBeNull();
+    expect(await getByrealPositionPerformance(PublicKey.unique().toBase58(), { connection: connection(), historyStore: null })).toBeNull();
   });
 
   it("is registered as a native position reader behind the module, after Orca and Meteora", () => {

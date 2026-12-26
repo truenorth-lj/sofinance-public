@@ -3,8 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PairMintHints } from "@sofinance/engine/protocols/types";
 
 vi.mock("server-only", () => ({}));
-vi.mock("./config/rwa-env", () => ({ getRwaConfig: () => ({ positionHistoryEnabled: false }) }));
-vi.mock("./position-history-store", () => ({ getPositionHistoryStore: () => { throw new Error("POSITION_STORE_UNAVAILABLE"); } }));
+const historyEnabled = vi.hoisted(() => ({ value: false }));
+const historyStore = vi.hoisted(() => ({ current: null as { request: ReturnType<typeof vi.fn> } | null }));
+vi.mock("./config/rwa-env", () => ({ getRwaConfig: () => ({ positionHistoryEnabled: historyEnabled.value }) }));
+vi.mock("./position-history-store", () => ({
+  getPositionHistoryStore: () => {
+    if (!historyStore.current) throw new Error("POSITION_STORE_UNAVAILABLE");
+    return historyStore.current;
+  },
+}));
 vi.mock("./position-performance-history", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./position-performance-history")>()),
   fetchPositionHistoryTransactions: vi.fn(),
@@ -48,6 +55,8 @@ const venues = [
 ] as const;
 
 beforeEach(() => {
+  historyEnabled.value = false;
+  historyStore.current = null;
   vi.mocked(fetchPositionHistoryTransactions).mockReset();
   vi.mocked(loadPerformanceHistory).mockReset();
 });
@@ -61,7 +70,7 @@ describe("shared Solana position performance runner", () => {
     const parseReceipt = vi.fn(() => [openEvent]);
     const result = await runSolanaPositionPerformance({
       started: Date.now(), accountsMs: 1, ownsNft: true, connection: { getSignaturesForAddress: vi.fn(), getParsedTransaction: vi.fn() },
-      options: { connection: {} as never, skipPricing: true, nowSeconds: 1_700_000_000 + 86_400, fetcher: vi.fn() as never },
+      options: { connection: {} as never, historyStore: null, skipPricing: true, nowSeconds: 1_700_000_000 + 86_400, fetcher: vi.fn() as never },
       snapshot, context, programId: venue.programId, protocol: venue.protocol, parseReceipt,
       extraAssumptions: [`${venue.assumption} fees`], incompleteMessage: "incomplete",
       symbols: { initialA: "AAA", initialB: "BBB" },
@@ -102,5 +111,24 @@ describe("shared Solana position performance runner", () => {
     expect(skipped.history).toEqual([]);
     expect(skipped.truncated).toBe(true);
     expect(loadPerformanceHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the durable store when a connection is present and history is enabled", async () => {
+    historyEnabled.value = true;
+    const store = { request: vi.fn() };
+    historyStore.current = store;
+    vi.mocked(loadPerformanceHistory).mockResolvedValue({
+      history: [{ signature: historySignature, slot: 1, blockTime: 1_700_000_000, events: [openEvent] }],
+      signatureCount: 1, truncated: false,
+      metric: { txCount: 1, elapsedMs: 1, provider: "default", source: "databaseIncremental", defaultTxCount: 0, fallbackReasons: [] },
+    });
+    await runSolanaPositionPerformance({
+      started: Date.now(), accountsMs: 1, ownsNft: true, connection: { getSignaturesForAddress: vi.fn(), getParsedTransaction: vi.fn() },
+      options: { connection: {} as never, skipPricing: true, nowSeconds: 1_700_086_400, fetcher: vi.fn() as never },
+      snapshot, context, programId: METEORA_POSITION_HISTORY_PROGRAM_ID, protocol: "meteora-dlmm",
+      parseReceipt: () => [openEvent], extraAssumptions: ["Meteora DLMM fees"], incompleteMessage: "incomplete", symbols: {},
+    });
+    expect(loadPerformanceHistory).toHaveBeenCalledWith(expect.objectContaining({ store, fallbackOnStoreError: true }));
+    expect(fetchPositionHistoryTransactions).not.toHaveBeenCalled();
   });
 });

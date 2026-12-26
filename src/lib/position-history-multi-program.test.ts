@@ -158,6 +158,19 @@ describe("multi-program durable position history", () => {
     expect(result.history).toHaveLength(1);
     expect(isPositionHistoryStoreFallback(Object.assign(new PositionHistoryStoreError("POSITION_STORE_UNAVAILABLE"), { pgCode: "23514" }))).toBe(true);
     expect(isPositionHistoryStoreFallback(Object.assign(new Error("check"), { code: "23514" }))).toBe(true);
+    expect(isPositionHistoryStoreFallback(new PositionHistoryStoreError("INVALID_TRANSACTION"))).toBe(false);
+  });
+
+  it("does not fall back when the store rejects a transaction shape", async () => {
+    const ctx = context();
+    const store: PositionHistoryStore = {
+      request: async () => { throw new PositionHistoryStoreError("INVALID_TRANSACTION"); },
+    };
+    await expect(loadPerformanceHistory({
+      address: new PublicKey(ctx.positionAccount), maxSignatures: 100, connection: rpc([1]).connection,
+      provider: "default", context: ctx, store, programId: METEORA_POSITION_HISTORY_PROGRAM_ID,
+      parseReceipt: () => [], parseFailure: "throw", fallbackOnStoreError: true,
+    })).rejects.toMatchObject({ code: "INVALID_TRANSACTION" });
   });
 
   it("does not fall back Raydium store failures unless asked", async () => {
