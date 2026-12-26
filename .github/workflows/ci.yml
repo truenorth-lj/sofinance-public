@@ -14,9 +14,11 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  # Lint, types, migration drift, and the RWA service bundle. Split from the env-matrix so the two
+  # hermetic test passes can run on their own runners.
+  static:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -31,8 +33,41 @@ jobs:
         run: |
           pnpm db:generate
           test -z "$(git status --porcelain -- drizzle)"
-      - run: pnpm test:env-matrix
       - run: pnpm build:rwa-service
+
+  # Same coverage as the former sequential `pnpm test:env-matrix` step: unset and dummy-value passes.
+  env-matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [unset, set]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Env-matrix pass (${{ matrix.mode }})
+        run: bash scripts/test-env-matrix.sh --mode ${{ matrix.mode }}
+
+  # Required status check name stays `check`. This job is the gate over static + both env-matrix passes.
+  check:
+    if: always()
+    needs: [static, env-matrix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require static checks and both env-matrix passes
+        run: |
+          set -euo pipefail
+          echo "static=${{ needs.static.result }}"
+          echo "env-matrix=${{ needs.env-matrix.result }}"
+          test "${{ needs.static.result }}" = "success"
+          test "${{ needs.env-matrix.result }}" = "success"
 
   database:
     runs-on: ubuntu-latest
