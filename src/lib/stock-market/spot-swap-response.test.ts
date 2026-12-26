@@ -9,6 +9,12 @@ import { JupiterHttpError } from "@sofinance/engine/jupiter/errors";
 import { JupiterRelayMissingError } from "@sofinance/engine/jupiter/client";
 import { SPOT_SWAP_SAFETY_MESSAGE, spotSwapErrorResponse } from "./spot-swap-response";
 
+const captureMissingFeeAtaWarning = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/sentry/capture", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/sentry/capture")>();
+  return { ...actual, captureMissingFeeAtaWarning };
+});
+
 const read = async (response: Response) => ({ status: response.status, body: await response.json() as { error: string; code?: string; sol?: unknown } });
 const CODE_LIKE = /\b(spot_swap_\w+|0x[0-9a-f]+|\{|InstructionError|Custom)\b/i;
 
@@ -59,6 +65,19 @@ describe("spotSwapErrorResponse", () => {
     expect(status).toBe(503);
     expect(body).toEqual({ error: RPC_BEHIND_MESSAGE, code: RPC_BEHIND_CODE });
     expect(body.error).not.toMatch(/context slot|-32016/i);
+  });
+
+  it("reports a missing fee-wallet ATA with the matching quote or prepare op", async () => {
+    captureMissingFeeAtaWarning.mockClear();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = Object.assign(new Error("Protocol fee account for this input token is not set up, so it is unavailable as input right now. No transaction was built; please use another token."), {
+      name: "SwapFeeAccountMissingError", code: "protocol_fee_account_missing",
+    });
+    expect(spotSwapErrorResponse(error, "Quote failed.", "/api/spot-swap-quote").status).toBe(422);
+    expect(captureMissingFeeAtaWarning).toHaveBeenCalledWith({ mint: undefined, route: "/api/spot-swap-quote", op: "spot-swap-quote", venue: "spot-swap" });
+    captureMissingFeeAtaWarning.mockClear();
+    expect(spotSwapErrorResponse(error, "Prepare failed.", "/api/spot-swap-prepare").status).toBe(422);
+    expect(captureMissingFeeAtaWarning).toHaveBeenCalledWith({ mint: undefined, route: "/api/spot-swap-prepare", op: "spot-swap-prepare", venue: "spot-swap" });
   });
 
   it("anything unexpected gets the route's plain fallback", async () => {

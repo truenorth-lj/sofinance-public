@@ -1562,7 +1562,7 @@ describe("blog content", () => {
 
   it("parses optional cta frontmatter on the five priority articles and points at real routes", () => {
     const expected = {
-      "solana-tokenized-stocks-235m-holders-raydium-10b": { href: "/pools", label: "Explore 57 live same-stock pools", note: "Single-token deposit, no performance fee, free exit." },
+      "solana-tokenized-stocks-235m-holders-raydium-10b": { href: "/pools", label: "Explore live same-stock pools", note: "Single-token deposit, no performance fee, free exit." },
       "building-sofinance-same-stock-lp-and-ai-agent-on-solana": { href: "/app/ai", label: "Connect SoFinance MCP (20 live tools)", note: "Read live pools with no token required; sign locally from your wallet." },
       "anthropic-ant-record-close-xstocks-frxusd-same-stock-lp": { href: "/pools/ant-antx", label: "Preview ANT / ANTx same-stock pool", note: "Single-token deposit, no performance fee, free exit." },
       "spacex-starship-double-catch-spcx-spcxx-pool": { href: "/pools/spcx-spcxx-raydium-5bps", label: "Preview SPCX / SPCXx pool (Raydium 5 bps)", note: "Single-token deposit, no performance fee, free exit." },

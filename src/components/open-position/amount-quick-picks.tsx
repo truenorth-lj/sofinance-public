@@ -2,7 +2,7 @@
 
 import { OPEN_AMOUNT_QUICK_PICKS, isUsdStableMint, quickPickLabel } from "@/lib/open-preview-amount";
 
-/** Compact $10 / $50 / $100 (or token-unit) picks beside a deposit amount field. */
+/** Compact $10 / $50 / $100 picks beside a USD-stablecoin deposit amount field. */
 export function AmountQuickPicks({
   mint, amount, disabled, onPick, ariaLabel,
 }: {
@@ -12,7 +12,7 @@ export function AmountQuickPicks({
   onPick: (value: string) => void;
   ariaLabel: string;
 }) {
-  const usd = isUsdStableMint(mint);
+  if (!isUsdStableMint(mint)) return null;
   return (
     <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={ariaLabel} data-testid="amount-quick-picks">
       {OPEN_AMOUNT_QUICK_PICKS.map((value) => {
@@ -28,7 +28,7 @@ export function AmountQuickPicks({
               active ? "bg-white/20 text-cream" : "bg-white/[0.08] text-cream/80 hover:bg-white/15"
             }`}
           >
-            {quickPickLabel(value, usd)}
+            {quickPickLabel(value, true)}
           </button>
         );
       })}

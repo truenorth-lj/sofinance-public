@@ -333,3 +333,44 @@ describe("USDT and unsupported wallet tokens", () => {
     expect(controller.selectedAsset?.reason).toBe("Synthetic unsupported asset");
   });
 });
+
+describe("Raydium open preview amount", () => {
+  const usdc = { kind: "token" as const, mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", decimals: 6, balance: "1000000", eligible: true, reason: null };
+  const sol = { kind: "native" as const, mint: NATIVE_SOL_MINT, decimals: 9, balance: "1000000000", eligible: true, reason: null };
+  function installAssets(assets: unknown[]) {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/wallet")) return Response.json({ assets });
+      if (url === "/api/open-quote") return Response.json(prepared().summary.quote);
+      throw new Error(`Unexpected request: ${url}`);
+    });
+  }
+  async function mountWithoutAmount() {
+    await act(async () => root.render(createElement(Harness)));
+    await advance(1);
+  }
+
+  it("prefills 100 when the wallet scan selects USDC", async () => {
+    installAssets([sol, usdc]);
+    await mountWithoutAmount();
+    expect(controller.inputMint).toBe(usdc.mint);
+    expect(controller.amount).toBe("100");
+  });
+
+  it("keeps the default amount empty when the wallet only holds SOL", async () => {
+    installAssets([sol]);
+    await mountWithoutAmount();
+    expect(controller.inputMint).toBe(NATIVE_SOL_MINT);
+    expect(controller.amount).toBe("");
+  });
+
+  it("clears 100 when switching from USDC to SOL and restores it when switching back", async () => {
+    installAssets([sol, usdc]);
+    await mountWithoutAmount();
+    expect(controller.amount).toBe("100");
+    await act(async () => controller.chooseAsset("native", NATIVE_SOL_MINT));
+    expect(controller.inputMint).toBe(NATIVE_SOL_MINT);
+    expect(controller.amount).toBe("");
+    await act(async () => controller.chooseAsset("token", usdc.mint));
+    expect(controller.amount).toBe("100");
+  });
+});

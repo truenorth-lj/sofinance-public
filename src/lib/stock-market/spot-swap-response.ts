@@ -37,7 +37,8 @@ export function spotSwapErrorResponse(error: unknown, fallback: string, route: s
   if (isUpstreamRelayPending(error)) throw error; // withJupiterRelay turns it into the 409 relay step
   if (upstreamUnavailable(error)) return selectedApiError(error, fallback);
   if (isMissingFeeAtaError(error)) {
-    return selectedApiError(error, fallback, { route, op: "spot-swap-prepare", venue: "spot-swap" });
+    const op = route.includes("quote") ? "spot-swap-quote" : "spot-swap-prepare";
+    return selectedApiError(error, fallback, { route, op, venue: "spot-swap" });
   }
   if (error instanceof SpotSwapError) {
     const status = error.code === "spot_swap_fee_not_configured" ? 503 : 400;
