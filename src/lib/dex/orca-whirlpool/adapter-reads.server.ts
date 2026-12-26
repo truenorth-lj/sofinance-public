@@ -7,16 +7,16 @@ import {
 } from "@/lib/dex/orca-whirlpool/positions";
 import { withSharedAccountReads } from "@/lib/portfolio/account-batch";
 import { priceAtTick } from "@/lib/unified-positions/range";
-import { positionKey, type PositionKey, type RangeStatus, type UnifiedPosition } from "@/lib/unified-positions/model";
+import { positionKey, type PositionKey, type UnifiedPosition } from "@/lib/unified-positions/model";
 import type { DexAdapter, PerformanceReadOptions, PositionPerformance } from "../adapter";
 import { DexError } from "../errors";
 import { positionPerformanceOf } from "../performance-report";
+import { CLMM_RANGE_STATUS } from "../clmm-adapter-shared.server";
 import { guarded, nativeIdOf, SOURCE, type OrcaAdapterContext, type OrcaWhirlpoolNative } from "./adapter-shared.server";
 
 // Orca position reads: My positions (the wallet's position NFTs in the curated pools, found on chain like Raydium),
 // one position, and the Performance tab.
 
-const STATUS: Record<"inside" | "below" | "above", RangeStatus> = { inside: "in", below: "below", above: "above" };
 /** Snapshot reads in flight while listing (each is 2 RPC calls). */
 const LIST_READ_CONCURRENCY = 4;
 
@@ -34,7 +34,7 @@ function unified(snapshot: OrcaPositionSnapshot): UnifiedPosition<OrcaWhirlpoolN
     tokenA: { id: pool.tokenMintA, symbol: null, decimals: decimalsA },
     tokenB: { id: pool.tokenMintB, symbol: null, decimals: decimalsB },
     range: { mode: "price", lower: price(position.tickLowerIndex), upper: price(position.tickUpperIndex), current: price(pool.tickCurrentIndex) },
-    rangeStatus: STATUS[snapshot.rangeSide],
+    rangeStatus: CLMM_RANGE_STATUS[snapshot.rangeSide],
     liquidity: native.liquidity,
     holdings: {
       liquidityRaw: { a: snapshot.amounts.a.toString(), b: snapshot.amounts.b.toString() },
