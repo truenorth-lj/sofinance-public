@@ -2,6 +2,8 @@ import "@/lib/engine-host";
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { z } from "zod";
 import { apiErrorBody } from "@/lib/api-response";
+import { isMissingFeeAtaError, isMissingFeeAtaReason } from "@/lib/missing-fee-ata";
+import { captureMissingFeeAtaWarning } from "@/lib/sentry/capture";
 import { invalidJson, invalidRequest, json, NO_STORE } from "@/lib/api/route";
 import { dexRegistry, DexError, publicDexMessage, type DexAdapter, type DexErrorCode, type DexSigner, type OpenRequest, type StepContext, type StepResult } from "@/lib/dex";
 import { dexRouteRateLimited } from "@/lib/dex-route-rate-limit";
@@ -107,6 +109,14 @@ const BODY = {
 type Op = keyof typeof BODY;
 const isOp = (op: string): op is Op => Object.hasOwn(BODY, op);
 
+/** Input mint from an open/add body, when present. Never a wallet address. */
+function mintFromDexBody(body: unknown): string | undefined {
+  if (!body || typeof body !== "object") return undefined;
+  const record = body as { request?: { input?: { token?: unknown } }; input?: { token?: unknown } };
+  const token = record.request?.input?.token ?? record.input?.token;
+  return typeof token === "string" && token.length > 0 && token.length <= 64 ? token : undefined;
+}
+
 const STATUS: Record<DexErrorCode, number> = {
   UNSUPPORTED: 422, TOKEN_RESTRICTED: 422, RANGE_UNSUPPORTED: 422, NEEDS_NEW_SHARED_ACCOUNT: 422, INPUT_TOKEN_UNSUPPORTED: 422,
   INSUFFICIENT_FUNDS: 422, POSITION_NOT_FOUND: 404, INVALID_REQUEST: 400, UPSTREAM: 502, MISCONFIGURED: 503,
@@ -149,7 +159,14 @@ async function run(adapter: DexAdapter, op: Op, body: unknown): Promise<Response
   switch (op) {
     case "quote-open": {
       const { request } = BODY[op].parse(body);
-      return json(await adapter.quoteOpen(checkedOpen(adapter, request as OpenRequest)));
+      const quote = await adapter.quoteOpen(checkedOpen(adapter, request as OpenRequest));
+      if (isMissingFeeAtaReason(quote.blockedReason)) {
+        captureMissingFeeAtaWarning({
+          mint: (request as OpenRequest).input.token, route: `/api/dex/${adapter.descriptor.id}/quote-open`,
+          op: "quote-open", venue: adapter.descriptor.id,
+        });
+      }
+      return json(quote);
     }
     case "open-ranges": {
       const { poolId } = BODY[op].parse(body);
@@ -178,7 +195,14 @@ async function run(adapter: DexAdapter, op: Op, body: unknown): Promise<Response
     case "quote-add": {
       const input = positionOpBody(adapter)["quote-add"].parse(body);
       if (!adapter.descriptor.capabilities.deposit.supported) throw new DexError("UNSUPPORTED", adapter.descriptor.capabilities.deposit.reason);
-      return json(adapter.quoteAdd ? await adapter.quoteAdd(input.positionKey as PositionKey, input.owner, input.input) : {});
+      const quote = adapter.quoteAdd ? await adapter.quoteAdd(input.positionKey as PositionKey, input.owner, input.input) : {};
+      if (isMissingFeeAtaReason((quote as { blockedReason?: unknown }).blockedReason)) {
+        captureMissingFeeAtaWarning({
+          mint: input.input.token, route: `/api/dex/${adapter.descriptor.id}/quote-add`,
+          op: "quote-add", venue: adapter.descriptor.id,
+        });
+      }
+      return json(quote);
     }
     case "withdraw": {
       const input = positionOpBody(adapter).withdraw.parse(body);
@@ -226,7 +250,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ dex
       return await run(adapter, op, body);
     } catch (error) {
       if (error instanceof z.ZodError) return invalidRequest(error);
-      if (error instanceof DexError) return json({ error: publicDexMessage(error.message), code: error.code }, STATUS[error.code]);
+      if (error instanceof DexError) {
+        if (STATUS[error.code] === 422 && isMissingFeeAtaError(error)) {
+          captureMissingFeeAtaWarning({
+            mint: mintFromDexBody(body), route: `/api/dex/${dex}/${op}`, op, venue: dex,
+          });
+        }
+        return json({ error: publicDexMessage(error.message), code: error.code }, STATUS[error.code]);
+      }
       // apiErrorBody rethrows the Jupiter relay round-trip, reports to Sentry and maps known upstream errors; its message is
       // then put through the same public filter (a thrown message can embed a stack frame or a URL).
       const failure = apiErrorBody(error, "DEX request failed", 503);

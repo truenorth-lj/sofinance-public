@@ -11,6 +11,7 @@ import { OpenPositionChrome, OPEN_POSITION_SUBMIT } from "./open-position-chrome
 import type { HistoryWindow, SameAssetStrategyName } from "@/lib/range-apr/historical-coverage";
 import { OPEN_COPY } from "@/lib/open-copy";
 import { useLocale } from "@/i18n/locale-context";
+import { AmountQuickPicks } from "./amount-quick-picks";
 
 /** Shared subtitle: pair first, then the venue name. */
 function venueSubtitle(pairLabel: string, venueName: string): string {
@@ -67,6 +68,7 @@ export function OpenPositionFormFields({
   amountInputId = "open-amount",
   amountDisabled = false,
   amountProblem,
+  amountMint,
   onFillMax,
   maxDisabled = false,
   range,
@@ -99,6 +101,8 @@ export function OpenPositionFormFields({
   amountInputId?: string;
   amountDisabled?: boolean;
   amountProblem?: ReactNode;
+  /** Input mint, used to label USD quick picks ($10 / $50 / $100) for USDC and USDT. */
+  amountMint?: string | null;
   onFillMax: () => void;
   maxDisabled?: boolean;
   range?: OpenFormRange | null;
@@ -162,6 +166,7 @@ export function OpenPositionFormFields({
           {copy.max}
         </button>
       </div>
+      <AmountQuickPicks mint={amountMint ?? assetId} amount={amount} disabled={amountDisabled} onPick={onAmountChange} ariaLabel={copy.quickPicks} />
       {amountProblem}
 
       {range ? (

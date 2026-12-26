@@ -21,6 +21,7 @@ describe("registry open view model", () => {
     expect(parseOpenAmount("1.1234567", USDC, undefined, copy)).toEqual({ raw: null, problem: copy.modal.decimals(6) });
     expect(parseOpenAmount("0", USDC, undefined, copy).raw).toBeNull();
     expect(parseOpenAmount("6", USDC, "5000000", copy).problem).toBe(copy.modal.notEnough("USDC", "5"));
+    expect(copy.modal.notEnough("USDC", "5")).toContain("Lower the amount or add more USDC.");
   });
 
   it("reads native SOL from the SOL balance only when the venue takes it", () => {

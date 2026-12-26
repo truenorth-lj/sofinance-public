@@ -25,7 +25,7 @@ export const PUBLIC_POOLS_SSR_HEADING = "Liquidity pools on Solana, Robinhood Ch
 
 /** One intro: names the DEXes, states the 7-day window, and includes "Fees not guaranteed." */
 export const PUBLIC_POOLS_INTRO =
-  `Raydium CLMM and Meteora DLMM on Solana, Uniswap v4 on Robinhood Chain, and Aerodrome, Uniswap v3 and Uniswap v4 on Base. ${HIGHEST_RANGE_APR_7D_HELP}`;
+  `Raydium CLMM, Meteora DLMM, Orca and Byreal on Solana, Uniswap v4 on Robinhood Chain, and Aerodrome, Uniswap v3 and Uniswap v4 on Base. ${HIGHEST_RANGE_APR_7D_HELP}`;
 
 /** The only time the phrase "7d APR" may appear on this page (column header). */
 export const PUBLIC_POOLS_APR_COLUMN = "7d APR";

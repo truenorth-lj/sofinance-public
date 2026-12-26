@@ -232,7 +232,7 @@ describe("accepted Open preview characterization", () => {
   });
   it("blocks unsupported assets and parse errors with original priority", async () => {
     await ready(); await command("unsupported", () => c.chooseAsset("token", pair.mintA)); await advance(450);
-    expect(c.actionBlockedReason).toBe("Synthetic unsupported asset"); expect(c.quoteError).toBe("Enter a valid amount");
+    expect(c.actionBlockedReason).toBe("Synthetic unsupported asset"); expect(c.amount).toBe(""); expect(c.quoteError).toBe("");
     await command("native", () => c.chooseAsset("native", NATIVE_SOL_MINT)); await command("invalid", () => c.changeAmount("oops")); await advance(450);
     expect(c.actionBlockedReason).toBe("Enter a valid amount"); expect(calls()).toHaveLength(1);
     await command("valid", () => c.changeAmount("0.002")); await advance(450); expect(c.actionDisabled).toBe(false);

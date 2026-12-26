@@ -77,7 +77,7 @@ export function mapKnownChainError(text: string): string | null {
   }
   if (looksLikeJupiterPublicError(text)) return JUPITER_UNAVAILABLE_MESSAGE;
   if (/429|too many requests|rate[- ]?limit/i.test(text)) return RPC_UNAVAILABLE_MESSAGE;
-  if (/6017|0x1781|price\s*slippage/i.test(text)) return "Pool price moved past the add-liquidity cap (Raydium 6017).";
+  if (/6017|0x1781|price\s*slippage/i.test(text)) return "Pool price moved past the add-liquidity cap (Raydium 6017). Refresh the quote and try again, or enter a smaller amount.";
   if (/insufficient funds|insufficient lamports|custom program error:\s*0x1\b/i.test(text)) {
     return "Insufficient tokens or SOL after swap slippage or fees.";
   }

@@ -56,6 +56,13 @@ export type BlogFaqItem = {
   answer: string;
 };
 
+/** Optional article CTA from frontmatter. `href` is a site path such as `/pools`. */
+export type BlogCta = {
+  href: string;
+  label: string;
+  note?: string;
+};
+
 export type BlogArticle = {
   slug: string;
   title: string;
@@ -64,6 +71,7 @@ export type BlogArticle = {
   dateModified: string;
   hero: BlogHero;
   faq: BlogFaqItem[];
+  cta?: BlogCta;
   body: string;
   /** Translations only: the English article this was translated from, and that article's dateModified at the time. */
   source?: { slug: string; dateModified: string };
@@ -98,6 +106,18 @@ function parseHero(value: unknown, file: string): BlogHero {
   return { src, alt };
 }
 
+function parseCta(value: unknown, file: string): BlogCta | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) throw new Error(`${file}: cta must be an object`);
+  const href = requireString(value.href, "cta.href", file);
+  const label = requireString(value.label, "cta.label", file);
+  if (!href.startsWith("/") || href.startsWith("//")) {
+    throw new Error(`${file}: cta.href must be a site path`);
+  }
+  const note = value.note === undefined ? undefined : requireString(value.note, "cta.note", file);
+  return { href, label, ...(note ? { note } : {}) };
+}
+
 function parseFaq(value: unknown, file: string): BlogFaqItem[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error(`${file}: faq must be a list`);
@@ -130,6 +150,7 @@ function parseArticleFile(filename: string, dir: string = CONTENT_DIR): BlogArti
   const dateModified = requireDate(data.dateModified ?? data.datePublished, "dateModified", filename);
   const hero = parseHero(data.hero, filename);
   const faq = parseFaq(data.faq, filename);
+  const cta = parseCta(data.cta, filename);
   const source = data.sourceSlug === undefined
     ? undefined
     : { slug: requireString(data.sourceSlug, "sourceSlug", filename), dateModified: requireDate(data.sourceDateModified, "sourceDateModified", filename) };
@@ -143,6 +164,7 @@ function parseArticleFile(filename: string, dir: string = CONTENT_DIR): BlogArti
     hero,
     faq,
     body: content.trim(),
+    ...(cta ? { cta } : {}),
     ...(source ? { source } : {}),
   };
 }

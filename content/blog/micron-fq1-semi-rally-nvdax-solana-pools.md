@@ -8,6 +8,10 @@ canonical: https://sofinancelab.xyz/blog/micron-fq1-semi-rally-nvdax-solana-pool
 hero:
   src: /blog/micron-fq1-semi-rally-nvdax-solana-pools/card.png
   alt: "Semiconductor surge card, 17 Dec 2026. $NVDA +11.75% on semi surge. $298K traded in Solana $NVDAx pools. Market: $NVDA daily close (NASDAQ) $123.28 to $137.77, +11.75% (15 Dec $119.22, 16 Dec $123.28); 17 Dec 21:00 UTC, SOX +8.65%, $MU Q1 rev $63.61B. $NVDA / $NVDAx pools on Solana, 24h to 18 Dec 12:00 UTC: $298.2K volume; Meteora DLMM 1 bps same-stock $221.4K volume on $47.4K TVL; Raydium CLMM 5 bps same-stock $67.2K volume on $51.4K TVL; Orca Whirlpool 4 bps same-stock $9.7K volume on $6.5K TVL. 1 Pick an $NVDA / $NVDAx pool. 2 Preview 7d fee-data range. 3 Open from your own wallet. Hold the stock. Collect the fees."
+cta:
+  href: /pools/nvda-nvdax-raydium-5bps
+  label: "Preview NVDA / NVDAx pool (Raydium 5 bps)"
+  note: "Single-token deposit, no performance fee, free exit."
 ---
 
 On 17 December 2026, semiconductor equities staged one of their sharpest single-session rallies of the quarter. The PHLX Semiconductor Index (**SOX**) climbed **+8.65%** to close at **10,180.03**, while **NVIDIA ($NVDA)** rose **+11.75%** from **$123.28** to **$137.77** at the 21:00 UTC NASDAQ close (up +15.56% from its 15 Dec close of $119.22).

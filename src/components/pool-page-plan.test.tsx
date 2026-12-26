@@ -84,7 +84,12 @@ it("shows the range fee estimate without a wallet, with the hint above Connect",
     const headline = dialog!.querySelector('[data-testid="range-apr-headline"]')?.textContent ?? "";
     expect(headline).toMatch(/%/);
     expect(headline).not.toBe("—");
-    expect(dialog!.querySelector('[data-testid="pool-page-plan-amount"]')).not.toBeNull();
+    const amount = dialog!.querySelector('[data-testid="pool-page-plan-amount"]') as HTMLInputElement;
+    expect(amount).not.toBeNull();
+    expect(amount.value).toBe("100");
+    expect([...dialog!.querySelectorAll("button")].map((button) => button.textContent)).toEqual(expect.arrayContaining(["$10", "$50", "$100"]));
+    expect(container.querySelector('[data-testid="pool-page-inline-amount"]')).not.toBeNull();
+    expect((container.querySelector('[data-testid="pool-page-inline-amount"]') as HTMLInputElement).value).toBe("100");
     expect(dialog!.querySelector('[data-testid="preset-best"]')).not.toBeNull();
     expect(dialog!.querySelector('[data-testid="preset-standard"]')).not.toBeNull();
     const hint = dialog!.querySelector('[data-testid="pool-page-preview-hint"]');

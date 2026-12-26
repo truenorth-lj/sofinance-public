@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { NATIVE_SOL_MINT } from "@sofinance/engine/ids";
+import { defaultOpenPreviewAmount, preferredOpenInputId } from "@/lib/open-preview-amount";
 import { depositTooSmallMessage, dexTxAdapter, type DexDescriptor, type DexPreparedStep, type DexStepInput, type OpenRanges } from "@/lib/dex/client";
 import { createJupiterRelayStore } from "@/lib/jupiter/browser-relay";
 import { useLocale } from "@/i18n/locale-context";
@@ -56,13 +57,15 @@ export function useRegistryOpen({ pool, descriptor, ranges, apr }: RegistryOpenI
   const presets = useMemo(() => (payload ? presetOptions(payload.presets, descriptor, apr) : []), [payload, descriptor, apr]);
   const [tokenId, setTokenId] = useState("");
   const [presetId, setPresetId] = useState<RangeAprPresetId | "">("");
-  const [amount, setAmount] = useState("");
+  const [amountOverride, setAmountOverride] = useState<string | null>(null);
   const [centerOnParity, setCenterOnParity] = useState(true);
   const [evmBusy, setEvmBusy] = useState(false);
   const [evmError, setEvmError] = useState<string | null>(null);
   const centerUnit = payload?.centerUnit ?? payload?.parityUnit;
   const canCenterOnParity = Number.isSafeInteger(centerUnit);
-  const token = tokens.find((item) => item.id === tokenId) ?? tokens[0];
+  const token = tokens.find((item) => item.id === tokenId) ?? tokens.find((item) => item.id === preferredOpenInputId(tokens)) ?? tokens[0];
+  const amount = amountOverride ?? defaultOpenPreviewAmount(token?.id);
+  const setAmount = (value: string) => { setAmountOverride(value); };
   const preferred = useMemo(() => preferredOpenPresetId(presets, apr), [presets, apr]);
   const preset = presets.find((item) => item.id === presetId && item.available)
     ?? presets.find((item) => item.id === preferred && item.available)
@@ -149,7 +152,10 @@ export function useRegistryOpen({ pool, descriptor, ranges, apr }: RegistryOpenI
     blocked, tooSmall, ready, steps, walletNote, stepText, evmError, submit,
     assets: assetOptions(tokens, haveOf),
     rangesError: rangesErrorText(ranges),
-    selectToken: (id: string) => { setTokenId(id); setAmount(""); },
+    selectToken: (id: string) => {
+      if (id !== (token?.id ?? "")) setAmountOverride(null);
+      setTokenId(id);
+    },
     setAmount,
     selectPreset: (id: RangeAprPresetId | "custom") => { if (id !== "custom") setPresetId(id); },
     fillMax: () => {

@@ -21,7 +21,7 @@ type OpenCopy = {
   /** A server, quote, tx or range reason (English at its source), in this locale; unknown text passes through. */
   reason: (english: string) => string;
   chrome: { title: string; closeCreate: string; close: string; waitUntilSent: string; risks: string };
-  form: { inputAsset: string; selectToken: string; amount: string; max: string; connectWallet: string; center: (pool: MintPair) => string; notSupportedYet: string };
+  form: { inputAsset: string; selectToken: string; amount: string; max: string; connectWallet: string; center: (pool: MintPair) => string; notSupportedYet: string; quickPicks: string };
   picker: {
     priceRange: string; presetsAria: string; estimating: string; estimateError: string; enterMinMax: string;
     unavailable: (reason: RangeAprUnavailableReason) => string;
@@ -130,10 +130,45 @@ export function englishFeeLine(rule: FeeRuleLike, swapNoun: string): string {
 
 const EN_STEP_IN_RANGE_TITLE = "In range means the current pool price is within your selected range and the position can collect trading fees. It stops collecting trading fees while the price is outside the range.";
 
+/** Adds a next step to common open failures without changing the server's original sentence. */
+export function withOpenNextStep(english: string): string {
+  if (/Protocol fee (?:wSOL )?account/i.test(english) && !/Try USDC/.test(english)) {
+    return `${english} Try USDC, USDT, SOL, or the pool's other token.`;
+  }
+  if (/price moved past|slippage|PriceSlippage|6017/i.test(english) && !/Refresh the quote/.test(english)) {
+    return `${english} Refresh the quote and try again, or enter a smaller amount.`;
+  }
+  if (/^Not enough .+: your wallet has .+\.$/.test(english) && !/Lower the amount/.test(english)) {
+    return `${english} Lower the amount or add more of that token.`;
+  }
+  if ((/^Not enough .+\(you have /.test(english) || /^Not enough SOL \(you can use /.test(english) || /^Insufficient tokens or SOL/.test(english))
+    && !/Lower the amount/.test(english)) {
+    return `${english} Lower the amount or add more of that token.`;
+  }
+  return english;
+}
+
+function withOpenNextStepZh(localized: string, english: string): string {
+  if (/Protocol fee (?:wSOL )?account/i.test(english) && !/请改用/.test(localized)) {
+    return `${localized} 请改用 USDC、USDT、SOL 或该池的另一种代币。`;
+  }
+  if (/price moved past|slippage|PriceSlippage|6017/i.test(english) && !/请刷新报价/.test(localized)) {
+    return `${localized} 请刷新报价后重试，或输入更小的数量。`;
+  }
+  if (/^Not enough .+: your wallet has .+\.$/.test(english) && !/请降低数量/.test(localized)) {
+    return `${localized} 请降低数量或添加更多该代币。`;
+  }
+  if ((/^Not enough .+\(you have /.test(english) || /^Not enough SOL \(you can use /.test(english) || /^Insufficient tokens or SOL/.test(english))
+    && !/请降低数量/.test(localized)) {
+    return `${localized} 请降低数量或添加更多该代币。`;
+  }
+  return localized;
+}
+
 const EN: OpenCopy = {
-  reason: (english) => english,
+  reason: (english) => withOpenNextStep(english),
   chrome: { title: "Create position", closeCreate: "Close create position", close: "Close", waitUntilSent: "Wait until the transaction is sent", risks: "Read risks before you confirm" },
-  form: { inputAsset: "Input asset", selectToken: "Select a token", amount: "Amount", max: "Max", connectWallet: "Connect wallet", center: centerRangeLabel, notSupportedYet: "Not supported yet" },
+  form: { inputAsset: "Input asset", selectToken: "Select a token", amount: "Amount", max: "Max", connectWallet: "Connect wallet", center: centerRangeLabel, notSupportedYet: "Not supported yet", quickPicks: "Small amount examples" },
   picker: {
     priceRange: "Price range (B per 1 A)", presetsAria: "Price range presets", estimating: "Estimating…",
     estimateError: "Estimate unavailable right now. Creating a position is not affected.", enterMinMax: "Enter a min and max price to see an estimate.",
@@ -169,7 +204,7 @@ const EN: OpenCopy = {
     approveSteps: (steps) => `Your wallet asks you to approve ${steps} transactions, one after the other.`,
     solShort: (need, have, missing) => `Not enough SOL: this open needs about ${need} SOL (rent, network fees, temporary swap accounts and a small reserve), and your wallet has ${have} SOL. Add about ${missing} SOL to open.`,
     decimals: (decimals) => `Enter an amount with at most ${decimals} decimals.`, aboveZero: "Enter an amount above zero.",
-    notEnough: (symbol, have) => `Not enough ${symbol}: your wallet has ${have}.`,
+    notEnough: (symbol, have) => `Not enough ${symbol}: your wallet has ${have}. Lower the amount or add more ${symbol}.`,
     addSolShortfall: (have) => `Not enough SOL: this add needs the 0.01 SOL reserve plus fees, and your wallet has ${have} SOL.`,
     success: "Position opened. It shows under My positions.", step: (step, of) => `Step ${step} of ${of}`, create: "Create position",
     rent: (english) => english,
@@ -242,6 +277,13 @@ const ZH_REASONS: ReadonlyArray<readonly [RegExp, (...groups: string[]) => strin
   [/^This token can't be used for this Orca position\. Use SOL, USDC, USDT or one of the pool's two tokens\.$/, () => "此代币不能用于这个 Orca 仓位。请使用 SOL、USDC、USDT 或该池的两种代币之一。"],
   [/^This token can't be used for this Byreal position\. Use SOL, USDC, USDT or one of the pool's two tokens\.$/, () => "不能用此代币存入这个 Byreal 仓位。请使用 SOL、USDC、USDT 或该池的两种代币之一。"],
   [/^Use one of the pool's tokens, SOL, USDC or USDT for this deposit\.$/, () => "请使用该池的代币、SOL、USDC 或 USDT 进行这笔存入。"],
+  [/^Protocol fee wSOL account is not set up, so SOL input is unavailable right now\. No transaction was built; please use another token\.$/,
+    () => "协议费 wSOL 账户尚未设置，因此目前无法使用 SOL 作为存入资产。未构建任何交易。"],
+  [/^Protocol fee account for this input token is not set up, so it is unavailable as input right now\. No transaction was built; please use another token\.$/,
+    () => "此存入代币的协议费账户尚未设置，因此目前无法使用该代币。未构建任何交易。"],
+  [/^Pool price moved past the add-liquidity cap \(Raydium 6017\)\.$/, () => "池子价格已超出追加流动性上限（Raydium 6017）。"],
+  [/^Pool price moved past the add-liquidity cap \(Raydium 6017\)\. Refresh the quote and try again, or enter a smaller amount\.$/,
+    () => "池子价格已超出追加流动性上限（Raydium 6017）。请刷新报价后重试，或输入更小的数量。"],
   [/^This pool's token (\S+) (.+), so SoFinance can't move it safely\. Nothing was built\.$/, (token, what) =>
     `此流动性池的代币 ${token} ${what.split(" and ").map((part) => RESTRICTION_ZH[part] ?? part).join("，并且")}，因此 SoFinance 无法安全地转移它。未构建任何交易。`],
   [/^Your token account for (\S+) is frozen by the token's issuer, so it can't be used\.$/, (token) => `你的 ${token} 代币账户已被发行方冻结，无法使用。`],
@@ -364,9 +406,9 @@ const ZH_RHC_STEPS: Record<"approve" | "sign" | "execute", [string, string]> = {
 const ZH_RANGE_STATUS: Record<string, string> = { inside: "区间内", above: "高于区间", below: "低于区间" };
 
 const ZH_HANS: OpenCopy = {
-  reason: zhReason,
+  reason: (english) => withOpenNextStepZh(zhReason(english), english),
   chrome: { title: "开仓", closeCreate: "关闭开仓", close: "关闭", waitUntilSent: "请等待交易发送", risks: "确认前请阅读风险说明" },
-  form: { inputAsset: "存入资产", selectToken: "选择代币", amount: "数量", max: "最大", connectWallet: "连接钱包", center: (pool) => ZH_CENTER[centerRangeLabel(pool)] ?? centerRangeLabel(pool), notSupportedYet: "暂不支持" },
+  form: { inputAsset: "存入资产", selectToken: "选择代币", amount: "数量", max: "最大", connectWallet: "连接钱包", center: (pool) => ZH_CENTER[centerRangeLabel(pool)] ?? centerRangeLabel(pool), notSupportedYet: "暂不支持", quickPicks: "小额示例" },
   picker: {
     priceRange: "价格区间（每 1 A 对应的 B）", presetsAria: "价格区间预设", estimating: "正在估算…",
     estimateError: "暂时无法估算。不影响开仓。", enterMinMax: "输入最低价和最高价以查看估算。",
@@ -418,7 +460,7 @@ const ZH_HANS: OpenCopy = {
     approveSteps: (steps) => `你的钱包会依次请你批准 ${steps} 笔交易。`,
     solShort: (need, have, missing) => `SOL 不足：本次开仓约需 ${need} SOL（账户租金、网络费、临时兑换账户和少量预留），你的钱包有 ${have} SOL。请再添加约 ${missing} SOL 后开仓。`,
     decimals: (decimals) => `请输入最多 ${decimals} 位小数的数量。`, aboveZero: "请输入大于零的数量。",
-    notEnough: (symbol, have) => `${symbol} 不足：你的钱包有 ${have}。`,
+    notEnough: (symbol, have) => `${symbol} 不足：你的钱包有 ${have}。请降低数量或添加更多 ${symbol}。`,
     addSolShortfall: (have) => `SOL 不足：本次追加需预留 0.01 SOL 以及手续费，你的钱包有 ${have} SOL。`,
     success: "已开仓。可以在“我的仓位”中查看。", step: (step, of) => `第 ${step} 步（共 ${of} 步）`, create: "开仓",
     rent: (english) => {

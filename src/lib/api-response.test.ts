@@ -8,6 +8,7 @@ vi.mock("./sentry/capture", async (importOriginal) => {
   return { ...actual, captureApiRouteError };
 });
 import { apiError, selectedApiError } from "./api-response";
+import { DexError } from "./dex/errors";
 import { JupiterRelayMissingError } from "@sofinance/engine/jupiter/client";
 import { JupiterHttpError } from "@sofinance/engine/jupiter/errors";
 import { JupiterNoRouteError } from "@sofinance/engine/swap/jupiter";
@@ -390,3 +391,18 @@ it.each(keyPolicyKeys.flatMap((key) => Object.entries(keyPolicyShapes).flatMap((
     expect(headers[key]).toBe(value);
   },
 );
+
+it("returns 422 and emits a missing-fee-ATA warning without logging a wallet", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const error = new DexError("INPUT_TOKEN_UNSUPPORTED",
+    "Protocol fee account for this input token is not set up, so it is unavailable as input right now. No transaction was built; please use another token.");
+  const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const response = apiError(error, "Open-position preparation failed", 400, {
+    mint, route: "/api/open-prepare", op: "open-prepare", venue: "raydium-clmm",
+  });
+  expect(response.status).toBe(422);
+  expect(await response.json()).toMatchObject({ error: error.message, code: "INPUT_TOKEN_UNSUPPORTED" });
+  expect(warn).toHaveBeenCalled();
+  expect(JSON.stringify(warn.mock.calls)).not.toMatch(/wallet=/i);
+  expect(selectedApiError(error, "Quote failed", { mint, route: "/api/selected-quote", op: "quote-add", venue: "raydium-clmm" }).status).toBe(422);
+});

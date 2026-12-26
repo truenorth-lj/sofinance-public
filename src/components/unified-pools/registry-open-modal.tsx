@@ -53,6 +53,7 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClos
       amount={state.amount}
       onAmountChange={state.setAmount}
       amountInputId="registry-open-amount"
+      amountMint={token?.id}
       amountDisabled={tx.locked}
       amountProblem={state.problem ? <p role="alert" className="mt-2 text-xs text-cream/80">{state.problem}</p> : null}
       onFillMax={state.fillMax}

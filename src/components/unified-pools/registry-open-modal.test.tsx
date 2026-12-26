@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NATIVE_SOL_MINT, USDC_MINT, USDT_MINT } from "@sofinance/engine/ids";
 import { CBBTC_MINT, HSOL_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
 import { dexDescriptors, SOL_NEED_UNKNOWN_COPY, OPEN_RANGES_UNAVAILABLE, DEPOSIT_MINIMUM_UNAVAILABLE } from "@/lib/dex/client";
+import { uniswapV3BaseDescriptor } from "@/lib/dex/uniswap-v3-base/descriptor";
+import { NATIVE_ETH, USDC as BASE_USDC } from "@sofinance/engine/protocols/base-cl";
 import type { OpenRanges } from "@/lib/dex/client";
 import type { PoolRangeAprPayload } from "@/lib/range-apr/types";
 import type { UnifiedPool } from "@/lib/unified-pools/model";
@@ -507,6 +509,46 @@ describe("RegistryOpenModal in zh-hans", () => {
     const words = text.replace(/Meteora|TSLAx|TSLA|USDC|USDT|SOL|APR|Micro|Tight|Standard|Wide|Best|bin|tick/g, " ").match(/[A-Za-z]{3,}/g) ?? [];
     expect(words).toEqual([]);
     expect(text).not.toMatch(/赚|收益|保本|免费|免手续费|零费用/);
+  });
+
+  it("prefills 100 for USDC, hides quick picks on SOL, and clears or restores the amount when switching", async () => {
+    await render({ pool: { ...pool, mintB: NATIVE_SOL_MINT, symbolB: "SOL" } as UnifiedPool, ranges: { ...ranges, decimals: { mintA: 8, [NATIVE_SOL_MINT]: 9 } } });
+    const amount = () => container.querySelector<HTMLInputElement>("#registry-open-amount")!;
+    const select = container.querySelector<HTMLSelectElement>("#registry-open-token")!;
+    expect(select.value).toBe(USDC_MINT);
+    expect(amount().value).toBe("100");
+    expect(container.querySelector("[data-testid=amount-quick-picks]")).not.toBeNull();
+
+    await act(async () => { select.value = NATIVE_SOL_MINT; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(amount().value).toBe("");
+    expect(container.querySelector("[data-testid=amount-quick-picks]")).toBeNull();
+
+    await act(async () => { select.value = USDC_MINT; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(amount().value).toBe("100");
+    expect(container.querySelector("[data-testid=amount-quick-picks]")).not.toBeNull();
+  });
+
+  it("keeps the default amount empty on a Base pool when ETH or cbBTC is selected", async () => {
+    const cbBtc = "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf";
+    const wbtc = "0x0555E30da8f98308EdB960aa94C0Db47230d2B9c";
+    await render({
+      descriptor: uniswapV3BaseDescriptor,
+      pool: { key: "base:wbtc-cbbtc", poolAddress: "0xbasepool", chain: "base", protocol: "uniswap-v3-base", pairLabel: "WBTC/cbBTC",
+        symbolA: "WBTC", symbolB: "cbBTC", mintA: wbtc, mintB: cbBtc } as unknown as UnifiedPool,
+      ranges: { poolId: "0xbasepool", decimals: { [wbtc]: 8, [cbBtc]: 8 }, presets: ranges.presets },
+    });
+    const amount = () => container.querySelector<HTMLInputElement>("#registry-open-amount")!;
+    const select = container.querySelector<HTMLSelectElement>("#registry-open-token")!;
+    expect(select.value).toBe(BASE_USDC);
+    expect(amount().value).toBe("100");
+
+    await act(async () => { select.value = NATIVE_ETH; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(amount().value).toBe("");
+    expect(container.querySelector("[data-testid=amount-quick-picks]")).toBeNull();
+
+    await act(async () => { select.value = cbBtc; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(amount().value).toBe("");
+    expect(container.querySelector("[data-testid=amount-quick-picks]")).toBeNull();
   });
 });
 

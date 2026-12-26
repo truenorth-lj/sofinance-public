@@ -10,7 +10,8 @@ import { publicErrorCode, CompoundSendError } from "../public-error";
 import { AMOUNT_TOO_SMALL_CODE, JUPITER_CLIENT_ERROR_CODE, SMALL_LEG_MOVES_PRICE_CODE } from "../selected-amount-error";
 import { isSentryEnabled } from "./runtime";
 import { pathnameFromUrl, routeFromRequest, routeFromTransaction } from "./route";
-import { logSafeError } from "../safe-error-log";
+import { logSafeError, logSafeWarn } from "../safe-error-log";
+import type { MissingFeeAtaReport } from "../missing-fee-ata";
 
 export function sentryErrorClass(error: unknown): string {
   if (error instanceof CompoundSendError && error.cause !== undefined) {
@@ -227,6 +228,37 @@ export function captureRhcDiscoveryFindings(findings: readonly string[]): void {
     });
   } catch {
     // Monitoring must never fail the cron.
+  }
+}
+
+/**
+ * The fee wallet is missing its pre-created ATA for an input mint, so the deposit is refused (HTTP 422, or a quote
+ * blockedReason). Warning: ops can create the ATA; nothing was built. Mint, route/op and venue only — no wallet or secrets.
+ */
+export function captureMissingFeeAtaWarning(report: MissingFeeAtaReport = {}): void {
+  try {
+    logSafeWarn("Missing fee-wallet ATA", {
+      mint: report.mint ?? null,
+      route: report.route ?? null,
+      op: report.op ?? null,
+      venue: report.venue ?? null,
+    });
+    if (!isSentryEnabled()) return;
+    Sentry.withScope((scope) => {
+      scope.setLevel("warning");
+      scope.setTag("error_class", "missing_fee_ata");
+      if (report.mint) scope.setTag("mint", report.mint);
+      if (report.route) scope.setTag("route", report.route);
+      if (report.op) scope.setTag("op", report.op);
+      if (report.venue) scope.setTag("venue", report.venue);
+      if (report.mint) scope.setExtra("mint", report.mint);
+      if (report.route) scope.setExtra("route", report.route);
+      if (report.op) scope.setExtra("op", report.op);
+      if (report.venue) scope.setExtra("venue", report.venue);
+      Sentry.captureMessage("Missing fee-wallet ATA", "warning");
+    });
+  } catch {
+    // Monitoring must never fail the request.
   }
 }
 
