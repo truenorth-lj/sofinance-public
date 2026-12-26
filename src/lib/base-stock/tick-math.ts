@@ -1,47 +1,10 @@
 /**
  * Tick and liquidity math from the Stock Hours Hook MCP (`mcp/positions.py`).
- * Same bit constants as Uniswap TickMath. No RPC and no key.
+ * `sqrtPriceAtTick` is the engine Uniswap TickMath port. No RPC and no key.
  */
+import { MAX_TICK, MIN_TICK, Q96, sqrtPriceAtTick } from "@sofinance/engine/protocols/uniswap-v4/tick-math";
 
-const Q96 = 1n << 96n;
-const MIN_TICK = -887272;
-const MAX_TICK = 887272;
-
-const TICK_MULTIPLIERS = [
-  0xFFFcb933bd6fad37aa2d162d1a594001n,
-  0xFFF97272373d413259a46990580e213an,
-  0xFFF2e50f5f656932ef12357cf3c7fdccn,
-  0xFFE5caca7e10e4e61c3624eaa0941cd0n,
-  0xFFCB9843d60f6159c9db58835c926644n,
-  0xFF973b41fa98c081472e6896dfb254c0n,
-  0xFF2ea16466c96a3843ec78b326b52861n,
-  0xFE5dee046a99a2a811c461f1969c3053n,
-  0xFCBE86c7900a88aedcffc83b479aa3a4n,
-  0xF987a7253ac413176f2b074cf7815e54n,
-  0xF3392b0822b70005940c7a398e4b70f3n,
-  0xE7159475a2c29b7443b29c7fa6e889d9n,
-  0xD097f3bdfd2022b8845ad8f792aa5825n,
-  0xA9f746462d870fdf8a65dc1f90e061e5n,
-  0x70d869a156d2a1b890bb3df62baf32f7n,
-  0x31be135f97d08fd981231505542fcfa6n,
-  0x9aa508b5b7a84e1c677de54f3e99bc9n,
-  0x5d6af8dedb81196699c329225ee604n,
-  0x2216e584f5fa1ea926041bedfe98n,
-  0x48a170391f7dc42444e8fa2n,
-] as const;
-
-export function sqrtPriceAtTick(tick: number): bigint {
-  if (!Number.isInteger(tick) || tick < MIN_TICK || tick > MAX_TICK) {
-    throw new Error("tick is outside the Uniswap range");
-  }
-  const absTick = Math.abs(tick);
-  let price = 1n << 128n;
-  for (let shift = 0; shift < TICK_MULTIPLIERS.length; shift += 1) {
-    if ((absTick & (1 << shift)) !== 0) price = (price * TICK_MULTIPLIERS[shift]!) >> 128n;
-  }
-  if (tick > 0) price = ((1n << 256n) - 1n) / price;
-  return (price + (1n << 32n) - 1n) >> 32n;
-}
+export { sqrtPriceAtTick };
 
 function mulDiv(a: bigint, b: bigint, denominator: bigint): bigint {
   return (a * b) / denominator;
@@ -132,7 +95,7 @@ function isqrt(value: bigint): bigint {
 }
 
 /** sqrtPrice moved by `slippageBps` in either direction. */
-export function sqrtPriceBand(sqrtPrice: bigint, slippageBps: number): { low: bigint; high: bigint } {
+function sqrtPriceBand(sqrtPrice: bigint, slippageBps: number): { low: bigint; high: bigint } {
   if (!Number.isInteger(slippageBps) || slippageBps < 0 || slippageBps > 10_000) {
     throw new Error("slippageBps must be an integer from 0 to 10000");
   }

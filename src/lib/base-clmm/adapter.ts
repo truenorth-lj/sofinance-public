@@ -18,7 +18,7 @@ const ADD_SLIPPAGE_BPS = 50;
 
 const ACCEPTED = "Deposit one of this pool's tokens, or ETH, WETH, USDC or USDT.";
 
-export type BaseHoldings = {
+type BaseHoldings = {
   listHoldings(owner: string): Promise<BaseHolding[]>;
   readHolding(tokenId: string): Promise<BaseHolding | null>;
 };

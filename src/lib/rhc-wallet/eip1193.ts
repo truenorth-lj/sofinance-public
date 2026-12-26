@@ -21,7 +21,7 @@ export const BASE_CHAIN_ID = 8453;
 const RHC_CHAIN_ID_HEX = "0x1237";
 const BASE_CHAIN_ID_HEX = "0x2105";
 
-export const BASE_ADD_CHAIN_PARAMS = Object.freeze({
+const BASE_ADD_CHAIN_PARAMS = Object.freeze({
   chainId: BASE_CHAIN_ID_HEX,
   chainName: "Base",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },

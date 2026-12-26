@@ -15,7 +15,7 @@ export const BACKFILL_SOURCE = "backfill:rpc-archive-v1";
 
 const ANCHOR_BY_SYMBOL: Readonly<Record<string, PriceAnchor>> = { WETH: "ETH", cbBTC: "BTC", USDC: "USD" };
 
-export type PoolAnchor = { side: 0 | 1; anchor: PriceAnchor };
+type PoolAnchor = { side: 0 | 1; anchor: PriceAnchor };
 
 /** The token of the pool a Chainlink feed prices directly. Throws for a pool that has none (never silently guesses). */
 export function poolAnchor(pool: Pick<BasePool, "token0" | "token1">): PoolAnchor {
@@ -27,7 +27,7 @@ export function poolAnchor(pool: Pick<BasePool, "token0" | "token1">): PoolAncho
   throw new Error(`No Chainlink-priced token in ${pool.token0.symbol}/${pool.token1.symbol}`);
 }
 
-export type TvlReading = {
+type TvlReading = {
   tvlUsd: number; blockNumber: bigint; amount0: number; amount1: number; anchor: PriceAnchor; anchorUsd: number; tick: number;
 };
 

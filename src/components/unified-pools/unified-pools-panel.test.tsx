@@ -83,9 +83,18 @@ beforeEach(() => {
   root = createRoot(container);
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     requested.push(url);
-    const body = url.startsWith("/api/rwa-pairs") ? { pairs: [
-      row("spcxA", "SPCXx", "SPCX", "x1", "s1"), row("spcxB", "SPCX", "SPCXx", "s1", "x1"), row("tsla", "TSLAx", "TSLA", "t1", "t2", { freezeRisk: true }),
-    ], ...(mocks.icons ? { tokenIcons: mocks.icons } : {}) } : url.includes("uniswap-v4-rhc") ? { pools: [rhcSummary] } : url.includes("meteora-dlmm") ? { pairs: [meteoraRow] } : { pairs: [] };
+    if (url.startsWith("/api/rwa-pairs")) {
+      return { ok: true, json: async () => ({ pairs: [
+        row("spcxA", "SPCXx", "SPCX", "x1", "s1"), row("spcxB", "SPCX", "SPCXx", "s1", "x1"), row("tsla", "TSLAx", "TSLA", "t1", "t2", { freezeRisk: true }),
+      ], ...(mocks.icons ? { tokenIcons: mocks.icons } : {}) }) };
+    }
+    if (url.includes("protocols=")) {
+      const ids = new URL(url, "https://example.test").searchParams.get("protocols")?.split(",") ?? [];
+      return { ok: true, json: async () => ({ protocols: Object.fromEntries(ids.map((id) => [
+        id, id === "uniswap-v4-rhc" ? { ok: true, pools: [rhcSummary] } : id === "meteora-dlmm" ? { ok: true, pairs: [meteoraRow] } : { ok: true, pairs: [] },
+      ])) }) };
+    }
+    const body = url.includes("uniswap-v4-rhc") ? { pools: [rhcSummary] } : url.includes("meteora-dlmm") ? { pairs: [meteoraRow] } : { pairs: [] };
     return { ok: true, json: async () => body };
   }));
 });
@@ -198,7 +207,9 @@ describe("UnifiedPoolsPanel", () => {
         row("ray-tsla", "TSLAx", "TSLA", "t1", "t2"),
         row("met-tsla", "TSLA", "TSLAx", "t2", "t1", { protocol: "meteora-dlmm", tvlUsd: 34_000 }),
         row("met-tsla-small", "TSLA", "TSLAx", "t2", "t1", { protocol: "meteora-dlmm", tvlUsd: 2_000 }),
-      ] } : { pools: [] };
+      ] } : url.includes("protocols=")
+        ? { protocols: Object.fromEntries((new URL(url, "https://example.test").searchParams.get("protocols")?.split(",") ?? []).map((id) => [id, { ok: true, pairs: [] }])) }
+        : { pools: [] };
       return { ok: true, json: async () => body };
     }));
     mocks.apr = { "ray-tsla": 20, "met-tsla": 30, "met-tsla-small": 10 };
@@ -287,9 +298,11 @@ describe("UnifiedPoolsPanel", () => {
   });
 
   it("opens the exact Solana pool when a case variant appears earlier in the list", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({
       ok: true,
-      json: async () => ({ pairs: [row("spcxa", "SPCXx", "SPCX", "x1", "s1"), row("spcxA", "SPCXx", "SPCX", "x1", "s1")] }),
+      json: async () => url.includes("protocols=")
+        ? { protocols: Object.fromEntries((new URL(url, "https://example.test").searchParams.get("protocols")?.split(",") ?? []).map((id) => [id, { ok: true, pairs: [] }])) }
+        : { pairs: [row("spcxa", "SPCXx", "SPCX", "x1", "s1"), row("spcxA", "SPCXx", "SPCX", "x1", "s1")] },
     })));
     await render({ ...PROD, rhc: false }, { deepLinkPool: "spcxA", deepLinkCalc: "spcxA" });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
@@ -307,18 +320,32 @@ describe("UnifiedPoolsPanel", () => {
   });
 
   it("explains in plain words when one source fails and still shows the others", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.includes("uniswap-v4-rhc")
-      ? { ok: false, status: 502, json: async () => ({ error: "boom" }) }
-      : { ok: true, json: async () => ({ pairs: [row("tsla", "TSLAx", "TSLA", "t1", "t2")] }) }));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("protocols=")) {
+        const ids = new URL(url, "https://example.test").searchParams.get("protocols")?.split(",") ?? [];
+        return { ok: true, json: async () => ({ protocols: Object.fromEntries(ids.map((id) => [
+          id, id === "uniswap-v4-rhc" ? { ok: false, status: 502, error: "boom" } : { ok: true, pairs: [] },
+        ])) }) };
+      }
+      return { ok: true, json: async () => ({ pairs: [row("tsla", "TSLAx", "TSLA", "t1", "t2")] }) };
+    }));
     await render();
     expect(container.querySelector("[role=alert]")!.textContent).toContain("Robinhood Chain pools could not be loaded right now");
     expect(shown()).toEqual(["solana:tsla"]);
   });
 
   it("shows only the filter bar above the pools: no intro copy, no updated time (11/4 redesign)", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, json: async () => url.includes("uniswap-v4-rhc")
-      ? { pools: [rhcSummary], fetchedAt: "2026-10-30T11:02:56.939Z", snapshot: { stale: false } }
-      : { pairs: [row("tsla", "TSLAx", "TSLA", "t1", "t2")], fetchedAt: "2026-10-30T11:02:46.419Z" } })));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, json: async () => {
+      if (url.includes("protocols=")) {
+        const ids = new URL(url, "https://example.test").searchParams.get("protocols")?.split(",") ?? [];
+        return { protocols: Object.fromEntries(ids.map((id) => [
+          id, id === "uniswap-v4-rhc"
+            ? { ok: true, pools: [rhcSummary], fetchedAt: "2026-10-30T11:02:56.939Z", snapshot: { stale: false } }
+            : { ok: true, pairs: [] },
+        ])) };
+      }
+      return { pairs: [row("tsla", "TSLAx", "TSLA", "t1", "t2")], fetchedAt: "2026-10-30T11:02:46.419Z" };
+    } })));
     await render();
     expect(container.querySelector("[data-testid=pools-updated]")).toBeNull();
     expect(container.textContent).not.toMatch(/Updated 2026|in one list|Estimates, not guaranteed/);
@@ -336,11 +363,19 @@ describe("UnifiedPoolsPanel TVL filter", () => {
   // META's two Solana pools: a tiny pool with a high 7d APR and a bigger one of the same pair.
   const withMeta = () => vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     requested.push(url);
-    const body = url.startsWith("/api/rwa-pairs") ? { pairs: [
-      row("metaTiny", "METAx", "META", "m1", "m2", { tvlUsd: 1_023.91 }), row("metaBig", "METAx", "META", "m1", "m2", { tvlUsd: 48_000 }),
-      row("tsla", "TSLAx", "TSLA", "t1", "t2", { tvlUsd: 12_000 }),
-    ] } : url.includes("uniswap-v4-rhc") ? { pools: [rhcSummary] } : { pairs: [] };
-    return { ok: true, json: async () => body };
+    if (url.startsWith("/api/rwa-pairs")) {
+      return { ok: true, json: async () => ({ pairs: [
+        row("metaTiny", "METAx", "META", "m1", "m2", { tvlUsd: 1_023.91 }), row("metaBig", "METAx", "META", "m1", "m2", { tvlUsd: 48_000 }),
+        row("tsla", "TSLAx", "TSLA", "t1", "t2", { tvlUsd: 12_000 }),
+      ] }) };
+    }
+    if (url.includes("protocols=")) {
+      const ids = new URL(url, "https://example.test").searchParams.get("protocols")?.split(",") ?? [];
+      return { ok: true, json: async () => ({ protocols: Object.fromEntries(ids.map((id) => [
+        id, id === "uniswap-v4-rhc" ? { ok: true, pools: [rhcSummary] } : { ok: true, pairs: [] },
+      ])) }) };
+    }
+    return { ok: true, json: async () => ({ pairs: [] }) };
   }));
 
   it("offers Any / $5k / $10k / $50k / Custom, defaulting to Any (results unchanged)", async () => {
@@ -585,7 +620,9 @@ describe("UnifiedPoolsPanel: Low TVL and Not supported yet (PM 2026-11-04)", () 
       row("skhy", "SKHYx", "SKHY", "k1", "k2", { tvlUsd: 126 }),
       row("googl", "GOOGLx", "GOOGL", "g1", "g2", { tvlUsd: 1_932 }),
       row("big", "SPCXx", "SPCX", "x1", "s1", { tvlUsd: 262_029 }),
-    ] } : { pairs: [] }) })));
+    ] } : url.includes("protocols=")
+      ? { protocols: Object.fromEntries((new URL(url, "https://example.test").searchParams.get("protocols")?.split(",") ?? []).map((id) => [id, { ok: true, pairs: [] }])) }
+      : { pairs: [] }) })));
   });
   const flags = { ...PROD, rhc: false };
   const card = (key: string) => container.querySelector(`[data-testid=pools-cards] [data-pool='${key}']`)!;

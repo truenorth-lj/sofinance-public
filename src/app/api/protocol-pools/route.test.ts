@@ -111,4 +111,52 @@ describe("/api/protocol-pools", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     for (const key of ["toString", "__proto__", "constructor", "hasOwnProperty"]) expect((await get(`?protocol=${key}`)).status).toBe(404);
   });
+
+  it("serves a keyed batch and keeps single-protocol reads unchanged", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const response = await get("?protocols=orca-whirlpool,meteora-dlmm");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("CDN-Cache-Control")).toBe("public, s-maxage=60, stale-while-revalidate=300");
+    expect(await response.json()).toEqual({
+      protocols: {
+        "orca-whirlpool": { ok: true, protocol: "orca-whirlpool", readOnly: true, pairs: [{ poolAddress: "pool" }] },
+        "meteora-dlmm": { ok: true, protocol: "meteora-dlmm", readOnly: true, pairs: [{ poolAddress: "dlmm" }] },
+      },
+    });
+    expect((await get("?protocol=orca-whirlpool")).status).toBe(200);
+  });
+
+  it("isolates a failed protocol inside a batch so the others still return", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    // Live RHC read: the dummy env-matrix sets the RWA store on, which would otherwise 503 without a snapshot.
+    vi.mocked(getRwaConfig).mockReturnValue({ ...vi.mocked(getRwaConfig).getMockImplementation()!(), enabled: false });
+    vi.mocked(discoverMeteoraPairs).mockRejectedValueOnce(new Error("meteora down"));
+    const response = await get("?protocols=orca-whirlpool,meteora-dlmm,uniswap-v4-rhc");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const body = await response.json() as { protocols: Record<string, { ok: boolean; error?: string; pairs?: unknown; pools?: unknown }> };
+    expect(body.protocols["orca-whirlpool"]).toMatchObject({ ok: true, pairs: [{ poolAddress: "pool" }] });
+    expect(body.protocols["meteora-dlmm"]).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(body.protocols["uniswap-v4-rhc"]).toMatchObject({ ok: true });
+  });
+
+  it("400s an empty, oversized, or mixed protocol query", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect((await get("?protocols=")).status).toBe(400);
+    expect((await get("?protocols=orca-whirlpool&protocol=meteora-dlmm")).status).toBe(400);
+    expect((await get(`?protocols=${Array.from({ length: 17 }, (_, index) => `p${index}`).join(",")}`)).status).toBe(400);
+    expect(discoverOrcaPairs).not.toHaveBeenCalled();
+  });
+
+  it("records unknown batch ids as per-protocol 404s", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const response = await get("?protocols=orca-whirlpool,raydium-clmm");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      protocols: {
+        "orca-whirlpool": { ok: true },
+        "raydium-clmm": { ok: false, status: 404, error: "Not found" },
+      },
+    });
+  });
 });

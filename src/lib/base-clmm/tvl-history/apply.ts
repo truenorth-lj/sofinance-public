@@ -14,7 +14,7 @@ export type ApplyStore = {
   saveDaysIfUnchanged: (poolId: string, expectedFetchedAt: string, days: readonly BaseAprDay[]) => Promise<boolean>;
 };
 
-export type ApplyPoolResult = {
+type ApplyPoolResult = {
   status: "missing" | "dry-run" | "nothing" | "saved" | "conflict";
   applied: number;
   /** Saves that found the row changed and were not written. */

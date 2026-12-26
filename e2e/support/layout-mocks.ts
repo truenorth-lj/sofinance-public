@@ -72,6 +72,15 @@ export async function installLayoutMocks(context: BrowserContext, owner: string,
     if (path === "/api/transaction-finality") return route.fulfill(json({ status: "pending" }));
     if (path === "/api/stock-market") return route.fulfill({ status: 200, contentType: "application/json", body: STOCKS });
     if (path === "/api/sol-usdc-price") return route.fulfill({ status: 200, contentType: "application/json", body: SOL_PRICE });
+    if (path === "/api/protocol-pools" && url.searchParams.has("protocols")) {
+      const protocols = Object.fromEntries((url.searchParams.get("protocols") ?? "").split(",").filter(Boolean).map((id) => {
+        if (id === "uniswap-v4-rhc") return [id, { ok: true, ...JSON.parse(RHC_POOLS) as Record<string, unknown> }];
+        if (id === "orca-whirlpool") return [id, { ok: true, ...JSON.parse(ORCA_POOLS) as Record<string, unknown> }];
+        if (id === "byreal-clmm") return [id, { ok: true, ...JSON.parse(BYREAL_POOLS) as Record<string, unknown> }];
+        return [id, { ok: true, pairs: [] }];
+      }));
+      return route.fulfill(json({ protocols }));
+    }
     if (path === "/api/protocol-pools" && url.searchParams.get("protocol") === "uniswap-v4-rhc") return route.fulfill({ status: 200, contentType: "application/json", body: RHC_POOLS });
     if (path === "/api/protocol-pools" && url.searchParams.get("protocol") === "orca-whirlpool") return route.fulfill({ status: 200, contentType: "application/json", body: ORCA_POOLS });
     if (path === "/api/protocol-pools" && url.searchParams.get("protocol") === "byreal-clmm") return route.fulfill({ status: 200, contentType: "application/json", body: BYREAL_POOLS });

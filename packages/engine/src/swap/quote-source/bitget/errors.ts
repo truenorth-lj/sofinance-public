@@ -1,7 +1,7 @@
 export type BitgetQuoteFailure =
   | "not_configured" | "rate_limited" | "timeout" | "aborted" | "http" | "api_error" | "invalid_response" | "network";
 
-export type BitgetQuoteErrorDetail = {
+type BitgetQuoteErrorDetail = {
   status?: number;
   errorCode?: number | string;
   /** `local` is our interval gate. `upstream` is Bitget's HTTP 429. */
@@ -25,8 +25,4 @@ export function bitgetRateLimitFields(error: unknown): { detail?: "local" | "ups
     ...(detail ? { detail } : {}),
     ...(typeof httpStatus === "number" ? { httpStatus } : {}),
   };
-}
-
-export function bitgetFailureReason(error: unknown): BitgetQuoteFailure {
-  return error instanceof BitgetQuoteError ? error.reason : "network";
 }

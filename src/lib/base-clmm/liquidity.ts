@@ -17,7 +17,7 @@ function halfWindowBinsFor(tickSpacing: number): number {
 }
 
 /** Match the Base market / hourly-candle cache. */
-export const BASE_LIQUIDITY_CACHE_MS = 30 * 60_000;
+const BASE_LIQUIDITY_CACHE_MS = 30 * 60_000;
 
 const WIDE_PRESET_STEPS = BASE_RANGE_PRESETS.find((preset) => preset.id === "wide")?.steps ?? 40;
 
@@ -28,7 +28,7 @@ const V3_POOL_ABI = parseAbi([
 ]);
 
 /** Aerodrome Slipstream `ticks(int24)` returns 10 words. Word 1 is `liquidityNet`. */
-export const AERODROME_TICKS_ABI = parseAbi([
+const AERODROME_TICKS_ABI = parseAbi([
   "function liquidity() view returns (uint128)",
   "function tickBitmap(int16 wordPosition) view returns (uint256)",
   "function ticks(int24 tick) view returns (uint128 liquidityGross, int256 liquidityNet, int256 stakedLiquidityNet, uint256 feeGrowthOutside0X128, uint256 feeGrowthOutside1X128, uint256 rewardGrowthOutsideX128, int56 tickCumulativeOutside, uint160 secondsPerLiquidityOutsideX128, uint32 secondsOutside, bool initialized)",
@@ -40,7 +40,7 @@ const STATE_VIEW_ABI = parseAbi([
   "function getTickLiquidity(bytes32 poolId, int24 tick) view returns (uint128 liquidityGross, int128 liquidityNet)",
 ]);
 
-export type BasePoolLiquidity = {
+type BasePoolLiquidity = {
   tickCurrent: number;
   poolLiquidity: bigint;
   bins: LiquidityBin[];
@@ -53,7 +53,7 @@ const cache = new Map<string, CacheRow>();
 type Reader = (pool: BasePool, tickCurrent: number, extra?: TickWindowExtra) => Promise<BasePoolLiquidity>;
 let override: Reader | null = null;
 
-export type TickWindowExtra = { lowTick?: number; highTick?: number };
+type TickWindowExtra = { lowTick?: number; highTick?: number };
 
 /** Tests pin a liquidity snapshot. Production reads the chain. */
 export function setBasePoolLiquidityReader(reader: Reader | null): void {

@@ -153,7 +153,7 @@ export function summarizeApr7d(payload: PoolRangeAprPayload, protocol: UnifiedPr
 }
 
 /** Whole-pool fee APR used when no uncapped range estimate can be recommended. */
-export function poolWideFeeApr(payload: PoolRangeAprPayload): { aprPct: number; window: "7d" | "24h" } | null {
+function poolWideFeeApr(payload: PoolRangeAprPayload): { aprPct: number; window: "7d" | "24h" } | null {
   const week = payload.published?.weekFeeApr;
   if (typeof week === "number" && Number.isFinite(week) && week >= 0) return { aprPct: week, window: "7d" };
   const day = payload.published?.dayFeeApr;

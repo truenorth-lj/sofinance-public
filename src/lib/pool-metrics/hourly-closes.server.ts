@@ -24,7 +24,7 @@ const DEFAULT_RETRY_AFTER_S = 20;
 
 type HourlyClosePoint = { time: number; close: number };
 
-export type HourlyCloses = { closes: HourlyClosePoint[]; fetchedAt: string; stale?: boolean };
+type HourlyCloses = { closes: HourlyClosePoint[]; fetchedAt: string; stale?: boolean };
 
 /** Transient GeckoTerminal miss with nothing cached: the route answers 503 + Retry-After and does not report to Sentry. */
 export class HourlyClosesUnavailableError extends Error {

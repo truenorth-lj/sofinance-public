@@ -6,6 +6,7 @@ import { US_STOCK_LP_MESSAGE, assertStockLpAllowed, stockLpBlocked } from "./geo
 import { HOOK_SESSION_FEES, STOCK_HOURS_HOOK, stockHoursPoolKey } from "./stock-hours-hook";
 import { stateViewAbi } from "./swap-fee";
 import { amountMaxForLiquidity, amountsForLiquidity, DEFAULT_SLIPPAGE_BPS, sqrtPriceAtTick } from "./tick-math";
+import { sqrtPriceAtTick as engineSqrtPriceAtTick } from "@sofinance/engine/protocols/uniswap-v4/tick-math";
 import { V4_ADDRESSES } from "./v4-addresses";
 
 const RECIPIENT = "0x1111111111111111111111111111111111111111";
@@ -34,6 +35,12 @@ describe("stock hours hook pool id", () => {
 describe("tick math", () => {
   it("puts tick 0 at 2^96", () => {
     expect(sqrtPriceAtTick(0)).toBe(1n << 96n);
+  });
+
+  it("matches the engine Uniswap TickMath port", () => {
+    for (const tick of [0, 1, -1, 60, -60, 887272, -887272]) {
+      expect(sqrtPriceAtTick(tick)).toBe(engineSqrtPriceAtTick(tick));
+    }
   });
 });
 

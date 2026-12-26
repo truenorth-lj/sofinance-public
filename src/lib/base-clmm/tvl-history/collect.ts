@@ -8,9 +8,9 @@ import type { BackfilledTvl } from "../days";
 import { blockAtOrBefore } from "./chain";
 import { BACKFILL_SOURCE, readPoolTvlAt } from "./tvl";
 
-export const SECONDS_PER_DAY = 86_400;
+const SECONDS_PER_DAY = 86_400;
 
-export type StoredPoint = { tvlUsd: number; blockNumber: string; amount0: number; amount1: number; anchorUsd: number; tick: number };
+type StoredPoint = { tvlUsd: number; blockNumber: string; amount0: number; amount1: number; anchorUsd: number; tick: number };
 export type PointOrError = StoredPoint | { error: string };
 
 export type PointsFile = {
@@ -35,7 +35,7 @@ export function completeDayStarts(nowMs: number, count: number): number[] {
 
 export const isStoredPoint = (value: PointOrError | undefined): value is StoredPoint => !!value && "tvlUsd" in value;
 
-export type CollectOptions = {
+type CollectOptions = {
   client: PublicClient;
   pools: readonly BasePool[];
   days: readonly number[];

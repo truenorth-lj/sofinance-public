@@ -25,7 +25,7 @@ export const BASE_APR_ONLY_POOLS_PER_RUN = 3;
 /** Every catalog pool. The catch-up pass asks for this many; the time guard is what stops it. */
 export const BASE_APR_CATALOG_SIZE = BASE_POOLS.length;
 /** GeckoTerminal calls reserved for {@link BASE_APR_POOLS_PER_RUN}. The catch-up pass only uses time the shared queue did not. */
-export const BASE_APR_GECKO_CALLS_PER_RUN = 2;
+const BASE_APR_GECKO_CALLS_PER_RUN = 2;
 /** Multi + daily candles at the cron spacing, plus the Base slot0 read and the save. */
 export const BASE_APR_POOL_MAX_MS = BASE_APR_GECKO_CALLS_PER_RUN * CRON_GECKO_SPACING_MS + 8_000;
 
@@ -42,7 +42,7 @@ export type BaseAprLaneStats = {
 
 type Classified = BaseAprLogLine & { poolId: string };
 
-export type BaseAprLaneResult = {
+type BaseAprLaneResult = {
   classified: Classified[];
   issues: string[];
   processed: number;

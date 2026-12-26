@@ -1,6 +1,6 @@
 import { BASE_CHAIN_ID, guardedWalletRequest, type Eip1193Provider } from "@/lib/rhc-wallet/eip1193";
 
-export type EvmCall = { to: `0x${string}`; data: `0x${string}`; value: string; chainId?: number };
+type EvmCall = { to: `0x${string}`; data: `0x${string}`; value: string; chainId?: number };
 
 /** Sign and broadcast prepared Base calls, one wallet prompt at a time. Returns the transaction hashes. */
 export async function sendEvmCalls(input: {
