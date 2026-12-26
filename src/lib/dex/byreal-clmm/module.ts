@@ -29,8 +29,12 @@ export const byrealClmmModule: DexModule = Object.freeze({
       },
     }),
   } satisfies PublicPoolReads),
-  /** /api/pool-daily-apr: GeckoTerminal daily volume x the on-chain fee and LP share over today's TVL (module `daily-apr.server`). */
-  poolDailyApr: async (poolId: string) => (isByrealMoneyOpsEnabled() ? (await import("./daily-apr.server")).byrealPoolDailyApr(poolId) : null),
+  /** /api/pool-daily-apr: GeckoTerminal daily volume x the on-chain fee and LP share over TVL (stored per day where the store has it, today's TVL otherwise; module `daily-apr.server`). */
+  poolDailyApr: async (poolId: string) => {
+    if (!isByrealMoneyOpsEnabled()) return null;
+    const { byrealPoolDailyApr } = await import("./daily-apr.server");
+    return byrealPoolDailyApr(poolId, { storedTvl: async (...range) => (await import("@/lib/rwa-stored-tvl")).storedPoolTvl(...range) });
+  },
   /** MCP list / range status / performance (and the generic wallet listing), read-only like Orca and Meteora; ordered after them. */
   positionReads: Object.freeze({
     source: "byreal" as const, order: 2, protocol: byrealClmmDescriptor.id,

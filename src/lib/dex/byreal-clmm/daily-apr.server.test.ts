@@ -8,7 +8,7 @@ import liquidityFixture from "../../../../packages/engine/src/protocols/byreal/f
 import { BYREAL_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/byreal/constants";
 import { decodeByrealPool } from "@sofinance/engine/protocols/byreal/layout";
 import { readByrealPool, type ByrealPoolSnapshot } from "./open.server";
-import { byrealPoolDailyApr } from "./daily-apr.server";
+import { byrealPoolDailyApr, clearByrealPoolDailyAprCache } from "./daily-apr.server";
 
 const ACCOUNTS = liquidityFixture.accounts as Record<string, { owner: string; data: string } | null>;
 const SPEC = BYREAL_ALLOWLISTED_POOLS[0]!;
@@ -43,7 +43,10 @@ const connection = () => ({
   getTokenAccountBalance: async () => ({ value: { uiAmountString: "8000", uiAmount: 8000 } }),
 }) as unknown as Connection;
 
-afterEach(() => vi.mocked(readByrealPool).mockReset());
+afterEach(() => {
+  vi.mocked(readByrealPool).mockReset();
+  clearByrealPoolDailyAprCache();
+});
 const useSnapshot = () => vi.mocked(readByrealPool).mockResolvedValue(snapshot());
 const run = (deps: Parameters<typeof byrealPoolDailyApr>[1] = {}) =>
   byrealPoolDailyApr(POOL, { fetcher: fetcher(), connection: connection(), nowSeconds: NOW, ...deps });
@@ -84,7 +87,20 @@ describe("byrealPoolDailyApr (read-only, SPCX/SPCXx)", () => {
     const partial = await run();
     expect(partial!.degraded).toMatch(/pool fee and TVL could not be read \(rpc 429\)/);
     expect(partial!.points.every((point) => point.aprPct === null)).toBe(true);
-    await expect(run({ fetcher: fetcher({ volume: 429 }) })).rejects.toThrow(/did not answer/);
+    await expect(run({ fetcher: fetcher({ volume: 503 }) })).rejects.toThrow(/did not answer/);
+  });
+
+  it("returns the last known good series, marked degraded, when a later GeckoTerminal 429 leaves no pool data or volume", async () => {
+    useSnapshot();
+    const good = await run();
+    expect(good!.degraded).toBeUndefined();
+    vi.mocked(readByrealPool).mockRejectedValue(new Error("rpc 429"));
+    const fallback = await run({ fetcher: fetcher({ volume: 429 }) });
+    expect(fallback!.stale).toBe(true);
+    expect(fallback!.degraded).toMatch(/did not answer/);
+    expect(fallback!.degraded).toMatch(/last known series/);
+    expect(fallback!.points).toEqual(good!.points);
+    expect(fallback!.fetchedAt).toBe(good!.fetchedAt);
   });
 
   it("is null for any pool that is not the listed Byreal pool", async () => {

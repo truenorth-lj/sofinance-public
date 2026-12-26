@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { clearPoolDailyAprCache, fetchPoolDailyApr, getCachedPoolDailyApr } from "./pool-daily-apr";
+import { clearPoolDailyAprCache, DEGRADED_CACHE_TTL_MS, fetchPoolDailyApr, getCachedPoolDailyApr } from "./pool-daily-apr";
 
 const POOL = "Pool1111111111111111111111111111111111111";
+const POOL_B = "Pool2222222222222222222222222222222222222";
 const D1 = 1_791_331_200;
 const D2 = 1_791_417_600;
 const D3 = 1_791_504_000;
@@ -138,6 +139,7 @@ describe("fetchPoolDailyApr", () => {
     expect(result.points[0]?.aprPct).toBeNull();
     expect(result.points.find((p) => p.date === "2026-10-09")).toBeUndefined();
     expect(result.sources.some((s) => s.includes("geckoterminal"))).toBe(false);
+    expect(result.degraded).toMatch(/GeckoTerminal daily volume did not answer/);
   });
 
   it("serves the in-memory cache on a second call", async () => {
@@ -154,5 +156,65 @@ describe("fetchPoolDailyApr", () => {
     expect(cached?.cacheHit).toBe(true);
     expect(cached?.poolId).toBe(POOL);
     expect(calls).toBe(3);
+  });
+
+  it("keeps a separate in-memory cache entry per pool", async () => {
+    const fetcher: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/pools/info/ids")) {
+        return jsonResponse({
+          success: true,
+          data: [{ feeRate: 0.001, tvl: 1, day: { volume: 0, feeApr: 0 } }],
+        });
+      }
+      if (url.includes("/pools/line/liquidity")) {
+        return jsonResponse({ success: true, data: { line: [{ time: D2, liquidity: 10_000 }] } });
+      }
+      if (url.includes("geckoterminal.com")) {
+        return jsonResponse({ data: { attributes: { ohlcv_list: [[D2, 1, 1, 1, 1, 60_000]] } } });
+      }
+      throw new Error(`unexpected url ${url}`);
+    };
+    await fetchPoolDailyApr(POOL, { fetcher, nowSeconds: D3 });
+    await fetchPoolDailyApr(POOL_B, { fetcher, nowSeconds: D3 });
+    expect(getCachedPoolDailyApr(POOL)?.poolId).toBe(POOL);
+    expect(getCachedPoolDailyApr(POOL_B)?.poolId).toBe(POOL_B);
+    expect(getCachedPoolDailyApr(POOL)?.degraded).toBeUndefined();
+  });
+
+  it("marks a GeckoTerminal failure degraded and keeps that cache entry for one minute only", async () => {
+    const fetcher: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/pools/info/ids")) {
+        return jsonResponse({
+          success: true,
+          data: [{ feeRate: 0.001, tvl: 10_000, day: { volume: 100, feeApr: 3.65 } }],
+        });
+      }
+      if (url.includes("/pools/line/liquidity")) {
+        return jsonResponse({
+          success: true,
+          data: { line: [{ time: D2, liquidity: 10_000 }, { time: D3, liquidity: 10_000 }] },
+        });
+      }
+      if (url.includes("geckoterminal.com")) {
+        return jsonResponse({ error: "nope" }, false);
+      }
+      throw new Error(`unexpected url ${url}`);
+    };
+
+    const started = Date.now();
+    const dateNow = vi.spyOn(Date, "now").mockReturnValue(started);
+    try {
+      const result = await fetchPoolDailyApr(POOL, { fetcher, nowSeconds: D3 + 12 * 3600 });
+      expect(result.degraded).toMatch(/GeckoTerminal daily volume did not answer/);
+      expect(getCachedPoolDailyApr(POOL)?.degraded).toMatch(/GeckoTerminal daily volume did not answer/);
+      dateNow.mockReturnValue(started + DEGRADED_CACHE_TTL_MS - 1);
+      expect(getCachedPoolDailyApr(POOL)?.cacheHit).toBe(true);
+      dateNow.mockReturnValue(started + DEGRADED_CACHE_TTL_MS);
+      expect(getCachedPoolDailyApr(POOL)).toBeNull();
+    } finally {
+      dateNow.mockRestore();
+    }
   });
 });
