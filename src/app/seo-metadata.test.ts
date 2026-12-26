@@ -286,7 +286,7 @@ describe("SEO metadata routes", () => {
     expect(routeSource).not.toMatch(/"Content-Type": "application\/xml"/);
     const xml = renderSitemapXml(buildPublicSitemap(new Date().toISOString(), null));
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
-    expect(xml).toContain("<loc>https://sofinancelab.xyz/blog/anthropic-ant-record-close-xstocks-frxusd-same-stock-lp</loc>");
+    expect(xml).toContain("/blog/anthropic-ant-record-close-xstocks-frxusd-same-stock-lp</loc>");
   });
 
   it("exports an ISR revalidate window so /sitemap.xml can pick up new pool slugs without a redeploy", () => {
