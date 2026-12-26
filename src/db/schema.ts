@@ -213,8 +213,17 @@ export const rwaAprDaily = pgTable("rwa_apr_daily", {
 	check("rwa_apr_daily_volume_24h_usd_check", sql`(volume_24h_usd >= (0)::numeric) AND (volume_24h_usd < 'Infinity'::numeric)`),
 ]);
 
-// This app observes only mainnet Raydium CLMM; fixed fields prevent accidental reuse
-// of a position mint's checkpoint with a different chain or program.
+// Mainnet Solana CLMM/DLMM position history. `program_id` keeps a mint/account
+// checkpoint bound to one of the four supported programs; existing Raydium rows
+// keep the original default.
+export const POSITION_HISTORY_PROGRAM_IDS = [
+  "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK", // Raydium CLMM
+  "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo", // Meteora DLMM
+  "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc", // Orca Whirlpool
+  "REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2", // Byreal CLMM
+] as const;
+export const RAYDIUM_POSITION_HISTORY_PROGRAM_ID = POSITION_HISTORY_PROGRAM_IDS[0];
+
 export const positionHistoryState = pgTable("position_history_state", {
   positionMint: text("position_mint").primaryKey().notNull(),
   network: text("network").default("mainnet-beta").notNull(),
@@ -232,7 +241,7 @@ export const positionHistoryState = pgTable("position_history_state", {
   leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true, mode: "string" }),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, () => [
-  check("position_history_state_identity_check", sql`network = 'mainnet-beta' AND program_id = 'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK' AND position_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'`),
+  check("position_history_state_identity_check", sql`network = 'mainnet-beta' AND program_id IN ('CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK', 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo', 'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc', 'REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2') AND position_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'`),
   check("position_history_state_context_check", sql`jsonb_typeof(context) = 'object' AND context->>'positionMint' = position_mint`),
   check("position_history_state_cursor_check", sql`(head_signature IS NULL OR head_signature ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$') AND (backfill_before IS NULL OR backfill_before ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$') AND (delta_before IS NULL OR delta_before ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$') AND (delta_head IS NULL OR delta_head ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$')`),
   check("position_history_state_versions_check", sql`parser_version > 0 AND revision BETWEEN 0 AND 9007199254740991 AND lease_epoch BETWEEN 0 AND 9007199254740991`),
@@ -241,6 +250,8 @@ export const positionHistoryState = pgTable("position_history_state", {
 
 export const positionHistoryTransactions = pgTable("position_history_transactions", {
   positionMint: text("position_mint").notNull(),
+  /** Copied from the parent checkpoint so a transaction row stays bound to one program. */
+  programId: text("program_id").default("CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK").notNull(),
   signature: text("signature").notNull(),
   slot: bigint("slot", { mode: "number" }).notNull(),
   blockTime: bigint("block_time", { mode: "number" }),
@@ -253,6 +264,7 @@ export const positionHistoryTransactions = pgTable("position_history_transaction
   primaryKey({ columns: [table.positionMint, table.signature], name: "position_history_transactions_pkey" }),
   foreignKey({ columns: [table.positionMint], foreignColumns: [positionHistoryState.positionMint], name: "position_history_transactions_position_fkey" }).onDelete("restrict"),
   index("position_history_transactions_position_slot_idx").on(table.positionMint, table.slot),
+  check("position_history_transactions_program_id_check", sql`program_id IN ('CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK', 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo', 'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc', 'REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2')`),
   check("position_history_transactions_signature_check", sql`signature ~ '^[1-9A-HJ-NP-Za-km-z]{64,88}$'`),
   check("position_history_transactions_slot_check", sql`slot BETWEEN 0 AND 9007199254740991 AND (block_time IS NULL OR block_time >= 0)`),
   check("position_history_transactions_status_check", sql`status IN ('parsed', 'pending', 'failed', 'ignored') AND parser_version > 0`),

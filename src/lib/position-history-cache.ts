@@ -92,7 +92,8 @@ export class PositionHistoryCache {
     return JSON.stringify([storeId, options.parserVersion ?? POSITION_HISTORY_PARSER_VERSION,
       Math.min(500, Math.max(1, Math.floor(options.maxSignatures) || 100)), options.stateFingerprint ?? null,
       Math.min(500, Math.max(1, Math.floor(options.maxDetailRequests ?? 500) || 1)),
-      c.positionMint, c.positionAccount, c.poolId, c.mintA, c.mintB, c.vaultA, c.vaultB]);
+      c.positionMint, c.positionAccount, c.poolId, c.mintA, c.mintB, c.vaultA, c.vaultB,
+      options.programId ?? null]);
   }
 
   private output(value: SyncedPositionHistory, started: number, syncedAt: number, hit: boolean): SyncedPositionHistory {

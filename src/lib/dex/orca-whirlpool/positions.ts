@@ -9,23 +9,17 @@ import {
   decodeOrcaPosition, decodeWhirlpoolFeeGrowth, isOrcaPositionAccount, orcaAmountsForLiquidity, orcaPositionAddress,
   orcaRangeSide, orcaUncollectedFees, readOrcaTickFeeGrowth, type OrcaPosition,
 } from "@sofinance/engine/protocols/orca/position";
-import {
-  computePositionPerformance, computeTokenNativeMetrics,
-} from "@sofinance/engine/position-performance-math";
 import type { PairMintHints } from "@sofinance/engine/protocols/types";
-import { rpcConnection, rpcProvider, type RpcProvider } from "@sofinance/engine/rpc";
+import { rpcConnection, type RpcProvider } from "@sofinance/engine/rpc";
 import { mintAccountHint } from "@sofinance/engine/valuation/multiplier-sources/token2022-scaled-ui";
 import { parseOrcaPositionCashflowEvents } from "./position-events";
-import { aggregateCashflowsForPosition, type PositionEventContext } from "@/lib/position-performance-events";
-import { capitalTimelineFromHistory } from "@/lib/position-capital-flows";
-import { fetchPositionHistoryTransactions, skippedPositionHistory, toChronological, type HistoryConnection } from "@/lib/position-performance-history";
-import { type PositionHistoryEvent, type PositionPerformanceResult } from "@/lib/position-performance";
-import {
-  assemblePerformanceResult, capMaxSignatures, PERFORMANCE_READ_TIMEOUT_MS,
-  priceAndLabel, resolveSymbols,
-} from "@/lib/position-performance-assemble";
+import { type PositionEventContext } from "@/lib/position-performance-events";
+import { type HistoryConnection } from "@/lib/position-performance-history";
+import { type PositionPerformanceResult } from "@/lib/position-performance";
+import { PERFORMANCE_READ_TIMEOUT_MS } from "@/lib/position-performance-assemble";
 import type { PositionRangeFacts } from "@/lib/position-range-onchain";
-import { matchWrapPairShape } from "@/lib/rwa-pairing";
+import { runSolanaPositionPerformance } from "@/lib/solana-position-performance";
+import { ORCA_POSITION_HISTORY_PROGRAM_ID, type PositionHistoryStore } from "@/lib/position-history-store-types";
 
 /**
  * Read-only Orca Whirlpool positions for the allowlisted pools.
@@ -263,11 +257,12 @@ export type OrcaPerformanceOptions = {
   signal?: AbortSignal;
   /** Live holdings and prices only; skip the signature-history rebuild. Portfolio uses this before the full read. */
   skipHistory?: boolean;
+  historyStore?: PositionHistoryStore | null;
 };
 
 /**
  * Holding-period / realized fee metrics for an Orca position in an allowlisted pool, from its
- * landed receipts (no durable history store yet) and live on-chain state.
+ * landed receipts and live on-chain state. Durable Postgres history is used when enabled.
  * Returns null when the mint is not an Orca position.
  */
 export async function getOrcaPositionPerformance(positionMint: string, options: OrcaPerformanceOptions = {}): Promise<PositionPerformanceResult | null> {
@@ -279,115 +274,31 @@ export async function getOrcaPositionPerformance(positionMint: string, options: 
   if (!read) return null;
   const { snapshot } = read;
   const accountsMs = Date.now() - started;
-  const maxSignatures = capMaxSignatures(options.maxSignatures);
-  const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
-  const fetcher = options.fetcher ?? fetch;
-  const provider = options.provider ?? rpcProvider();
-  const fallbackConnection = options.fallbackConnection;
   const { pool } = snapshot;
   const context: PositionEventContext = {
     positionMint, positionAccount: snapshot.positionAccount, poolId: snapshot.poolId,
     mintA: pool.tokenMintA, mintB: pool.tokenMintB, vaultA: pool.tokenVaultA, vaultB: pool.tokenVaultB,
   };
-  const [fetched, ownsNft] = await Promise.all([
-    options.skipHistory ? Promise.resolve(skippedPositionHistory())
-      : fetchPositionHistoryTransactions({ address: new PublicKey(snapshot.positionAccount), maxSignatures, connection, provider, fallbackConnection }),
-    options.wallet ? walletHoldsNft(connection, options.wallet, positionMint) : Promise.resolve(null),
-  ]);
-  const history: PositionHistoryEvent[] = toChronological(fetched.items).flatMap((item) => {
-    if (item.err) return [];
-    const events = parseOrcaPositionCashflowEvents(item.logMessages, item.parsedTransaction, context);
-    return events.length ? [{ signature: item.signature, blockTime: item.blockTime, slot: item.slot, events }] : [];
-  });
-  const cashflows = aggregateCashflowsForPosition(history.flatMap((item) => item.events), positionMint, snapshot.poolId);
-  const opened = history.find((item) => item.events.some((event) => event.kind === "open"));
-  const openedAt = opened?.blockTime ?? null;
-  const holdingSeconds = openedAt !== null && openedAt > 0 ? Math.max(0, nowSeconds - openedAt) : 0;
-
-  const priced = await priceAndLabel({
-    a: { mint: pool.tokenMintA, decimals: snapshot.decimalsA, hint: snapshot.mintHints.a },
-    b: { mint: pool.tokenMintB, decimals: snapshot.decimalsB, hint: snapshot.mintHints.b },
-    poolPriceBPerA: onChainPriceBPerA(pool.sqrtPriceX64, snapshot.decimalsA, snapshot.decimalsB),
-    nowMs: nowSeconds * 1000, skipPricing: options.skipPricing, fetcher, jupiterApiKey: options.jupiterApiKey,
-    logContext: { protocol: "orca-whirlpool", poolId: snapshot.poolId, positionMint },
-  });
-  const { pricing, quotes, pricingMs } = priced;
-  const sides = {
-    deposited: { a: cashflows.depositedA, b: cashflows.depositedB },
-    withdrawnPrincipal: { a: cashflows.withdrawnPrincipalA, b: cashflows.withdrawnPrincipalB },
-    feesCollected: { a: cashflows.feesCollectedA, b: cashflows.feesCollectedB },
-    liquidityAmounts: snapshot.amounts,
-    uncollectedFees: snapshot.uncollected,
-  };
-  const capitalTimeline = capitalTimelineFromHistory({ history, positionMint, poolId: snapshot.poolId,
-    openedAt, evaluatedAt: nowSeconds, liquidityEmpty: snapshot.amounts.a === 0n && snapshot.amounts.b === 0n });
-  const metrics = computePositionPerformance({ ...sides, holdingSeconds, capitalTimeline,
-    usdPerRawUnitA: pricing.usdPerRawUnitA, usdPerRawUnitB: pricing.usdPerRawUnitB,
-    decimalsA: snapshot.decimalsA, decimalsB: snapshot.decimalsB });
-
-  const metadataStarted = Date.now();
+  const ownsNft = options.wallet ? await walletHoldsNft(connection, options.wallet, positionMint) : null;
   const allow = allowlisted(snapshot.poolId)!;
-  const { symbolA, symbolB } = await resolveSymbols({
-    mintA: pool.tokenMintA, mintB: pool.tokenMintB, fetcher, jupiterApiKey: options.jupiterApiKey,
-    initialA: allow.mintA === pool.tokenMintA ? allow.wrappedSymbol : null,
-    initialB: allow.mintB === pool.tokenMintB ? allow.plainSymbol : null,
-    metadata: "prefer",
-  });
-  const wrap = matchWrapPairShape(symbolA ?? "", symbolB ?? "");
-  const sameAssetWrap = wrap.matched === true;
-  const tokenNative = computeTokenNativeMetrics({
-    ...sides, holdingDays: metrics.holdingDays, capitalTimeline, decimalsA: snapshot.decimalsA, decimalsB: snapshot.decimalsB,
-    tickCurrent: pool.tickCurrentIndex, symbolA, symbolB, sameAssetWrap,
-    wrapKind: sameAssetWrap ? wrap.wrapKind : null, wrappedSide: sameAssetWrap ? wrap.wrappedSide : null,
-    plainSymbol: sameAssetWrap ? wrap.plainSymbol : null, wrappedSymbol: sameAssetWrap ? wrap.wrappedSymbol : null,
-  });
-
-  const incomplete = fetched.truncated || !opened;
-  return assemblePerformanceResult({
-    identity: {
-      wallet: options.wallet ?? null,
-      ownsNft,
-      positionMint,
-      positionAccount: snapshot.positionAccount,
-      poolId: snapshot.poolId,
-      mintA: pool.tokenMintA,
-      mintB: pool.tokenMintB,
-      decimalsA: snapshot.decimalsA,
-      decimalsB: snapshot.decimalsB,
-      tickLower: snapshot.position.tickLowerIndex,
-      tickUpper: snapshot.position.tickUpperIndex,
-      tickCurrent: pool.tickCurrentIndex,
-      rangeSide: snapshot.rangeSide,
-      liquidity: snapshot.position.liquidity.toString(),
-      openedAt,
-      evaluatedAt: nowSeconds,
-      signatureCount: fetched.signatureCount,
-      truncated: fetched.truncated,
-      maxSignatures,
-      history,
-      cashflows: {
-        depositedA: cashflows.depositedA.toString(), depositedB: cashflows.depositedB.toString(),
-        withdrawnPrincipalA: cashflows.withdrawnPrincipalA.toString(), withdrawnPrincipalB: cashflows.withdrawnPrincipalB.toString(),
-        feesCollectedA: cashflows.feesCollectedA.toString(), feesCollectedB: cashflows.feesCollectedB.toString(),
-        openCount: cashflows.openCount, increaseCount: cashflows.increaseCount, decreaseCount: cashflows.decreaseCount,
-      },
-    },
-    metrics,
-    tokenNative,
-    quotes,
-    pricing,
-    incomplete,
-    incompleteMessage: "Position history is incomplete; return percentages are unavailable until the full history is available.",
+  return runSolanaPositionPerformance({
+    started, accountsMs, ownsNft, connection, options: { ...options, signal },
+    programId: ORCA_POSITION_HISTORY_PROGRAM_ID, protocol: ORCA_PROTOCOL, context,
+    parseReceipt: (tx, eventContext) => parseOrcaPositionCashflowEvents(tx.meta?.logMessages, tx, eventContext),
     extraAssumptions: ["Orca: fees are collected separately from withdrawals; rewards are not included."],
-    stockIncomplete: incomplete,
-    skipPricing: options.skipPricing,
-    fetcher,
-    signal,
-    uncollectedFees: snapshot.uncollected,
-    historyFetch: fetched.metric,
-    started,
-    accountsMs,
-    pricingMs,
-    metadataStarted,
+    incompleteMessage: "Position history is incomplete; return percentages are unavailable until the full history is available.",
+    symbols: {
+      initialA: allow.mintA === pool.tokenMintA ? allow.wrappedSymbol : null,
+      initialB: allow.mintB === pool.tokenMintB ? allow.plainSymbol : null,
+    },
+    snapshot: {
+      positionMint, positionAccount: snapshot.positionAccount, poolId: snapshot.poolId,
+      mintA: pool.tokenMintA, mintB: pool.tokenMintB, decimalsA: snapshot.decimalsA, decimalsB: snapshot.decimalsB,
+      tickLower: snapshot.position.tickLowerIndex, tickUpper: snapshot.position.tickUpperIndex,
+      tickCurrent: pool.tickCurrentIndex, rangeSide: snapshot.rangeSide, liquidity: snapshot.position.liquidity.toString(),
+      amounts: snapshot.amounts, uncollected: snapshot.uncollected, mintHints: snapshot.mintHints,
+      vaultA: pool.tokenVaultA, vaultB: pool.tokenVaultB,
+      poolPriceBPerA: onChainPriceBPerA(pool.sqrtPriceX64, snapshot.decimalsA, snapshot.decimalsB),
+    },
   });
 }

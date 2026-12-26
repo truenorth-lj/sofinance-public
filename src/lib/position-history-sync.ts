@@ -7,10 +7,15 @@ import { parsePositionCashflowEvents, type PositionCashflowEvent, type PositionE
 import { type HistoryConnection, type HistoryFetchMetric, type HistoryFallbackReason,
   type HistorySignature } from "./position-performance-history";
 import { mapPositionHistoryWorkers } from "./position-history-workers";
-import { MAX_POSITION_HISTORY_TRANSACTIONS, POSITION_HISTORY_PARSER_VERSION, type PositionHistorySnapshot, type PositionHistoryStore,
+import { MAX_POSITION_HISTORY_TRANSACTIONS, POSITION_HISTORY_PARSER_VERSION, RAYDIUM_POSITION_HISTORY_PROGRAM_ID,
+  type PositionHistoryProgramId, type PositionHistorySnapshot, type PositionHistoryStore,
   type StoredPositionTransaction } from "./position-history-store-types";
 import type { RpcProvider } from "@sofinance/engine/rpc/types";
 import type { HistoryRpcMetric } from "./position-history-rpc";
+
+export type ParsePositionHistoryReceipt = (
+  tx: ParsedTransactionWithMeta, context: PositionEventContext,
+) => PositionCashflowEvent[];
 
 export type SyncPositionHistoryOptions = {
   context: PositionEventContext; store: PositionHistoryStore; connection: HistoryConnection;
@@ -20,6 +25,13 @@ export type SyncPositionHistoryOptions = {
   maxDetailRequests?: number;
   receiptProvider?: (signature: string) => RpcProvider | undefined;
   rpcMetrics?: () => HistoryRpcMetric;
+  /** Defaults to Raydium so existing callers keep the original checkpoint identity. */
+  programId?: PositionHistoryProgramId;
+  parserVersion?: number;
+  /** Venue parser. Defaults to Raydium log events plus opening-instruction binding. */
+  parseReceipt?: ParsePositionHistoryReceipt;
+  /** Raydium swallows parse failures as pending; other venues rethrow to preserve current semantics. */
+  parseFailure?: "pending" | "throw";
 };
 export type SyncedPositionHistory = {
   history: { signature: string; slot: number; blockTime: number | null; events: PositionCashflowEvent[] }[];
@@ -95,8 +107,13 @@ export async function syncPositionHistory(options: SyncPositionHistoryOptions): 
   const transportBudget = options.maxDetailRequests === undefined ? 500
     : Math.min(500, Math.max(1, Math.floor(options.maxDetailRequests) || 1));
   const budget = Math.min(requestedBudget, transportBudget);
+  const parserVersion = options.parserVersion ?? POSITION_HISTORY_PARSER_VERSION;
+  const programId = options.programId ?? RAYDIUM_POSITION_HISTORY_PROGRAM_ID;
+  const parseFailure = options.parseFailure ?? "pending";
+  const parseReceipt = options.parseReceipt ?? ((tx, context) =>
+    bindOpeningEvents(parsePositionCashflowEvents(tx.meta!.logMessages, tx, context), tx, context));
   const snapshot = await measure("claimMs", () => options.store.request({ op: "claim", context: options.context,
-    parserVersion: POSITION_HISTORY_PARSER_VERSION }));
+    parserVersion, programId }));
   let fetchedTxCount = 0;
   let listingCount = 0;
   let defaultCount = 0;
@@ -110,7 +127,7 @@ export async function syncPositionHistory(options: SyncPositionHistoryOptions): 
   let safe = Boolean(snapshot.lease);
   const checkAbort = () => options.signal?.throwIfAborted();
   const needsParse = (row: StoredPositionTransaction) => row.status !== "ignored" && (row.status === "pending" ||
-    row.parserVersion !== POSITION_HISTORY_PARSER_VERSION);
+    row.parserVersion !== parserVersion);
   let moreWork = false;
 
   const result = (state: PositionHistorySnapshot["state"], transactions: StoredPositionTransaction[],
@@ -152,7 +169,7 @@ export async function syncPositionHistory(options: SyncPositionHistoryOptions): 
       if (!tx && !info.err) {
         if (fetchedTxCount >= budget) return existing ?? { signature: info.signature, slot: info.slot,
           blockTime: info.blockTime ?? null, status: "pending", receipt: null, events: [],
-          parserVersion: POSITION_HISTORY_PARSER_VERSION };
+          parserVersion };
         fetchedTxCount++;
         const connections = [options.connection, ...(options.fallbackConnection && options.fallbackConnection !== options.connection
           ? [options.fallbackConnection] : [])];
@@ -181,13 +198,16 @@ export async function syncPositionHistory(options: SyncPositionHistoryOptions): 
       }
       const row: StoredPositionTransaction = { signature: info.signature, slot: info.slot,
         blockTime: tx?.blockTime ?? info.blockTime ?? null, receipt, events: [],
-        parserVersion: POSITION_HISTORY_PARSER_VERSION, status: "pending" };
+        parserVersion, status: "pending" };
       if (info.err || tx?.meta?.err) row.status = "failed";
       else if (tx?.meta && Array.isArray(tx.meta.logMessages)) {
         try {
-          row.events = parseWork(() => bindOpeningEvents(parsePositionCashflowEvents(tx!.meta!.logMessages, tx!, options.context), tx!, options.context));
+          row.events = parseWork(() => parseReceipt(tx!, options.context));
           row.status = "parsed";
-        } catch { /* Keep receipts pending for a future parser version. */ }
+        } catch (error) {
+          if (parseFailure === "throw") throw error;
+          /* Keep receipts pending for a future parser version. */
+        }
       }
       // An RPC receipt missing meta/logs is not replayable: retry upstream next request.
       else row.receipt = null;
@@ -226,7 +246,7 @@ export async function syncPositionHistory(options: SyncPositionHistoryOptions): 
         return;
       }
       const ignored: StoredPositionTransaction = { ...earlier, status: "ignored", events: [],
-        parserVersion: POSITION_HISTORY_PARSER_VERSION };
+        parserVersion };
       rows.set(earlier.signature, ignored); updates.set(earlier.signature, ignored);
       normalizationProgress = true;
     };
@@ -318,7 +338,7 @@ export async function syncPositionHistory(options: SyncPositionHistoryOptions): 
         row.status === "parsed" && !needsParse(row) && row.events.some(event => event.kind === "open")) : oldState.complete,
       deltaBefore: oldState.headSignature && !boundaryFound && topSafe && !unresolved ? deltaBefore : null,
       deltaHead: oldState.headSignature && !boundaryFound && topSafe && !unresolved && deltaBefore ? newest : null,
-      parserVersion: POSITION_HISTORY_PARSER_VERSION,
+      parserVersion,
     };
     if (rows.size > MAX_POSITION_HISTORY_TRANSACTIONS) throw new Error("Position history exceeds the supported transaction limit");
     const changedTransactions = [...updates.values()].some(row => {

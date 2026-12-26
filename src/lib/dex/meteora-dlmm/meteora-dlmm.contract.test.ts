@@ -46,6 +46,12 @@ vi.mock("@/lib/rwa-store", () => ({
     request: async () => [{ pair: { poolAddress: TSLA_POOL, protocol: "meteora-dlmm", mintA: TSLA, mintB: TSLAX, blocked: false } }],
   }),
 }));
+// Performance reads the position's own history (none in the capture); keep the RPC reader even when history DB is enabled.
+vi.mock("@/lib/dex/meteora-dlmm/positions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/dex/meteora-dlmm/positions")>();
+  return { ...actual, getMeteoraPositionPerformance: (position: string, options: Parameters<typeof actual.getMeteoraPositionPerformance>[1] = {}) =>
+    actual.getMeteoraPositionPerformance(position, { ...options, historyStore: null }) };
+});
 
 function installChain(autoLand = true) {
   chain.current = createFakeChain({ autoLand });

@@ -17,6 +17,11 @@ describe("position history schema and transport validation", () => {
       .map((key) => [key, "1".repeat(32)]));
     expect(positionStoreRequestSchema.parse({ op: "read", context, parserVersion: 1 }))
       .toEqual({ op: "read", context, parserVersion: 1 });
+    const claimed = positionStoreRequestSchema.parse({ op: "claim", context, parserVersion: 1,
+      programId: "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo" });
+    expect(claimed.op === "claim" ? claimed.programId : undefined)
+      .toBe("LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo");
+    expect(positionStoreRequestSchema.safeParse({ op: "claim", context, parserVersion: 1, programId: "11111111111111111111111111111111" }).success).toBe(false);
     expect(positionStoreRequestSchema.safeParse({ op: "read", context, parserVersion: 0 }).success).toBe(false);
     expect(positionStoreRequestSchema.safeParse({ op: "read", context: { ...context, poolId: "invalid" }, parserVersion: 1 }).success).toBe(false);
     expect(positionStoreRequestSchema.parse({ op: "release", lease, checked: true }))
@@ -26,18 +31,26 @@ describe("position history schema and transport validation", () => {
     expect(positionStoreRequestSchema.safeParse({ ...commit, checked: "true" }).success).toBe(false);
   });
 
-  it("adds exactly the two approved tables, keeps replay events and enforces fixed network identity", () => {
+  it("adds exactly the two approved tables, keeps replay events and allows the four Solana programs", () => {
     const tables = [positionHistoryState, positionHistoryTransactions].map(getTableConfig);
     expect(tables.map((table) => table.name)).toEqual(["position_history_state", "position_history_transactions"]);
     expect(tables[0]!.checks.map((check) => check.name)).toContain("position_history_state_identity_check");
+    expect(tables[1]!.checks.map((check) => check.name)).toContain("position_history_transactions_program_id_check");
     expect(tables[1]!.foreignKeys).toHaveLength(1);
     expect(tables[1]!.primaryKeys[0]!.columns.map((column) => column.name)).toEqual(["position_mint", "signature"]);
-    const migration = readMigrationFiles({ migrationsFolder: resolve("drizzle") })
-      .find((entry) => entry.sql.some((statement) => statement.includes('CREATE TABLE "position_history_state"')))!;
-    const ddl = migration.sql.join("\n");
+    const migrations = readMigrationFiles({ migrationsFolder: resolve("drizzle") });
+    const created = migrations.find((entry) => entry.sql.some((statement) => statement.includes('CREATE TABLE "position_history_state"')))!;
+    const ddl = created.sql.join("\n");
     expect(ddl.match(/CREATE TABLE/g)).toHaveLength(2);
     expect(ddl).toContain("mainnet-beta");
     expect(ddl).not.toMatch(/DROP |TRUNCATE |ALTER TABLE "rwa_/);
+    const expanded = migrations.find((entry) => entry.sql.some((statement) => statement.includes("position_history_state_identity_check")
+      && statement.includes("LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo")))!;
+    const expandedSql = expanded.sql.join("\n");
+    expect(expandedSql).toContain("CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK");
+    expect(expandedSql).toContain("whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc");
+    expect(expandedSql).toContain("REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2");
+    expect(expandedSql).not.toMatch(/DROP TABLE|TRUNCATE |DELETE FROM|ALTER TABLE "rwa_/);
   });
   it("keeps raw integer amounts as exact strings and accepts replayable receipts", () => {
     const parsed = positionStoreRequestSchema.parse(commit);

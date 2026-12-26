@@ -437,6 +437,32 @@ describe.skipIf(!url)("Position PostgreSQL persistence and fencing", () => {
     expect(Number(unchanged!.revision)).toBe(1);
   });
 
+  it("stores Meteora, Orca and Byreal checkpoints without rewriting existing Raydium rows", async () => {
+    const raydium = context("Y".repeat(32));
+    const first = await claim(raydium), transaction = opening(raydium, "y");
+    await store!.request({ op: "commit", lease: first.lease!, state: { ...first.state,
+      complete: true, headSignature: transaction.signature }, transactions: [transaction] });
+    const programs = [
+      ["LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo", "P".repeat(32), "m"],
+      ["whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc", "Q".repeat(32), "o"],
+      ["REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2", "W".repeat(32), "b"],
+    ] as const;
+    for (const [programId, mint, char] of programs) {
+      const c = context(mint);
+      const claimed = await store!.request({ op: "claim", context: c, parserVersion: 1, programId });
+      const row = opening(c, char);
+      await store!.request({ op: "commit", lease: claimed.lease!, state: { ...claimed.state,
+        complete: true, headSignature: row.signature }, transactions: [row] });
+      const warm = await store!.request({ op: "claim", context: c, parserVersion: 1, programId });
+      expect(warm.transactions).toHaveLength(1);
+      await store!.request({ op: "release", lease: warm.lease! });
+      await expect(store!.request({ op: "claim", context: c, parserVersion: 1 })).rejects.toMatchObject({ code: "CONTEXT_MISMATCH" });
+    }
+    const [kept] = await db!`SELECT program_id FROM position_history_state WHERE position_mint=${raydium.positionMint}`;
+    expect(kept!.program_id).toBe("CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK");
+    expect(await db!`SELECT signature FROM position_history_transactions WHERE position_mint=${raydium.positionMint}`).toHaveLength(1);
+  });
+
   it("rolls back all transaction writes when the lease expires during commit", async () => {
     const c = context("C".repeat(32)), first = await claim(c), transaction = opening(c, "d");
     await db!.unsafe(`CREATE FUNCTION ${schema}.slow_position_write() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN PERFORM pg_sleep(0.2); RETURN NEW; END$$`);

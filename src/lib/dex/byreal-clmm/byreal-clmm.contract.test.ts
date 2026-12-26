@@ -27,7 +27,7 @@ vi.mock("@sofinance/engine/rpc", async (importOriginal) => ({
 vi.mock("./position-reads.server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./position-reads.server")>();
   return { ...actual, getByrealPositionPerformance: (mint: string, options: Parameters<typeof actual.getByrealPositionPerformance>[1] = {}) =>
-    actual.getByrealPositionPerformance(mint, { ...options, connection: chain.current!.connection as never, skipPricing: true,
+    actual.getByrealPositionPerformance(mint, { ...options, connection: chain.current!.connection as never, historyStore: null, skipPricing: true,
       fetcher: (async () => Response.json([])) as typeof fetch }) };
 });
 

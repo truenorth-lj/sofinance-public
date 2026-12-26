@@ -138,7 +138,7 @@ describe("Orca position performance characterization", () => {
     if (kind === "pricing-failure") vi.mocked(fetchTokenPricesUsd).mockRejectedValue(new Error("pricing failed"));
     else if (kind !== "skip-pricing") vi.mocked(fetchTokenPricesUsd).mockResolvedValue(quotes(CBBTC, WBTC));
     return getOrcaPositionPerformance(mint, {
-      connection, nowSeconds: NOW, skipPricing: kind === "skip-pricing",
+      connection, historyStore: null, nowSeconds: NOW, skipPricing: kind === "skip-pricing",
       fetcher: vi.fn(async () => { throw new Error("offline"); }) as never,
     });
   }
@@ -171,7 +171,7 @@ describe("Meteora position performance characterization", () => {
     if (kind === "pricing-failure") vi.mocked(fetchTokenPricesUsd).mockRejectedValue(new Error("pricing failed"));
     else if (kind !== "skip-pricing") vi.mocked(fetchTokenPricesUsd).mockResolvedValue(quotes(CBBTC, WBTC));
     return getMeteoraPositionPerformance(position, {
-      connection, nowSeconds: NOW, skipPricing: kind === "skip-pricing",
+      connection, historyStore: null, nowSeconds: NOW, skipPricing: kind === "skip-pricing",
       fetcher: vi.fn(async () => { throw new Error("offline"); }) as never,
     });
   }

@@ -39,7 +39,7 @@ vi.mock("@sofinance/engine/rpc", async (importOriginal) => ({
 vi.mock("@/lib/dex/orca-whirlpool/positions", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/dex/orca-whirlpool/positions")>();
   return { ...actual, getOrcaPositionPerformance: (mint: string, options: Parameters<typeof actual.getOrcaPositionPerformance>[1] = {}) =>
-    actual.getOrcaPositionPerformance(mint, { ...options, connection: chain.current.connection as never, skipPricing: true,
+    actual.getOrcaPositionPerformance(mint, { ...options, connection: chain.current.connection as never, historyStore: null, skipPricing: true,
       fetcher: (async () => Response.json([])) as typeof fetch }) };
 });
 

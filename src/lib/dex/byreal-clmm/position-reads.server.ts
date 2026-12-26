@@ -3,20 +3,19 @@ import "server-only";
 
 import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { PublicKey, type Connection } from "@solana/web3.js";
-import { computePositionPerformance, computeTokenNativeMetrics } from "@sofinance/engine/position-performance-math";
 import type { PairMintHints } from "@sofinance/engine/protocols/types";
 import { BYREAL_ALLOWLISTED_POOLS, BYREAL_CLMM_PROGRAM_ID } from "@sofinance/engine/protocols/byreal/constants";
 import { decodeByrealPersonalPosition, decodeByrealPool, isByrealPersonalPosition, type ByrealPersonalPosition, type ByrealPoolState } from "@sofinance/engine/protocols/byreal/layout";
 import { byrealPersonalPositionPda } from "@sofinance/engine/protocols/byreal/pda";
-import { rpcConnection, rpcProvider, type RpcProvider } from "@sofinance/engine/rpc";
+import { rpcConnection, type RpcProvider } from "@sofinance/engine/rpc";
 import { mintAccountHint } from "@sofinance/engine/valuation/multiplier-sources/token2022-scaled-ui";
-import { capitalTimelineFromHistory } from "@/lib/position-capital-flows";
-import { aggregateCashflowsForPosition, type PositionEventContext } from "@/lib/position-performance-events";
-import { fetchPositionHistoryTransactions, skippedPositionHistory, toChronological, type HistoryConnection } from "@/lib/position-performance-history";
-import type { PositionHistoryEvent, PositionPerformanceResult } from "@/lib/position-performance";
-import { assemblePerformanceResult, capMaxSignatures, PERFORMANCE_READ_TIMEOUT_MS, priceAndLabel, resolveSymbols } from "@/lib/position-performance-assemble";
+import { type PositionEventContext } from "@/lib/position-performance-events";
+import { type HistoryConnection } from "@/lib/position-performance-history";
+import type { PositionPerformanceResult } from "@/lib/position-performance";
+import { PERFORMANCE_READ_TIMEOUT_MS } from "@/lib/position-performance-assemble";
 import type { PositionRangeFacts } from "@/lib/position-range-onchain";
-import { matchWrapPairShape } from "@/lib/rwa-pairing";
+import { runSolanaPositionPerformance } from "@/lib/solana-position-performance";
+import { BYREAL_POSITION_HISTORY_PROGRAM_ID, type PositionHistoryStore } from "@/lib/position-history-store-types";
 import { byrealPositionAmounts, byrealPositionSide, listByrealPositions, readByrealUncollectedFees } from "./positions.server";
 import { parseByrealPositionCashflowEvents } from "./position-events";
 
@@ -142,6 +141,7 @@ export type ByrealPerformanceOptions = {
   signal?: AbortSignal;
   /** Live holdings and prices only; skip the signature-history rebuild. Portfolio uses this before the full read. */
   skipHistory?: boolean;
+  historyStore?: PositionHistoryStore | null;
 };
 
 /**
@@ -157,85 +157,28 @@ export async function getByrealPositionPerformance(positionMint: string, options
   const snapshot = await readSnapshot(positionMint, connection);
   if (!snapshot) return null;
   const accountsMs = Date.now() - started;
-  const maxSignatures = capMaxSignatures(options.maxSignatures);
-  const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
-  const fetcher = options.fetcher ?? fetch;
-  const provider = options.provider ?? rpcProvider();
   const { pool } = snapshot;
   const context: PositionEventContext = {
     positionMint, positionAccount: snapshot.positionAccount, poolId: snapshot.poolId,
     mintA: pool.mint0, mintB: pool.mint1, vaultA: pool.vault0, vaultB: pool.vault1,
   };
-  const [fetched, ownsNft] = await Promise.all([
-    options.skipHistory ? Promise.resolve(skippedPositionHistory())
-      : fetchPositionHistoryTransactions({ address: new PublicKey(snapshot.positionAccount), maxSignatures, connection, provider, fallbackConnection: options.fallbackConnection }),
-    options.wallet ? walletHoldsNft(connection, options.wallet, positionMint) : Promise.resolve(null),
-  ]);
-  const history: PositionHistoryEvent[] = toChronological(fetched.items).flatMap((item) => {
-    if (item.err) return [];
-    const events = parseByrealPositionCashflowEvents(item.logMessages, item.parsedTransaction, context);
-    return events.length ? [{ signature: item.signature, blockTime: item.blockTime, slot: item.slot, events }] : [];
-  });
-  const cashflows = aggregateCashflowsForPosition(history.flatMap((item) => item.events), positionMint, snapshot.poolId);
-  const opened = history.find((item) => item.events.some((event) => event.kind === "open"));
-  const openedAt = opened?.blockTime ?? null;
-  const holdingSeconds = openedAt !== null && openedAt > 0 ? Math.max(0, nowSeconds - openedAt) : 0;
-
-  const priced = await priceAndLabel({
-    a: { mint: pool.mint0, decimals: snapshot.decimalsA, hint: snapshot.mintHints.a },
-    b: { mint: pool.mint1, decimals: snapshot.decimalsB, hint: snapshot.mintHints.b },
-    poolPriceBPerA: onChainPriceBPerA(pool.sqrtPriceX64, snapshot.decimalsA, snapshot.decimalsB),
-    nowMs: nowSeconds * 1000, skipPricing: options.skipPricing, fetcher, jupiterApiKey: options.jupiterApiKey,
-    logContext: { protocol: BYREAL_PROTOCOL, poolId: snapshot.poolId, positionMint },
-  });
-  const { pricing, quotes, pricingMs } = priced;
-  const sides = {
-    deposited: { a: cashflows.depositedA, b: cashflows.depositedB },
-    withdrawnPrincipal: { a: cashflows.withdrawnPrincipalA, b: cashflows.withdrawnPrincipalB },
-    feesCollected: { a: cashflows.feesCollectedA, b: cashflows.feesCollectedB },
-    liquidityAmounts: snapshot.amounts,
-    uncollectedFees: snapshot.uncollected,
-  };
-  const capitalTimeline = capitalTimelineFromHistory({ history, positionMint, poolId: snapshot.poolId,
-    openedAt, evaluatedAt: nowSeconds, liquidityEmpty: snapshot.amounts.a === 0n && snapshot.amounts.b === 0n });
-  const metrics = computePositionPerformance({ ...sides, holdingSeconds, capitalTimeline,
-    usdPerRawUnitA: pricing.usdPerRawUnitA, usdPerRawUnitB: pricing.usdPerRawUnitB,
-    decimalsA: snapshot.decimalsA, decimalsB: snapshot.decimalsB });
-
-  const metadataStarted = Date.now();
+  const ownsNft = options.wallet ? await walletHoldsNft(connection, options.wallet, positionMint) : null;
   const spec = allowlisted(snapshot.poolId)!;
-  const { symbolA, symbolB } = await resolveSymbols({
-    mintA: pool.mint0, mintB: pool.mint1, fetcher, jupiterApiKey: options.jupiterApiKey,
-    initialA: spec.symbolA, initialB: spec.symbolB, metadata: "prefer",
-  });
-  const wrap = matchWrapPairShape(symbolA ?? "", symbolB ?? "");
-  const sameAssetWrap = wrap.matched === true;
-  const tokenNative = computeTokenNativeMetrics({
-    ...sides, holdingDays: metrics.holdingDays, capitalTimeline, decimalsA: snapshot.decimalsA, decimalsB: snapshot.decimalsB,
-    tickCurrent: pool.tickCurrent, symbolA, symbolB, sameAssetWrap,
-    wrapKind: sameAssetWrap ? wrap.wrapKind : null, wrappedSide: sameAssetWrap ? wrap.wrappedSide : null,
-    plainSymbol: sameAssetWrap ? wrap.plainSymbol : null, wrappedSymbol: sameAssetWrap ? wrap.wrappedSymbol : null,
-  });
-
-  const incomplete = fetched.truncated || !opened;
-  return assemblePerformanceResult({
-    identity: {
-      wallet: options.wallet ?? null, ownsNft, positionMint, positionAccount: snapshot.positionAccount, poolId: snapshot.poolId,
+  return runSolanaPositionPerformance({
+    started, accountsMs, ownsNft, connection, options: { ...options, signal },
+    programId: BYREAL_POSITION_HISTORY_PROGRAM_ID, protocol: BYREAL_PROTOCOL, context,
+    parseReceipt: (tx, eventContext) => parseByrealPositionCashflowEvents(tx.meta?.logMessages, tx, eventContext),
+    extraAssumptions: ["Byreal: fees are collected by claim or withdraw (a decrease); rewards are not included."],
+    incompleteMessage: "Position history is incomplete; return percentages are unavailable until the full history is available.",
+    symbols: { initialA: spec.symbolA, initialB: spec.symbolB },
+    snapshot: {
+      positionMint, positionAccount: snapshot.positionAccount, poolId: snapshot.poolId,
       mintA: pool.mint0, mintB: pool.mint1, decimalsA: snapshot.decimalsA, decimalsB: snapshot.decimalsB,
       tickLower: snapshot.position.tickLower, tickUpper: snapshot.position.tickUpper, tickCurrent: pool.tickCurrent,
-      rangeSide: snapshot.rangeSide, liquidity: snapshot.position.liquidity.toString(), openedAt, evaluatedAt: nowSeconds,
-      signatureCount: fetched.signatureCount, truncated: fetched.truncated, maxSignatures, history,
-      cashflows: {
-        depositedA: cashflows.depositedA.toString(), depositedB: cashflows.depositedB.toString(),
-        withdrawnPrincipalA: cashflows.withdrawnPrincipalA.toString(), withdrawnPrincipalB: cashflows.withdrawnPrincipalB.toString(),
-        feesCollectedA: cashflows.feesCollectedA.toString(), feesCollectedB: cashflows.feesCollectedB.toString(),
-        openCount: cashflows.openCount, increaseCount: cashflows.increaseCount, decreaseCount: cashflows.decreaseCount,
-      },
+      rangeSide: snapshot.rangeSide, liquidity: snapshot.position.liquidity.toString(),
+      amounts: snapshot.amounts, uncollected: snapshot.uncollected, mintHints: snapshot.mintHints,
+      vaultA: pool.vault0, vaultB: pool.vault1,
+      poolPriceBPerA: onChainPriceBPerA(pool.sqrtPriceX64, snapshot.decimalsA, snapshot.decimalsB),
     },
-    metrics, tokenNative, quotes, pricing, incomplete,
-    incompleteMessage: "Position history is incomplete; return percentages are unavailable until the full history is available.",
-    extraAssumptions: ["Byreal: fees are collected by claim or withdraw (a decrease); rewards are not included."],
-    stockIncomplete: incomplete, skipPricing: options.skipPricing, fetcher, signal,
-    uncollectedFees: snapshot.uncollected, historyFetch: fetched.metric, started, accountsMs, pricingMs, metadataStarted,
   });
 }
