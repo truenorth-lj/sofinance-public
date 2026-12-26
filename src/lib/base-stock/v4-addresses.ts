@@ -5,7 +5,7 @@ import { getAddress, type Address } from "viem";
  * Source: https://developers.uniswap.org/docs/protocols/v4/deployments
  * Permit2 is the same address on every chain listed there.
  */
-export const PERMIT2: Address = getAddress("0x000000000022D473030F116dDEE9F6B43aC78BA3");
+const PERMIT2: Address = getAddress("0x000000000022D473030F116dDEE9F6B43aC78BA3");
 
 export const V4_ADDRESSES = {
   8453: {

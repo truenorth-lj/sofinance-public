@@ -112,12 +112,27 @@ async function mount(highlightPool?: string) {
   }
 }
 
-const RHC_URL = "/api/protocol-pools?protocol=uniswap-v4-rhc";
+function protocolBatch(url: string, rhcBody: unknown, pairsBody: unknown) {
+  const ids = new URL(url, "https://example.test").searchParams.get("protocols")?.split(",") ?? [];
+  const pairs = pairsBody && typeof pairsBody === "object" && "pairs" in pairsBody ? (pairsBody as { pairs: unknown }).pairs : [];
+  return {
+    protocols: Object.fromEntries(ids.map((id) => [
+      id,
+      id === "uniswap-v4-rhc"
+        ? { ok: true, ...(rhcBody as Record<string, unknown>) }
+        : { ok: true, pairs },
+    ])),
+  };
+}
 
 function jsonOk(body: unknown, rhcBody: unknown = { pools: [] }) {
   fetchMock.mockImplementation(async (url: string) => ({
     ok: true,
-    json: async () => (url.startsWith("/api/token-metadata") ? { tokens: mocks.tokens } : url === RHC_URL ? rhcBody : body),
+    json: async () => (
+      url.startsWith("/api/token-metadata") ? { tokens: mocks.tokens }
+        : url.includes("/api/protocol-pools") && url.includes("protocols=") ? protocolBatch(url, rhcBody, body)
+        : body
+    ),
   }));
 }
 
@@ -445,7 +460,7 @@ describe("homepage pools: single top-5 block", () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     });
     expect(fetchMock).toHaveBeenCalledWith(RWA_PAIRS_LIST_PATH, expect.anything());
-    expect(fetchMock).toHaveBeenCalledWith(RHC_URL, expect.anything());
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/api/protocol-pools") && String(url).includes("protocols=") && String(url).includes("uniswap-v4-rhc"))).toBe(true);
     expect(container.querySelector("[data-testid='homepage-pools-updated']")!.textContent).toBe("Updated 2026-10-30 11:02 UTC");
 
     await act(async () => root.unmount());
@@ -510,9 +525,15 @@ describe("homepage pools: single top-5 block", () => {
 
   it("keeps showing the Solana rows when only the Robinhood Chain request fails", async () => {
     mocks.aprFor.mockImplementation(() => ready({ micro: 10 }));
-    fetchMock.mockImplementation(async (url: string) => url === RHC_URL
-      ? { ok: false, json: async () => ({ error: "down" }) }
-      : { ok: true, json: async () => ({ pairs: [pair({ poolAddress: "spcx-pool" })] }) });
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes("/api/protocol-pools") && url.includes("protocols=")) {
+        const ids = new URL(url, "https://example.test").searchParams.get("protocols")?.split(",") ?? [];
+        return { ok: true, json: async () => ({ protocols: Object.fromEntries(ids.map((id) => [
+          id, id === "uniswap-v4-rhc" ? { ok: false, status: 502, error: "down" } : { ok: true, pairs: [] },
+        ])) }) };
+      }
+      return { ok: true, json: async () => ({ pairs: [pair({ poolAddress: "spcx-pool" })] }) };
+    });
     await mount();
     expect(container.querySelector("[role='alert']")).toBeNull();
     expect(rowsOf()).toHaveLength(1);

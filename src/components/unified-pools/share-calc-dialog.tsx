@@ -7,7 +7,7 @@ import type { ShareCalcPool } from "./share-calc/share-calc-model";
 import { ShareCalcSidePanel } from "./share-calc/share-calc-side-panel";
 import { useShareCalc } from "./share-calc/use-share-calc";
 
-export { shareCalcProjection, type ShareCalcPool } from "./share-calc/share-calc-model";
+export type { ShareCalcPool } from "./share-calc/share-calc-model";
 
 /**
  * "Calculate" from a pool card: HODL vs HODL + earned shares for this one pool, in a dialog over the pools list.

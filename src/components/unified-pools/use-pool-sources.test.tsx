@@ -19,21 +19,36 @@ const rhcPool = { poolId: "0xabc", status: "listed", tick: 1, price: null, warni
 let requested: string[] = [];
 let fail: Set<string> = new Set();
 
+function protocolPayload(id: string) {
+  if (id === "orca-whirlpool") return { pairs: [orcaRow] };
+  if (id === "meteora-dlmm") return { pairs: [meteoraRow] };
+  if (id === "uniswap-v4-rhc") return { pools: [rhcPool], fetchedAt: "2026-11-12T00:01:00.000Z", snapshot: { stale: false } };
+  return { pairs: [] };
+}
+
+function batchBody(url: string) {
+  const ids = new URL(url, "https://example.test").searchParams.get("protocols")?.split(",") ?? [];
+  return {
+    protocols: Object.fromEntries(ids.map((id) => (
+      [...fail].some((part) => id.includes(part))
+        ? [id, { ok: false, status: 500, error: "boom" }]
+        : [id, { ok: true, ...protocolPayload(id) }]
+    ))),
+  };
+}
+
 beforeEach(() => {
   requested = [];
   fail = new Set();
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     requested.push(url);
-    if ([...fail].some((part) => url.includes(part))) {
-      return { ok: false, status: 500, json: async () => ({ error: "boom" }) };
+    if (url.startsWith("/api/rwa-pairs")) {
+      if ([...fail].some((part) => url.includes(part))) return { ok: false, status: 500, json: async () => ({ error: "boom" }) };
+      return { ok: true, json: async () => ({ pairs: [solanaRow], tokenIcons: { solana: { a: "icon-a" } }, fetchedAt: "2026-11-12T00:00:00.000Z", freshness: { stale: false } }) };
     }
-    const body = url.startsWith("/api/rwa-pairs")
-      ? { pairs: [solanaRow], tokenIcons: { solana: { a: "icon-a" } }, fetchedAt: "2026-11-12T00:00:00.000Z", freshness: { stale: false } }
-      : url.includes("orca-whirlpool") ? { pairs: [orcaRow] }
-      : url.includes("meteora-dlmm") ? { pairs: [meteoraRow] }
-      : url.includes("uniswap-v4-rhc") ? { pools: [rhcPool], fetchedAt: "2026-11-12T00:01:00.000Z", snapshot: { stale: false } }
-      : { pairs: [] };
-    return { ok: true, json: async () => body };
+    if (url.includes("protocols=")) return { ok: true, json: async () => batchBody(url) };
+    if ([...fail].some((part) => url.includes(part))) return { ok: false, status: 500, json: async () => ({ error: "boom" }) };
+    return { ok: true, json: async () => protocolPayload(new URL(url, "https://example.test").searchParams.get("protocol") ?? "") };
   }));
 });
 
@@ -99,8 +114,9 @@ describe("usePoolSources", () => {
       { chain: "robinhood", fetchedAt: "2026-11-12T00:01:00.000Z", stale: false },
     ]);
     expect(requested.some((url) => url.startsWith("/api/rwa-pairs"))).toBe(true);
-    expect(requested.some((url) => url.includes("byreal-clmm"))).toBe(true);
-    expect(requested.some((url) => url.includes("uniswap-v4-rhc"))).toBe(true);
+    expect(requested.filter((url) => url.startsWith("/api/protocol-pools")).length).toBe(1);
+    expect(requested.some((url) => url.includes("protocols=") && url.includes("byreal-clmm"))).toBe(true);
+    expect(requested.some((url) => url.includes("protocols=") && url.includes("uniswap-v4-rhc"))).toBe(true);
     expect(requested.some((url) => url.includes("orca-whirlpool") || url.includes("meteora-dlmm"))).toBe(false);
     await cleanup();
   });
@@ -109,6 +125,7 @@ describe("usePoolSources", () => {
     const state = await run({ orca: true, meteora: true, rhc: false });
     expect(state.loaded.rows.map((row) => row.poolAddress)).toEqual(["ray1", "orca1", "met1"]);
     expect(state.loaded.rhc).toEqual([]);
+    expect(requested.filter((url) => url.startsWith("/api/protocol-pools")).length).toBe(1);
     expect(requested.some((url) => url.includes("orca-whirlpool"))).toBe(true);
     expect(requested.some((url) => url.includes("meteora-dlmm"))).toBe(true);
     expect(requested.some((url) => url.includes("uniswap-v4-rhc"))).toBe(false);
@@ -122,6 +139,28 @@ describe("usePoolSources", () => {
     expect(state.loaded.rhc).toEqual([]);
     expect(state.errors.rhc).toBe(SOURCE_ERROR.rhc);
     expect(state.errors.raydium).toBeUndefined();
+    await cleanup();
+  });
+
+  it("loads every enabled protocol from one batched request on full success", async () => {
+    const state = await run({ orca: true, meteora: true, rhc: true });
+    expect(state.errors).toEqual({});
+    expect(state.loaded.rows.map((row) => row.poolAddress)).toEqual(["ray1", "orca1", "met1"]);
+    expect(state.loaded.rhc.map((row) => row.poolId)).toEqual(["0xabc"]);
+    expect(requested.filter((url) => url.startsWith("/api/protocol-pools"))).toHaveLength(1);
+    expect(requested.find((url) => url.includes("protocols="))).toContain("orca-whirlpool");
+    await cleanup();
+  });
+
+  it("keeps successful protocols when one batched protocol fails", async () => {
+    fail.add("meteora-dlmm");
+    const state = await run({ orca: true, meteora: true, rhc: true });
+    expect(state.loaded.rows.map((row) => row.poolAddress)).toEqual(["ray1", "orca1"]);
+    expect(state.loaded.rhc.map((row) => row.poolId)).toEqual(["0xabc"]);
+    expect(state.errors.meteora).toBe(SOURCE_ERROR.meteora);
+    expect(state.errors.orca).toBeUndefined();
+    expect(state.errors.rhc).toBeUndefined();
+    expect(requested.filter((url) => url.startsWith("/api/protocol-pools"))).toHaveLength(1);
     await cleanup();
   });
 });

@@ -131,7 +131,7 @@ export function englishFeeLine(rule: FeeRuleLike, swapNoun: string): string {
 const EN_STEP_IN_RANGE_TITLE = "In range means the current pool price is within your selected range and the position can collect trading fees. It stops collecting trading fees while the price is outside the range.";
 
 /** Adds a next step to common open failures without changing the server's original sentence. */
-export function withOpenNextStep(english: string): string {
+function withOpenNextStep(english: string): string {
   if (/Protocol fee (?:wSOL )?account/i.test(english) && !/Try USDC/.test(english)) {
     return `${english} Try USDC, USDT, SOL, or the pool's other token.`;
   }

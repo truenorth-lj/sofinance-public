@@ -18,8 +18,8 @@ export const GECKO_DEX_PAGE_SIZE = 20;
 export const WALK_CONCURRENCY = 4;
 /** The whole list read gives up after this and returns whatever verified pages it already has. */
 export const WALK_DEADLINE_MS = 8_000;
-export const WALK_FETCH_TIMEOUT_MS = 4_000;
-export const WALK_ATTEMPTS = 3;
+const WALK_FETCH_TIMEOUT_MS = 4_000;
+const WALK_ATTEMPTS = 3;
 export const GECKO_FAILURE_BACKOFF_BASE_MS = 1_000;
 export const GECKO_FAILURE_BACKOFF_CAP_MS = 20_000;
 
@@ -34,9 +34,9 @@ export type WalkDeps = {
   deadlineAt?: number;
 };
 
-export type GeckoPage = { body: unknown; fallbackDexId?: string };
+type GeckoPage = { body: unknown; fallbackDexId?: string };
 
-export type CollectedBodies = {
+type CollectedBodies = {
   pages: GeckoPage[];
   /** True when a retryable call failed or the deadline cut the walk short. */
   failed: boolean;
@@ -94,7 +94,7 @@ function createPacer(sleep: (ms: number) => Promise<void>, now: () => number) {
 type Pacer = ReturnType<typeof createPacer>;
 
 /** At most `limit` tasks run at once. Backoff sleeps stay outside the slot so a retry does not stall the others. */
-export function createLimiter(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
+function createLimiter(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
   let active = 0;
   const waiting: Array<() => void> = [];
   const pump = () => {

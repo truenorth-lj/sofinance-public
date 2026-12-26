@@ -14,9 +14,9 @@ const STATE_VIEW_ABI = parseAbi([
   "function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
 ]);
 
-export type BaseFeeSource = "live" | "saved" | "listed";
+type BaseFeeSource = "live" | "saved" | "listed";
 
-export type BasePoolFee = {
+type BasePoolFee = {
   feePips: number;
   feeBps: number;
   source: BaseFeeSource;
@@ -54,7 +54,7 @@ export function feeRateFromPips(feePips: number): number {
   return feePips / 1_000_000;
 }
 
-export function lpFeeFractionFromUnstaked(unstakedFeePips: number | null): number {
+function lpFeeFractionFromUnstaked(unstakedFeePips: number | null): number {
   if (unstakedFeePips === null || !Number.isFinite(unstakedFeePips) || unstakedFeePips <= 0) return 1;
   return Math.min(1, Math.max(0, 1 - unstakedFeePips / 1_000_000));
 }

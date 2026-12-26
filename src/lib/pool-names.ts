@@ -29,10 +29,10 @@ export function poolPairLabelFromSymbols(symbolA: string, symbolB: string, sep =
 export const adaptiveFeeTierLabel = (tier: string) => `${tier} base (adaptive)`;
 
 /** Live on-chain adaptive pool fee, e.g. "0.32 bps live (adaptive)". This is the DEX pool fee, not a platform fee. */
-export const liveAdaptiveFeeTierLabel = (tier: string) => `${tier} live (adaptive)`;
+const liveAdaptiveFeeTierLabel = (tier: string) => `${tier} live (adaptive)`;
 
 /** Saved or listed stand-in after a failed live fee read. */
-export const delayedAdaptiveFeeTierLabel = (tier: string) => `${tier} delayed (adaptive)`;
+const delayedAdaptiveFeeTierLabel = (tier: string) => `${tier} delayed (adaptive)`;
 
 /** Hundredths of a basis point, so a 0.5 bps tier stays 0.5 instead of rounding to 1. */
 function formatBps(bps: number): string {

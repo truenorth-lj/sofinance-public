@@ -7,7 +7,7 @@ import {
 } from "@sofinance/engine/protocols/base-cl";
 import { STATE_VIEW_POSITION_ABI } from "@sofinance/engine/protocols/uniswap-v4/position-value";
 
-export type BasePoolState = { tick: number; sqrtPriceX96: bigint };
+type BasePoolState = { tick: number; sqrtPriceX96: bigint };
 
 const SLOT0 = parseAbi(["function slot0() view returns (uint160 sqrtPriceX96, int24 tick)"]);
 

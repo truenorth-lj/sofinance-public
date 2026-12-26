@@ -119,7 +119,7 @@ export function volumeMissing(profile: Pick<VolumeProfile, "daily" | "economics"
 }
 
 /** Live read: economics missing and nothing recent to stand in. Cron loaders still throw this instead. */
-export function isPoolEconomicsUnavailable(error: unknown): boolean {
+function isPoolEconomicsUnavailable(error: unknown): boolean {
   return error instanceof Error && /^Pool economics unavailable from /.test(error.message);
 }
 

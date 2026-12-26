@@ -8,11 +8,11 @@
 import { sqrtPriceAtTick } from "@sofinance/engine/protocols/uniswap-v4/tick-math";
 
 const Q96 = 1n << 96n;
-export const MIN_TICK = -887272;
-export const MAX_TICK = 887272;
+const MIN_TICK = -887272;
+const MAX_TICK = 887272;
 
 export type InitializedTick = { tick: number; liquidityNet: bigint };
-export type Reserves = { amount0: bigint; amount1: bigint; liquidityNow: bigint };
+type Reserves = { amount0: bigint; amount1: bigint; liquidityNow: bigint };
 
 /** Floor division of a signed tick by the spacing (the compressed tick the bitmap is indexed by). */
 export function compressTick(tick: number, spacing: number): number {

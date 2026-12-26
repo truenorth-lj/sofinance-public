@@ -60,6 +60,15 @@ type RhcPoolsBody = {
   snapshot?: { stale?: boolean };
 };
 
+type ProtocolPoolBatchEntry = ({ ok: true } & Record<string, unknown>) | { ok: false; error?: string; status?: number };
+type ProtocolPoolBatchBody = { protocols: Record<string, ProtocolPoolBatchEntry> };
+
+const PROTOCOL_POOLS_PATH = "/api/protocol-pools";
+
+function protocolPoolsBatchUrl(protocols: readonly string[]): string {
+  return `${PROTOCOL_POOLS_PATH}?protocols=${protocols.map(encodeURIComponent).join(",")}`;
+}
+
 /**
  * One fetchable pool list. The 6 previously inlined DEX/chain branches live in this metadata
  * (and in `CHAIN_META` for chain presentation) instead of `===` checks in the panel.
@@ -122,6 +131,7 @@ export const POOL_SOURCES: readonly PoolSourceSpec[] = [
     source: "rhc",
     url: "/api/protocol-pools?protocol=uniswap-v4-rhc",
     enabled: (flags) => flags.rhc,
+    protocols: ["uniswap-v4-rhc"],
     map: (raw) => {
       const body = raw as RhcPoolsBody;
       return {
@@ -137,12 +147,6 @@ export const POOL_SOURCES: readonly PoolSourceSpec[] = [
     url: "/api/protocol-pools?protocol=aerodrome-slipstream",
     enabled: () => true,
     protocols: ["aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"],
-    fetch: async (signal) => {
-      const protocols = ["aerodrome-slipstream", "uniswap-v3-base", "uniswap-v4-base"];
-      const results = await Promise.allSettled(protocols.map((protocol) => getJson<ProtocolPoolsBody>(`/api/protocol-pools?protocol=${protocol}`, signal)));
-      if (results.every((result) => result.status === "rejected")) throw new Error("Base pools could not be loaded right now.");
-      return { pairs: results.flatMap((result) => result.status === "fulfilled" && Array.isArray(result.value.pairs) ? result.value.pairs : []) };
-    },
     map: (raw) => ({ base: (raw as ProtocolPoolsBody).pairs }),
   },
 ];
@@ -173,13 +177,43 @@ export async function loadEnabledPoolSources(flags: UnifiedPoolFlags, signal?: A
   results: PromiseSettledResult<Partial<Loaded>>[];
 }> {
   const sources = POOL_SOURCES.filter((spec) => spec.enabled(flags));
-  const results = await Promise.allSettled(sources.map((spec) => runSource(spec, signal)));
+  const protocolIds = [...new Set(sources.flatMap((spec) => spec.protocols ?? []))];
+  const batch = protocolIds.length > 0
+    ? getJson<ProtocolPoolBatchBody>(protocolPoolsBatchUrl(protocolIds), signal)
+    : Promise.resolve({ protocols: {} } satisfies ProtocolPoolBatchBody);
+  const results = await Promise.allSettled(sources.map((spec) => runSource(spec, signal, batch)));
   return { sources, results };
 }
 
-async function runSource(spec: PoolSourceSpec, signal?: AbortSignal): Promise<Partial<Loaded>> {
-  const body = spec.fetch ? await spec.fetch(signal) : await getJson(spec.url, signal);
-  return spec.map(body);
+function protocolEntry(batch: ProtocolPoolBatchBody, protocol: string): ProtocolPoolBatchEntry {
+  const entry = batch.protocols[protocol];
+  if (!entry) throw new Error(`Protocol pools missing ${protocol}`);
+  return entry;
+}
+
+function payloadFromEntry(entry: ProtocolPoolBatchEntry): unknown {
+  if (!entry.ok) throw new Error(entry.error || "Protocol pool discovery failed");
+  return entry;
+}
+
+async function runSource(
+  spec: PoolSourceSpec,
+  signal: AbortSignal | undefined,
+  batch: Promise<ProtocolPoolBatchBody>,
+): Promise<Partial<Loaded>> {
+  if (spec.fetch) return spec.map(await spec.fetch(signal));
+  if (!spec.protocols?.length) return spec.map(await getJson(spec.url, signal));
+  const body = await batch;
+  if (spec.protocols.length > 1) {
+    const pairs = spec.protocols.flatMap((protocol) => {
+      const entry = body.protocols[protocol];
+      return entry?.ok && Array.isArray(entry.pairs) ? entry.pairs as Array<{ poolAddress: string }> : [];
+    });
+    const failed = spec.protocols.every((protocol) => body.protocols[protocol]?.ok !== true);
+    if (failed) throw new Error(SOURCE_ERROR[spec.source]);
+    return spec.map({ pairs });
+  }
+  return spec.map(payloadFromEntry(protocolEntry(body, spec.protocols[0]!)));
 }
 
 function mergeLoaded(results: PromiseSettledResult<Partial<Loaded>>[], sources: readonly PoolSourceSpec[]): {
@@ -219,8 +253,7 @@ export function usePoolSources(flags: UnifiedPoolFlags): {
   const [refreshKey, setRefreshKey] = useState(0);
 
   const load = useCallback(async (signal?: AbortSignal) => {
-    const sources = POOL_SOURCES.filter((spec) => spec.enabled(flags));
-    const results = await Promise.allSettled(sources.map((spec) => runSource(spec, signal)));
+    const { results, sources } = await loadEnabledPoolSources(flags, signal);
     if (signal?.aborted) return;
     const next = mergeLoaded(results, sources);
     setLoaded(next.loaded);

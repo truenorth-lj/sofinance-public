@@ -5,7 +5,7 @@ const BASE_USDC = BASE_DEPOSIT_EXTRA_INPUTS.find((token) => token.symbol === "US
 const BASE_USDT = BASE_DEPOSIT_EXTRA_INPUTS.find((token) => token.symbol === "USDT")!.id;
 
 /** Non-binding default so an empty USD-stable deposit field still shows a live range/fee preview. */
-export const DEFAULT_OPEN_PREVIEW_AMOUNT = "100";
+const DEFAULT_OPEN_PREVIEW_AMOUNT = "100";
 
 /** Small first-deposit sizes for USD stables only. */
 export const OPEN_AMOUNT_QUICK_PICKS = ["10", "50", "100"] as const;

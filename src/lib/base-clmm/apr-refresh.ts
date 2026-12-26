@@ -12,7 +12,7 @@ import { readBasePoolState } from "./pool-state";
 
 export type BaseAprRefresh = { outcome: "fresh" | "error" | "throttled"; issue: string | null };
 
-export type BaseAprRefreshOptions = { gate?: ThrottleGate; signal?: AbortSignal };
+type BaseAprRefreshOptions = { gate?: ThrottleGate; signal?: AbortSignal };
 
 /** Fetch live market, chain price and daily volume, then persist. A failed fetch is an error and writes nothing. */
 export async function refreshBasePoolApr(

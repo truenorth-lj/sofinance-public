@@ -55,7 +55,3 @@ export function capRangeEstimate(payload: PoolRangeAprPayload, estimate: RangeAp
   };
 }
 
-/** True when a displayed estimate was reduced by the 25× pool-average cap. */
-export function isCappedRangeEstimate(estimate: RangeAprEstimate): boolean {
-  return estimate.status === "ok" && estimate.capped === true;
-}

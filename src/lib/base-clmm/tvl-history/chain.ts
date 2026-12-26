@@ -44,7 +44,7 @@ const STATE_VIEW_ABI = parseAbi([
   "function getTickLiquidity(bytes32 poolId, int24 tick) view returns (uint128 liquidityGross, int128 liquidityNet)",
 ]);
 
-export type TickSet = { sqrtPriceX96: bigint; tick: number; ticks: InitializedTick[]; blockNumber: bigint };
+type TickSet = { sqrtPriceX96: bigint; tick: number; ticks: InitializedTick[]; blockNumber: bigint };
 
 /** Every initialized tick and the pool price at `blockNumber`. Throws on any failed call: a partial set is never returned. */
 export async function readTickSet(client: PublicClient, pool: BasePool, blockNumber: bigint): Promise<TickSet> {

@@ -22,7 +22,5 @@ export const UNISWAP_V3_QUOTER_V2: Address = getAddress("0x3d4e44Eb1374240CE5F1B
 export const UNISWAP_V4_POSITION_MANAGER: Address = getAddress("0x7c5f5a4bbd8fd63184577525326123b519429bdc");
 export const UNISWAP_V4_STATE_VIEW: Address = getAddress("0xa3c0c9b65bad0b08107aa264b0f3db444b867a71");
 
-export const ZERO_HOOKS: Address = NATIVE_ETH;
-
 /** 10 bps, charged only on the swapped leg of a deposit. */
 export const BASE_SWAP_FEE_BPS = 10;

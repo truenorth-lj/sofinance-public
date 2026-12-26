@@ -22,7 +22,7 @@ const METEORA_APR_CONCURRENCY = 3;
 const METEORA_CURATED_APR_POOLS = new Set(METEORA_ALLOWLISTED_POOLS.map((pool) => pool.poolAddress));
 
 /** Scan-found pools need the $5k floor; curated SOL/hSOL and cbBTC/WBTC refresh at any TVL. */
-export function meteoraAprLaneIncludes(poolAddress: string, tvlUsd: number | null | undefined): boolean {
+function meteoraAprLaneIncludes(poolAddress: string, tvlUsd: number | null | undefined): boolean {
   return METEORA_CURATED_APR_POOLS.has(poolAddress) || (tvlUsd ?? 0) >= METEORA_SCAN_MIN_TVL_USD;
 }
 
