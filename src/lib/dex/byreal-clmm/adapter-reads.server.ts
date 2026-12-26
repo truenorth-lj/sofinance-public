@@ -9,18 +9,17 @@ import { BYREAL_CLMM_PROGRAM_ID } from "@sofinance/engine/protocols/byreal/const
 import { withSharedAccountReads } from "@/lib/portfolio/account-batch";
 import { logSafeError } from "@/lib/safe-error-log";
 import { priceAtTick } from "@/lib/unified-positions/range";
-import { positionKey, type PositionKey, type RangeStatus, type UnifiedPosition } from "@/lib/unified-positions/model";
+import { positionKey, type PositionKey, type UnifiedPosition } from "@/lib/unified-positions/model";
 import type { DexAdapter, PerformanceReadOptions, PositionPerformance } from "../adapter";
 import { DexError } from "../errors";
 import { positionPerformanceOf } from "../performance-report";
 import { byrealPositionAmounts, byrealPositionSide, listByrealPositions, readByrealUncollectedFees, type ByrealPositionRow } from "./positions.server";
 import { readByrealPool, type ByrealPoolSnapshot } from "./open.server";
 import { getByrealPositionPerformance, type ByrealPerformanceOptions } from "./position-reads.server";
+import { CLMM_RANGE_STATUS } from "../clmm-adapter-shared.server";
 import { guarded, nativeIdOf, SOURCE, type ByrealAdapterContext, type ByrealClmmNative } from "./adapter-shared.server";
 
 // Byreal position reads: My positions, one position, and the Performance tab.
-
-const STATUS: Record<"inside" | "below" | "above", RangeStatus> = { inside: "in", below: "below", above: "above" };
 
 type ByrealFees = { a: bigint; b: bigint };
 
@@ -51,7 +50,7 @@ function unified(row: ByrealPositionRow, pool: ByrealPoolSnapshot, fees: ByrealF
     tokenA: { id: pool.state.mint0, symbol: pool.spec.symbolA, decimals: pool.state.decimals0 },
     tokenB: { id: pool.state.mint1, symbol: pool.spec.symbolB, decimals: pool.state.decimals1 },
     range: { mode: "price", lower: price(row.position.tickLower), upper: price(row.position.tickUpper), current: price(pool.state.tickCurrent) },
-    rangeStatus: STATUS[byrealPositionSide(row.position, pool.state.sqrtPriceX64)],
+    rangeStatus: CLMM_RANGE_STATUS[byrealPositionSide(row.position, pool.state.sqrtPriceX64)],
     liquidity: native.liquidity,
     holdings: {
       liquidityRaw: { a: amounts.amount0.toString(), b: amounts.amount1.toString() },
