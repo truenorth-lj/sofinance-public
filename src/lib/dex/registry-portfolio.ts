@@ -2,7 +2,7 @@ import type { Connection } from "@solana/web3.js";
 import type { PortfolioInput, PortfolioReader } from "@/lib/portfolio/model";
 import { positionFigures } from "@/lib/portfolio/figures";
 import { logSafeWarn } from "@/lib/safe-error-log";
-import { portfolioAbortable, PORTFOLIO_POSITION_DEADLINE_MS } from "./portfolio-workers";
+import { portfolioAbortable, PORTFOLIO_HISTORY_DEADLINE_MS, PORTFOLIO_POSITION_DEADLINE_MS } from "./portfolio-workers";
 import type { PositionKey } from "@/lib/unified-positions/model";
 import type { DexRegistry } from "./registry";
 import type { DexModuleLookup } from "./registry-lookup";
@@ -44,19 +44,21 @@ export function buildPortfolioRegistry(lookup: DexModuleLookup): Pick<DexRegistr
       }
       return async (position, readSignal) => {
         const key = position.key as PositionKey;
+        // Start the history clock with the row so a slow live read cannot push history past the 12s outer deadline.
+        const historySignal = AbortSignal.any([readSignal, AbortSignal.timeout(PORTFOLIO_HISTORY_DEADLINE_MS)]);
         const readOptions = (skipHistory: boolean): PerformanceReadOptions => ({
           signal: readSignal, ...(accounts ? { accountReads: accounts } : {}), ...(skipHistory ? { skipHistory: true } : {}),
         });
         // Live holdings first: a later history timeout must not blank Shares, Value, or Unclaimed fees.
         let live: PositionPerformance | null = null;
         try {
-          live = await adapter.performance(key, readOptions(true));
+          live = await portfolioAbortable(adapter.performance(key, readOptions(true)), readSignal);
         } catch (error) {
           logSafeWarn("Portfolio live holdings read failed", { key: position.key, source: id, reason: error });
         }
         try {
           readSignal.throwIfAborted();
-          const result = await adapter.performance(key, readOptions(false));
+          const result = await portfolioAbortable(adapter.performance(key, readOptions(false)), historySignal);
           return { figures: historyFigures(result), evaluatedAt: result.report?.evaluatedAtIso ?? null, historyComplete: !result.partial,
             historyRefreshResolved: false };
         } catch (error) {
