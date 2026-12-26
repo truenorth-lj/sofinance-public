@@ -17,6 +17,32 @@ import { byrealPoolEconomics } from "./range-apr.server";
 import { byrealReadDeps, geckoPool, vaultBalances, vaultUsd } from "./pairs.server";
 
 const DAILY_APR_DAYS = 90;
+const LAST_GOOD_MAX = 64;
+/** Last full (non-degraded) series per pool, used when a later fetch has neither pool data nor volume. */
+const lastGood = new Map<string, PoolDailyAprResult>();
+
+export function clearByrealPoolDailyAprCache() {
+  lastGood.clear();
+}
+
+function rememberLastGood(poolId: string, value: PoolDailyAprResult) {
+  if (value.degraded) return;
+  if (lastGood.size >= LAST_GOOD_MAX && !lastGood.has(poolId)) {
+    const oldest = lastGood.keys().next().value;
+    if (oldest !== undefined) lastGood.delete(oldest);
+  }
+  lastGood.set(poolId, value);
+}
+
+function lastGoodFallback(poolId: string, reason: string): PoolDailyAprResult | null {
+  const previous = lastGood.get(poolId);
+  if (!previous) return null;
+  return {
+    ...previous,
+    stale: true,
+    degraded: `${reason}; serving the last known series`,
+  };
+}
 
 type ByrealDailyAprDeps = {
   fetcher?: typeof fetch;
@@ -64,7 +90,10 @@ export async function byrealPoolDailyApr(poolId: string, deps: ByrealDailyAprDep
   const economicsValue = pool.ok ? pool.economics : null;
   const volumes = volume.ok ? parseGeckoDailyVolumes(volume.body) : [];
   if (!economicsValue && volumes.length === 0) {
-    throw new DexError("UPSTREAM", `Byreal pool data did not answer (pool: ${pool.ok ? "no TVL or fee" : pool.reason}; volume: ${volume.ok ? "no daily volume" : volume.reason})`);
+    const reason = `Byreal pool data did not answer (pool: ${pool.ok ? "no TVL or fee" : pool.reason}; volume: ${volume.ok ? "no daily volume" : volume.reason})`;
+    const fallback = lastGoodFallback(poolId, reason);
+    if (fallback) return fallback;
+    throw new DexError("UPSTREAM", reason);
   }
   const lp = economicsValue ? lpFeeFraction(economicsValue.protocolFeeRate, economicsValue.fundFeeRate) : null;
   const points = buildByrealDailyAprPoints({
@@ -82,7 +111,7 @@ export async function byrealPoolDailyApr(poolId: string, deps: ByrealDailyAprDep
     !volumes.length && `GeckoTerminal daily volume did not answer (${volume.ok ? "no days" : volume.reason})`,
     stored.problem,
   ].filter((reason): reason is string => Boolean(reason));
-  return {
+  const result: PoolDailyAprResult = {
     poolId, label: POOL_DAILY_APR_LABEL,
     assumptions: byrealDailyAprAssumptions({ storedDays, days: points.length, ...(stored.problem ? { storeProblem: stored.problem } : {}) }),
     feeRate: economicsValue?.feeRate ?? null,
@@ -91,4 +120,6 @@ export async function byrealPoolDailyApr(poolId: string, deps: ByrealDailyAprDep
     points, sources, fetchedAt: new Date(nowSeconds * 1000).toISOString(),
     ...(degraded.length ? { degraded: degraded.join("; ") } : {}),
   };
+  rememberLastGood(poolId, result);
+  return result;
 }

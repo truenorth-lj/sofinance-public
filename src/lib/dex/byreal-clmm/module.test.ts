@@ -65,6 +65,10 @@ describe("Byreal module op gate", () => {
     const spy = vi.spyOn(series, "byrealPoolDailyApr").mockResolvedValue({ poolId: "p" } as never);
     flag.money = true;
     expect(await byrealClmmModule.poolDailyApr!("7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN")).toEqual({ poolId: "p" });
+    expect(spy).toHaveBeenCalledWith(
+      "7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN",
+      expect.objectContaining({ storedTvl: expect.any(Function) }),
+    );
     flag.money = false;
     spy.mockClear();
     expect(await byrealClmmModule.poolDailyApr!("7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN")).toBeNull();

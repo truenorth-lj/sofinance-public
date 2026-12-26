@@ -19,6 +19,9 @@ export const RAYDIUM_POOL_IDS = `${RAYDIUM_API_V3}/pools/info/ids`;
 const GECKO_TERMINAL_OHLCV = geckoPoolsUrl("solana");
 
 const STALE_THRESHOLD_MS = 3_600_000;
+/** A degraded answer (`PoolDailyAprResult.degraded`) is reused for a minute only. */
+export const DEGRADED_CACHE_TTL_MS = 60_000;
+const CACHE_MAX = 64;
 const USER_AGENT = "SoFinance/0.1 (pool daily APR; +https://sofinancelab.xyz)";
 
 export type PoolDailyAprResult = {
@@ -92,16 +95,28 @@ function raydiumHasNoPool(body: unknown): boolean {
   return !envelope.data.some((row) => row && typeof row === "object");
 }
 
-type CacheEntry = { key: string; value: PoolDailyAprResult; createdAt: number };
-let cache: CacheEntry | null = null;
+const cache = new Map<string, { value: PoolDailyAprResult; createdAt: number }>();
 const refreshLocks = new Map<string, Promise<PoolDailyAprResult>>();
 
+function rememberPoolDailyApr(poolId: string, value: PoolDailyAprResult) {
+  if (cache.size >= CACHE_MAX && !cache.has(poolId)) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(poolId, { value, createdAt: Date.now() });
+}
+
 export function getCachedPoolDailyApr(poolId: string): (PoolDailyAprResult & { cacheHit: true }) | null {
-  if (!cache || cache.key !== poolId) return null;
-  const ageMs = Date.now() - cache.createdAt;
+  const entry = cache.get(poolId);
+  if (!entry) return null;
+  const ageMs = Date.now() - entry.createdAt;
+  if (entry.value.degraded && ageMs >= DEGRADED_CACHE_TTL_MS) {
+    cache.delete(poolId);
+    return null;
+  }
   return {
-    ...cache.value,
-    cachedAt: new Date(cache.createdAt).toISOString(),
+    ...entry.value,
+    cachedAt: new Date(entry.createdAt).toISOString(),
     stale: ageMs > STALE_THRESHOLD_MS,
     ageSeconds: Math.round(ageMs / 1000),
     cacheHit: true,
@@ -109,7 +124,7 @@ export function getCachedPoolDailyApr(poolId: string): (PoolDailyAprResult & { c
 }
 
 export function clearPoolDailyAprCache() {
-  cache = null;
+  cache.clear();
 }
 
 async function fetchJson(
@@ -212,6 +227,11 @@ export async function fetchPoolDailyApr(
         lpFeeFraction: fraction,
       });
 
+      const degraded = [
+        !ids.ok && `Raydium pool info did not answer (${ids.reason})`,
+        !line.ok && `Raydium daily TVL did not answer (${line.reason})`,
+        !gecko.ok && `GeckoTerminal daily volume did not answer (${gecko.reason})`,
+      ].filter((reason): reason is string => Boolean(reason));
       const result: PoolDailyAprResult = {
         poolId,
         label: POOL_DAILY_APR_LABEL,
@@ -225,8 +245,9 @@ export async function fetchPoolDailyApr(
         points,
         sources,
         fetchedAt: new Date(nowSeconds * 1000).toISOString(),
+        ...(degraded.length ? { degraded: degraded.join("; ") } : {}),
       };
-      cache = { key: poolId, value: result, createdAt: Date.now() };
+      rememberPoolDailyApr(poolId, result);
       return result;
     } finally {
       if (shared) refreshLocks.delete(poolId);
