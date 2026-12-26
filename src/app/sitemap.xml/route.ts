@@ -16,5 +16,5 @@ export async function GET() {
   // Dynamic import: the server-only snapshot loader is not pulled in until this handler runs.
   const { loadHomepagePoolsSnapshot } = await import("@/lib/homepage-pools-snapshot");
   const xml = renderSitemapXml(buildPublicSitemap(buildTime, await loadHomepagePoolsSnapshot()));
-  return new Response(xml, { headers: { "Content-Type": "application/xml" } });
+  return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
 }
