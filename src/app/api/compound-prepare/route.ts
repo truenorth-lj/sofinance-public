@@ -10,5 +10,5 @@ export async function POST(request: Request) {
     const prepared = await prepareCompound("raydium-clmm", { wallet, positionMint, sourceSignatures }, getSigningSecret, APP_COMPOUND_PREPARE);
     return Response.json(prepared,
       { headers: { "Cache-Control": "no-store" } });
-  } catch (error) { return apiError(error, "Compound transaction preparation failed"); }
+  } catch (error) { return apiError(error, "Compound transaction preparation failed", 400, { route: "/api/compound-prepare", op: "compound-prepare", venue: "raydium-clmm" }); }
 }

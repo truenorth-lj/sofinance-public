@@ -31,6 +31,9 @@ describe("open dialog copy", () => {
     expect(zh.reason("This token can't be used for this Byreal position. Use SOL, USDC, USDT or one of the pool's two tokens.")).toBe("不能用此代币存入这个 Byreal 仓位。请使用 SOL、USDC、USDT 或该池的两种代币之一。");
     expect(zh.reason("Use one of the pool's tokens, SOL, USDC or USDT for this deposit.")).toBe("请使用该池的代币、SOL、USDC 或 USDT 进行这笔存入。");
     expect(en.reason("anything")).toBe("anything");
+    expect(en.reason("Not enough USDC (you have 5, entered 100)")).toContain("Lower the amount or add more of that token.");
+    expect(en.reason("Protocol fee account for this input token is not set up, so it is unavailable as input right now. No transaction was built; please use another token.")).toContain("Try USDC, USDT, SOL, or the pool's other token.");
+    expect(zh.reason("Not enough USDC (you have 5, entered 100)")).toContain("请降低数量或添加更多该代币。");
     expect(en.modal.status("inside")).toBe("Status: In range");
     expect(en.rhc.swap("1", "A", "2", "B", "1.9", 50, 0)).toBe("Swap 1 A → ≈2 B (min 1.9, slippage 50 bps)");
   });

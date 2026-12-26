@@ -9,6 +9,7 @@ import { JupiterNoRouteError } from "@sofinance/engine/swap/jupiter";
 import { RPC_BEHIND_CODE, RPC_BEHIND_MESSAGE, RpcBehindError } from "@sofinance/engine/rpc/context-slot";
 import { SpotSwapError, type SpotSwapErrorCode } from "@sofinance/engine/spot-swap";
 import { selectedApiError } from "@/lib/api-response";
+import { isMissingFeeAtaError } from "@/lib/missing-fee-ata";
 import { FEE_ESTIMATE_USER_MESSAGE, isTransientFeeEstimateError } from "@/lib/rpc-fee-estimate";
 import { captureApiRouteError } from "@/lib/sentry/capture";
 import { logSafeError } from "@/lib/safe-error-log";
@@ -35,6 +36,9 @@ const headers = { "Cache-Control": "no-store" };
 export function spotSwapErrorResponse(error: unknown, fallback: string, route: string): Response {
   if (isUpstreamRelayPending(error)) throw error; // withJupiterRelay turns it into the 409 relay step
   if (upstreamUnavailable(error)) return selectedApiError(error, fallback);
+  if (isMissingFeeAtaError(error)) {
+    return selectedApiError(error, fallback, { route, op: "spot-swap-prepare", venue: "spot-swap" });
+  }
   if (error instanceof SpotSwapError) {
     const status = error.code === "spot_swap_fee_not_configured" ? 503 : 400;
     const known = error.code in USER_FACING;

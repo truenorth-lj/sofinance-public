@@ -8,6 +8,10 @@ canonical: https://sofinancelab.xyz/blog/anthropic-ant-record-close-xstocks-frxu
 hero:
   src: /blog/anthropic-ant-record-close-xstocks-frxusd-same-stock-lp/card.png
   alt: "$ANT hits record close — tokenized pools never close. Anthropic closed at $157.05 (+2.71%) before Christmas. Here is how Solana ANTx/ANT keeps trading 24/7. Market & shut, 24/7 onchain, 25 Dec 2026 UTC. Traditional market, Nasdaq: $ANT: $157.05, +2.71% ($152.91 to $157.05); intraday ATH $161.87; Dec 1-24 daily closes; Wall St closed 25 Dec; prior ATH $155.07. Source: Yahoo Finance / StatMuse, Nov 30-Dec 24 MTD: +47.5%. Same-stock pool, Solana, Raydium CLMM 1 bps: ANTx / ANT, @xStocksFi x @Backpack, both sides track $ANT. Best-range est. fee APR (7D) 23.6%, Micro range 1.0000-1.0004, 18-25 Dec UTC via MCP. 24h volume $135.3K (4.5x TVL), 7D volume $729.4K (24.0x TVL), pool TVL $30.3K (24h APR 20.7%). 7D presets, public MCP (no token needed): Micro 23.6%, Tight 17.0%, Standard 4.4%, Wide 1.6%. 24 Dec: @xStocksFi x @fraxfinance added ANTx/frxUSD on ETH. Hold the stock. Collect the fees. sofinancelab.xyz/app/ai. Not a prediction. Fees not guaranteed."
+cta:
+  href: /pools/ant-antx
+  label: "Preview ANT / ANTx same-stock pool"
+  note: "Single-token deposit, no performance fee, free exit."
 ---
 
 On **24 December 2026**, **Anthropic ($ANT)** closed at a record **$157.05** (+2.71% from Wednesday's $152.91 close; intraday high **$161.87**) before the early 18:00 UTC US market close ahead of the Christmas holiday. While traditional exchanges are shut on 25 December, tokenized-stock venues continue trading around the clock.

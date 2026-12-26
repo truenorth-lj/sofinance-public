@@ -51,6 +51,8 @@ describe("PoolsPage (/pools)", () => {
     expect(container.textContent).toContain(POOLS_PAGE_SUBLINE);
     expect(POOLS_PAGE_SUBLINE).toBe("Liquidity pools on Solana, Robinhood Chain and Base");
     expect([POOLS_COPY.en.h1, POOLS_COPY.en.heading]).toEqual([POOLS_PAGE_TITLE, POOLS_PAGE_SUBLINE]);
+    expect(container.textContent).toContain("Orca");
+    expect(container.textContent).toContain("Byreal");
     expect(container.textContent).not.toMatch(/same-stock/i);
     expect(container.textContent).not.toContain("RWA pairs on Solana and Robinhood Chain");
     expect(container.querySelector(".bg-cream")).toBeNull();

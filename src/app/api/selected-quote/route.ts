@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     signal.throwIfAborted();
     return Response.json(quote, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    return selectedApiError(error, "Quote failed");
+    return selectedApiError(error, "Quote failed", { route: "/api/selected-quote", op: "quote-add", venue: "raydium-clmm" });
   }
   }));
 }

@@ -5,15 +5,17 @@ import { CompoundSendError, publicErrorCode, sanitizePublicError } from "./publi
 import { isAvailabilityErrorCode, isUpstreamRelayPending, UPSTREAM_UNAVAILABLE_MESSAGE, upstreamQuotePath, upstreamUnavailable } from "./upstream-errors";
 import { SelectedNoRouteError } from "./selected-no-route";
 import { AmountTooSmallError, SmallLegMovesPriceError } from "./selected-amount-error";
-import { captureApiRouteError, shouldCaptureApiError } from "./sentry/capture";
+import { captureApiRouteError, captureMissingFeeAtaWarning, shouldCaptureApiError } from "./sentry/capture";
 import { logSafeError } from "./safe-error-log";
+import { isMissingFeeAtaError, type MissingFeeAtaReport } from "./missing-fee-ata";
 import { NO_STORE_HEADERS } from "@/lib/http/no-store";
 import { DexError } from "./dex/errors";
 
 /** Selected upstream failures are availability errors, not invalid user input. */
-export function selectedApiError(error: unknown, fallback: string) {
+export function selectedApiError(error: unknown, fallback: string, extra?: ApiErrorExtra) {
   // The browser asked for a deposit token the DEX does not take: 422 like the generic DEX routes (`STATUS` in api/dex/[dex]/[op]).
-  if (error instanceof DexError && error.code === "INPUT_TOKEN_UNSUPPORTED") return apiError(error, fallback, 422);
+  if (error instanceof DexError && error.code === "INPUT_TOKEN_UNSUPPORTED") return apiError(error, fallback, 422, extra);
+  if (isMissingFeeAtaError(error)) return apiError(error, fallback, 422, extra);
   const unavailable = upstreamUnavailable(error);
   if (!unavailable) return apiError(error, fallback);
   if (shouldCaptureApiError(error, 503)) {
@@ -33,7 +35,14 @@ type ApiErrorExtra = {
   request?: { url: string };
   /** Transaction route: tag 5xx reports with the send outcome. 4xx is never reported. */
   transaction?: boolean;
+  mint?: string;
+  op?: string;
+  venue?: string;
 };
+
+function missingFeeAtaReport(extra?: ApiErrorExtra): MissingFeeAtaReport {
+  return { mint: extra?.mint, route: extra?.route, op: extra?.op, venue: extra?.venue };
+}
 
 /** The public body of an error response. */
 type ApiErrorBody = { error: string; sent?: boolean; code?: string; inputMint?: string; outputMint?: string;
@@ -41,7 +50,8 @@ type ApiErrorBody = { error: string; sent?: boolean; code?: string; inputMint?: 
 
 /** The no-store JSON error response a route returns for `error` (see {@link apiErrorBody}). */
 export function apiError(error: unknown, fallback: string, status = 400, extra?: ApiErrorExtra) {
-  return Response.json(apiErrorBody(error, fallback, status, extra), { status, headers: NO_STORE_HEADERS });
+  const resolved = isMissingFeeAtaError(error) ? 422 : status;
+  return Response.json(apiErrorBody(error, fallback, resolved, extra), { status: resolved, headers: NO_STORE_HEADERS });
 }
 
 /**
@@ -61,7 +71,8 @@ export function apiErrorBody(error: unknown, fallback: string, status = 400, ext
       ...(transaction ? { transaction: true, sent: sentFlag } : {}),
     });
   }
-  logSafeError(fallback, error);
+  if (isMissingFeeAtaError(error)) captureMissingFeeAtaWarning(missingFeeAtaReport(extra));
+  else logSafeError(fallback, error);
   const source = error instanceof CompoundSendError && error.cause !== undefined ? error.cause : error;
   const body: ApiErrorBody = { error: sanitizePublicError(source, fallback) };
   const code = publicErrorCode(source);

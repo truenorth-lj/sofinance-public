@@ -12,6 +12,7 @@ import { OPEN_COPY } from "@/lib/open-copy";
 import type { DexAddUi } from "@/lib/dex/client";
 import { TokenPicker } from "./token-picker";
 import type { AddPreviewModel, AddPreviewRow } from "./add-liquidity-preview";
+import { AmountQuickPicks } from "./open-position/amount-quick-picks";
 
 const short = shortAddress;
 
@@ -148,6 +149,7 @@ export function AddLiquiditySection({
             <span className="text-sm font-semibold text-cream/80">{inputLabel}</span>
           </div>
           {inputUsd ? <div className="mt-2 text-center text-sm text-smoke/70">{inputUsd}</div> : null}
+          <AmountQuickPicks mint={selectedAsset?.mint} amount={amount} disabled={amountDisabled} onPick={onChangeAmount} ariaLabel={OPEN_COPY[locale].form.quickPicks} />
           <div className="mt-3 flex items-center justify-between text-xs text-smoke">
             <span>Available for input balance: {availableText ? `${availableText} ${inputLabel}` : "—"}</span>
             <button type="button" className="font-semibold text-cream/80 hover:text-cream disabled:opacity-40" onClick={onFillMax} disabled={amountDisabled}>MAX</button>

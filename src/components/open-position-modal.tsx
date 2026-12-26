@@ -54,6 +54,7 @@ export function OpenPositionModal({
           : null}
       amount={c.amount}
       onAmountChange={c.changeAmount}
+      amountMint={c.inputMint}
       onFillMax={c.fillMax}
       range={{
         presets: c.presets,

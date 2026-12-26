@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { BlogMarkdown } from "@/components/blog/blog-markdown";
 import { BlogAppCta } from "@/components/blog/blog-shell";
+import { BlogArticleCta } from "@/components/blog/blog-article-cta";
 import {
   BLOG_ORGANIZATION,
   type BlogArticle,
@@ -57,6 +58,7 @@ export function BlogArticleView({ article, locale = DEFAULT_LOCALE }: { article:
           <BlogMarkdown body={article.body} />
         </div>
       </article>
+      {article.cta ? <BlogArticleCta cta={article.cta} /> : null}
       <BlogAppCta locale={locale} />
     </>
   );

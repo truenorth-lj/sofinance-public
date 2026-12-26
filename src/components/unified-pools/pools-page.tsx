@@ -11,6 +11,7 @@ import { PUBLIC_POOLS_SSR_HEADING } from "@/lib/public-pools-table";
 import { UnifiedPoolsPanel, type UnifiedPoolFlags } from "./unified-pools-panel";
 import { usePoolsCopy } from "@/lib/use-pools-copy";
 import { useLocale } from "@/i18n/locale-context";
+import { WalletConnectedBanner } from "./wallet-connected-banner";
 
 /** Visible page title on /pools; the only h1 on that page. */
 export const POOLS_PAGE_TITLE = "Pools";
@@ -40,7 +41,9 @@ export function PoolsPage({ flags, rhcSigningEnabled, deepLinkPool, deepLinkCalc
     <div className="mt-5 px-1">
       <h1 className="text-xl font-semibold text-cream sm:text-2xl">{copy.h1}</h1>
       <p className="mt-1 text-sm text-smoke">{copy.heading}</p>
+      <p className="mt-2 max-w-3xl text-sm leading-relaxed text-cream/80">{copy.intro}</p>
     </div>
+    <WalletConnectedBanner connected={connected} />
     <UnifiedPoolsPanel flags={flags} deepLinkPool={deepLinkPool} deepLinkCalc={deepLinkCalc} initialQuery={initialQuery} detailHrefs={detailHrefs} snapshotApr={snapshotApr} onOpenRhc={({ pool }) => setRhcOpen(pool)} />
     </main>
     {rhcOpen && <RhcOpenDialog pool={rhcOpen} signingEnabled={rhcSigningEnabled} onClose={() => setRhcOpen(null)} />}

@@ -148,10 +148,10 @@ describe("/zh-hans/pools (list)", () => {
   it("renders the list table and open buttons in Chinese inside a zh tree, English otherwise", () => {
     const list = <PoolTable pools={[tsla]} apr={{}} actionFor={() => ({ kind: "link", href: "/app/open" })} sort={{ key: "apr7d", dir: "desc" }} />;
     const zh = renderZh(list);
-    for (const text of ["流动性池", "估算 APR 7 天", "24h 交易量", "开仓", "在 TSLAx/TSLA 开仓"]) expect(zh).toContain(text);
+    for (const text of ["流动性池", "估算 APR 7 天", "24h 交易量", "预览并开仓", "在 TSLAx/TSLA 开仓"]) expect(zh).toContain(text);
     const en = renderToStaticMarkup(list);
-    for (const text of ["Est. APR 7d", "24h vol", "Open position in TSLAx/TSLA"]) expect(en).toContain(text);
-    expect(renderZh(<OpenButton action={{ kind: "link", href: "/app/open" }} label="TSLAx/TSLA" />)).toContain(">开仓<");
+    for (const text of ["Est. APR 7d", "24h vol", "Open position in TSLAx/TSLA", "Preview &amp; Open"]) expect(en).toContain(text);
+    expect(renderZh(<OpenButton action={{ kind: "link", href: "/app/open" }} label="TSLAx/TSLA" />)).toContain(">预览并开仓<");
   });
 });
 

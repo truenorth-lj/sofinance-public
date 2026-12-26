@@ -14,6 +14,11 @@ vi.mock("@/lib/dex", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/dex")>();
   return { ...original, dexRegistry: { ...original.dexRegistry, adapterFor: (id: string) => fake.adapterFor(id) } };
 });
+const captureMissingFeeAtaWarning = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/sentry/capture", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/sentry/capture")>();
+  return { ...actual, captureMissingFeeAtaWarning };
+});
 
 import { DexError, dexRegistry } from "@/lib/dex";
 import { dexDescriptors } from "@/lib/dex/client";
@@ -108,6 +113,18 @@ describe("POST /api/dex/[dex]/[op]", () => {
     const response = await call("quote-open", { request: openRequest });
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "The amount is zero.", code: "INVALID_REQUEST" });
+  });
+
+  it("warns when a missing fee-wallet ATA returns 422 on prepare", async () => {
+    captureMissingFeeAtaWarning.mockClear();
+    const message = "Protocol fee account for this input token is not set up, so it is unavailable as input right now. No transaction was built; please use another token.";
+    (fake.adapter!.prepareOpen as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new DexError("INPUT_TOKEN_UNSUPPORTED", message));
+    const response = await call("open", { request: openRequest, step: 1, priorSignatures: [] });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: message, code: "INPUT_TOKEN_UNSUPPORTED" });
+    expect(captureMissingFeeAtaWarning).toHaveBeenCalledWith({
+      mint: openRequest.input.token, route: "/api/dex/some-dex/open", op: "open", venue: "some-dex",
+    });
   });
 
   it("says when a DEX has no recovery step", async () => {

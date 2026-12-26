@@ -1,12 +1,13 @@
 "use client";
 import { useCallback, useState } from "react";
 import type { OpenRangePreset } from "@sofinance/engine/open-range-presets";
+import { DEFAULT_OPEN_PREVIEW_AMOUNT } from "@/lib/open-preview-amount";
 
 /** The open form's inputs: the funding asset, the amount, and the range (a preset, custom prices, or band ticks). */
 export function useOpenFormState() {
   const [inputMint, setInputMint] = useState<string | null>(null);
   const [inputKind, setInputKind] = useState<"native" | "token">("token");
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(DEFAULT_OPEN_PREVIEW_AMOUNT);
   const [rangePreset, setRangePreset] = useState<OpenRangePreset>("standard");
   const [centerOnParity, setCenterOnParity] = useState(true);
   const [minPrice, setMinPrice] = useState("");

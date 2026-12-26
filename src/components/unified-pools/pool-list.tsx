@@ -122,8 +122,8 @@ export function OpenButton({ action, label, compact, iconOnlyBelowMd }: {
   const text = (value: string) => iconOnlyBelowMd ? <span className="max-md:sr-only">{value}</span> : value;
   const icon = <span className={cn("flex items-center justify-center rounded-full transition-transform group-hover:rotate-45", compact ? "h-6 w-6 bg-ink text-lemon" : "h-8 w-8 bg-lemon text-ink")}>
     <ArrowUpRight className="h-4 w-4" aria-hidden="true" /></span>;
-  if (action.kind === "open") return <button type="button" className={cls} onClick={action.onOpen} aria-label={t.openPositionIn(label)}>{text(compact ? t.open : t.openPosition)}{icon}</button>;
-  if (action.kind === "link") return <Link href={action.href} className={cls} aria-label={t.openPositionIn(label)}>{text(compact ? t.open : t.openPosition)}{icon}</Link>;
+  if (action.kind === "open") return <button type="button" className={cls} onClick={action.onOpen} aria-label={t.openPositionIn(label)}>{text(t.open)}{icon}</button>;
+  if (action.kind === "link") return <Link href={action.href} className={cls} aria-label={t.openPositionIn(label)}>{text(t.open)}{icon}</Link>;
   // Below 768px an icon-only Open that cannot be used is a greyed arrow plus an ⓘ with the reason (as the homepage stock
   // cards do), so the four narrow columns still fit a 360 px screen; from 768px up the reason / pill shows as before.
   const narrowInfo = (tip: string) => iconOnlyBelowMd && <span className="md:hidden">
@@ -131,7 +131,7 @@ export function OpenButton({ action, label, compact, iconOnlyBelowMd }: {
   if (action.kind === "disabled") return <span className={cn("inline-flex gap-1.5", compact ? "flex-col items-end" : "flex-wrap items-center gap-x-3",
     iconOnlyBelowMd && "max-md:items-center max-md:gap-0.5")} data-testid="open-disabled">
     <button type="button" disabled aria-disabled="true" title={reason} aria-label={`${t.openPositionIn(label)}: ${reason}`}
-      className={cn(cls, "cursor-not-allowed opacity-45 hover:translate-y-0")}>{text(compact ? t.open : t.openPosition)}{icon}</button>
+      className={cn(cls, "cursor-not-allowed opacity-45 hover:translate-y-0")}>{text(t.open)}{icon}</button>
     <span className={cn("text-xs", compact ? "max-w-[11rem] text-right text-[11px] leading-tight text-smoke max-md:max-w-[6.5rem] max-md:text-[10px]" : "text-ink/65",
       iconOnlyBelowMd && "max-md:hidden")}>{reason}</span>
     {narrowInfo(t.whyDisabled(label))}

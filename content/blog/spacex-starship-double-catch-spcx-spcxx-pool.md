@@ -8,6 +8,10 @@ canonical: https://sofinancelab.xyz/blog/spacex-starship-double-catch-spcx-spcxx
 hero:
   src: /blog/spacex-starship-double-catch-spcx-spcxx-pool/card.png
   alt: "First Full Starship Double Catch. Ship 43 & Super Heavy recovered at Starbase (22 Dec 19:44 UTC); 24 Starlink V3 deployed. Flight 16 double catch, 22 Dec 2026. $SPCX pre-market reaction (Nasdaq): $150.35 to $152.50, +1.43%; close 22 Dec 21:00 UTC $150.35, pre-mkt 23 Dec 11:51 UTC. Market moves described here are historical data, not a prediction. Same-stock pool, Raydium CLMM 1bp: $SPCX / $SPCXx, Backpack / xStocks, 0.37% 7d price band. Best-range est. fee APR (7D) 6.34% vs 1.41% pool, range 1.0001-1.0005. 7D volume $1.41M, TVL $300K, 7D fees $140.85. Picked from 7 days of fee data. Fees not guaranteed. 7-day on-chain volume (USD, BTC days): 24/7 trading through launch & catch: $217K (16), $349K (17), $209K (18), $128K (19), $89K (20, Sunday), $299K (21, launch), $196K (22, catch). Source: GeckoTerminal via Raydium pool, Dec 16-22 UTC. Hold the stock. Collect the fees. sofinancelab.xyz. 1bp pool, Fees not guaranteed. File photo (Flight 5 catch): Steve Jurvetson CC BY 2.0 Wikimedia Commons."
+cta:
+  href: /pools/spcx-spcxx-raydium-5bps
+  label: "Preview SPCX / SPCXx pool (Raydium 5 bps)"
+  note: "Single-token deposit, no performance fee, free exit."
 ---
 On **22 December 2026 at 19:44 UTC**, SpaceX completed the first full double catch of an orbital rocket in history during **Starship Flight 16**. Roughly 22.5 hours after catching the Super Heavy booster, the launch tower arms at Starbase, Texas caught Ship 43 following a 14-orbit mission that deployed 24 Starlink V3 satellites (liftoff was **21 December 2026 at 21:14 UTC**).
 

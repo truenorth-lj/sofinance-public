@@ -22,7 +22,8 @@ const pill =
 const calcPill = cn(pill, "border border-white/30 text-cream transition-colors hover:border-cream");
 const connectPill = cn(pill, "bg-lemon text-ink transition-colors hover:bg-[#fff27f]");
 
-const AMOUNT_PRESETS = ["100", "1000", "10000"] as const;
+const AMOUNT_PRESETS = ["10", "50", "100"] as const;
+const DEFAULT_PREVIEW_AMOUNT = "100";
 
 function parseUsdAmount(text: string): number | null {
   const amount = Number(text.trim().replace(/,/g, ""));
@@ -54,7 +55,7 @@ function PoolPagePlanDialog({
   onClose: () => void;
 }) {
   const rangeApr = usePoolRangeApr(model.pool.poolAddress, undefined, model.pool.protocol as RangeAprProtocol);
-  const [amountText, setAmountText] = useState("1000");
+  const [amountText, setAmountText] = useState(DEFAULT_PREVIEW_AMOUNT);
   const [rangePreset, setRangePreset] = useState<OpenRangePreset>("standard");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
@@ -98,7 +99,7 @@ function PoolPagePlanDialog({
             value={amountText}
             onChange={(event) => setAmountText(event.target.value)}
             inputMode="decimal"
-            placeholder="1000"
+            placeholder="100"
           />
           <div className="mt-2 flex flex-wrap gap-1.5">
             {AMOUNT_PRESETS.map((value) => (
@@ -177,6 +178,59 @@ export function PoolPagePlan({ model, children }: { model: PublicPoolPageModel; 
       {open && showCalculate ? (
         <PoolPagePlanDialog model={model} copy={copy} connected={connected} onClose={() => setOpen(false)} />
       ) : null}
+      {showCalculate ? <PoolPageInlinePreview model={model} copy={copy} /> : null}
     </>
+  );
+}
+
+/** Default $100 preview on the pool page so a visitor sees a live range/fee estimate before opening Calculate. */
+function PoolPageInlinePreview({ model, copy }: { model: PublicPoolPageModel; copy: PoolsCopy }) {
+  const rangeApr = usePoolRangeApr(model.pool.poolAddress, undefined, model.pool.protocol as RangeAprProtocol);
+  const [amountText, setAmountText] = useState(DEFAULT_PREVIEW_AMOUNT);
+  const [rangePreset, setRangePreset] = useState<OpenRangePreset>("standard");
+  const liveCapitalUsd = parseUsdAmount(amountText);
+  const capitalUsd = useDebouncedValue(liveCapitalUsd, 400);
+  return (
+    <section className="mt-4 w-full basis-full rounded-[28px] border border-white/12 bg-char p-4 text-cream sm:p-6" data-testid="pool-page-inline-preview">
+      <h2 className="text-lg font-semibold tracking-[-0.02em]">{copy.preview.dialog(model.pairLabel)}</h2>
+      <p className="mt-2 text-sm leading-6 text-cream/80">{copy.preview.hint}</p>
+      <div className="mt-4">
+        <label className="block text-xs text-smoke" htmlFor="pool-page-inline-amount">{copy.preview.amountUsd}</label>
+        <input
+          id="pool-page-inline-amount"
+          data-testid="pool-page-inline-amount"
+          className="mt-1 w-full rounded-2xl border border-white/20 bg-white/[0.06] px-3 py-2 text-base text-cream sm:text-sm"
+          value={amountText}
+          onChange={(event) => setAmountText(event.target.value)}
+          inputMode="decimal"
+          placeholder="100"
+        />
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {AMOUNT_PRESETS.map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setAmountText(value)}
+              className="rounded-md bg-white/[0.08] px-2 py-0.5 text-[12px] font-medium text-cream/80 outline-none hover:bg-white/15 focus-visible:shadow-[0_0_0_2px_var(--color-lilac)]"
+            >
+              {presetLabel(value)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <RangePresetPicker
+        presets={OPEN_RANGE_UI_PRESETS}
+        selected={rangePreset}
+        onSelect={setRangePreset}
+        minPrice=""
+        maxPrice=""
+        onMinPrice={() => {}}
+        onMaxPrice={() => {}}
+        apr={rangeApr}
+        quotedRange={null}
+        capitalUsd={capitalUsd}
+        showCustom={false}
+      />
+    </section>
   );
 }

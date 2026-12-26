@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { captureException, setTag, setExtra, setLevel } = vi.hoisted(() => ({
+const { captureException, captureMessage, setTag, setExtra, setLevel } = vi.hoisted(() => ({
   captureException: vi.fn(),
+  captureMessage: vi.fn(),
   setTag: vi.fn(),
   setExtra: vi.fn(),
   setLevel: vi.fn(),
@@ -9,6 +10,7 @@ const { captureException, setTag, setExtra, setLevel } = vi.hoisted(() => ({
 
 vi.mock("@sentry/nextjs", () => ({
   captureException,
+  captureMessage,
   withScope: (callback: (scope: { setTag: typeof setTag; setExtra: typeof setExtra; setLevel: typeof setLevel }) => void) => {
     callback({ setTag, setExtra, setLevel });
   },
@@ -27,6 +29,7 @@ import { SelectedNoRouteError } from "../selected-no-route";
 import {
   captureApiRouteError,
   captureCleanupFailure,
+  captureMissingFeeAtaWarning,
   captureQuoteSettleFailure,
   captureWalletReturnedTxFailure,
   isRpcBehindError,
@@ -39,6 +42,7 @@ import {
 
 beforeEach(() => {
   captureException.mockReset();
+  captureMessage.mockReset();
   setTag.mockReset();
   setExtra.mockReset();
   setLevel.mockReset();
@@ -284,5 +288,28 @@ describe("captureCleanupFailure", () => {
     vi.stubEnv("SENTRY_DSN", "https://key@o1.ingest.us.sentry.io/1");
     captureException.mockImplementationOnce(() => { throw new Error("sentry down"); });
     expect(() => captureCleanupFailure("chain-failed", extras)).not.toThrow();
+  });
+});
+
+describe("captureMissingFeeAtaWarning", () => {
+  it("logs a warning and sends a Sentry warning with mint, route, op and venue", () => {
+    vi.stubEnv("SENTRY_DSN", "https://key@o1.ingest.us.sentry.io/1");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    captureMissingFeeAtaWarning({
+      mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      route: "/api/dex/meteora-dlmm/open",
+      op: "open",
+      venue: "meteora-dlmm",
+    });
+    expect(warn).toHaveBeenCalled();
+    expect(setLevel).toHaveBeenCalledWith("warning");
+    expect(setTag).toHaveBeenCalledWith("mint", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+    expect(setTag).toHaveBeenCalledWith("route", "/api/dex/meteora-dlmm/open");
+    expect(setTag).toHaveBeenCalledWith("op", "open");
+    expect(setTag).toHaveBeenCalledWith("venue", "meteora-dlmm");
+    expect(captureMessage).toHaveBeenCalledWith("Missing fee-wallet ATA", "warning");
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toContain("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+    expect(logged).not.toMatch(/secret|private[_-]?key/i);
   });
 });

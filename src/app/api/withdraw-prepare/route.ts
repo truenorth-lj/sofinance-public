@@ -10,7 +10,7 @@ export async function POST(request: Request) {
         return Response.json(prepared, { headers: { "Cache-Control": "no-store" } });
     }
     catch (error) {
-        return apiError(error, "Withdrawal preparation failed");
+        return apiError(error, "Withdrawal preparation failed", 400, { route: "/api/withdraw-prepare", op: "withdraw-prepare", venue: "raydium-clmm" });
     }
   });
 }

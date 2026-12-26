@@ -50,13 +50,13 @@ describe("PoolTable responsive layout (shared by the homepage and /pools)", () =
     const open = cells[cells.length - 1]!.querySelector("a")!;
     expect(open.getAttribute("aria-label")).toBe("Open position in SPCXx/SPCX");
     expect(cls(open.querySelector("span"))).toContain("max-md:sr-only");
-    expect(open.textContent).toBe("Open");
+    expect(open.textContent).toBe("Preview & Open");
   });
 
   it("keeps every column and the sticky pool column from 768px up", () => {
     const doc = render();
     expect([...doc.querySelectorAll("thead th")].map((th) => th.textContent)).toEqual(
-      ["Pool", "Chain", "Protocol", "Est. APR 7d", "TVL", "24h vol", "Open"]);
+      ["Pool", "Chain", "Protocol", "Est. APR 7d", "TVL", "24h vol", "Preview & Open"]);
     const row = doc.querySelector("tbody tr")!;
     expect(row.textContent).toContain("Raydium");
     expect(row.textContent).toContain("$10.0k");

@@ -27,6 +27,8 @@ export type PoolsCopy = {
   /** Breadcrumb / "All pools" target name on `/pools/[slug]`. */
   listName: string;
   intro: string;
+  walletConnectedBanner: string;
+  walletConnectedDismiss: string;
   learn: string;
   docsLink: string;
   unavailable: string;
@@ -99,7 +101,9 @@ const EN: PoolsCopy = {
   h1: "Pools",
   heading: "Liquidity pools on Solana, Robinhood Chain and Base",
   listName: "Liquidity pools",
-  intro: `Raydium CLMM and Meteora DLMM on Solana, Uniswap v4 on Robinhood Chain, and Aerodrome, Uniswap v3 and Uniswap v4 on Base. ${HIGHEST_RANGE_APR_7D_HELP}`,
+  intro: `Raydium CLMM, Meteora DLMM, Orca and Byreal on Solana, Uniswap v4 on Robinhood Chain, and Aerodrome, Uniswap v3 and Uniswap v4 on Base. ${HIGHEST_RANGE_APR_7D_HELP}`,
+  walletConnectedBanner: "Wallet connected — pick a pool below to preview a deposit.",
+  walletConnectedDismiss: "Dismiss",
   learn: "Learn",
   docsLink: HOMEPAGE_APR_DOCS_LINK_LABEL,
   unavailable: "The live list is temporarily unavailable. The interactive list below loads when JavaScript is on.",
@@ -114,7 +118,7 @@ const EN: PoolsCopy = {
     noMatch: "No pools match these filters.", shown: (count) => `${count} pools shown`,
     chainLabels: { solana: "Solana", robinhood: "Robinhood Chain", base: "Base" },
   },
-  columns: { name: "Pool", chain: "Chain", protocol: "Protocol", apr7d: "Est. APR · 7d", apr7dShort: "Est. APR 7d", tvl: "TVL", volume: "24h vol", about: (label) => `About ${label}`, open: "Open" },
+  columns: { name: "Pool", chain: "Chain", protocol: "Protocol", apr7d: "Est. APR · 7d", apr7dShort: "Est. APR 7d", tvl: "TVL", volume: "24h vol", about: (label) => `About ${label}`, open: "Preview & Open" },
   apr: {
     short: "Est. APR · 7d",
     rangeLabel: (range) => `${range}-range APR`,
@@ -141,7 +145,7 @@ const EN: PoolsCopy = {
     liveAdaptiveFeeTier: (tier) => `${tier} live (adaptive)`,
     delayedAdaptiveFeeTier: (tier) => `${tier} delayed (adaptive)` },
   open: {
-    open: "Open", openPosition: "Open position", openPositionIn: (label) => `Open position in ${label}`,
+    open: "Preview & Open", openPosition: "Open position", openPositionIn: (label) => `Open position in ${label}`,
     whyDisabled: (label) => `Why ${label} cannot be opened here`, notSupported: NOT_SUPPORTED_LABEL, whyUnsupported: (label) => `Why ${label} is not supported yet`, reason: (english) => english,
   },
   notes: {
@@ -180,7 +184,9 @@ const ZH_HANS: PoolsCopy = {
   h1: "流动性池",
   heading: "Solana、Robinhood Chain 与 Base 上的流动性池",
   listName: "流动性池",
-  intro: "Solana 上的 Raydium CLMM 和 Meteora DLMM，Robinhood Chain 上的 Uniswap v4，以及 Base 上的 Aerodrome、Uniswap v3 和 Uniswap v4。根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。不是预测。手续费不保证。",
+  intro: "Solana 上的 Raydium CLMM、Meteora DLMM、Orca 和 Byreal，Robinhood Chain 上的 Uniswap v4，以及 Base 上的 Aerodrome、Uniswap v3 和 Uniswap v4。根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。不是预测。手续费不保证。",
+  walletConnectedBanner: "钱包已连接 — 请在下方选择一个流动性池以预览存入。",
+  walletConnectedDismiss: "关闭",
   learn: "教程",
   docsLink: "估算方法",
   unavailable: "实时列表暂时无法加载。开启 JavaScript 后，下方的交互式列表会加载。",
@@ -195,7 +201,7 @@ const ZH_HANS: PoolsCopy = {
     noMatch: "没有符合这些筛选条件的流动性池。", shown: (count) => `显示 ${count} 个流动性池`,
     chainLabels: { solana: "Solana", robinhood: "Robinhood Chain", base: "Base" },
   },
-  columns: { name: "流动性池", chain: "链", protocol: "协议", apr7d: "估算 APR · 7 天", apr7dShort: "估算 APR 7 天", tvl: "TVL", volume: "24h 交易量", about: (label) => `关于${label}`, open: "开仓" },
+  columns: { name: "流动性池", chain: "链", protocol: "协议", apr7d: "估算 APR · 7 天", apr7dShort: "估算 APR 7 天", tvl: "TVL", volume: "24h 交易量", about: (label) => `关于${label}`, open: "预览并开仓" },
   apr: {
     short: "估算 APR · 7 天",
     rangeLabel: (range) => `${range} 区间 APR`,
@@ -224,7 +230,7 @@ const ZH_HANS: PoolsCopy = {
     liveAdaptiveFeeTier: (tier) => `${tier} 实时（动态）`,
     delayedAdaptiveFeeTier: (tier) => `${tier} 延迟（动态）` },
   open: {
-    open: "开仓", openPosition: "开仓", openPositionIn: (label) => `在 ${label} 开仓`,
+    open: "预览并开仓", openPosition: "开仓", openPositionIn: (label) => `在 ${label} 开仓`,
     whyDisabled: (label) => `为什么无法在此为 ${label} 开仓`, notSupported: "暂不支持", whyUnsupported: (label) => `为什么暂不支持 ${label}`,
     reason: (english) => ZH_OPEN_REASONS[english] ?? english,
   },

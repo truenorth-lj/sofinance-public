@@ -17,7 +17,7 @@ export async function POST(request: Request) {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
-    return selectedApiError(error, "Transaction preparation failed");
+    return selectedApiError(error, "Transaction preparation failed", { route: "/api/selected-prepare", op: "add", venue: "raydium-clmm" });
   }
   }));
 }
