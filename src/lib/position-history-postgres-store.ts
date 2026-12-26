@@ -6,8 +6,8 @@ import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import * as schema from "../db/schema";
 import {
-  MAX_POSITION_HISTORY_TRANSACTIONS, POSITION_HISTORY_LEASE_MS, UNVERIFIED_POSITION_HISTORY_UPDATED_AT, PositionHistoryStoreError, positionStoreRequestSchema,
-  type PositionContext, type PositionHistoryLease, type PositionHistorySnapshot, type PositionHistoryReadSnapshot, type PositionHistoryReadResult,
+  MAX_POSITION_HISTORY_TRANSACTIONS, POSITION_HISTORY_LEASE_MS, RAYDIUM_POSITION_HISTORY_PROGRAM_ID, UNVERIFIED_POSITION_HISTORY_UPDATED_AT, PositionHistoryStoreError, positionStoreRequestSchema,
+  type PositionContext, type PositionHistoryLease, type PositionHistoryProgramId, type PositionHistorySnapshot, type PositionHistoryReadSnapshot, type PositionHistoryReadResult,
   type PositionHistoryStore, type PositionStoreRequest, type PositionStoreOperation, type PositionStoreResultMap, type PositionStoreHandlers, type StoredPositionTransaction,
 } from "./position-history-store-types";
 
@@ -35,8 +35,8 @@ export class PostgresPositionHistoryStore implements PositionHistoryStore {
   }
 
   private readonly handlers: PositionStoreHandlers = {
-    read: input => this.read(input.context),
-    claim: input => this.claim(input.context, input.parserVersion),
+    read: input => this.read(input.context, input.programId ?? RAYDIUM_POSITION_HISTORY_PROGRAM_ID),
+    claim: input => this.claim(input.context, input.parserVersion, input.programId ?? RAYDIUM_POSITION_HISTORY_PROGRAM_ID),
     release: async input => {
       // A stale owner must never release the replacement lease; release is idempotent.
       // Only a completed check may refresh the persisted timestamp. A late or
@@ -51,7 +51,7 @@ export class PostgresPositionHistoryStore implements PositionHistoryStore {
     commit: input => this.commit(input),
   };
 
-  private async read(context: PositionContext): Promise<PositionHistoryReadResult> {
+  private async read(context: PositionContext, programId: PositionHistoryProgramId): Promise<PositionHistoryReadResult> {
     // One statement supplies a consistent MVCC view of state and transactions.
     // Count/byte guards run before the scalar aggregate is evaluated, so an
     // oversized event ledger never crosses the database transport. Receipts are
@@ -75,7 +75,7 @@ export class PostgresPositionHistoryStore implements PositionHistoryStore {
           'updatedAt',updated_at,
           'syncing',COALESCE(lease_owner IS NOT NULL AND lease_expires_at>${now},false),
           'transactions','[]'::jsonb) AS metadata
-        FROM ${state} WHERE position_mint=${context.positionMint}
+        FROM ${state} WHERE position_mint=${context.positionMint} AND program_id=${programId}
       )
       SELECT target.context,size.count,statement_timestamp()::text AS "readAt",
         CASE WHEN target.context IS NOT NULL AND size.count<=${MAX_POSITION_HISTORY_TRANSACTIONS}
@@ -160,24 +160,24 @@ export class PostgresPositionHistoryStore implements PositionHistoryStore {
     return result;
   }
 
-  private async claim(context: PositionContext, parserVersion: number): Promise<PositionHistorySnapshot> {
+  private async claim(context: PositionContext, parserVersion: number, programId: PositionHistoryProgramId): Promise<PositionHistorySnapshot> {
     return this.orm.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL transaction_timeout = '8s'`);
       const owner = randomUUID();
       const expiresAt = sql`${now}+(${POSITION_HISTORY_LEASE_MS}::integer * interval '1 millisecond')`;
       // The upsert locks an existing row before testing its lease. Concurrent
       // first readers therefore follow the same acquisition path as warm ones.
-      const [claimed] = await tx.insert(state).values({ positionMint: context.positionMint, context, parserVersion,
+      const [claimed] = await tx.insert(state).values({ positionMint: context.positionMint, context, parserVersion, programId,
         leaseOwner: owner, leaseEpoch: 1, leaseExpiresAt: expiresAt, updatedAt: UNVERIFIED_POSITION_HISTORY_UPDATED_AT }).onConflictDoUpdate({
         target: state.positionMint,
         set: { leaseOwner: owner, leaseEpoch: sql`${state.leaseEpoch}+1`, leaseExpiresAt: expiresAt },
-        setWhere: and(sql`${state.context} @> ${JSON.stringify(context)}::jsonb`,
+        setWhere: and(sql`${state.context} @> ${JSON.stringify(context)}::jsonb`, eq(state.programId, programId),
           sql`(${state.leaseOwner} IS NULL OR ${state.leaseExpiresAt}<=${now})`),
       }).returning();
       // A busy lease or context mismatch returns no row. A new statement sees a
       // concurrent cold insertion after ON CONFLICT has waited for it to commit.
       const row = claimed ?? (await tx.select().from(state).where(identity(context.positionMint)).for("update"))[0];
-      if (!row || Object.entries(context).some(([key, value]) => row.context[key as keyof PositionContext] !== value))
+      if (!row || row.programId !== programId || Object.entries(context).some(([key, value]) => row.context[key as keyof PositionContext] !== value))
         throw new PositionHistoryStoreError("CONTEXT_MISMATCH");
       const lease = claimed ? { positionMint: claimed.positionMint, owner: claimed.leaseOwner!,
         epoch: claimed.leaseEpoch, revision: claimed.revision } : null;
@@ -213,7 +213,7 @@ export class PostgresPositionHistoryStore implements PositionHistoryStore {
         // A caller supplies only changed transactions; the equality check also makes retry writes cheap.
         if (previous && values.receipt === null && ["slot", "blockTime", "status", "events", "parserVersion"].every((key) =>
           JSON.stringify(previous[key as keyof typeof previous]) === JSON.stringify(values[key as keyof StoredPositionTransaction]))) continue;
-        changes.push({ positionMint: old.positionMint, ...values });
+        changes.push({ positionMint: old.positionMint, programId: old.programId, ...values });
       }
       if (changes.length) await tx.insert(history).values(changes).onConflictDoUpdate({
         target: [history.positionMint, history.signature], set: {

@@ -6,7 +6,20 @@ export const POSITION_HISTORY_LEASE_MS = 120_000;
 export const MAX_POSITION_HISTORY_TRANSACTIONS = 10_000;
 /** Persisted progress can be useful while its head has not yet been certified. */
 export const UNVERIFIED_POSITION_HISTORY_UPDATED_AT = "1970-01-01T00:00:00.000Z";
+/** Raydium CLMM remains the default so existing callers and rows stay valid. */
+export const RAYDIUM_POSITION_HISTORY_PROGRAM_ID = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
+export const METEORA_POSITION_HISTORY_PROGRAM_ID = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
+export const ORCA_POSITION_HISTORY_PROGRAM_ID = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
+export const BYREAL_POSITION_HISTORY_PROGRAM_ID = "REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2";
+export const POSITION_HISTORY_PROGRAM_IDS = [
+  RAYDIUM_POSITION_HISTORY_PROGRAM_ID,
+  METEORA_POSITION_HISTORY_PROGRAM_ID,
+  ORCA_POSITION_HISTORY_PROGRAM_ID,
+  BYREAL_POSITION_HISTORY_PROGRAM_ID,
+] as const;
+export type PositionHistoryProgramId = (typeof POSITION_HISTORY_PROGRAM_IDS)[number];
 const pubkey = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+const programId = z.enum(POSITION_HISTORY_PROGRAM_IDS);
 const signature = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,88}$/);
 const integerAmount = z.string().regex(/^\d{1,78}$/);
 const eventSchema = z.discriminatedUnion("kind", [
@@ -50,8 +63,10 @@ const transactionSchema = z.object({ signature, slot: z.number().int().nonnegati
   receipt: z.record(z.string(), z.unknown()).nullable(), events: z.array(eventSchema).max(100),
   parserVersion: z.number().int().positive() }).refine((row) => row.status !== "ignored" || row.events.length === 0, { message: "Ignored transactions cannot contain events" });
 export const positionStoreRequestSchema = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("read"), context: positionContextSchema, parserVersion: z.number().int().positive() }),
-  z.object({ op: z.literal("claim"), context: positionContextSchema, parserVersion: z.number().int().positive() }),
+  z.object({ op: z.literal("read"), context: positionContextSchema, parserVersion: z.number().int().positive(),
+    programId: programId.optional() }),
+  z.object({ op: z.literal("claim"), context: positionContextSchema, parserVersion: z.number().int().positive(),
+    programId: programId.optional() }),
   z.object({ op: z.literal("commit"), lease: positionLeaseSchema,
     state: z.object({ headSignature: signature.nullable(), backfillBefore: signature.nullable(),
       deltaBefore: signature.nullable().optional(), deltaHead: signature.nullable().optional(),

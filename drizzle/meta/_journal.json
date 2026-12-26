@@ -50,6 +50,13 @@
       "when": 1794500000000,
       "tag": "0006_base-pool-apr",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798282862070,
+      "tag": "0007_position-history-multi-program",
+      "breakpoints": true
     }
   ]
 }

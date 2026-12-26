@@ -9,23 +9,16 @@ import {
   METEORA_POSITION_OWNER_OFFSET, METEORA_POSITION_LB_PAIR_OFFSET, METEORA_POSITION_V2_DISCRIMINATOR, decodeMeteoraPosition,
   isMeteoraPositionAccount, meteoraBinLookup, meteoraPositionLiquidity, meteoraPositionTotals, meteoraRangeSide, type MeteoraPosition,
 } from "@sofinance/engine/protocols/meteora/position";
-import {
-  computePositionPerformance, computeTokenNativeMetrics,
-} from "@sofinance/engine/position-performance-math";
-import { rpcConnection, rpcProvider, type RpcProvider } from "@sofinance/engine/rpc";
+import { rpcConnection, type RpcProvider } from "@sofinance/engine/rpc";
 import { mintAccountHint } from "@sofinance/engine/valuation/multiplier-sources/token2022-scaled-ui";
 import type { MultiplierHint } from "@sofinance/engine/valuation/types";
 import { parseMeteoraPositionCashflowEvents, type MeteoraEventContext } from "./position-events";
-import { aggregateCashflowsForPosition } from "@/lib/position-performance-events";
-import { capitalTimelineFromHistory } from "@/lib/position-capital-flows";
-import { fetchPositionHistoryTransactions, skippedPositionHistory, toChronological, type HistoryConnection } from "@/lib/position-performance-history";
-import { type PositionHistoryEvent, type PositionPerformanceResult } from "@/lib/position-performance";
-import {
-  assemblePerformanceResult, capMaxSignatures, PERFORMANCE_READ_TIMEOUT_MS,
-  priceAndLabel, resolveSymbols,
-} from "@/lib/position-performance-assemble";
+import { type HistoryConnection } from "@/lib/position-performance-history";
+import { type PositionPerformanceResult } from "@/lib/position-performance";
+import { PERFORMANCE_READ_TIMEOUT_MS } from "@/lib/position-performance-assemble";
 import type { PositionRangeFacts } from "@/lib/position-range-onchain";
-import { matchWrapPairShape } from "@/lib/rwa-pairing";
+import { runSolanaPositionPerformance } from "@/lib/solana-position-performance";
+import { METEORA_POSITION_HISTORY_PROGRAM_ID, type PositionHistoryStore } from "@/lib/position-history-store-types";
 
 /**
  * Read-only Meteora DLMM positions for the allowlisted pools.
@@ -324,6 +317,7 @@ export type MeteoraPerformanceOptions = {
    * `METEORA_POOL_NOT_SUPPORTED` before any history is read. The DEX adapter passes its RWA-feed-aware list.
    */
   listedPool?: MeteoraPoolListingLookup;
+  historyStore?: PositionHistoryStore | null;
 };
 
 /**
@@ -340,113 +334,36 @@ export async function getMeteoraPositionPerformance(positionAccount: string, opt
   if (!read) return null;
   const { snapshot } = read;
   const accountsMs = Date.now() - started;
-  const maxSignatures = capMaxSignatures(options.maxSignatures);
-  const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
-  const fetcher = options.fetcher ?? fetch;
   const { pool, position } = snapshot;
   const context: MeteoraEventContext = {
     positionMint: snapshot.positionAccount, positionAccount: snapshot.positionAccount, poolId: snapshot.poolId,
     mintA: pool.tokenXMint, mintB: pool.tokenYMint, vaultA: pool.reserveX, vaultB: pool.reserveY,
     lowerBinId: position.lowerBinId, upperBinId: position.upperBinId,
   };
-  const fetched = options.skipHistory ? skippedPositionHistory()
-    : await fetchPositionHistoryTransactions({ address: new PublicKey(snapshot.positionAccount), maxSignatures,
-      connection, provider: options.provider ?? rpcProvider(), fallbackConnection: options.fallbackConnection });
-  const history: PositionHistoryEvent[] = toChronological(fetched.items).flatMap((item) => {
-    if (item.err) return [];
-    const events = parseMeteoraPositionCashflowEvents(item.parsedTransaction, context);
-    return events.length ? [{ signature: item.signature, blockTime: item.blockTime, slot: item.slot, events }] : [];
-  });
-  const cashflows = aggregateCashflowsForPosition(history.flatMap((item) => item.events), snapshot.positionAccount, snapshot.poolId);
-  const opened = history.find((item) => item.events.some((event) => event.kind === "open"));
-  const openedAt = opened?.blockTime ?? null;
-  const holdingSeconds = openedAt !== null && openedAt > 0 ? Math.max(0, nowSeconds - openedAt) : 0;
-
-  const priced = await priceAndLabel({
-    a: { mint: pool.tokenXMint, decimals: snapshot.decimalsX, hint: snapshot.mintHints.x },
-    b: { mint: pool.tokenYMint, decimals: snapshot.decimalsY, hint: snapshot.mintHints.y },
-    poolPriceBPerA: binPriceBPerA(pool.activeId, pool.binStep, snapshot.decimalsX, snapshot.decimalsY),
-    nowMs: nowSeconds * 1000, skipPricing: options.skipPricing, fetcher, jupiterApiKey: options.jupiterApiKey,
-    logContext: { protocol: METEORA_PROTOCOL, poolId: snapshot.poolId, positionAccount: snapshot.positionAccount },
-  });
-  const { pricing, quotes, pricingMs } = priced;
-  const sides = {
-    deposited: { a: cashflows.depositedA, b: cashflows.depositedB },
-    withdrawnPrincipal: { a: cashflows.withdrawnPrincipalA, b: cashflows.withdrawnPrincipalB },
-    feesCollected: { a: cashflows.feesCollectedA, b: cashflows.feesCollectedB },
-    liquidityAmounts: { a: snapshot.amounts.x, b: snapshot.amounts.y },
-    uncollectedFees: { a: snapshot.uncollected.x, b: snapshot.uncollected.y },
-  };
-  const capitalTimeline = capitalTimelineFromHistory({ history, positionMint: snapshot.positionAccount, poolId: snapshot.poolId,
-    openedAt, evaluatedAt: nowSeconds, liquidityEmpty: snapshot.amounts.x === 0n && snapshot.amounts.y === 0n });
-  const metrics = computePositionPerformance({ ...sides, holdingSeconds, capitalTimeline,
-    usdPerRawUnitA: pricing.usdPerRawUnitA, usdPerRawUnitB: pricing.usdPerRawUnitB,
-    decimalsA: snapshot.decimalsX, decimalsB: snapshot.decimalsY });
-
-  const metadataStarted = Date.now();
   const allow = allowlisted(snapshot.poolId);
-  const { symbolA, symbolB } = await resolveSymbols({
-    mintA: pool.tokenXMint, mintB: pool.tokenYMint, fetcher, jupiterApiKey: options.jupiterApiKey,
-    initialA: allow?.mintX === pool.tokenXMint ? allow.wrappedSymbol : null,
-    initialB: allow?.mintY === pool.tokenYMint ? allow.plainSymbol : null,
-    metadata: "prefer",
-  });
-  const wrap = matchWrapPairShape(symbolA ?? "", symbolB ?? "");
-  const sameAssetWrap = wrap.matched === true;
-  const tickCurrent = pool.binStep === 1 ? pool.activeId : 0;
-  const tokenNative = computeTokenNativeMetrics({
-    ...sides, holdingDays: metrics.holdingDays, capitalTimeline, decimalsA: snapshot.decimalsX, decimalsB: snapshot.decimalsY,
-    tickCurrent, symbolA, symbolB, sameAssetWrap: sameAssetWrap && pool.binStep === 1,
-    wrapKind: sameAssetWrap ? wrap.wrapKind : null, wrappedSide: sameAssetWrap ? wrap.wrappedSide : null,
-    plainSymbol: sameAssetWrap ? wrap.plainSymbol : null, wrappedSymbol: sameAssetWrap ? wrap.wrappedSymbol : null,
-  });
-
-  const incomplete = fetched.truncated || !opened;
-  return assemblePerformanceResult({
-    identity: {
-      wallet: options.wallet ?? null,
-      ownsNft: options.wallet ? options.wallet === position.owner : null,
-      positionMint: snapshot.positionAccount,
-      positionAccount: snapshot.positionAccount,
-      poolId: snapshot.poolId,
-      mintA: pool.tokenXMint,
-      mintB: pool.tokenYMint,
-      decimalsA: snapshot.decimalsX,
-      decimalsB: snapshot.decimalsY,
-      tickLower: position.lowerBinId,
-      tickUpper: position.upperBinId + 1,
-      tickCurrent: pool.activeId,
-      rangeSide: snapshot.rangeSide,
-      liquidity: meteoraPositionLiquidity(position).toString(),
-      openedAt,
-      evaluatedAt: nowSeconds,
-      signatureCount: fetched.signatureCount,
-      truncated: fetched.truncated,
-      maxSignatures,
-      history,
-      cashflows: {
-        depositedA: cashflows.depositedA.toString(), depositedB: cashflows.depositedB.toString(),
-        withdrawnPrincipalA: cashflows.withdrawnPrincipalA.toString(), withdrawnPrincipalB: cashflows.withdrawnPrincipalB.toString(),
-        feesCollectedA: cashflows.feesCollectedA.toString(), feesCollectedB: cashflows.feesCollectedB.toString(),
-        openCount: cashflows.openCount, increaseCount: cashflows.increaseCount, decreaseCount: cashflows.decreaseCount,
-      },
-    },
-    metrics,
-    tokenNative,
-    quotes,
-    pricing,
-    incomplete,
-    incompleteMessage: "Position history is incomplete; return percentages are unavailable until the full history is available.",
+  return runSolanaPositionPerformance({
+    started, accountsMs, connection, options: { ...options, signal },
+    ownsNft: options.wallet ? options.wallet === position.owner : null,
+    programId: METEORA_POSITION_HISTORY_PROGRAM_ID, protocol: METEORA_PROTOCOL, context,
+    parseReceipt: (tx) => parseMeteoraPositionCashflowEvents(tx, context),
     extraAssumptions: ["Meteora DLMM: token X/Y are reported as A/B; fees are claimed separately from withdrawals; rewards are not included; ledger liquidity is 0 because DLMM events report token amounts, not bin shares."],
-    stockIncomplete: incomplete,
-    skipPricing: options.skipPricing,
-    fetcher,
-    signal,
-    uncollectedFees: { a: snapshot.uncollected.x, b: snapshot.uncollected.y },
-    historyFetch: fetched.metric,
-    started,
-    accountsMs,
-    pricingMs,
-    metadataStarted,
+    incompleteMessage: "Position history is incomplete; return percentages are unavailable until the full history is available.",
+    logContext: { protocol: METEORA_PROTOCOL, poolId: snapshot.poolId, positionAccount: snapshot.positionAccount },
+    symbols: {
+      initialA: allow?.mintX === pool.tokenXMint ? allow.wrappedSymbol : null,
+      initialB: allow?.mintY === pool.tokenYMint ? allow.plainSymbol : null,
+    },
+    tokenNative: { tickCurrent: pool.binStep === 1 ? pool.activeId : 0, sameAssetWrapWhen: (matched) => matched && pool.binStep === 1 },
+    snapshot: {
+      positionMint: snapshot.positionAccount, positionAccount: snapshot.positionAccount, poolId: snapshot.poolId,
+      mintA: pool.tokenXMint, mintB: pool.tokenYMint, decimalsA: snapshot.decimalsX, decimalsB: snapshot.decimalsY,
+      tickLower: position.lowerBinId, tickUpper: position.upperBinId + 1, tickCurrent: pool.activeId,
+      rangeSide: snapshot.rangeSide, liquidity: meteoraPositionLiquidity(position).toString(),
+      amounts: { a: snapshot.amounts.x, b: snapshot.amounts.y },
+      uncollected: { a: snapshot.uncollected.x, b: snapshot.uncollected.y },
+      mintHints: { a: snapshot.mintHints.x, b: snapshot.mintHints.y },
+      vaultA: pool.reserveX, vaultB: pool.reserveY,
+      poolPriceBPerA: binPriceBPerA(pool.activeId, pool.binStep, snapshot.decimalsX, snapshot.decimalsY),
+    },
   });
 }

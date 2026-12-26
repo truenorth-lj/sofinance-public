@@ -116,9 +116,13 @@ other days (the details say how many days had a stored TVL). Until the migration
 
 Position performance uses two additional tables: `position_history_state` for
 fenced synchronization progress and `position_history_transactions` for receipts
-and parsed event arrays. Apply the committed migration and deploy the gateway
-before setting `SOFINANCE_POSITION_HISTORY_DB_ENABLED=true` on Vercel (or verify the
-Neon store after migration and copy). Position
+and parsed event arrays. `drizzle/0007_position-history-multi-program.sql` widens
+those tables from Raydium CLMM to Raydium, Meteora DLMM, Orca Whirlpool and Byreal
+CLMM without rewriting existing Raydium rows. Apply the committed migration and
+deploy the gateway before setting `SOFINANCE_POSITION_HISTORY_DB_ENABLED=true` on
+Vercel (or verify the Neon store after migration and copy). Until that migration
+is applied, Meteora/Orca/Byreal history writes that the old Raydium-only check
+rejects fall back to the in-memory RPC reader. Position
 history updates only when queried; the existing RWA scheduler does not scan it.
 Current prices, liquidity and unclaimed fees are still read on every lookup.
 Each lookup fetches at most `maxSignatures` transaction details (1–500, default
