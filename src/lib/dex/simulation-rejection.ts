@@ -1,6 +1,7 @@
-import { BYREAL_CLMM_PROGRAM_ID } from "@sofinance/engine/protocols/byreal/constants";
-import { ORCA_WHIRLPOOL_PROGRAM_ID } from "@sofinance/engine/protocols/orca/constants";
-import { RAYDIUM_CLMM_PROGRAM_ID } from "@sofinance/engine/ids";
+import { BYREAL_CLMM_PROGRAM_ID } from "./byreal-clmm/descriptor";
+import { METEORA_DLMM_PROGRAM_ID } from "./meteora-dlmm/descriptor";
+import { ORCA_WHIRLPOOL_PROGRAM_ID } from "./orca-whirlpool/descriptor";
+import { RAYDIUM_CLMM_PROGRAM_ID } from "./raydium-clmm/descriptor";
 
 /** User-facing venue names for simulation rejections. Never a hardcoded neighbour DEX. */
 export const DEX_VENUE_NAME: Readonly<Record<string, string>> = Object.freeze({
@@ -13,8 +14,8 @@ export const DEX_VENUE_NAME: Readonly<Record<string, string>> = Object.freeze({
 const VENUE_BY_PROGRAM: Readonly<Record<string, string>> = Object.freeze({
   [BYREAL_CLMM_PROGRAM_ID]: "Byreal",
   [ORCA_WHIRLPOOL_PROGRAM_ID]: "Orca",
-  [RAYDIUM_CLMM_PROGRAM_ID.toBase58()]: "Raydium",
-  LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo: "Meteora",
+  [RAYDIUM_CLMM_PROGRAM_ID]: "Raydium",
+  [METEORA_DLMM_PROGRAM_ID]: "Meteora",
 });
 
 export type SimulationRejection = {

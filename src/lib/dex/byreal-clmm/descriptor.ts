@@ -8,6 +8,9 @@ import { BYREAL_CLMM_FEE_POLICY, BYREAL_SWAP_FEE_BPS } from "./fee-policy";
 
 const NOT_YET = NOT_AVAILABLE_MESSAGE;
 
+/** Copied as data so this file stays client-safe and shared DEX files can name the venue from simulation logs. */
+export const BYREAL_CLMM_PROGRAM_ID = "REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2";
+
 /**
  * Byreal CLMM, client-safe. One pool (SPCX/SPCXx). Open is two steps: an empty position,
  * then the deposit. Add, partial reduce, full close, claim and compound are on when money ops are on.
