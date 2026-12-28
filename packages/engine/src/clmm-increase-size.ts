@@ -9,10 +9,12 @@ import { padAmountMax, positionSide, toleranceLiquidity } from "./quote-math";
  * residual, so the same drift (including the swap legs in the same transaction)
  * can jump that residual by tens of percent and trip PriceSlippageCheck.
  *
- * Liquidity is therefore the most both available amounts can fund at every
- * price in the tolerance band, clamped to the position range. Caps cover the
- * worst-case required amount inside that band and never exceed what the swap
- * legs guarantee.
+ * Centered deposits keep the previous shrink-and-pad so narrow same-stock
+ * presets still deploy nearly all swapped capital. Near a range edge, liquidity
+ * is reduced against a realistic in-flight / post-swap drift (`PRICE_DRIFT_BPS`),
+ * not against `toleranceBps`. Caps still use `toleranceBps`, cover the worst
+ * required amount inside the drift band, and never exceed what the swap legs
+ * guarantee.
  */
 
 export type ClmmAmountMath = {
@@ -38,6 +40,12 @@ export type TargetPoolHop = {
 
 const BPS = 10_000n;
 const SQRT_SCALE = 100_000_000n;
+/**
+ * Realistic pool-price drift between quote and landing, including a small
+ * post-swap move. Target-pool hop impact is projected separately before sizing.
+ * This is independent of `toleranceBps`, which only pads `amountMax`.
+ */
+export const PRICE_DRIFT_BPS = 2;
 
 /** Integer square root, floor. */
 export function bigintSqrt(value: bigint): bigint {
@@ -128,21 +136,22 @@ function maxRequired(
 }
 
 function evaluationPrices(
-  sqrtPriceX64: bigint, sqrtLower: bigint, sqrtUpper: bigint, toleranceBps: number,
-): { prices: bigint[]; hitsEdge: boolean } {
+  sqrtPriceX64: bigint, sqrtLower: bigint, sqrtUpper: bigint, driftBps: number,
+): { prices: bigint[]; nearEdge: boolean } {
   const side = positionSide(sqrtPriceX64, sqrtLower, sqrtUpper);
-  if (side !== "inside") return { prices: [sqrtPriceX64], hitsEdge: false };
-  const band = sqrtPriceToleranceBand(sqrtPriceX64, toleranceBps);
-  // Stay inside the range: at the bounds the deposit is one-sided, which is a
-  // different (and already handled) shape. The band edges that remain inside
-  // are the worst in-range prices for token0 (low) and token1 (high).
-  const hitsEdge = band.low <= sqrtLower || band.high >= sqrtUpper;
+  if (side !== "inside") return { prices: [sqrtPriceX64], nearEdge: false };
+  const band = sqrtPriceToleranceBand(sqrtPriceX64, driftBps);
+  // A bound one tick past the drift band still makes the residual token jump.
+  // Centered Tight is ±5 bp, so a 3 bp proximity check does not treat it as
+  // one-sided. Never use the wider amountMax tolerance for this test.
+  const reach = sqrtPriceToleranceBand(sqrtPriceX64, driftBps + 1);
+  const nearEdge = reach.low <= sqrtLower || reach.high >= sqrtUpper;
   const low = band.low > sqrtLower ? band.low : sqrtLower + 1n;
   const high = band.high < sqrtUpper ? band.high : sqrtUpper - 1n;
   const prices = [sqrtPriceX64];
   if (low !== sqrtPriceX64 && low > sqrtLower && low < sqrtUpper) prices.push(low);
   if (high !== sqrtPriceX64 && high > sqrtLower && high < sqrtUpper) prices.push(high);
-  return { prices, hitsEdge };
+  return { prices, nearEdge };
 }
 
 function capAmount(need: bigint, available: bigint, toleranceBps: number, worst: bigint): bigint {
@@ -153,10 +162,10 @@ function capAmount(need: bigint, available: bigint, toleranceBps: number, worst:
 }
 
 /**
- * Size increase-liquidity from the post-swap available amounts. Mid-range
- * deposits keep the previous shrink-and-pad when that pad already covers the
- * tolerance band; near a range edge the liquidity is reduced so both tokens
- * still fit after the worst in-band price.
+ * Size increase-liquidity from the post-swap available amounts. When the
+ * previous shrink-and-pad already covers the realistic drift band, keep it.
+ * Near a range edge the liquidity is reduced so both tokens still fit after
+ * that drift, without sizing a centered narrow range as if it were one-sided.
  */
 export function sizeClmmIncrease(input: {
   math: ClmmAmountMath;
@@ -173,19 +182,20 @@ export function sizeClmmIncrease(input: {
   if (available0 < 0n || available1 < 0n) throw new Error("Available token amount is negative");
   const sqrtLower = input.sqrtLower ?? math.sqrtPriceAtTick(tickLower);
   const sqrtUpper = input.sqrtUpper ?? math.sqrtPriceAtTick(tickUpper);
-  const { prices, hitsEdge } = evaluationPrices(sqrtPriceX64, sqrtLower, sqrtUpper, toleranceBps);
+  const { prices, nearEdge } = evaluationPrices(sqrtPriceX64, sqrtLower, sqrtUpper, PRICE_DRIFT_BPS);
   const full = math.liquidityForAmounts(sqrtPriceX64, available0, available1);
   const currentStyle = toleranceLiquidity(full, toleranceBps);
   const currentRequired = currentStyle > 0n
     ? math.amountsForLiquidity(currentStyle, sqrtPriceX64)
     : { amount0: 0n, amount1: 0n };
   const currentWorst = currentStyle > 0n ? maxRequired(math, currentStyle, prices) : { amount0: 0n, amount1: 0n };
-  // Mid-range: keep the previous shrink-and-pad. Near a bound the tolerance
-  // band reaches the edge, so shrink until the worst in-range amounts fit.
+  // Centered narrow presets keep the previous shrink-and-pad: a 2 bp mix shift
+  // on a ±5 bp range is normal and must not be treated as a one-sided deposit.
+  // Near a bound the same drift jumps the residual token, so shrink only then.
   const currentFits = currentStyle > 0n
     && currentRequired.amount0 <= available0
     && currentRequired.amount1 <= available1
-    && (!hitsEdge || (currentWorst.amount0 <= available0 && currentWorst.amount1 <= available1));
+    && (!nearEdge || (currentWorst.amount0 <= available0 && currentWorst.amount1 <= available1));
 
   let liquidity = currentStyle;
   if (!currentFits) {
@@ -205,7 +215,7 @@ export function sizeClmmIncrease(input: {
     return { liquidity: 0n, amount0Max: 0n, amount1Max: 0n, required0: 0n, required1: 0n };
   }
   const required = math.amountsForLiquidity(liquidity, sqrtPriceX64);
-  const worst = hitsEdge ? maxRequired(math, liquidity, prices) : required;
+  const worst = nearEdge || prices.length > 1 ? maxRequired(math, liquidity, prices) : required;
   return {
     liquidity,
     required0: required.amount0,

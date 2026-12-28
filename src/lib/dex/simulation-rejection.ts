@@ -31,14 +31,14 @@ export function venueNameForDex(dex: string | null | undefined): string {
 }
 
 export function venueNameFromLogs(logs: readonly string[], fallbackDex?: string | null): string {
-  for (const line of logs) {
-    const match = /^Program ([1-9A-HJ-NP-Za-km-z]{32,44}) /.exec(line);
+  // Prefer the program that actually failed. A successful Raydium (or other)
+  // Jupiter hop earlier in the same transaction must not rename a later
+  // Byreal/Orca increase_liquidity rejection. Scan from the end so the
+  // innermost / last venue failure wins.
+  for (let index = logs.length - 1; index >= 0; index--) {
+    const match = /^Program ([1-9A-HJ-NP-Za-km-z]{32,44}) failed:/.exec(logs[index]!);
     const venue = match ? VENUE_BY_PROGRAM[match[1]!] : undefined;
     if (venue) return venue;
-  }
-  const text = logs.join(" ");
-  for (const [program, venue] of Object.entries(VENUE_BY_PROGRAM)) {
-    if (text.includes(program)) return venue;
   }
   return venueNameForDex(fallbackDex);
 }

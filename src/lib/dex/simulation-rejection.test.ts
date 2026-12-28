@@ -60,4 +60,19 @@ describe("simulation rejection copy", () => {
     expect(simulationRejectionMessage({ venue: "Orca", err: err6021, logs: ["PriceSlippageCheck"], what: "add" }))
       .toMatch(/^Orca rejected this deposit/);
   });
+
+  it("names Byreal when a Raydium swap hop succeeded and Byreal increase_liquidity then failed 6021", () => {
+    const logs = [
+      `Program ${RAYDIUM_CLMM_PROGRAM_ID} invoke [2]`,
+      `Program ${RAYDIUM_CLMM_PROGRAM_ID} success`,
+      `Program ${BYREAL_CLMM_PROGRAM_ID} invoke [1]`,
+      "Program log: AnchorError: PriceSlippageCheck",
+      `Program ${BYREAL_CLMM_PROGRAM_ID} failed: custom program error: 0x1785`,
+    ];
+    expect(venueNameFromLogs(logs, "byreal-clmm")).toBe("Byreal");
+    const rejection = classifySimulationRejection({ dex: "byreal-clmm", err: err6021, logs, what: "add" });
+    expect(rejection).toMatchObject({ status: 422, venue: "Byreal" });
+    expect(rejection!.message).toMatch(/^Byreal rejected this deposit/);
+    expect(rejection!.message).not.toMatch(/Raydium/);
+  });
 });
