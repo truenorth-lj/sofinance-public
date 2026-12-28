@@ -254,7 +254,7 @@ export async function buildMeteoraAdd(deps: MeteoraOpenDeps, position: string, o
   const latest = await deps.connection.getLatestBlockhash("confirmed");
   const built = await compileDeposit(deps, plan, state, owner, position, latest.blockhash, true, creates);
   const positionKey = new PublicKey(position);
-  const sim = await simulate(deps.connection, built.transaction, [positionKey, wallet, state.inputAta], state.slot, "add");
+  const sim = await simulate(deps.connection, built.transaction, [positionKey, wallet, state.inputAta], state.slot, "add", "meteora-dlmm");
   assertSimulatedLiquidityGrew(accountData(sim.accounts?.[0]), owned.liquidity, meteoraSimulatedLiquidity, "add");
   assertSimulatedDepositSpend(plan, state, sim, allowance, "add");
   const transaction = finishAtMeasuredUnits({

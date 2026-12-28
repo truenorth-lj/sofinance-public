@@ -14,7 +14,9 @@ import { DexError } from "./dex/errors";
 /** Selected upstream failures are availability errors, not invalid user input. */
 export function selectedApiError(error: unknown, fallback: string, extra?: ApiErrorExtra) {
   // The browser asked for a deposit token the DEX does not take: 422 like the generic DEX routes (`STATUS` in api/dex/[dex]/[op]).
-  if (error instanceof DexError && error.code === "INPUT_TOKEN_UNSUPPORTED") return apiError(error, fallback, 422, extra);
+  if (error instanceof DexError && (error.code === "INPUT_TOKEN_UNSUPPORTED" || error.code === "SIMULATION_REJECTED" || error.code === "INSUFFICIENT_FUNDS")) {
+    return apiError(error, fallback, 422, extra);
+  }
   if (isMissingFeeAtaError(error)) return apiError(error, fallback, 422, extra);
   const unavailable = upstreamUnavailable(error);
   if (!unavailable) return apiError(error, fallback);

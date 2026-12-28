@@ -6,7 +6,8 @@ import {
   QUOTE_TTL_MS, SLIPPAGE_BPS,
 } from "../../../ids";
 import { describeResaleFloorFailure, meetsResaleFloor, parseAddToleranceBps, parseResaleFloorBps, parseTokenAmount } from "../../../amount";
-import { allocateSpend, padAmountMax, poolPriceRates, settleSizingSpend, toleranceLiquidity } from "../../../quote-math";
+import { allocateSpend, poolPriceRates, settleSizingSpend } from "../../../quote-math";
+import { sizeClmmIncrease } from "../../../clmm-increase-size";
 import { type BuildRoute } from "../../../swap/jupiter";
 import { jupiterRelayHint, setJupiterRelayHint } from "../../../jupiter/client";
 import { estimateOpenPositionRent } from "./open-rent";
@@ -207,17 +208,31 @@ export async function getOpenPositionQuoteBundle(
   }
   const outA = legs.find((item) => item.outputMint === state.mintA)?.minOut || 0n;
   const outB = legs.find((item) => item.outputMint === state.mintB)?.minOut || 0n;
-  const fullLiquidity = LiquidityMathUtil.getLiquidityFromAmounts(projected,
-    new BN(lowerSqrtX64), new BN(upperSqrtX64), new BN(outA.toString()), new BN(outB.toString()));
-  fullLiquidity.isubn(1);
-  const liquidity = new BN(toleranceLiquidity(BigInt(fullLiquidity.toString()), toleranceBps).toString());
+  const sized = sizeClmmIncrease({
+    math: {
+      sqrtPriceAtTick: (tick) => BigInt(TickUtil.getSqrtPriceAtTick(tick).toString()),
+      liquidityForAmounts: (sqrt, amount0, amount1) => {
+        const liquidity = BigInt(LiquidityMathUtil.getLiquidityFromAmounts(
+          new BN(sqrt.toString()), new BN(lowerSqrtX64), new BN(upperSqrtX64), new BN(amount0.toString()), new BN(amount1.toString()),
+        ).toString());
+        return liquidity > 0n ? liquidity - 1n : 0n;
+      },
+      amountsForLiquidity: (liquidity, sqrt) => {
+        const amounts = amountsAt(new BN(sqrt.toString()), lowerSqrtX64, upperSqrtX64, new BN(liquidity.toString()));
+        return { amount0: BigInt(amounts.amountA.toString()), amount1: BigInt(amounts.amountB.toString()) };
+      },
+    },
+    sqrtPriceX64: BigInt(projected.toString()), tickLower: resolved.tickLower, tickUpper: resolved.tickUpper,
+    sqrtLower: BigInt(lowerSqrtX64), sqrtUpper: BigInt(upperSqrtX64),
+    available0: outA, available1: outB, toleranceBps,
+  });
+  const liquidity = new BN(sized.liquidity.toString());
   if (liquidity.lten(0)) throw new Error("Conservative minimum output insufficient to open a valid position");
-  const amounts = amountsAt(projected, lowerSqrtX64, upperSqrtX64, liquidity);
-  const requiredA = BigInt(amounts.amountA.toString());
-  const requiredB = BigInt(amounts.amountB.toString());
+  const requiredA = sized.required0;
+  const requiredB = sized.required1;
   if (requiredA > outA || requiredB > outB) throw new Error("amountMax exceeds conservative swap minOut");
-  const amountMaxA = padAmountMax(requiredA, outA, toleranceBps);
-  const amountMaxB = padAmountMax(requiredB, outB, toleranceBps);
+  const amountMaxA = sized.amount0Max;
+  const amountMaxB = sized.amount1Max;
   const resaleLegs = await Promise.all([
     outA > 0n ? leg(wallet, state.mintA, state.inputMint, outA, routeMaxAccounts) : null,
     outB > 0n ? leg(wallet, state.mintB, state.inputMint, outB, routeMaxAccounts) : null,

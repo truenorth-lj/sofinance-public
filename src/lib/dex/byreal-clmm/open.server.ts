@@ -3,7 +3,7 @@ import "server-only";
 
 import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
 import { PublicKey, type Connection, type TransactionInstruction } from "@solana/web3.js";
-import { byrealAmountsForLiquidity, byrealLiquidityForAmounts } from "@sofinance/engine/protocols/byreal/amounts";
+import { byrealAmountsForLiquidity, byrealLiquidityForAmounts, byrealSqrtPriceAtTick } from "@sofinance/engine/protocols/byreal/amounts";
 import { BYREAL_ALLOWLISTED_POOLS, BYREAL_CLMM_PROGRAM_ID, BYREAL_JUPITER_DEX, BYREAL_MAX_TICK, BYREAL_MIN_TICK, BYREAL_PERSONAL_POSITION_LEN, BYREAL_TICK_ARRAY_FIRST_LEN, type ByrealAllowlistedPool } from "@sofinance/engine/protocols/byreal/constants";
 import { byrealClosePositionInstruction, byrealIncreaseLiquidityInstruction, byrealOpenPositionInstruction, type ByrealLiquidityAccounts } from "@sofinance/engine/protocols/byreal/instructions";
 import { byrealTickStorageQuote, decodeByrealAmmConfig, decodeByrealPersonalPosition, decodeByrealPool, isByrealPersonalPosition, type ByrealPersonalPosition, type ByrealPoolState } from "@sofinance/engine/protocols/byreal/layout";
@@ -13,7 +13,7 @@ import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
 import { requireInputFeeAccount, SwapFeeAccountMissingError } from "@sofinance/engine/swap/fee-accounts";
 import type { OwnPool } from "@sofinance/engine/swap/own-pool";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
-import { padAmountMax, toleranceLiquidity } from "@sofinance/engine/quote-math";
+import { projectClmmSqrtAfterRoutes, sizeClmmIncrease, type TargetPoolHop } from "@sofinance/engine/clmm-increase-size";
 import { dedupePresetsByWidth, resolvePresetRanges } from "@/lib/range-apr/preset-ranges";
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
 import { DexError } from "../errors";
@@ -272,16 +272,27 @@ function liquidityAccounts(plan: ByrealDepositPlan, owner: PublicKey, nftMint: P
   };
 }
 
-export function byrealIncreaseFor(plan: Pick<ByrealDepositPlan, "pool" | "tickLower" | "tickUpper">, accounts: ByrealLiquidityAccounts, available0: bigint, available1: bigint) {
-  const { sqrtPriceX64 } = plan.pool.state;
-  const full = byrealLiquidityForAmounts(sqrtPriceX64, plan.tickLower, plan.tickUpper, available0, available1);
-  const liquidity = toleranceLiquidity(full, SLIPPAGE_BPS);
-  if (liquidity <= 0n) throw new DexError("INVALID_REQUEST", "This amount is too small to add any liquidity to this range. Use a larger amount.");
-  const required = byrealAmountsForLiquidity(liquidity, sqrtPriceX64, plan.tickLower, plan.tickUpper, true);
-  const cap = (need: bigint, available: bigint) => (need === 0n ? 0n : padAmountMax(need, available, SLIPPAGE_BPS));
+export function byrealIncreaseFor(
+  plan: Pick<ByrealDepositPlan, "pool" | "tickLower" | "tickUpper">, accounts: ByrealLiquidityAccounts, available0: bigint, available1: bigint,
+  routes: readonly TargetPoolHop[] = [],
+) {
+  const { state } = plan.pool;
+  const sqrtPriceX64 = projectClmmSqrtAfterRoutes({
+    poolId: plan.pool.poolId, mint0: state.mint0, mint1: state.mint1,
+    sqrtPriceX64: state.sqrtPriceX64, poolLiquidity: state.liquidity, routes,
+  });
+  const sized = sizeClmmIncrease({
+    math: {
+      sqrtPriceAtTick: byrealSqrtPriceAtTick,
+      liquidityForAmounts: (sqrt, amount0, amount1) => byrealLiquidityForAmounts(sqrt, plan.tickLower, plan.tickUpper, amount0, amount1),
+      amountsForLiquidity: (liquidity, sqrt) => byrealAmountsForLiquidity(liquidity, sqrt, plan.tickLower, plan.tickUpper, true),
+    },
+    sqrtPriceX64, tickLower: plan.tickLower, tickUpper: plan.tickUpper, available0, available1, toleranceBps: SLIPPAGE_BPS,
+  });
+  if (sized.liquidity <= 0n) throw new DexError("INVALID_REQUEST", "This amount is too small to add any liquidity to this range. Use a larger amount.");
   return {
-    liquidity,
-    instruction: byrealIncreaseLiquidityInstruction(accounts, { liquidity, amount0Max: cap(required.amount0, available0), amount1Max: cap(required.amount1, available1) }),
+    liquidity: sized.liquidity,
+    instruction: byrealIncreaseLiquidityInstruction(accounts, { liquidity: sized.liquidity, amount0Max: sized.amount0Max, amount1Max: sized.amount1Max }),
   };
 }
 
@@ -295,7 +306,7 @@ export async function compileByrealDeposit(
 ) {
   const built = await compileSwapDeposit({
     connection: deps.connection, assertFeeRule: byrealFeeRule(deps), plan, owner, blockhash, compactAtas, inputBefore, excludeDexes, ownPool: plan.ownPool,
-    deposit: (amountOf) => byrealIncreaseFor(plan, accounts, amountOf("a"), amountOf("b")),
+    deposit: (amountOf, routes) => byrealIncreaseFor(plan, accounts, amountOf("a"), amountOf("b"), routes),
   });
   return { instructions: built.instructions, tables: built.tables, transaction: built.transaction, liquidity: built.deposit.liquidity };
 }
@@ -391,7 +402,7 @@ export async function buildByrealDeposit(deps: ByrealOpenDeps, plan: ByrealDepos
       const next = await compileByrealDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes, state.inputBalance);
       return { built: next, programIds: next.instructions.map((ix) => ix.programId.toBase58()) };
     },
-    simulate: (next) => simulate(connection, next.transaction, [owned.positionAddress, wallet, state.inputAta], state.slot, "deposit"),
+    simulate: (next) => simulate(connection, next.transaction, [owned.positionAddress, wallet, state.inputAta], state.slot, "deposit", "byreal-clmm"),
   });
   const after = accountData(sim.accounts?.[0]);
   if (!after || !isByrealPersonalPosition(after) || decodeByrealPersonalPosition(after).liquidity !== built.liquidity) {

@@ -70,7 +70,7 @@ export async function simulateAddDeposit(input: {
       const transaction = compileCompactOpenTransaction({ payerKey: input.wallet, recentBlockhash: input.blockhash, instructions }, compiled.tables).transaction;
       return { built: { instructions, tables: compiled.tables, transaction }, programIds: instructions.map((ix) => ix.programId.toBase58()) };
     },
-    simulate: (next) => simulate(input.connection, next.transaction, input.accounts, input.slot, "add"),
+    simulate: (next) => simulate(input.connection, next.transaction, input.accounts, input.slot, "add", input.dex),
   });
   return { built, sim };
 }

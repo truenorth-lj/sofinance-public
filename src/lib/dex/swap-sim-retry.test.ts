@@ -37,13 +37,16 @@ function harness(results: (Error | "ok")[]) {
 }
 
 describe("SimulationFailedError", () => {
-  it("keeps the plain message and code the route already shows", () => {
+  it("maps a deterministic simulation rejection to 422 with a plain reason, and keeps unknown failures as UPSTREAM", () => {
     const error = legFailure();
     expect(error).toBeInstanceOf(DexError);
-    expect(error.code).toBe("UPSTREAM");
-    expect(error.message).toBe(`The deposit transaction failed in simulation, so nothing was sent: {"InstructionError":[2,{"Custom":60}]}; ${legLogs(BISONFI, "0x3c").slice(-4).join(" | ")}`);
+    expect(error.code).toBe("SIMULATION_REJECTED");
+    expect(error.message).toBe("The swap for this deposit exceeded its slippage limit. Nothing was sent.");
+    expect(error.message).not.toMatch(/temporarily unavailable|safe to retry/i);
     expect(error.instructionIndex).toBe(2);
-    expect(new SimulationFailedError("add", "AccountNotFound", []).message).toBe("The add transaction failed in simulation, so nothing was sent: \"AccountNotFound\"; no logs");
+    const unknown = new SimulationFailedError("add", "AccountNotFound", []);
+    expect(unknown.code).toBe("UPSTREAM");
+    expect(unknown.message).toBe("The add transaction failed in simulation, so nothing was sent: \"AccountNotFound\"; no logs");
   });
 
   it("reads the failing instruction and the innermost failing program", () => {

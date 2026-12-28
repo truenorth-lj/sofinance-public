@@ -119,7 +119,7 @@ function mintFromDexBody(body: unknown): string | undefined {
 
 const STATUS: Record<DexErrorCode, number> = {
   UNSUPPORTED: 422, TOKEN_RESTRICTED: 422, RANGE_UNSUPPORTED: 422, NEEDS_NEW_SHARED_ACCOUNT: 422, INPUT_TOKEN_UNSUPPORTED: 422,
-  INSUFFICIENT_FUNDS: 422, POSITION_NOT_FOUND: 404, INVALID_REQUEST: 400, UPSTREAM: 502, MISCONFIGURED: 503,
+  INSUFFICIENT_FUNDS: 422, SIMULATION_REJECTED: 422, POSITION_NOT_FOUND: 404, INVALID_REQUEST: 400, UPSTREAM: 502, MISCONFIGURED: 503,
 };
 
 /** A Solana step must be paid by the requesting wallet; it then carries that wallet's send / landed permits. */

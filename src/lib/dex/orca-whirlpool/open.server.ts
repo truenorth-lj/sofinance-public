@@ -10,11 +10,11 @@ import {
   orcaPositionTokenAccount, type OrcaModifyLiquidityAccounts,
 } from "@sofinance/engine/protocols/orca/instructions";
 import { orcaAmountsForLiquidityRoundUp, orcaLiquidityForAmounts } from "@sofinance/engine/protocols/orca/liquidity";
-import { decodeOrcaPosition, isOrcaPositionAccount, ORCA_MAX_TICK, ORCA_MIN_TICK, orcaRangeSide, type OrcaPosition } from "@sofinance/engine/protocols/orca/position";
+import { decodeOrcaPosition, isOrcaPositionAccount, ORCA_MAX_TICK, ORCA_MIN_TICK, orcaRangeSide, orcaTickIndexToSqrtPrice, type OrcaPosition } from "@sofinance/engine/protocols/orca/position";
+import { projectClmmSqrtAfterRoutes, sizeClmmIncrease, type TargetPoolHop } from "@sofinance/engine/clmm-increase-size";
 import { SLIPPAGE_BPS } from "@sofinance/engine/ids";
 import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
 import { withSwapLegSimulationRetry } from "../swap-sim-retry";
-import { padAmountMax, toleranceLiquidity } from "@sofinance/engine/quote-math";
 import { scaledUiMultiplierFromMint } from "@sofinance/engine/scaled-ui-multiplier";
 import { dedupePresetsByWidth, resolvePresetRanges } from "@/lib/range-apr/preset-ranges";
 import type { DexFeeStrategy, OpenRangePreset, OpenRequest } from "../adapter";
@@ -278,14 +278,28 @@ export function orcaModifyAccounts(pool: OrcaPoolState, owner: PublicKey, positi
  * tolerance (price drift between quote and landing), with each token maximum padded by the same tolerance and
  * capped at what is available. Throws when the amounts buy no liquidity.
  */
-export function orcaIncreaseFor(plan: Pick<OrcaOpenPlan, "pool" | "tickLower" | "tickUpper">, accounts: OrcaModifyLiquidityAccounts, availableA: bigint, availableB: bigint) {
-  const { sqrtPriceX64 } = plan.pool.whirlpool;
-  const full = orcaLiquidityForAmounts(sqrtPriceX64, plan.tickLower, plan.tickUpper, availableA, availableB);
-  const liquidity = toleranceLiquidity(full, SLIPPAGE_BPS);
-  if (liquidity <= 0n) throw new DexError("INVALID_REQUEST", "This amount is too small to add any liquidity to this range. Use a larger amount.");
-  const required = orcaAmountsForLiquidityRoundUp(liquidity, sqrtPriceX64, plan.tickLower, plan.tickUpper);
-  const cap = (need: bigint, available: bigint) => (need === 0n ? 0n : padAmountMax(need, available, SLIPPAGE_BPS));
-  return { liquidity, instruction: orcaIncreaseLiquidityV2Instruction(accounts, { liquidity, tokenMaxA: cap(required.amountA, availableA), tokenMaxB: cap(required.amountB, availableB) }) };
+export function orcaIncreaseFor(
+  plan: Pick<OrcaOpenPlan, "pool" | "tickLower" | "tickUpper">, accounts: OrcaModifyLiquidityAccounts, availableA: bigint, availableB: bigint,
+  routes: readonly TargetPoolHop[] = [],
+) {
+  const { whirlpool } = plan.pool;
+  const sqrtPriceX64 = projectClmmSqrtAfterRoutes({
+    poolId: plan.pool.poolId, mint0: whirlpool.tokenMintA, mint1: whirlpool.tokenMintB,
+    sqrtPriceX64: whirlpool.sqrtPriceX64, poolLiquidity: whirlpool.liquidity, routes,
+  });
+  const sized = sizeClmmIncrease({
+    math: {
+      sqrtPriceAtTick: orcaTickIndexToSqrtPrice,
+      liquidityForAmounts: (sqrt, amount0, amount1) => orcaLiquidityForAmounts(sqrt, plan.tickLower, plan.tickUpper, amount0, amount1),
+      amountsForLiquidity: (liquidity, sqrt) => {
+        const amounts = orcaAmountsForLiquidityRoundUp(liquidity, sqrt, plan.tickLower, plan.tickUpper);
+        return { amount0: amounts.amountA, amount1: amounts.amountB };
+      },
+    },
+    sqrtPriceX64, tickLower: plan.tickLower, tickUpper: plan.tickUpper, available0: availableA, available1: availableB, toleranceBps: SLIPPAGE_BPS,
+  });
+  if (sized.liquidity <= 0n) throw new DexError("INVALID_REQUEST", "This amount is too small to add any liquidity to this range. Use a larger amount.");
+  return { liquidity: sized.liquidity, instruction: orcaIncreaseLiquidityV2Instruction(accounts, { liquidity: sized.liquidity, tokenMaxA: sized.amount0Max, tokenMaxB: sized.amount1Max }) };
 }
 
 /** Assembles a deposit (open 2/2 and add) with the shared route retry; Orca's part is increase_liquidity_v2. */
@@ -293,7 +307,7 @@ export async function compileOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan,
   excludeDexes?: string, inputBefore = 0n) {
   const built = await compileSwapDeposit({
     connection: deps.connection, assertFeeRule: orcaFeeRule(deps), plan, owner, blockhash, compactAtas, inputBefore, excludeDexes,
-    deposit: (amountOf) => orcaIncreaseFor(plan, accounts, amountOf("a"), amountOf("b")),
+    deposit: (amountOf, routes) => orcaIncreaseFor(plan, accounts, amountOf("a"), amountOf("b"), routes),
   });
   return { instructions: built.instructions, tables: built.tables, transaction: built.transaction, liquidity: built.deposit.liquidity };
 }
@@ -383,7 +397,7 @@ export async function buildOrcaDeposit(deps: OrcaOpenDeps, plan: OrcaOpenPlan, o
       const next = await compileOrcaDeposit(deps, plan, owner, accounts, latest.blockhash, true, excludeDexes, state.inputBalance);
       return { built: next, programIds: next.instructions.map((ix) => ix.programId.toBase58()) };
     },
-    simulate: (next) => simulate(connection, next.transaction, [owned.positionAddress, wallet, state.inputAta], state.slot, "deposit"),
+    simulate: (next) => simulate(connection, next.transaction, [owned.positionAddress, wallet, state.inputAta], state.slot, "deposit", "orca-whirlpool"),
   });
   const after = accountData(sim.accounts?.[0]);
   if (!after || !isOrcaPositionAccount(after) || decodeOrcaPosition(after).liquidity <= 0n) {

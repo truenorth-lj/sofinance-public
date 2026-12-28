@@ -349,7 +349,7 @@ export async function buildMeteoraDeposit(deps: MeteoraOpenDeps, plan: MeteoraOp
   const latest = await connection.getLatestBlockhash("confirmed");
   const built = await compileDeposit(deps, plan, state, owner, position, latest.blockhash, true);
   const positionKey = new PublicKey(position);
-  const sim = await simulate(connection, built.transaction, [positionKey, wallet, state.inputAta], state.slot, "deposit");
+  const sim = await simulate(connection, built.transaction, [positionKey, wallet, state.inputAta], state.slot, "deposit", "meteora-dlmm");
   const after = accountData(sim.accounts?.[0]);
   if (!after || !isMeteoraPositionAccount(after) || meteoraPositionLiquidity(decodeMeteoraPosition(after)) <= 0n) {
     throw new DexError("UPSTREAM", "The deposit simulation added no liquidity to the position, so nothing was sent.");

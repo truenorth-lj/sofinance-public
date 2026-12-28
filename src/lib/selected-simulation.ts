@@ -10,6 +10,8 @@ import { assertOriginalPoolAssetsUnspent, decodeTokenAccount, simulatedInputSpen
 import { walletPriorityFeeAllowance } from "@sofinance/engine/wallet-priority-fee";
 import { withContextSlotRetry } from "@sofinance/engine/rpc/context-slot";
 import type { SelectedPositionState } from "@sofinance/engine/protocols/raydium/flows/selected-state";
+import { DexError } from "@/lib/dex/errors";
+import { classifySimulationRejection } from "@/lib/dex/simulation-rejection";
 
 type VerifyInput = {
   connection: Connection; transaction: VersionedTransaction; wallet: PublicKey;
@@ -51,7 +53,10 @@ export async function simulateAndVerifySelectedTransaction(input: VerifyInput) {
     sigVerify, commitment: "confirmed", minContextSlot: Math.max(state.slot, intermediate.slot), accounts: { encoding: "base64", addresses },
   }));
   if (simulation.value.err) {
-    throw new Error(`Complete swap + add simulation failed: ${JSON.stringify(simulation.value.err)}; ${simulation.value.logs?.slice(-5).join(" | ") || "no logs"}`);
+    const logs = simulation.value.logs ?? [];
+    const rejection = classifySimulationRejection({ dex: "raydium-clmm", err: simulation.value.err, logs, what: "add" });
+    if (rejection) throw new DexError(rejection.code, rejection.message);
+    throw new Error(`Complete swap + add simulation failed: ${JSON.stringify(simulation.value.err)}; ${logs.slice(-5).join(" | ") || "no logs"}`);
   }
   const simulated = simulation.value.accounts;
   verifyIntermediateAccounts(intermediate.accounts, addresses, simulated, wallet);

@@ -74,12 +74,12 @@ export const cuLimit = (units: number) => ComputeBudgetProgram.setComputeUnitLim
 export const compileV0 = (payer: PublicKey, blockhash: string, instructions: TransactionInstruction[]) =>
   new VersionedTransaction(new TransactionMessage({ payerKey: payer, recentBlockhash: blockhash, instructions }).compileToV0Message());
 
-export async function simulate(connection: Connection, transaction: VersionedTransaction, addresses: PublicKey[], minContextSlot: number, what: string) {
+export async function simulate(connection: Connection, transaction: VersionedTransaction, addresses: PublicKey[], minContextSlot: number, what: string, dex?: string) {
   const result = await withContextSlotRetry(() => connection.simulateTransaction(transaction, {
     sigVerify: false, commitment: "confirmed", minContextSlot, accounts: { encoding: "base64", addresses: addresses.map((a) => a.toBase58()) },
   }));
-  // Same plain message as before; the typed error also carries the logs for the swap-leg retry and the server log.
-  if (result.value.err) throw new SimulationFailedError(what, result.value.err, result.value.logs ?? []);
+  // The typed error carries the logs for the swap-leg retry and the server log. Deterministic rejections are 422.
+  if (result.value.err) throw new SimulationFailedError(what, result.value.err, result.value.logs ?? [], dex);
   return result.value;
 }
 

@@ -12,6 +12,8 @@ export type DexErrorCode =
   | "POSITION_NOT_FOUND"
   /** The wallet lacks the tokens or SOL this action needs. */
   | "INSUFFICIENT_FUNDS"
+  /** Pre-send simulation rejected the transaction for a deterministic on-chain reason. */
+  | "SIMULATION_REJECTED"
   /** The request itself is malformed (bad address, zero amount, missing cosigner key). */
   | "INVALID_REQUEST"
   | "UPSTREAM"

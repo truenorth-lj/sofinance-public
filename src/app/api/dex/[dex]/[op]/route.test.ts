@@ -115,6 +115,22 @@ describe("POST /api/dex/[dex]/[op]", () => {
     expect(await response.json()).toEqual({ error: "The amount is zero.", code: "INVALID_REQUEST" });
   });
 
+  it("returns 422 with the venue-accurate simulation reason, not 502", async () => {
+    fake.adapter!.prepareAdd = vi.fn(async () => {
+      throw new DexError("SIMULATION_REJECTED", "Byreal rejected this deposit because the pool price moved near the position's range boundary, so the required token amount exceeded the deposit cap. Nothing was sent.");
+    });
+    const response = await call("add", {
+      owner: owner.toBase58(), positionKey: "byreal-clmm:position", input: { token: "Mint111111111111111111111111111111111111111", amountRaw: "100" },
+      step: 1, priorSignatures: [],
+    }, "some-dex");
+    expect(response.status).toBe(422);
+    const body = await response.json();
+    expect(body.code).toBe("SIMULATION_REJECTED");
+    expect(body.error).toMatch(/Byreal rejected this deposit/);
+    expect(body.error).toMatch(/range boundary/);
+    expect(body.error).not.toMatch(/temporarily unavailable|safe to retry|HTTP 502/);
+  });
+
   it("warns when a missing fee-wallet ATA returns 422 on prepare", async () => {
     captureMissingFeeAtaWarning.mockClear();
     const message = "Protocol fee account for this input token is not set up, so it is unavailable as input right now. No transaction was built; please use another token.";

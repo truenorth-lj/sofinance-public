@@ -165,7 +165,7 @@ export async function buildByrealCompound(deps: ByrealOpenDeps, positionMint: st
       route = leg.route as BuildRoute;
       if (swap.from === "a") { availA -= swap.amount; availB += leg.minOut; } else { availB -= swap.amount; availA += leg.minOut; }
     }
-    const increase = byrealIncreaseFor({ pool: ctx.pool, ...ctx.range }, ctx.accounts, availA, availB);
+    const increase = byrealIncreaseFor({ pool: ctx.pool, ...ctx.range }, ctx.accounts, availA, availB, route ? [route] : []);
     const body = [...createMissingAtas(ctx), ...claimInstructions(ctx), ...(route ? swapRouteInstructions([route], ctx.wallet) : []), increase.instruction];
     const instructions = await compactAtaInstructions(connection, [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body]);
     assertSwapOnlyFeeRule(instructions, deps.feeConfig());
@@ -182,7 +182,7 @@ export async function buildByrealCompound(deps: ByrealOpenDeps, positionMint: st
   if (!compiled) throw lastError;
   const compile = (instructions: TransactionInstruction[]) => compileCompactOpenTransaction({ payerKey: ctx.wallet, recentBlockhash: latest.blockhash, instructions }, compiled!.tables).transaction;
   const walletInfo = await connection.getAccountInfo(ctx.wallet, "confirmed");
-  const sim = await simulate(connection, compile(compiled.instructions), [ctx.owned.positionAddress, ctx.wallet, ctx.atas.ata0, ctx.atas.ata1], ctx.owned.slot, "compound");
+  const sim = await simulate(connection, compile(compiled.instructions), [ctx.owned.positionAddress, ctx.wallet, ctx.atas.ata0, ctx.atas.ata1], ctx.owned.slot, "compound", "byreal-clmm");
   const after = accountData(sim.accounts?.[0]);
   if (!after || !isByrealPersonalPosition(after) || decodeByrealPersonalPosition(after).liquidity <= ctx.owned.position.liquidity) {
     throw new DexError("UPSTREAM", "The compound simulation added no liquidity to the position, so nothing was sent.");

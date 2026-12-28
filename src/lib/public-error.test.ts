@@ -33,9 +33,9 @@ describe("serialized transaction diagnostics", () => {
     const error = Object.assign(new Error("provider failed"), {
       transactionError: { InstructionError: [2, { Custom: 6021 }], design: "retry", mytoken: "missing", tokenizer: "ready" },
     });
-    expect(sanitizePublicError(error, "fallback")).toContain("Raydium rejected the liquidity change.");
-    expect(sanitizePublicError(error, "fallback")).toContain('"Custom":6021');
-    expect(sanitizePublicError(error, "fallback")).toContain('"mytoken":"missing"');
+    expect(sanitizePublicError(error, "fallback")).toContain("The pool rejected this deposit because the pool price moved near the position's range boundary");
+    expect(sanitizePublicError(error, "fallback")).not.toContain("Raydium rejected the liquidity change.");
+    expect(sanitizePublicError(error, "fallback")).toMatch(/deposit cap/);
   });
 });
 
@@ -78,7 +78,13 @@ describe("compound failure mapping", () => {
   it("maps Raydium 6017, token funds, and expired blockhash to short reasons", () => {
     expect(mapKnownChainError(`Compound simulation failed: {"InstructionError":[4,{"Custom":6017}]}; PriceSlippageCheck`))
       .toMatch(/6017/);
+    expect(mapKnownChainError(`Compound simulation failed: {"InstructionError":[4,{"Custom":6017}]}; PriceSlippageCheck`))
+      .toMatch(/Raydium rejected this deposit/);
     expect(mapKnownChainError("custom program error: 0x1781")).toMatch(/6017/);
+    expect(mapKnownChainError(`{"InstructionError":[3,{"Custom":6021}]}; Program REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2 failed: PriceSlippageCheck`))
+      .toMatch(/Byreal rejected this deposit/);
+    expect(mapKnownChainError(`{"InstructionError":[3,{"Custom":6021}]}; Program REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2 failed: PriceSlippageCheck`))
+      .not.toMatch(/Raydium/);
     expect(mapKnownChainError("Transfer: insufficient funds")).toMatch(/Insufficient tokens/);
     expect(mapKnownChainError("Blockhash not found")).toMatch(/expired before Solana included it/i);
     expect(mapKnownChainError("Compound blockhash expired")).toMatch(/expired before Solana included it/i);
@@ -169,10 +175,10 @@ describe("compound failure mapping", () => {
 
 describe("unsent broadcast UX", () => {
   it("abandons a persisted attempt only when the server says the tx was not sent", () => {
-    expect(resolveCompoundBroadcastFailure({ persisted: true, sent: false, message: "Pool price moved past the add-liquidity cap (Raydium 6017)." }))
+    expect(resolveCompoundBroadcastFailure({ persisted: true, sent: false, message: "Raydium rejected this deposit because the pool price moved near the position's range boundary, so the required token amount exceeded the deposit cap (6017). Nothing was sent." }))
       .toEqual({
         abandon: true, keepPending: false,
-        error: "Pool price moved past the add-liquidity cap (Raydium 6017). Transaction was not sent, safe to retry.",
+        error: "Raydium rejected this deposit because the pool price moved near the position's range boundary, so the required token amount exceeded the deposit cap (6017). Nothing was sent.",
       });
     expect(resolveCompoundBroadcastFailure({ persisted: true, message: "Compound transaction broadcast failed" }))
       .toEqual({ abandon: false, keepPending: true, error: "" });

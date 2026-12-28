@@ -111,6 +111,7 @@
     "./protocols/uniswap-v4/tick-math": "./src/protocols/uniswap-v4/tick-math.ts",
     "./protocols/uniswap-v4/tx-exit-posm": "./src/protocols/uniswap-v4/tx-exit-posm.ts",
     "./quote-guards": "./src/quote-guards.ts",
+    "./clmm-increase-size": "./src/clmm-increase-size.ts",
     "./quote-math": "./src/quote-math.ts",
     "./range-apr/micro-range": "./src/range-apr/micro-range.ts",
     "./range-apr/tick-math": "./src/range-apr/tick-math.ts",

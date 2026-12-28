@@ -15,6 +15,18 @@ describe("readApiJson", () => {
     await expect(readApiJson(Response.json(body, { status: 422 }), "prepare")).resolves.toEqual(body);
   });
 
+  it("surfaces a 422 JSON simulation rejection instead of the generic unavailable copy", async () => {
+    const body = {
+      error: "Byreal rejected this deposit because the pool price moved near the position's range boundary, so the required token amount exceeded the deposit cap. Nothing was sent.",
+      code: "SIMULATION_REJECTED",
+    };
+    await expect(readApiJson(Response.json(body, { status: 422 }), "prepare")).resolves.toEqual(body);
+    const html = await readApiJson(new Response("<html>no</html>", { status: 422 }), "prepare").catch((caught: unknown) => caught);
+    expect(html).toBeInstanceOf(ApiJsonError);
+    expect((html as Error).message).toMatch(/HTTP 422/);
+    expect((html as Error).message).not.toMatch(/temporarily unavailable/);
+  });
+
   it("turns a 502 HTML page into a structured error with the status, not a JSON SyntaxError", async () => {
     const error = await readApiJson(html502(), "prepare").catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ApiJsonError);
