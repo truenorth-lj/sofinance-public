@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { useLocale } from "@/i18n/locale-context";
 import { poolsCopy, type PoolsCopy } from "@/lib/pools-copy";
 import type { PublicPoolPageModel } from "@/lib/public-pool-pages";
+import { appendPoolPreviewParams, EMPTY_POOL_PREVIEW, type PoolPreviewParams } from "@/lib/pool-preview-params";
 import { buildCalculatePath } from "@/lib/public-urls";
 import { openAction } from "@/lib/unified-pools/open-action";
 import { poolSupportsCalculator } from "@/lib/unified-pools/plan-support";
@@ -47,16 +48,17 @@ function PoolPagePreviewConnect({ hint, connectLabel }: { hint: string; connectL
 }
 
 function PoolPagePlanDialog({
-  model, copy, connected, onClose,
+  model, copy, connected, preview, onClose,
 }: {
   model: PublicPoolPageModel;
   copy: PoolsCopy;
   connected: boolean;
+  preview: PoolPreviewParams;
   onClose: () => void;
 }) {
   const rangeApr = usePoolRangeApr(model.pool.poolAddress, undefined, model.pool.protocol as RangeAprProtocol);
-  const [amountText, setAmountText] = useState(DEFAULT_PREVIEW_AMOUNT);
-  const [rangePreset, setRangePreset] = useState<OpenRangePreset>("standard");
+  const [amountText, setAmountText] = useState(preview.amount ?? DEFAULT_PREVIEW_AMOUNT);
+  const [rangePreset, setRangePreset] = useState<OpenRangePreset>(preview.preset ?? "standard");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const liveCapitalUsd = parseUsdAmount(amountText);
@@ -132,7 +134,7 @@ function PoolPagePlanDialog({
           {connected ? null : <PoolPagePreviewConnect hint={copy.preview.hint} connectLabel={copy.preview.connectWallet} />}
           {action.kind === "link" ? (
             <Link
-              href={action.href}
+              href={appendPoolPreviewParams(action.href, preview)}
               className={connected ? connectPill : calcPill}
               aria-label={copy.open.openPositionIn(model.pairLabel)}
             >
@@ -150,7 +152,7 @@ function PoolPagePlanDialog({
  * an in-page range + fee-estimate preview that works without a wallet. Opening a position still uses
  * the existing `/pools?openPool=` link.
  */
-export function PoolPagePlan({ model, children }: { model: PublicPoolPageModel; children: ReactNode }) {
+export function PoolPagePlan({ model, preview = EMPTY_POOL_PREVIEW, children }: { model: PublicPoolPageModel; preview?: PoolPreviewParams; children: ReactNode }) {
   const copy = poolsCopy(useLocale());
   const showCalculate = poolSupportsCalculator(model.pool);
   const [open, setOpen] = useState(false);
@@ -167,7 +169,7 @@ export function PoolPagePlan({ model, children }: { model: PublicPoolPageModel; 
       {children}
       {showCalculate && (
         <Link
-          href={buildCalculatePath(model.pool.poolAddress)}
+          href={appendPoolPreviewParams(buildCalculatePath(model.pool.poolAddress), preview)}
           className={calcPill}
           aria-label={copy.card.calculateFor(model.pairLabel)}
           onClick={onCalculateClick}
@@ -176,18 +178,18 @@ export function PoolPagePlan({ model, children }: { model: PublicPoolPageModel; 
         </Link>
       )}
       {open && showCalculate ? (
-        <PoolPagePlanDialog model={model} copy={copy} connected={connected} onClose={() => setOpen(false)} />
+        <PoolPagePlanDialog model={model} copy={copy} connected={connected} preview={preview} onClose={() => setOpen(false)} />
       ) : null}
-      {showCalculate ? <PoolPageInlinePreview model={model} copy={copy} /> : null}
+      {showCalculate ? <PoolPageInlinePreview model={model} copy={copy} preview={preview} /> : null}
     </>
   );
 }
 
 /** Default $100 preview on the pool page so a visitor sees a live range/fee estimate before opening Calculate. */
-function PoolPageInlinePreview({ model, copy }: { model: PublicPoolPageModel; copy: PoolsCopy }) {
+function PoolPageInlinePreview({ model, copy, preview }: { model: PublicPoolPageModel; copy: PoolsCopy; preview: PoolPreviewParams }) {
   const rangeApr = usePoolRangeApr(model.pool.poolAddress, undefined, model.pool.protocol as RangeAprProtocol);
-  const [amountText, setAmountText] = useState(DEFAULT_PREVIEW_AMOUNT);
-  const [rangePreset, setRangePreset] = useState<OpenRangePreset>("standard");
+  const [amountText, setAmountText] = useState(preview.amount ?? DEFAULT_PREVIEW_AMOUNT);
+  const [rangePreset, setRangePreset] = useState<OpenRangePreset>(preview.preset ?? "standard");
   const liveCapitalUsd = parseUsdAmount(amountText);
   const capitalUsd = useDebouncedValue(liveCapitalUsd, 400);
   return (

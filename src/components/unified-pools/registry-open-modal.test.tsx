@@ -550,5 +550,26 @@ describe("RegistryOpenModal in zh-hans", () => {
     expect(amount().value).toBe("");
     expect(container.querySelector("[data-testid=amount-quick-picks]")).toBeNull();
   });
+
+  it.each([
+    ["meteora-dlmm", descriptor, pool],
+    ["orca-whirlpool", orcaWhirlpoolDescriptor, { ...pool, key: "solana:orca1", poolAddress: "orca1", protocol: "orca-whirlpool" } as UnifiedPool],
+    ["byreal-clmm", byrealClmmDescriptor, { ...pool, key: "solana:byreal1", poolAddress: "byreal1", protocol: "byreal-clmm" } as UnifiedPool],
+  ] as const)("applies a deep-linked preset and prefills the amount only while the input is a USD stablecoin (%s)", async (_id, dex, dexPool) => {
+    const tightRanges: OpenRanges = { ...ranges, poolId: dexPool.poolAddress, presets: [
+      ...ranges.presets,
+      { id: "tight", lowerUnit: -5, upperUnit: 4, units: 10, priceLower: 0.995, priceUpper: 1.005 },
+    ] };
+    await render({ descriptor: dex, pool: dexPool, ranges: tightRanges, preview: { amount: "50", preset: "tight" } });
+    const amount = () => container.querySelector<HTMLInputElement>("#registry-open-amount")!;
+    const select = container.querySelector<HTMLSelectElement>("#registry-open-token")!;
+    expect(select.value).toBe(USDC_MINT);
+    expect(amount().value).toBe("50");
+    expect(container.querySelector("[data-testid=preset-tight]")!.getAttribute("aria-pressed")).toBe("true");
+
+    await act(async () => { select.value = "mintA"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(amount().value).toBe("");
+    expect(container.querySelector("[data-testid=preset-tight]")!.getAttribute("aria-pressed")).toBe("true");
+  });
 });
 

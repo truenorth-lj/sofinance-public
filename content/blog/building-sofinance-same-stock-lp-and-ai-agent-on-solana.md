@@ -9,8 +9,8 @@ hero:
   src: /blog/building-sofinance-same-stock-lp-and-ai-agent-on-solana/card.png
   alt: "Building SoFinance from zero: same-stock LP across Solana DEXes, GeckoTerminal on-chain data, and non-custodial AI agent MCP"
 cta:
-  href: /app/ai
-  label: "Connect SoFinance MCP (20 live tools)"
+  href: /pools/spcx-spcxx-raydium-1bps?amount=100&preset=tight
+  label: "Preview the top same-stock pool"
   note: "Read live pools with no token required; sign locally from your wallet."
 ---
 ### Why we built it

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { NATIVE_SOL_MINT } from "@sofinance/engine/ids";
-import { defaultOpenPreviewAmount, preferredOpenInputId } from "@/lib/open-preview-amount";
+import { EMPTY_POOL_PREVIEW, previewAmountForMint, type PoolPreviewParams } from "@/lib/pool-preview-params";
+import { preferredOpenInputId } from "@/lib/open-preview-amount";
 import { depositTooSmallMessage, dexTxAdapter, type DexDescriptor, type DexPreparedStep, type DexStepInput, type OpenRanges } from "@/lib/dex/client";
 import { createJupiterRelayStore } from "@/lib/jupiter/browser-relay";
 import { useLocale } from "@/i18n/locale-context";
@@ -26,6 +27,7 @@ type RegistryOpenInput = {
   descriptor: DexDescriptor;
   ranges: OpenRanges | Error | null;
   apr: PoolRangeAprPayload | Error | null;
+  preview?: PoolPreviewParams;
 };
 
 /**
@@ -33,7 +35,7 @@ type RegistryOpenInput = {
  * the debounced quote, the SOL budget and the step-by-step submit through `dexTxAdapter("open")` +
  * `useTxPipeline().runSteps`. The modal only lays out what this returns.
  */
-export function useRegistryOpen({ pool, descriptor, ranges, apr }: RegistryOpenInput) {
+export function useRegistryOpen({ pool, descriptor, ranges, apr, preview = EMPTY_POOL_PREVIEW }: RegistryOpenInput) {
   const copy = OPEN_COPY[useLocale()];
   const evmChain = descriptor.meta.evmChainId ?? null;
   const evm = useOptionalEvmWalletConnection();
@@ -56,7 +58,7 @@ export function useRegistryOpen({ pool, descriptor, ranges, apr }: RegistryOpenI
   const haveOf = (id: string): string | undefined => walletHolding(id, evmChain ? false : takesSol, balances);
   const presets = useMemo(() => (payload ? presetOptions(payload.presets, descriptor, apr) : []), [payload, descriptor, apr]);
   const [tokenId, setTokenId] = useState("");
-  const [presetId, setPresetId] = useState<RangeAprPresetId | "">("");
+  const [presetId, setPresetId] = useState<RangeAprPresetId | "">(preview.preset ?? "");
   const [amountOverride, setAmountOverride] = useState<string | null>(null);
   const [centerOnParity, setCenterOnParity] = useState(true);
   const [evmBusy, setEvmBusy] = useState(false);
@@ -64,7 +66,7 @@ export function useRegistryOpen({ pool, descriptor, ranges, apr }: RegistryOpenI
   const centerUnit = payload?.centerUnit ?? payload?.parityUnit;
   const canCenterOnParity = Number.isSafeInteger(centerUnit);
   const token = tokens.find((item) => item.id === tokenId) ?? tokens.find((item) => item.id === preferredOpenInputId(tokens)) ?? tokens[0];
-  const amount = amountOverride ?? defaultOpenPreviewAmount(token?.id);
+  const amount = amountOverride ?? previewAmountForMint(token?.id, preview.amount);
   const setAmount = (value: string) => { setAmountOverride(value); };
   const preferred = useMemo(() => preferredOpenPresetId(presets, apr), [presets, apr]);
   const preset = presets.find((item) => item.id === presetId && item.available)

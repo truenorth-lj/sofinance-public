@@ -17,6 +17,7 @@ import { txFlowBusy, txFlowCloseLocked } from "./transactions/tx-flow/tx-flow-st
 import { listOpenInputAssets } from "./transactions/open/open-input-assets";
 import { openActionBlockedReason, openFormError, openSubmitStage, openWalletBlockedReason, parseOpenAmount } from "./transactions/open/open-form-model";
 import type { OpenPositionPair } from "./transactions/open/open-position-pair";
+import { EMPTY_POOL_PREVIEW, type PoolPreviewParams } from "@/lib/pool-preview-params";
 import { useOpenFormState } from "./transactions/open/use-open-form-state";
 import { useOpenOutcomeEvents } from "./transactions/open/use-open-outcome-events";
 import { pendingSwapFor, useOpenSwapReceipt } from "./transactions/open/use-open-swap-receipt";
@@ -32,13 +33,13 @@ export { OPEN_PREPARE_TIMEOUT_MS } from "./transactions/open/use-open-submission
  * SOL swap step then the open). Composes the form state, wallet discovery, quote preview, submission command, swap-step
  * receipt and outcome events; the busy and close-lock rules come from the shared transaction-flow stages.
  */
-export function useOpenPositionController(pair: OpenPositionPair | null) {
+export function useOpenPositionController(pair: OpenPositionPair | null, deepLink: PoolPreviewParams = EMPTY_POOL_PREVIEW) {
   const { address: wallet, connected, connect, signTransaction, signAndSendTransaction } = useWalletConnection();
   const txWallet = useMemo(() => ({ address: wallet ?? "", signTransaction, signAndSendTransaction }),
     [wallet, signTransaction, signAndSendTransaction]);
   const open = useOpenAttempt(wallet);
   useOpenOutcomeEvents(open, pair, wallet);
-  const form = useOpenFormState();
+  const form = useOpenFormState(deepLink);
   const { inputMint, inputKind, amount, rangePreset, centerOnParity, minPrice, maxPrice, tickLower, tickUpper } = form;
   const preview = useOpenPreview();
   const { quote, setQuote, quoteLoading, setQuoteLoading, quoteError, setQuoteError,
