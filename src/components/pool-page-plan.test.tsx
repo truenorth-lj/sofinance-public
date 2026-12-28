@@ -62,6 +62,14 @@ function renderPlan(locale: "en" | "zh-hans" = "en") {
   };
 }
 
+function tightSelected(root: ParentNode) {
+  const tight = root.querySelector('[data-testid="preset-tight"]');
+  if (tight?.getAttribute("aria-pressed") === "true") return true;
+  // Best hides the matching named preset; Tight is selected when Best resolves to it.
+  return root.querySelector('[data-testid="preset-best"]')?.getAttribute("aria-pressed") === "true"
+    && /Tight/.test(root.querySelector('[data-testid="best-resolved"]')?.textContent ?? "");
+}
+
 function openPreview(container: HTMLElement) {
   const calc = container.querySelector('a[aria-label="Calculate for TSLAx / TSLA"], a[aria-label="计算 TSLAx / TSLA"]');
   expect(calc).not.toBeNull();
@@ -121,6 +129,29 @@ it("keeps the existing open-position link when a wallet is already connected", (
     expect(container.querySelector('a[href="/pools?calc=tsla-raydium"]')).not.toBeNull();
   } finally {
     unmount();
+  }
+});
+
+it("applies deep-linked amount and preset on the inline preview and Calculate dialog", () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  act(() => {
+    root.render(
+      <LocaleProvider locale="en">
+        <PoolPagePlan model={model} preview={{ amount: "50", preset: "tight" }}><OpenLink /></PoolPagePlan>
+      </LocaleProvider>,
+    );
+  });
+  try {
+    expect((container.querySelector('[data-testid="pool-page-inline-amount"]') as HTMLInputElement).value).toBe("50");
+    expect(tightSelected(container)).toBe(true);
+    const dialog = openPreview(container);
+    expect((dialog!.querySelector('[data-testid="pool-page-plan-amount"]') as HTMLInputElement).value).toBe("50");
+    expect(tightSelected(dialog!)).toBe(true);
+  } finally {
+    act(() => root.unmount());
+    container.remove();
   }
 });
 

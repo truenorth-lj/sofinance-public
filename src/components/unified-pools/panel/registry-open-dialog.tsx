@@ -3,10 +3,11 @@ import { dexDescriptors, fetchOpenRanges, type OpenRanges } from "@/lib/dex/clie
 import type { UnifiedPool } from "@/lib/unified-pools/model";
 import type { PoolRangeAprPayload } from "@/lib/range-apr/types";
 import { loadPoolRangeApr, type RangeAprProtocol } from "../../range-apr/pool-range-apr-client";
+import { EMPTY_POOL_PREVIEW, type PoolPreviewParams } from "@/lib/pool-preview-params";
 import { RegistryOpenModal } from "../registry-open-modal";
 
 /** The registry open dialog with its pool's preset ranges (the same range APR payload the cards read). */
-export function RegistryOpenDialog({ pool, rwaList, onClose }: { pool: UnifiedPool; rwaList: boolean; onClose: () => void }) {
+export function RegistryOpenDialog({ pool, rwaList, preview = EMPTY_POOL_PREVIEW, onClose }: { pool: UnifiedPool; rwaList: boolean; preview?: PoolPreviewParams; onClose: () => void }) {
   const descriptor = dexDescriptors.descriptorFor(pool.protocol);
   const [ranges, setRanges] = useState<OpenRanges | Error | null>(null);
   const [apr, setApr] = useState<PoolRangeAprPayload | Error | null>(null);
@@ -26,5 +27,5 @@ export function RegistryOpenDialog({ pool, rwaList, onClose }: { pool: UnifiedPo
     return () => { live = false; };
   }, [dexId, pool.poolAddress, pool.protocol, rwaList]);
   if (!descriptor) return null;
-  return <RegistryOpenModal pool={pool} descriptor={descriptor} ranges={ranges} apr={apr} onClose={onClose} />;
+  return <RegistryOpenModal pool={pool} descriptor={descriptor} ranges={ranges} apr={apr} preview={preview} onClose={onClose} />;
 }

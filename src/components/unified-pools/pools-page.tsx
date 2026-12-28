@@ -9,6 +9,7 @@ import { useWalletConnection } from "../wallet-connection";
 import { RhcOpenDialog } from "./rhc-open-dialog";
 import { PUBLIC_POOLS_SSR_HEADING } from "@/lib/public-pools-table";
 import { UnifiedPoolsPanel, type UnifiedPoolFlags } from "./unified-pools-panel";
+import { EMPTY_POOL_PREVIEW, type PoolPreviewParams } from "@/lib/pool-preview-params";
 import { usePoolsCopy } from "@/lib/use-pools-copy";
 import { useLocale } from "@/i18n/locale-context";
 import { WalletConnectedBanner } from "./wallet-connected-banner";
@@ -25,8 +26,9 @@ export const POOLS_PAGE_SUBLINE = PUBLIC_POOLS_SSR_HEADING;
  * `?openPool=<id>` (also where `/app/rhc` and old `/app?openPool=` links land) opens that pool once it is listed.
  * `?calc=<id>` opens the share calculator when that pool supports it; otherwise the param is ignored.
  */
-export function PoolsPage({ flags, rhcSigningEnabled, deepLinkPool, deepLinkCalc, initialQuery, detailHrefs, snapshotApr }: {
+export function PoolsPage({ flags, rhcSigningEnabled, deepLinkPool, deepLinkCalc, initialQuery, preview = EMPTY_POOL_PREVIEW, detailHrefs, snapshotApr }: {
   flags: UnifiedPoolFlags; rhcSigningEnabled: boolean; deepLinkPool?: string; deepLinkCalc?: string; initialQuery?: string;
+  preview?: PoolPreviewParams;
   detailHrefs?: Readonly<Record<string, string>>;
   /** The server snapshot's 7-day APR per pool key (see `UnifiedPoolsPanel`). */
   snapshotApr?: Readonly<Record<string, number>>;
@@ -44,7 +46,7 @@ export function PoolsPage({ flags, rhcSigningEnabled, deepLinkPool, deepLinkCalc
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-cream/80">{copy.intro}</p>
     </div>
     <WalletConnectedBanner connected={connected} />
-    <UnifiedPoolsPanel flags={flags} deepLinkPool={deepLinkPool} deepLinkCalc={deepLinkCalc} initialQuery={initialQuery} detailHrefs={detailHrefs} snapshotApr={snapshotApr} onOpenRhc={({ pool }) => setRhcOpen(pool)} />
+    <UnifiedPoolsPanel flags={flags} deepLinkPool={deepLinkPool} deepLinkCalc={deepLinkCalc} initialQuery={initialQuery} preview={preview} detailHrefs={detailHrefs} snapshotApr={snapshotApr} onOpenRhc={({ pool }) => setRhcOpen(pool)} />
     </main>
     {rhcOpen && <RhcOpenDialog pool={rhcOpen} signingEnabled={rhcSigningEnabled} onClose={() => setRhcOpen(null)} />}
     <SiteFooter variant="app" locale={locale} />

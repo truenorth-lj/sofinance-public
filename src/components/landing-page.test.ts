@@ -50,7 +50,7 @@ describe("landing page copy and routes", () => {
     expect(homeCopy).toContain("See pools");
     expect(homeCopy).toContain("How it works");
     expect(market).toContain("GUIDE_ROUTES.whatIsSameStock");
-    expect(market).toContain("TOP_POOLS_ANCHOR_ID");
+    expect(market).toContain("conversionPoolPreviewHref");
     expect(market).toContain('className="text-lemon"');
     expect(homeCopy).toContain("Self-custodial: we never hold your keys");
     expect(homeCopy).toContain("DOCS_ROUTES.security");

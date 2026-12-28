@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { HomepagePoolsSnapshot } from "@/lib/homepage-pools";
-import { TOP_POOLS_ANCHOR_ID } from "@/lib/homepage-pools";
+import { conversionPoolPreviewHref } from "@/lib/flagship-same-stock-pool";
 import { useHomepageCopy } from "@/lib/use-homepage-copy";
 import { useLocale } from "@/i18n/locale-context";
 import { localizedHref } from "@/i18n/links";
@@ -20,14 +20,16 @@ const secondaryBtn =
 /**
  * The homepage between the header and the footer: the hero, the top-5 pools block, then Top Gainers / Top Stocks.
  */
-export function HomepageMarketView({ initialPools = null, initialStocks = null, detailHrefs }: {
+export function HomepageMarketView({ initialPools = null, initialStocks = null, detailHrefs, seePoolsHref }: {
   initialPools?: HomepagePoolsSnapshot | null; initialStocks?: HomepageStocks | null;
   detailHrefs?: Readonly<Record<string, string>>;
+  seePoolsHref?: string;
 }) {
   const stocks = useHomepageStocks(initialStocks);
   const pools = useHomepagePools(initialPools);
   const copy = useHomepageCopy();
   const locale = useLocale();
+  const poolsHref = seePoolsHref ?? localizedHref(conversionPoolPreviewHref(initialPools), locale);
 
   return <>
     <div className="mx-auto max-w-[1280px] px-3 sm:px-5">
@@ -39,7 +41,7 @@ export function HomepageMarketView({ initialPools = null, initialStocks = null, 
           {copy.hero.subline}
         </p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <a href={`#${TOP_POOLS_ANCHOR_ID}`} className={primaryBtn} data-testid="hero-see-pools">{copy.hero.seePools}</a>
+          <Link href={poolsHref} className={primaryBtn} data-testid="hero-see-pools">{copy.hero.seePools}</Link>
           <Link href={localizedHref(GUIDE_ROUTES.whatIsSameStock, locale)} className={secondaryBtn} data-testid="hero-how-it-works">{copy.hero.howItWorks}</Link>
         </div>
         <ul data-testid="hero-trust" className="mx-auto mt-6 px-1 text-center text-sm leading-6 text-smoke">
@@ -62,7 +64,7 @@ export function HomepageMarketView({ initialPools = null, initialStocks = null, 
 }
 
 /** Renders the view (client-only: inside the landing page's Suspense). */
-export function HomepageMarket(props: { initialPools?: HomepagePoolsSnapshot | null; initialStocks?: HomepageStocks | null; detailHrefs?: Readonly<Record<string, string>> }) {
+export function HomepageMarket(props: { initialPools?: HomepagePoolsSnapshot | null; initialStocks?: HomepageStocks | null; detailHrefs?: Readonly<Record<string, string>>; seePoolsHref?: string }) {
   // Kept so this tree still suspends on `useSearchParams` (the landing page's prerendered fallback is HomepageMarketView).
   useSearchParams();
   return <HomepageMarketView {...props} />;

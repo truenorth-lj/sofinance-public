@@ -206,6 +206,18 @@ describe("/pools/[slug]", () => {
     expect(notFound).not.toHaveBeenCalled();
   });
 
+  it("applies ?amount= and ?preset= on the pool page preview and carries them on the Open link", async () => {
+    const html = renderToStaticMarkup(await PublicPoolSlugPage({
+      params: Promise.resolve({ slug: "tsla-tslax" }),
+      searchParams: Promise.resolve({ amount: "50", preset: "TIGHT" }),
+    }) as ReactElement);
+    expect(html).toContain('data-testid="pool-page-inline-amount"');
+    expect(html).toContain('value="50"');
+    expect(html).toContain("openPool=tsla-raydium");
+    expect(html).toContain("amount=50");
+    expect(html).toContain("preset=tight");
+  });
+
   it("keeps metadata, canonical and JSON-LD, uses the app header, and does not wrap the page in Providers", async () => {
     const src = readFileSync(resolve("src/app/[locale]/pools/[slug]/page.tsx"), "utf8");
     expect(src).toContain("generateMetadata");

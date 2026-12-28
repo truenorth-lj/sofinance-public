@@ -9,6 +9,7 @@ import { localizedHref } from "@/i18n/links";
 import { DOCS_ROUTES, GUIDE_ROUTES } from "@/lib/public-urls";
 import { poolsCopy, type PoolsCopy } from "@/lib/pools-copy";
 import type { PublicPoolPageModel } from "@/lib/public-pool-pages";
+import { appendPoolPreviewParams, EMPTY_POOL_PREVIEW, type PoolPreviewParams } from "@/lib/pool-preview-params";
 import { openAction } from "@/lib/unified-pools/open-action";
 import { PoolPagePlan } from "@/components/pool-page-plan";
 
@@ -25,14 +26,14 @@ const pill =
   "inline-flex h-11 min-h-11 items-center justify-center rounded-full px-4 text-sm font-semibold outline-none focus-visible:shadow-[0_0_0_3px_var(--color-lilac)]";
 const openPill = cn(pill, "bg-lemon text-ink transition-colors hover:bg-[#fff27f]");
 
-function OpenPositionControl({ model, copy }: { model: PublicPoolPageModel; copy: PoolsCopy }) {
+function OpenPositionControl({ model, copy, preview }: { model: PublicPoolPageModel; copy: PoolsCopy; preview: PoolPreviewParams }) {
   const t = copy.open;
   const action = openAction(model.pool);
   const label = model.pairLabel;
   const reason = action.kind === "disabled" || action.kind === "unsupported" || action.kind === "none" ? t.reason(action.reason) : "";
   if (action.kind === "link") {
     return (
-      <Link href={action.href} className={openPill} aria-label={t.openPositionIn(label)}>
+      <Link href={appendPoolPreviewParams(action.href, preview)} className={openPill} aria-label={t.openPositionIn(label)}>
         {t.openPosition}
       </Link>
     );
@@ -63,7 +64,7 @@ function OpenPositionControl({ model, copy }: { model: PublicPoolPageModel; copy
 }
 
 /** Server-rendered public pool page: facts from the cached snapshot, no per-request RPC. */
-export function PublicPoolPage({ model, locale = DEFAULT_LOCALE, aprDelayed = false }: { model: PublicPoolPageModel; locale?: Locale; aprDelayed?: boolean }) {
+export function PublicPoolPage({ model, locale = DEFAULT_LOCALE, aprDelayed = false, preview = EMPTY_POOL_PREVIEW }: { model: PublicPoolPageModel; locale?: Locale; aprDelayed?: boolean; preview?: PoolPreviewParams }) {
   const copy = poolsCopy(locale);
   const d = copy.detail;
   const listHref = localizedHref(model.listHref, locale);
@@ -87,8 +88,8 @@ export function PublicPoolPage({ model, locale = DEFAULT_LOCALE, aprDelayed = fa
         </nav>
         <PageHeader title={model.title} subline={d.subline(model.chain, model.dex, model.feeTier)} />
         <div className="mt-4 flex flex-wrap items-center gap-3" data-testid="pool-page-actions">
-          <PoolPagePlan model={model}>
-            <OpenPositionControl model={model} copy={copy} />
+          <PoolPagePlan model={model} preview={preview}>
+            <OpenPositionControl model={model} copy={copy} preview={preview} />
           </PoolPagePlan>
         </div>
         <section aria-labelledby="pool-facts-heading" className="mt-3 rounded-[28px] border border-white/12 bg-char p-6 sm:p-8">

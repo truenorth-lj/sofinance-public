@@ -50,6 +50,21 @@ describe("useOpenFormState preview amount", () => {
     expect(form.amount).toBe("");
   });
 
+  it("applies a deep-linked preset and prefills a deep-linked amount only for USDC", async () => {
+    function DeepLinkHarness() {
+      const value = useOpenFormState({ amount: "50", preset: "tight" });
+      useEffect(() => { form = value; });
+      return null;
+    }
+    await act(async () => root.render(createElement(DeepLinkHarness)));
+    expect(form.rangePreset).toBe("tight");
+    expect(form.amount).toBe("");
+    await act(async () => form.pickInput({ mint: USDC_MINT, kind: "token" }));
+    expect(form.amount).toBe("50");
+    await act(async () => form.setInputMint(NATIVE_SOL_MINT));
+    expect(form.amount).toBe("");
+  });
+
   it("keeps a typed amount when the same input is selected again", async () => {
     await act(async () => root.render(createElement(Harness)));
     await act(async () => form.pickInput({ mint: NATIVE_SOL_MINT, kind: "native" }));

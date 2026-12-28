@@ -10,6 +10,7 @@ import { indexedLocalesFor } from "@/i18n/coverage";
 import { localizedPath } from "@/i18n/routing";
 import { getT } from "@/i18n/server";
 import { formatContentDate } from "@/lib/content-date";
+import { conversionPoolPreviewHref, isFlagshipBlogCtaSlug } from "@/lib/flagship-same-stock-pool";
 
 /** Publisher / author for every article. Never a person's name. */
 export const BLOG_ORGANIZATION = "SoFinance";
@@ -150,7 +151,10 @@ function parseArticleFile(filename: string, dir: string = CONTENT_DIR): BlogArti
   const dateModified = requireDate(data.dateModified ?? data.datePublished, "dateModified", filename);
   const hero = parseHero(data.hero, filename);
   const faq = parseFaq(data.faq, filename);
-  const cta = parseCta(data.cta, filename);
+  const parsedCta = parseCta(data.cta, filename);
+  const cta = parsedCta && isFlagshipBlogCtaSlug(slug)
+    ? { ...parsedCta, href: conversionPoolPreviewHref() }
+    : parsedCta;
   const source = data.sourceSlug === undefined
     ? undefined
     : { slug: requireString(data.sourceSlug, "sourceSlug", filename), dateModified: requireDate(data.sourceDateModified, "sourceDateModified", filename) };

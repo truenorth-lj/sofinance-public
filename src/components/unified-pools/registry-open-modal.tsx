@@ -16,6 +16,7 @@
 import { OPEN_RANGE_UI_PRESETS } from "@sofinance/engine/open-range-presets";
 import type { DexDescriptor, OpenRanges } from "@/lib/dex/client";
 import type { PoolRangeAprPayload } from "@/lib/range-apr/types";
+import { EMPTY_POOL_PREVIEW, type PoolPreviewParams } from "@/lib/pool-preview-params";
 import type { UnifiedPool } from "@/lib/unified-pools/model";
 import { OpenPositionForm } from "../open-position/open-position-form";
 import { RegistryOpenNotes } from "./registry-open/registry-open-notes";
@@ -28,11 +29,12 @@ type RegistryOpenModalProps = {
   ranges: OpenRanges | Error | null;
   /** Optional APR estimates for those ranges; null / Error → every preset reads APR_UNAVAILABLE and opening still works. */
   apr?: PoolRangeAprPayload | Error | null;
+  preview?: PoolPreviewParams;
   onClose: () => void;
 };
 
-export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, onClose }: RegistryOpenModalProps) {
-  const state = useRegistryOpen({ pool, descriptor, ranges, apr });
+export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, preview = EMPTY_POOL_PREVIEW, onClose }: RegistryOpenModalProps) {
+  const state = useRegistryOpen({ pool, descriptor, ranges, apr, preview });
   const { copy, connected, connect, tx, token, sameAsset, quoted, unavailable, stepText } = state;
   const { sameAssetContext, strategy, displayBands } = sameAsset;
 

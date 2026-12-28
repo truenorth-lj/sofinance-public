@@ -1561,12 +1561,13 @@ describe("blog content", () => {
   });
 
   it("parses optional cta frontmatter on the five priority articles and points at real routes", () => {
+    const href = "/pools/spcx-spcxx-raydium-1bps?amount=100&preset=tight";
     const expected = {
-      "solana-tokenized-stocks-235m-holders-raydium-10b": { href: "/pools", label: "Explore live same-stock pools", note: "Single-token deposit, no performance fee, free exit." },
-      "building-sofinance-same-stock-lp-and-ai-agent-on-solana": { href: "/app/ai", label: "Connect SoFinance MCP (20 live tools)", note: "Read live pools with no token required; sign locally from your wallet." },
-      "anthropic-ant-record-close-xstocks-frxusd-same-stock-lp": { href: "/pools/ant-antx", label: "Preview ANT / ANTx same-stock pool", note: "Single-token deposit, no performance fee, free exit." },
-      "spacex-starship-double-catch-spcx-spcxx-pool": { href: "/pools/spcx-spcxx-raydium-5bps", label: "Preview SPCX / SPCXx pool (Raydium 5 bps)", note: "Single-token deposit, no performance fee, free exit." },
-      "micron-fq1-semi-rally-nvdax-solana-pools": { href: "/pools/nvda-nvdax-raydium-5bps", label: "Preview NVDA / NVDAx pool (Raydium 5 bps)", note: "Single-token deposit, no performance fee, free exit." },
+      "solana-tokenized-stocks-235m-holders-raydium-10b": { href, label: "Explore live same-stock pools", note: "Single-token deposit, no performance fee, free exit." },
+      "building-sofinance-same-stock-lp-and-ai-agent-on-solana": { href, label: "Preview the top same-stock pool", note: "Read live pools with no token required; sign locally from your wallet." },
+      "anthropic-ant-record-close-xstocks-frxusd-same-stock-lp": { href, label: "Preview the top same-stock pool", note: "Single-token deposit, no performance fee, free exit." },
+      "spacex-starship-double-catch-spcx-spcxx-pool": { href, label: "Preview SPCX / SPCXx pool (Raydium 1 bps)", note: "Single-token deposit, no performance fee, free exit." },
+      "micron-fq1-semi-rally-nvdax-solana-pools": { href, label: "Preview the top same-stock pool", note: "Single-token deposit, no performance fee, free exit." },
     } as const;
     for (const [slug, cta] of Object.entries(expected)) {
       const article = getBlogArticle(slug);
@@ -1577,8 +1578,8 @@ describe("blog content", () => {
     expect(getBlogArticle("dex-evolution")?.cta).toBeUndefined();
     const html = renderToStaticMarkup(<BlogArticleView article={getBlogArticle("micron-fq1-semi-rally-nvdax-solana-pools")!} />);
     expect(html).toContain('data-testid="blog-article-cta"');
-    expect(html).toContain('href="/pools/nvda-nvdax-raydium-5bps"');
-    expect(html).toContain("Preview NVDA / NVDAx pool (Raydium 5 bps)");
+    expect(html).toContain('href="/pools/spcx-spcxx-raydium-1bps?amount=100&amp;preset=tight"');
+    expect(html).toContain("Preview the top same-stock pool");
     expect(html).toContain("Single-token deposit, no performance fee, free exit.");
     expect(renderToStaticMarkup(<BlogArticleView article={getBlogArticle("dex-evolution")!} />)).not.toContain('data-testid="blog-article-cta"');
   });

@@ -1,20 +1,20 @@
 "use client";
 import { useCallback, useState } from "react";
 import type { OpenRangePreset } from "@sofinance/engine/open-range-presets";
-import { defaultOpenPreviewAmount } from "@/lib/open-preview-amount";
+import { EMPTY_POOL_PREVIEW, previewAmountForMint, type PoolPreviewParams } from "@/lib/pool-preview-params";
 
 /** The open form's inputs: the funding asset, the amount, and the range (a preset, custom prices, or band ticks). */
-export function useOpenFormState() {
+export function useOpenFormState(preview: PoolPreviewParams = EMPTY_POOL_PREVIEW) {
   const [inputMint, setInputMintState] = useState<string | null>(null);
   const [inputKind, setInputKind] = useState<"native" | "token">("token");
   const [amountOverride, setAmountOverride] = useState<string | null>(null);
-  const [rangePreset, setRangePreset] = useState<OpenRangePreset>("standard");
+  const [rangePreset, setRangePreset] = useState<OpenRangePreset>(preview.preset ?? "standard");
   const [centerOnParity, setCenterOnParity] = useState(true);
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [tickLower, setTickLower] = useState<number | null>(null);
   const [tickUpper, setTickUpper] = useState<number | null>(null);
-  const amount = amountOverride ?? defaultOpenPreviewAmount(inputMint);
+  const amount = amountOverride ?? previewAmountForMint(inputMint, preview.amount);
   const setAmount = useCallback((value: string) => { setAmountOverride(value); }, []);
   const setInputMint = useCallback((mint: string | null) => {
     setInputMintState((current) => {

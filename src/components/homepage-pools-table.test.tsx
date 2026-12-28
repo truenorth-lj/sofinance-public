@@ -380,7 +380,7 @@ describe("homepage pools: single top-5 block", () => {
     expect(container.querySelectorAll("[data-highlighted]")).toHaveLength(0);
   });
 
-  it("has exactly one h1, the plan A copy, See pools pointing at #pools, How it works, and the three trust links", async () => {
+  it("has exactly one h1, the plan A copy, See pools pointing at the flagship pool preview, How it works, and the three trust links", async () => {
     mocks.aprFor.mockImplementation(() => ready({ micro: 5 }));
     jsonOk({ pairs: [pair({ poolAddress: "spcx-pool" })] });
     await mount();
@@ -391,7 +391,7 @@ describe("homepage pools: single top-5 block", () => {
     expect(hero.textContent).toContain("Put two tokens of the same stock, like TSLAx and TSLA, in one pool. Traders swap between them, and you collect a share of the swap fees.");
     const see = container.querySelector("[data-testid=hero-see-pools]")!;
     expect(see.textContent).toBe("See pools");
-    expect(see.getAttribute("href")).toBe("#pools");
+    expect(see.getAttribute("href")).toBe("/pools/spcx-spcxx-raydium-1bps?amount=100&preset=tight");
     expect(container.querySelector("#pools")!.getAttribute("data-testid")).toBe("top-pools");
     const how = container.querySelector("[data-testid=hero-how-it-works]")!;
     expect(how.textContent).toBe("How it works");

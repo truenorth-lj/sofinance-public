@@ -3,6 +3,7 @@ import "@/lib/engine-host";
 
 import { SOL_INPUT_DISABLED_MESSAGE } from "@/lib/feature-flags";
 import { SOL_POOL_NATIVE_INPUT_MESSAGE } from "@/lib/sol-pool-native-input";
+import { EMPTY_POOL_PREVIEW, type PoolPreviewParams } from "@/lib/pool-preview-params";
 import type { OpenPositionPair } from "./use-open-position-controller";
 import { OpenPositionForm } from "./open-position/open-position-form";
 import { TokenPicker } from "./token-picker";
@@ -15,12 +16,14 @@ import { useRaydiumOpen } from "./raydium-open/use-raydium-open";
 /** Raydium Create-position modal: lays out the shared open form; state lives in useRaydiumOpen, notes in raydium-open/. */
 export function OpenPositionModal({
   pair,
+  preview = EMPTY_POOL_PREVIEW,
   onClose,
 }: {
   pair: OpenPositionPair;
+  preview?: PoolPreviewParams;
   onClose: () => void;
 }) {
-  const state = useRaydiumOpen(pair);
+  const state = useRaydiumOpen(pair, preview);
   const { all, copy, controller: c, rangeApr, sameAssetContext, strategy, rangeHint, status } = state;
   const inputNote = assetInputNote(c.inputAssets, pair);
 

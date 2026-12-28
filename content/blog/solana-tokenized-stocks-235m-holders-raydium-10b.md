@@ -9,7 +9,7 @@ hero:
   src: /blog/solana-tokenized-stocks-235m-holders-raydium-10b/card.png
   alt: "2.35M Holders. $10B Volume. Solana tokenized stocks: 2.35M tokenized-stock holders, +23x YTD, 36% of global tokenized-stock wallets; Raydium cumulative stock volume $10B+, ~60% off-hours, 170+ stocks, 1M+ unique buyer wallets. Live Solana same-stock pools (Backpack x xStocks), whole-pool 24h data, 21 Dec 2026 12:04 UTC: $NVDA / $NVDAx Meteora DLMM 1 bp, 24h volume $115.6K, pool TVL $51.8K, 2.23x 24h turn; $SPCX / $SPCXx Raydium CLMM 1 bp, $113.5K, $305.9K, 0.37x; $MSTR / $MSTRx Raydium CLMM 5 bp, $92.1K, $88.3K, 1.04x; $ANTx / $ANT Raydium CLMM 1 bp, $47.8K, $28.2K, 1.70x. Hold the stock. Collect the fees. sofinancelab.xyz. Not financial advice."
 cta:
-  href: /pools
+  href: /pools/spcx-spcxx-raydium-1bps?amount=100&preset=tight
   label: "Explore live same-stock pools"
   note: "Single-token deposit, no performance fee, free exit."
 ---

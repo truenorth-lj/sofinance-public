@@ -62,6 +62,15 @@ describe("/app/rwa-pairs page", () => {
       .toEqual({ ...plain, deepLinkCalc: "xyz", deepLinkPool: "abc" });
   });
 
+  it("parses ?amount= and ?preset= and ignores invalid values", async () => {
+    const plain = poolsPageProps(await RwaPairsPage({ searchParams: Promise.resolve({}) }) as ReactElement);
+    expect(plain.preview).toEqual({ amount: null, preset: null });
+    expect(poolsPageProps(await RwaPairsPage({ searchParams: Promise.resolve({ amount: "100", preset: "TIGHT" }) }) as ReactElement))
+      .toEqual({ ...plain, preview: { amount: "100", preset: "tight" } });
+    expect(poolsPageProps(await RwaPairsPage({ searchParams: Promise.resolve({ amount: "-5", preset: "custom" }) }) as ReactElement))
+      .toEqual(plain);
+  });
+
   it("uses a single Pools h1 and no InkHero; the crawler table is an h2", () => {
     const page = readFileSync(resolve("src/components/unified-pools/pools-page.tsx"), "utf8");
     expect(page).not.toContain("InkHero");

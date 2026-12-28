@@ -108,7 +108,7 @@ describe("homepage server render", () => {
   const expectHero = (html: string) => {
     expect(h1sOf(html)).toEqual(["Hold the stock. Collect the fees."]);
     expect(html).toContain("Put two tokens of the same stock, like TSLAx and TSLA, in one pool. Traders swap between them, and you collect a share of the swap fees.");
-    expect(html).toMatch(/href="#pools"[^>]*>See pools</);
+    expect(html).toMatch(/data-testid="hero-see-pools" href="\/pools\/spcx-spcxx(?:-[^"?]+)?\?amount=100&amp;preset=tight"/);
     expect(html).toMatch(/href="\/learn\/what-is-a-same-stock-lp-pool"[^>]*>How it works</);
     expect(html).toContain('href="/docs/security"');
     expect(html).toContain("Self-custodial: we never hold your keys");
@@ -219,6 +219,7 @@ describe("zh-hans homepage server render", () => {
     expect(html).toContain("收取手续费。");
     expect(html).toContain("把同一股票的两种代币（例如 TSLAx 和 TSLA）放进同一个流动性池");
     expect(html).toContain("查看流动性池");
+    expect(html).toMatch(/data-testid="hero-see-pools" href="\/zh-hans\/pools\/spcx-spcxx(?:-[^"?]+)?\?amount=100&amp;preset=tight"/);
     expect(html).toContain("运作方式");
     expect(html).toContain('href="/zh-hans/learn/what-is-a-same-stock-lp-pool"');
     expect(html).toContain('href="/zh-hans/docs/security"');

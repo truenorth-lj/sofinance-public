@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { HomepageMarket, HomepageMarketView } from "@/components/homepage-market";
 import type { HomepagePoolsSnapshot } from "@/lib/homepage-pools";
+import { conversionPoolPreviewHref } from "@/lib/flagship-same-stock-pool";
 import { publicPoolDetailHrefs } from "@/lib/public-pool-pages";
+import { localizedHref } from "@/i18n/links";
 import type { HomepageStocks } from "@/lib/stock-market/public";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -15,6 +17,7 @@ export function LandingPage({ initialPools = null, initialStocks = null, locale 
   initialPools?: HomepagePoolsSnapshot | null; initialStocks?: HomepageStocks | null; locale?: Locale;
 } = {}) {
   const detailHrefs = publicPoolDetailHrefs(initialPools, locale);
+  const seePoolsHref = localizedHref(conversionPoolPreviewHref(initialPools), locale);
   return (
     <div className="continuous-corners min-h-screen overflow-x-clip bg-canvas text-cream">
       <div className="mx-auto max-w-[1280px] px-3 pt-3 sm:px-5 sm:pt-5">
@@ -24,8 +27,8 @@ export function LandingPage({ initialPools = null, initialStocks = null, locale 
       <main id="main">
         {/* The fallback is what prerendered HTML contains (useSearchParams bails out to the client), so it renders
             the server snapshots: crawlers see stock and pool names and stats, not loading lines. */}
-        <Suspense fallback={<HomepageMarketView initialPools={initialPools} initialStocks={initialStocks} detailHrefs={detailHrefs} />}>
-          <HomepageMarket initialPools={initialPools} initialStocks={initialStocks} detailHrefs={detailHrefs} />
+        <Suspense fallback={<HomepageMarketView initialPools={initialPools} initialStocks={initialStocks} detailHrefs={detailHrefs} seePoolsHref={seePoolsHref} />}>
+          <HomepageMarket initialPools={initialPools} initialStocks={initialStocks} detailHrefs={detailHrefs} seePoolsHref={seePoolsHref} />
         </Suspense>
       </main>
 

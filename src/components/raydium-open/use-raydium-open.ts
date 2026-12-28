@@ -14,6 +14,7 @@ import { formatSolCost } from "@/lib/sol-cost";
 import { openPositionStatusCopy } from "@/lib/status-copy";
 import { usePoolRangeApr } from "../range-apr/use-pool-range-apr";
 import { useDebouncedValue } from "../use-debounced-value";
+import { EMPTY_POOL_PREVIEW, type PoolPreviewParams } from "@/lib/pool-preview-params";
 import { useOpenPositionController, type OpenPositionPair } from "../use-open-position-controller";
 import { useSolUsdcPrice } from "../use-sol-usdc-price";
 import { useTokenMetadata } from "../use-token-metadata";
@@ -27,11 +28,11 @@ import {
  * deposit sizing, quote cost summary, status line and token-picker data the view reads.
  * Hook order matches the pre-split modal.
  */
-export function useRaydiumOpen(pair: OpenPositionPair) {
+export function useRaydiumOpen(pair: OpenPositionPair, preview: PoolPreviewParams = EMPTY_POOL_PREVIEW) {
   const locale = useLocale();
   const all = OPEN_COPY[locale];
   const copy = all.raydium;
-  const c = useOpenPositionController(pair);
+  const c = useOpenPositionController(pair, preview);
   const solUsdcRate = useSolUsdcPrice();
   const rangeApr = usePoolRangeApr(pair.poolAddress);
 

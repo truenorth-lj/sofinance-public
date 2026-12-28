@@ -4,6 +4,7 @@ import { PublicPoolPageFallback } from "@/components/public-pool-page-fallback";
 import { aprLookupFrom, snapshotFailedToLoadAprs } from "@/lib/homepage-pools";
 import { loadHomepagePoolsSnapshot } from "@/lib/homepage-pools-snapshot";
 import { serializeJsonLd } from "@/lib/json-ld";
+import { parsePoolPreviewParams } from "@/lib/pool-preview-params";
 import { poolsCopy } from "@/lib/pools-copy";
 import { isLocale, type Locale } from "@/i18n/config";
 import {
@@ -20,7 +21,10 @@ export const dynamicParams = true;
 /** Request-time render: ISR must not serve a days-old APR, and this route must not be statically generated. */
 export const dynamic = "force-dynamic";
 
-type PageProps = { params: Promise<{ slug: string; locale?: string }> };
+type PageProps = {
+  params: Promise<{ slug: string; locale?: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+};
 
 async function modelFor(params: PageProps["params"]) {
   const { slug, locale: raw = "en" } = await params;
@@ -58,18 +62,19 @@ export async function generateMetadata({ params }: PageProps) {
   return publicPoolMetadata(model, locale);
 }
 
-export default async function PublicPoolSlugPage({ params }: PageProps) {
+export default async function PublicPoolSlugPage({ params, searchParams = Promise.resolve({}) }: PageProps) {
   const { locale, slug, snapshotMissing, model, aprDelayed } = await modelFor(params);
+  const preview = parsePoolPreviewParams(await searchParams);
   if (model) {
     return (
       <>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(publicPoolJsonLd(model, locale)) }} />
-        <PublicPoolPage model={model} locale={locale} aprDelayed={aprDelayed} />
+        <PublicPoolPage model={model} locale={locale} aprDelayed={aprDelayed} preview={preview} />
       </>
     );
   }
   // The snapshot failed entirely (store down, or a build with no gateway). The client resolves the slug from
   // the same pool sources as /pools. A loaded snapshot that simply lacks the slug stays a 404.
   if (!snapshotMissing) notFound();
-  return <PublicPoolPageFallback slug={slug} locale={locale} />;
+  return <PublicPoolPageFallback slug={slug} locale={locale} preview={preview} />;
 }

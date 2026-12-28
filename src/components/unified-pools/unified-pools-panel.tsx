@@ -12,6 +12,7 @@ import type { OpenRhcRequest } from "./panel/unified-pools-panel-model";
 import { PoolsFilterBar } from "./panel/pools-filter-bar";
 import { PoolsListStatus } from "./panel/pools-list-status";
 import { RegistryOpenDialog } from "./panel/registry-open-dialog";
+import { EMPTY_POOL_PREVIEW, type PoolPreviewParams } from "@/lib/pool-preview-params";
 import { useUnifiedPoolsPanel } from "./panel/use-unified-pools-panel";
 
 export type { UnifiedPoolFlags };
@@ -22,7 +23,7 @@ export type { UnifiedPoolFlags };
  * see `lib/unified-pools/model.ts` for the rule). Opening a Solana pool connects the Solana wallet and opens the
  * existing Create position modal; opening a Robinhood Chain pool asks the page to open its dialog on the nav's EVM wallet.
  */
-export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLinkCalc = "", initialQuery = "", header, detailHrefs, snapshotApr }: {
+export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLinkCalc = "", initialQuery = "", preview = EMPTY_POOL_PREVIEW, header, detailHrefs, snapshotApr }: {
   flags: UnifiedPoolFlags;
   onOpenRhc: (request: OpenRhcRequest) => void;
   /** `?openPool=` from the URL: open this pool once it is listed. */
@@ -31,6 +32,8 @@ export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLin
   deepLinkCalc?: string;
   /** `?q=` from the URL (homepage hero search): prefill the list search. */
   initialQuery?: string;
+  /** `?amount=` / `?preset=` from the URL: applied when Create position or a registry open opens. */
+  preview?: PoolPreviewParams;
   header?: ReactNode;
   /** Server-built `pool.key → /pools/<slug>` map; missing keys stay unlinked. */
   detailHrefs?: Readonly<Record<string, string>>;
@@ -60,7 +63,7 @@ export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLin
     )}
 
     {calcPool && <ShareCalcDialog key={calcPool.key} pool={calcPool} open={actionFor(calcPool)} onClose={closeCalc} />}
-    {openPair && <OpenPositionModal pair={openPair} onClose={() => setOpenPair(null)} />}
-    {registryOpen && <RegistryOpenDialog key={registryOpen.key} pool={registryOpen} rwaList={rwaListKeys.has(registryOpen.key)} onClose={() => setRegistryOpen(null)} />}
+    {openPair && <OpenPositionModal pair={openPair} preview={preview} onClose={() => setOpenPair(null)} />}
+    {registryOpen && <RegistryOpenDialog key={registryOpen.key} pool={registryOpen} rwaList={rwaListKeys.has(registryOpen.key)} preview={preview} onClose={() => setRegistryOpen(null)} />}
   </section>;
 }
