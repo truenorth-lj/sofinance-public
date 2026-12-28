@@ -11,7 +11,7 @@ import { poolsCopy, type PoolsCopy } from "@/lib/pools-copy";
 import type { PublicPoolPageModel } from "@/lib/public-pool-pages";
 import { appendPoolPreviewParams, EMPTY_POOL_PREVIEW, type PoolPreviewParams } from "@/lib/pool-preview-params";
 import { openAction } from "@/lib/unified-pools/open-action";
-import { PoolPagePlan } from "@/components/pool-page-plan";
+import { PoolPagePostConnect } from "@/components/pool-page-post-connect";
 
 function Fact({ term, value, testId }: { term: string; value: string; testId?: string }) {
   return (
@@ -87,11 +87,9 @@ export function PublicPoolPage({ model, locale = DEFAULT_LOCALE, aprDelayed = fa
           </ol>
         </nav>
         <PageHeader title={model.title} subline={d.subline(model.chain, model.dex, model.feeTier)} />
-        <div className="mt-4 flex flex-wrap items-center gap-3" data-testid="pool-page-actions">
-          <PoolPagePlan model={model} preview={preview}>
-            <OpenPositionControl model={model} copy={copy} preview={preview} />
-          </PoolPagePlan>
-        </div>
+        <PoolPagePostConnect model={model} preview={preview}>
+          <OpenPositionControl model={model} copy={copy} preview={preview} />
+        </PoolPagePostConnect>
         <section aria-labelledby="pool-facts-heading" className="mt-3 rounded-[28px] border border-white/12 bg-char p-6 sm:p-8">
           <h2 id="pool-facts-heading" className="text-lg font-semibold tracking-[-0.02em] text-cream">{d.facts}</h2>
           <dl className="mt-4">

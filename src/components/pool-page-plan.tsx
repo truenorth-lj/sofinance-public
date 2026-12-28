@@ -152,11 +152,31 @@ function PoolPagePlanDialog({
  * an in-page range + fee-estimate preview that works without a wallet. Opening a position still uses
  * the existing `/pools?openPool=` link.
  */
-export function PoolPagePlan({ model, preview = EMPTY_POOL_PREVIEW, children }: { model: PublicPoolPageModel; preview?: PoolPreviewParams; children: ReactNode }) {
+export function PoolPagePlan({ model, preview = EMPTY_POOL_PREVIEW, autoOpen = false, onPreviewClosed, children }: {
+  model: PublicPoolPageModel;
+  preview?: PoolPreviewParams;
+  /** Zero-position post-connect: expand the in-page preview once. */
+  autoOpen?: boolean;
+  onPreviewClosed?: () => void;
+  children: ReactNode;
+}) {
   const copy = poolsCopy(useLocale());
   const showCalculate = poolSupportsCalculator(model.pool);
   const [open, setOpen] = useState(false);
+  const [autoOpened, setAutoOpened] = useState(false);
   const connected = Boolean(useHomepageWallet().address);
+
+  // Open once when the parent confirms a zero-position wallet. Render-time so the dialog is not delayed
+  // behind an effect, matching the Portfolio `?view=performance` one-shot open.
+  if (autoOpen && !autoOpened && showCalculate) {
+    setAutoOpened(true);
+    setOpen(true);
+  }
+
+  const closePreview = () => {
+    setOpen(false);
+    onPreviewClosed?.();
+  };
 
   const onCalculateClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -178,7 +198,7 @@ export function PoolPagePlan({ model, preview = EMPTY_POOL_PREVIEW, children }: 
         </Link>
       )}
       {open && showCalculate ? (
-        <PoolPagePlanDialog model={model} copy={copy} connected={connected} preview={preview} onClose={() => setOpen(false)} />
+        <PoolPagePlanDialog model={model} copy={copy} connected={connected} preview={preview} onClose={closePreview} />
       ) : null}
       {showCalculate ? <PoolPageInlinePreview model={model} copy={copy} preview={preview} /> : null}
     </>

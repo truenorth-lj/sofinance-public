@@ -16,7 +16,7 @@ export default async function AppHome({ searchParams }: {
   const { rhcSigning, ...flags } = unifiedPoolFlags();
   // `?position=<source>:<id>&view=` (unified positions); old `?mint=` / `?positionMint=` links still select a Solana position.
   const selection = initialSelectionFromQuery(query);
-  return <UnifiedApp key={`${selection.initialView}:${selection.initialMint || selection.initialPositionKey}:${first(query.wallet)}`}
+  return <UnifiedApp key={`${selection.initialView}:${selection.initialMint || selection.initialPositionKey}:${first(query.wallet)}:${selection.initialCompoundAll ? "compoundAll" : ""}:${selection.initialAdd ? "add" : ""}`}
     selected={{ ...selection, initialWallet: first(query.wallet), previewPoolId: first(query.pool) }}
     flags={flags} rhcSigningEnabled={rhcSigning} />;
 }

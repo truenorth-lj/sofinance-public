@@ -105,8 +105,8 @@ afterEach(() => {
 });
 
 const PROD: UnifiedPoolFlags = { orca: false, meteora: false, rhc: true };
-async function render(flags: UnifiedPoolFlags = PROD, props: { deepLinkPool?: string; deepLinkCalc?: string; initialQuery?: string; onOpenRhc?: (r: unknown) => void; snapshotApr?: Record<string, number> } = {}) {
-  await act(async () => { root.render(createElement(UnifiedPoolsPanel, { flags, onOpenRhc: props.onOpenRhc ?? vi.fn(), deepLinkPool: props.deepLinkPool, deepLinkCalc: props.deepLinkCalc, initialQuery: props.initialQuery, snapshotApr: props.snapshotApr })); });
+async function render(flags: UnifiedPoolFlags = PROD, props: { deepLinkPool?: string; deepLinkCalc?: string; initialQuery?: string; onOpenRhc?: (r: unknown) => void; snapshotApr?: Record<string, number>; autoOpenFlagship?: boolean } = {}) {
+  await act(async () => { root.render(createElement(UnifiedPoolsPanel, { flags, onOpenRhc: props.onOpenRhc ?? vi.fn(), deepLinkPool: props.deepLinkPool, deepLinkCalc: props.deepLinkCalc, initialQuery: props.initialQuery, snapshotApr: props.snapshotApr, autoOpenFlagship: props.autoOpenFlagship })); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
 }
 const shown = () => [...container.querySelectorAll("[data-pool]")].map((el) => el.getAttribute("data-pool"));
@@ -666,5 +666,21 @@ describe("UnifiedPoolsPanel: Low TVL and Not supported yet (PM 2026-11-04)", () 
     await render(flags, { deepLinkPool: "nvda" });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     expect(mocks.modal).not.toHaveBeenCalled();
+  });
+});
+
+describe("UnifiedPoolsPanel post-connect flagship preview", () => {
+  it("opens the highest-TVL same-stock pool preview when autoOpenFlagship is set", async () => {
+    await render(PROD, { autoOpenFlagship: true });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(mocks.modal).toHaveBeenCalledWith("spcxA");
+    expect(mocks.connect).not.toHaveBeenCalled();
+  });
+
+  it("does not auto-open the flagship pool when an explicit pool deep link is present", async () => {
+    await render(PROD, { autoOpenFlagship: true, deepLinkPool: "tsla" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(mocks.modal).toHaveBeenCalledWith("tsla");
+    expect(mocks.modal).not.toHaveBeenCalledWith("spcxA");
   });
 });

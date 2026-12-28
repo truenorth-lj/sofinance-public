@@ -15,11 +15,19 @@ export type PortfolioView = "portfolio" | "performance";
  * passed through as is, whatever its source (the panel maps its own inline source's key to that source's selection). Old
  * `?mint=` / `?positionMint=` links still select a Solana (Raydium) position; a valid `?position=` wins over them.
  */
-export function initialSelectionFromQuery(query: Query): { initialView: PortfolioView; initialMint: string; initialPositionKey: string } {
+export function initialSelectionFromQuery(query: Query): {
+  initialView: PortfolioView;
+  initialMint: string;
+  initialPositionKey: string;
+  initialCompoundAll: boolean;
+  initialAdd: boolean;
+} {
   const position = parsePositionKey(first(query.position));
   return {
     initialView: first(query.view) === "performance" ? "performance" : "portfolio",
     initialMint: position ? "" : first(query.mint) || first(query.positionMint),
     initialPositionKey: position ? first(query.position) : "",
+    initialCompoundAll: first(query.compoundAll) === "1",
+    initialAdd: first(query.add) === "1",
   };
 }

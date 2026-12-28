@@ -42,14 +42,14 @@ function OpenLink() {
   return <Link href={openHref} aria-label="Open position in TSLAx / TSLA">Open position</Link>;
 }
 
-function renderPlan(locale: "en" | "zh-hans" = "en") {
+function renderPlan(locale: "en" | "zh-hans" = "en", autoOpen = false) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   act(() => {
     root.render(
       <LocaleProvider locale={locale}>
-        <PoolPagePlan model={model}><OpenLink /></PoolPagePlan>
+        <PoolPagePlan model={model} autoOpen={autoOpen} preview={autoOpen ? { amount: "100", preset: "tight" } : undefined}><OpenLink /></PoolPagePlan>
       </LocaleProvider>,
     );
   });
@@ -162,6 +162,18 @@ it("uses the zh-Hans hint and connect copy", () => {
     expect(dialog!.querySelector('[data-testid="pool-page-preview-hint"]')?.textContent)
       .toBe("可以先看区间和手续费估算，开仓时才需要连接钱包。");
     expect(dialog!.querySelector('[data-testid="pool-page-preview-connect"] button')?.textContent).toBe("连接钱包");
+  } finally {
+    unmount();
+  }
+});
+
+it("expands the open-position preview when autoOpen is set", () => {
+  const { container, unmount } = renderPlan("en", true);
+  try {
+    const dialog = container.querySelector('[data-testid="pool-page-plan-dialog"]');
+    expect(dialog).not.toBeNull();
+    expect((dialog!.querySelector('[data-testid="pool-page-plan-amount"]') as HTMLInputElement).value).toBe("100");
+    expect(tightSelected(dialog!)).toBe(true);
   } finally {
     unmount();
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { InkShell } from "../ink";
 import { SiteFooter } from "../site-footer";
 import { SiteHeader } from "../site-header";
@@ -12,7 +12,15 @@ import { UnifiedPoolsPanel, type UnifiedPoolFlags } from "./unified-pools-panel"
 import { EMPTY_POOL_PREVIEW, type PoolPreviewParams } from "@/lib/pool-preview-params";
 import { usePoolsCopy } from "@/lib/use-pools-copy";
 import { useLocale } from "@/i18n/locale-context";
-import { WalletConnectedBanner } from "./wallet-connected-banner";
+import { useWalletConnectedBannerDismissed, WalletConnectedBanner } from "./wallet-connected-banner";
+import { useConnectedWalletPositions } from "../use-connected-wallet-positions";
+import {
+  decidePostConnectGuidance,
+  POST_CONNECT_PREVIEW_DISMISS_KEY,
+  postConnectPreviewParams,
+  readSessionFlag,
+  writeSessionFlag,
+} from "@/lib/post-connect-guidance";
 
 /** Visible page title on /pools; the only h1 on that page. */
 export const POOLS_PAGE_TITLE = "Pools";
@@ -37,6 +45,32 @@ export function PoolsPage({ flags, rhcSigningEnabled, deepLinkPool, deepLinkCalc
   const [rhcOpen, setRhcOpen] = useState<RhcPoolView | null>(null);
   const copy = usePoolsCopy();
   const locale = useLocale();
+  const positions = useConnectedWalletPositions(address ?? undefined, connected);
+  const bannerDismissed = useWalletConnectedBannerDismissed();
+  const [previewDismissed, setPreviewDismissed] = useState(() => readSessionFlag(POST_CONNECT_PREVIEW_DISMISS_KEY));
+  const [userOpenedPool, setUserOpenedPool] = useState(false);
+  const explicitDeepLink = Boolean(deepLinkPool || deepLinkCalc);
+  const guidance = decidePostConnectGuidance({
+    connected,
+    loadState: connected ? positions.loadState : "idle",
+    activeCount: positions.active.length,
+    addPositionKey: positions.active[0]?.key ?? "",
+    dismissed: bannerDismissed,
+    previewDismissed,
+    userOpenedPool: userOpenedPool || Boolean(rhcOpen),
+    explicitDeepLink,
+  });
+  const autoOpenFlagship = guidance.kind === "zero-positions" && guidance.autoOpenPreview;
+  const panelPreview = useMemo(
+    () => (autoOpenFlagship ? postConnectPreviewParams(preview) : preview),
+    [autoOpenFlagship, preview],
+  );
+  const onPreviewClosed = useCallback(() => {
+    writeSessionFlag(POST_CONNECT_PREVIEW_DISMISS_KEY);
+    setPreviewDismissed(true);
+  }, []);
+  const onUserOpenedPool = useCallback(() => { setUserOpenedPool(true); }, []);
+
   return <InkShell>
     <SiteHeader wallet={address} connected={connected} restoring={restoring} restoreStalled={restoreStalled} onConnect={connect} onDisconnect={disconnect} />
     <main id="main">
@@ -45,10 +79,10 @@ export function PoolsPage({ flags, rhcSigningEnabled, deepLinkPool, deepLinkCalc
       <p className="mt-1 text-sm text-smoke">{copy.heading}</p>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-cream/80">{copy.intro}</p>
     </div>
-    <WalletConnectedBanner connected={connected} />
-    <UnifiedPoolsPanel flags={flags} deepLinkPool={deepLinkPool} deepLinkCalc={deepLinkCalc} initialQuery={initialQuery} preview={preview} detailHrefs={detailHrefs} snapshotApr={snapshotApr} onOpenRhc={({ pool }) => setRhcOpen(pool)} />
+    <WalletConnectedBanner connected={connected} guidance={guidance} />
+    <UnifiedPoolsPanel flags={flags} deepLinkPool={deepLinkPool} deepLinkCalc={deepLinkCalc} initialQuery={initialQuery} preview={panelPreview} detailHrefs={detailHrefs} snapshotApr={snapshotApr} autoOpenFlagship={autoOpenFlagship} onUserOpenedPool={onUserOpenedPool} onPreviewClosed={onPreviewClosed} onOpenRhc={({ pool }) => { setUserOpenedPool(true); setRhcOpen(pool); }} />
     </main>
-    {rhcOpen && <RhcOpenDialog pool={rhcOpen} signingEnabled={rhcSigningEnabled} onClose={() => setRhcOpen(null)} />}
+    {rhcOpen && <RhcOpenDialog pool={rhcOpen} signingEnabled={rhcSigningEnabled} onClose={() => { setRhcOpen(null); onPreviewClosed(); }} />}
     <SiteFooter variant="app" locale={locale} />
   </InkShell>;
 }

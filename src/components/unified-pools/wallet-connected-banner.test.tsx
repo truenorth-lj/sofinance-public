@@ -12,14 +12,14 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function renderBanner(locale: "en" | "zh-hans", connected: boolean) {
+function renderBanner(locale: "en" | "zh-hans", connected: boolean, guidance?: Parameters<typeof WalletConnectedBanner>[0]["guidance"]) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   act(() => {
     root.render(
       <LocaleProvider locale={locale}>
-        <WalletConnectedBanner connected={connected} />
+        <WalletConnectedBanner connected={connected} guidance={guidance} />
       </LocaleProvider>,
     );
   });
@@ -59,6 +59,37 @@ it("uses the zh-Hans connected guidance", () => {
   const shown = renderBanner("zh-hans", true);
   try {
     expect(shown.container.textContent).toContain("钱包已连接 — 请在下方选择一个流动性池以预览存入。");
+  } finally {
+    shown.unmount();
+  }
+});
+
+it("shows a loading banner and does not offer Compound all while positions are loading", () => {
+  const shown = renderBanner("en", true, { kind: "loading" });
+  try {
+    const banner = shown.container.querySelector('[data-testid="pools-wallet-connected-banner"]');
+    expect(banner?.getAttribute("data-guidance")).toBe("loading");
+    expect(banner?.textContent).toContain("Wallet connected — checking your positions…");
+    expect(banner?.textContent).not.toContain("pick a pool below");
+    expect(shown.container.querySelector('[data-testid="pools-wallet-compound-all"]')).toBeNull();
+    expect(shown.container.querySelector('[data-testid="pools-wallet-add-liquidity"]')).toBeNull();
+  } finally {
+    shown.unmount();
+  }
+});
+
+it("offers Compound all and Add liquidity when the wallet has active positions", () => {
+  const shown = renderBanner("en", true, { kind: "has-positions", addPositionKey: "raydium-clmm:Mint111" });
+  try {
+    const banner = shown.container.querySelector('[data-testid="pools-wallet-connected-banner"]')!;
+    expect(banner.getAttribute("data-guidance")).toBe("has-positions");
+    expect(banner.textContent).toContain("compound fees or add liquidity");
+    const compound = banner.querySelector('[data-testid="pools-wallet-compound-all"]') as HTMLAnchorElement;
+    const add = banner.querySelector('[data-testid="pools-wallet-add-liquidity"]') as HTMLAnchorElement;
+    expect(compound.getAttribute("href")).toBe("/app/portfolio?compoundAll=1");
+    expect(add.getAttribute("href")).toBe("/app/portfolio?position=raydium-clmm%3AMint111&add=1");
+    expect(compound.textContent).toBe("Compound all");
+    expect(add.textContent).toBe("Add liquidity");
   } finally {
     shown.unmount();
   }
