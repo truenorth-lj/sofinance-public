@@ -28,6 +28,9 @@ const ORCA_FEE_COPY = Object.freeze({
 
 const NOT_YET = NOT_AVAILABLE_MESSAGE;
 
+/** Copied as data so this file stays client-safe and shared DEX files can name the venue from simulation logs. */
+export const ORCA_WHIRLPOOL_PROGRAM_ID = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
+
 /**
  * The descriptor with money ops on (`moneyOps`) or read-only. The app uses `isOrcaMoneyOpsEnabled()` (on in production
  * and development, off in preview); tests build either variant explicitly.

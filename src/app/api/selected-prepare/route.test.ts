@@ -39,6 +39,14 @@ it.each([["preflight", preflight], ["prepare", prepare]])("%s returns typed avai
   expect(options?.budget?.retriesLeft).toBe(1);
 });
 
+it.each([["preflight", preflight], ["prepare", prepare]])("%s returns 422 with the Raydium range-edge reason for a 6017 simulation rejection", async (_, handler) => {
+  const message = "Raydium rejected this deposit because the pool price moved near the position's range boundary, so the required token amount exceeded the deposit cap. Nothing was sent.";
+  vi.mocked(buildAndSimulateSelectedZap).mockRejectedValue(new DexError("SIMULATION_REJECTED", message));
+  const response = await handler(new Request("http://localhost/api/selected", { method: "POST" }));
+  expect(response.status).toBe(422);
+  expect(await response.json()).toEqual({ error: message, code: "SIMULATION_REJECTED" });
+});
+
 it.each([["preflight", preflight], ["prepare", prepare]])("%s answers an input token the server does not allow with 422 and INPUT_TOKEN_UNSUPPORTED", async (_, handler) => {
   vi.mocked(buildAndSimulateSelectedZap).mockRejectedValue(new DexError("INPUT_TOKEN_UNSUPPORTED", "Use one of the pool's tokens, SOL, USDC or USDT for this deposit."));
   const response = await handler(new Request("http://localhost/api/selected", { method: "POST" }));

@@ -222,7 +222,7 @@ export async function buildOrcaCompound(deps: OrcaOpenDeps, positionMint: string
       route = leg.route as BuildRoute;
       if (swap.from === "a") { availA -= swap.amount; availB += leg.minOut; } else { availB -= swap.amount; availA += leg.minOut; }
     }
-    const increase = orcaIncreaseFor({ pool: ctx.pool, ...ctx.range }, ctx.accounts, availA, availB);
+    const increase = orcaIncreaseFor({ pool: ctx.pool, ...ctx.range }, ctx.accounts, availA, availB, route ? [route] : []);
     const body = [...createMissingAtas(ctx), ...claimInstructions(ctx), ...(route ? swapRouteInstructions([route], ctx.wallet) : []), increase.instruction];
     const instructions = await compactAtaInstructions(connection, [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body]);
     assertSwapOnlyFeeRule(instructions, deps.feeConfig());
@@ -239,7 +239,7 @@ export async function buildOrcaCompound(deps: OrcaOpenDeps, positionMint: string
   if (!compiled) throw lastError;
   const compile = (instructions: TransactionInstruction[]) => compileCompactOpenTransaction({ payerKey: ctx.wallet, recentBlockhash: latest.blockhash, instructions }, compiled!.tables).transaction;
   const walletInfo = await connection.getAccountInfo(ctx.wallet, "confirmed");
-  const sim = await simulate(connection, compile(compiled.instructions), [ctx.owned.positionAddress, ctx.wallet, ctx.atas.ataA, ctx.atas.ataB], ctx.owned.slot, "compound");
+  const sim = await simulate(connection, compile(compiled.instructions), [ctx.owned.positionAddress, ctx.wallet, ctx.atas.ataA, ctx.atas.ataB], ctx.owned.slot, "compound", "orca-whirlpool");
   assertSimulatedLiquidityGrew(accountData(sim.accounts?.[0]), ctx.owned.position.liquidity, orcaPositionLiquidity, "compound");
   if (amountOf(ctx, accountData(sim.accounts?.[2]), "a") < ctx.balances.a || amountOf(ctx, accountData(sim.accounts?.[3]), "b") < ctx.balances.b) {
     throw new DexError("UPSTREAM", "The compound simulation spends pool tokens you already held, not only the claimed fees, so nothing was sent.");

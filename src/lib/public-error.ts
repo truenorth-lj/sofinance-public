@@ -77,7 +77,19 @@ export function mapKnownChainError(text: string): string | null {
   }
   if (looksLikeJupiterPublicError(text)) return JUPITER_UNAVAILABLE_MESSAGE;
   if (/429|too many requests|rate[- ]?limit/i.test(text)) return RPC_UNAVAILABLE_MESSAGE;
-  if (/6017|0x1781|price\s*slippage/i.test(text)) return "Pool price moved past the add-liquidity cap (Raydium 6017). Refresh the quote and try again, or enter a smaller amount.";
+  if (/custom program error:\s*0x1785|Custom":6021\b/i.test(text) || (/PriceSlippageCheck/i.test(text) && /REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2|whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc/.test(text))) {
+    const venue = /REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2/.test(text) ? "Byreal"
+      : /whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc/.test(text) ? "Orca"
+        : /LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo/.test(text) ? "Meteora"
+          : "The pool";
+    return `${venue} rejected this deposit because the pool price moved near the position's range boundary, so the required token amount exceeded the deposit cap. Nothing was sent.`;
+  }
+  if (/6017|0x1781/i.test(text) || (/price\s*slippage|PriceSlippageCheck/i.test(text) && /CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK/.test(text))) {
+    return "Raydium rejected this deposit because the pool price moved near the position's range boundary, so the required token amount exceeded the deposit cap (6017). Nothing was sent.";
+  }
+  if (/price\s*slippage|PriceSlippageCheck/i.test(text)) {
+    return "The pool rejected this deposit because the pool price moved near the position's range boundary, so the required token amount exceeded the deposit cap. Nothing was sent.";
+  }
   if (/insufficient funds|insufficient lamports|custom program error:\s*0x1\b/i.test(text)) {
     return "Insufficient tokens or SOL after swap slippage or fees.";
   }
@@ -87,7 +99,6 @@ export function mapKnownChainError(text: string): string | null {
   }
   if (/already in use|already exist/i.test(text)) return "Harvest accounts already exist; please reprepare.";
   if (/account not found/i.test(text)) return "Required account was not found on-chain.";
-  if (/custom program error:\s*0x1785|Custom":6021\b/i.test(text)) return "Raydium rejected the liquidity change.";
   return null;
 }
 
@@ -121,7 +132,7 @@ export function publicErrorCode(error: unknown): string | undefined {
   if (error instanceof SmallLegMovesPriceError) return error.code;
   if (error instanceof SolInputDisabledError) return error.code;
   // The deposit token is not on the DEX's allowed list (the selected Add routes check it server-side).
-  if (error instanceof DexError && error.code === "INPUT_TOKEN_UNSUPPORTED") return error.code;
+  if (error instanceof DexError && (error.code === "INPUT_TOKEN_UNSUPPORTED" || error.code === "SIMULATION_REJECTED" || error.code === "INSUFFICIENT_FUNDS")) return error.code;
   // Engine CompoundInsufficientSolError; matched by code so client bundles need not load the simulator.
   if (error instanceof Error && (error as { code?: unknown }).code === INSUFFICIENT_SOL_CODE) return INSUFFICIENT_SOL_CODE;
   if (error instanceof Error && ((error as { code?: unknown }).code === POSITION_NOT_FOUND_CODE || error.name === "PositionAccountInvalidError")) {
@@ -149,6 +160,9 @@ export function publicErrorCode(error: unknown): string | undefined {
 export function sanitizePublicError(error: unknown, fallback: string): string {
   if (error instanceof Error && ((error as { code?: unknown }).code === POSITION_NOT_FOUND_CODE || error.name === "PositionAccountInvalidError")) {
     return POSITION_NOT_FOUND_MESSAGE;
+  }
+  if (error instanceof DexError && (error.code === "SIMULATION_REJECTED" || error.code === "INSUFFICIENT_FUNDS")) {
+    return truncate(sanitizeDetail(error.message), 400);
   }
   if (error instanceof SelectedNoRouteError) return truncate(sanitizeDetail(error.message));
   if (error instanceof JupiterNoRouteError || isJupiterNoRouteError(error)) {

@@ -8,7 +8,8 @@ import BN from "bn.js";
 import { LiquidityMathUtil, TickUtil } from "@sofinance/engine/protocols/raydium/liquidity-math";
 import { DEFAULT_ADD_TOLERANCE_BPS, DEFAULT_RESALE_FLOOR_BPS, MAX_PRICE_IMPACT_BPS, QUOTE_TTL_MS, SLIPPAGE_BPS } from "@sofinance/engine/ids";
 import { describeResaleFloorFailure, formatAmount, meetsResaleFloor, parseAddToleranceBps, parseResaleFloorBps, parseTokenAmount } from "@sofinance/engine/amount";
-import { allocateSpend, padAmountMax, poolPriceRates, toleranceLiquidity } from "@sofinance/engine/quote-math";
+import { allocateSpend, poolPriceRates } from "@sofinance/engine/quote-math";
+import { sizeClmmIncrease } from "@sofinance/engine/clmm-increase-size";
 import { type QuoteRoute } from "@sofinance/engine/swap/jupiter";
 import type { Connection } from "@solana/web3.js";
 import type { JupiterRouteConstraints } from "@sofinance/engine/jupiter-route-retry";
@@ -131,6 +132,22 @@ export function smallLegFloorSteps(requested: bigint): bigint[] {
 
 function amountsAt(state: SelectedPositionState, sqrt: BN, liquidity: BN) {
   return LiquidityMathUtil.getAmountsForLiquidity(sqrt, new BN(state.lowerSqrtX64), new BN(state.upperSqrtX64), liquidity, true);
+}
+
+function raydiumAmountMath(state: SelectedPositionState) {
+  return {
+    sqrtPriceAtTick: (tick: number) => BigInt(TickUtil.getSqrtPriceAtTick(tick).toString()),
+    liquidityForAmounts: (sqrt: bigint, amount0: bigint, amount1: bigint) => {
+      const liquidity = BigInt(LiquidityMathUtil.getLiquidityFromAmounts(
+        new BN(sqrt.toString()), new BN(state.lowerSqrtX64), new BN(state.upperSqrtX64), new BN(amount0.toString()), new BN(amount1.toString()),
+      ).toString());
+      return liquidity > 0n ? liquidity - 1n : 0n;
+    },
+    amountsForLiquidity: (liquidity: bigint, sqrt: bigint) => {
+      const amounts = amountsAt(state, new BN(sqrt.toString()), new BN(liquidity.toString()));
+      return { amount0: BigInt(amounts.amountA.toString()), amount1: BigInt(amounts.amountB.toString()) };
+    },
+  };
 }
 
 function dummyLeg(inputMint: string, outputMint: string, spend: bigint, minOut = 0n): SwapLeg {
@@ -292,17 +309,19 @@ async function getSelectedQuoteBundleOnce(
   }
   const outA = legs.find((item) => item.outputMint === state.mintA)?.minOut || 0n;
   const outB = legs.find((item) => item.outputMint === state.mintB)?.minOut || 0n;
-  const fullLiquidity = LiquidityMathUtil.getLiquidityFromAmounts(projected,
-    new BN(state.lowerSqrtX64), new BN(state.upperSqrtX64), new BN(outA.toString()), new BN(outB.toString()));
-  fullLiquidity.isubn(1);
-  const liquidity = new BN(toleranceLiquidity(BigInt(fullLiquidity.toString()), toleranceBps).toString());
+  const sized = sizeClmmIncrease({
+    math: raydiumAmountMath(state), sqrtPriceX64: BigInt(projected.toString()),
+    tickLower: state.tickLower ?? 0, tickUpper: state.tickUpper ?? 1,
+    sqrtLower: BigInt(state.lowerSqrtX64), sqrtUpper: BigInt(state.upperSqrtX64),
+    available0: outA, available1: outB, toleranceBps,
+  });
+  const liquidity = new BN(sized.liquidity.toString());
   if (liquidity.lten(0)) throw new AmountTooSmallError();
-  const amounts = amountsAt(state, projected, liquidity);
-  const requiredA = BigInt(amounts.amountA.toString());
-  const requiredB = BigInt(amounts.amountB.toString());
+  const requiredA = sized.required0;
+  const requiredB = sized.required1;
   if (requiredA > outA || requiredB > outB) throw new Error("amountMax exceeds conservative swap minOut");
-  const amountMaxA = padAmountMax(requiredA, outA, toleranceBps);
-  const amountMaxB = padAmountMax(requiredB, outB, toleranceBps);
+  const amountMaxA = sized.amount0Max;
+  const amountMaxB = sized.amount1Max;
   // Value everything the wallet ends up with: the position deposit plus the
   // tolerance reserve that stays in the wallet as pool assets. The reserve is
   // not lost, so it must not count against the resale floor; the floor still

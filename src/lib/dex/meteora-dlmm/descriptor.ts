@@ -25,6 +25,9 @@ const METEORA_DLMM_FEE_POLICY: FeePolicy = Object.freeze({
  */
 const NOT_YET = NOT_AVAILABLE_MESSAGE;
 
+/** Copied as data so this file stays client-safe and shared DEX files can name the venue from simulation logs. */
+export const METEORA_DLMM_PROGRAM_ID = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
+
 export const meteoraDlmmDescriptor: DexDescriptor = Object.freeze({
   id: "meteora-dlmm",
   chain: "solana",

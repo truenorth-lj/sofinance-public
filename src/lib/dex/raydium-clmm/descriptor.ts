@@ -35,6 +35,9 @@ const NATIVE_POSITION_CAPABILITIES = Object.freeze({
 
 const NOT_YET = NOT_AVAILABLE_MESSAGE;
 
+/** Copied as data so this file stays client-safe and shared DEX files can name the venue from simulation logs. */
+export const RAYDIUM_CLMM_PROGRAM_ID = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
+
 export const raydiumClmmDescriptor: DexDescriptor = Object.freeze({
   id: "raydium-clmm",
   chain: "solana",

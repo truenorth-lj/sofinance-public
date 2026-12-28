@@ -213,7 +213,7 @@ describe("Orca Whirlpool money ops specifics", () => {
 
   it("2/2: a second swap-leg failure stops after the one retry with the plain simulation message", async () => {
     const t = await openWithFailingLeg(2);
-    await expect(t.run).rejects.toMatchObject({ code: "UPSTREAM", message: expect.stringContaining("The deposit transaction failed in simulation, so nothing was sent: {\"InstructionError\":[1,{\"Custom\":60}]}") });
+    await expect(t.run).rejects.toMatchObject({ code: "SIMULATION_REJECTED", message: "The swap for this deposit exceeded its slippage limit. Nothing was sent." });
     expect(t.quotes()).toEqual([null, "BisonFi"]);
     expect(t.legSimulations).toEqual([1, 2]);
     expect(t.warn).toHaveBeenCalledTimes(2);

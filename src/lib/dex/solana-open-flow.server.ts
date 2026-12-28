@@ -6,6 +6,7 @@ import { MIN_SOL_LAMPORTS } from "@sofinance/engine/ids";
 import { isTxOversizeError, JUPITER_ROUTE_ATTEMPTS } from "@sofinance/engine/jupiter-route-retry";
 import { assertOpenTransactionSize, compactAtaInstructions, compileCompactOpenTransaction, openLookupTableReader } from "@sofinance/engine/open-transaction";
 import type { SwapFeeConfig } from "@sofinance/engine/swap/fee";
+import type { BuildRoute } from "@sofinance/engine/swap/jupiter";
 import { swapRouteInstructions } from "@sofinance/engine/swap/instructions";
 import type { OwnPool } from "@sofinance/engine/swap/own-pool";
 import { ATOMIC_COMPUTE_UNIT_LIMIT, measuredComputeUnitLimit } from "@sofinance/engine/transaction-limits";
@@ -71,7 +72,7 @@ export async function compileSwapDeposit<S extends string, D extends { instructi
   blockhash: string;
   compactAtas: boolean;
   inputBefore: bigint;
-  deposit: (amountOf: (side: S) => bigint) => D;
+  deposit: (amountOf: (side: S) => bigint, routes: readonly BuildRoute[]) => D;
   excludeDexes?: string | undefined;
   ownPool?: OwnPool | undefined;
   prefix?: TransactionInstruction[] | undefined;
@@ -84,7 +85,7 @@ export async function compileSwapDeposit<S extends string, D extends { instructi
   for (const attempt of JUPITER_ROUTE_ATTEMPTS) {
     const constraints = input.excludeDexes ? { ...attempt, excludeDexes: mergeExcludeDexes(attempt.excludeDexes, input.excludeDexes) } : attempt;
     const legs = await depositSwapLegs({ sides: plan.sides, inputMint: plan.inputMint, owner: input.owner, legBps: plan.legBps, constraints, ownPool: input.ownPool });
-    const deposit = input.deposit(legs.amountOf);
+    const deposit = input.deposit(legs.amountOf, legs.routes);
     const body = [...(input.prefix ?? []), ...native.prefix, ...swapRouteInstructions(legs.routes, wallet), deposit.instruction, ...native.suffix];
     const instructions = input.compactAtas ? await compactAtaInstructions(connection, [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body]) : [cuLimit(ATOMIC_COMPUTE_UNIT_LIMIT), ...body];
     input.assertFeeRule(instructions);

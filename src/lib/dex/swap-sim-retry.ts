@@ -6,6 +6,7 @@
  * fee guards are the caller's and are not touched here. Pure (no RPC, no env); the caller compiles and simulates.
  */
 import { DexError } from "./errors";
+import { classifySimulationRejection } from "./simulation-rejection";
 
 export const JUPITER_V6_PROGRAM_ID = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 
@@ -26,11 +27,15 @@ const JUPITER_DEX_LABELS: Readonly<Record<string, string>> = Object.freeze({
 /** How many log lines the server log keeps (the tail, where the failing program is). */
 export const SIMULATION_LOG_TAIL = 12;
 
-/** A pre-send simulation that returned an error: same plain message as before, plus what the retry needs. */
+/** A pre-send simulation that returned an error: venue-accurate reason for deterministic rejections, plus what the retry needs. */
 export class SimulationFailedError extends DexError {
   readonly instructionIndex: number | null;
-  constructor(readonly what: string, readonly err: unknown, readonly logs: readonly string[]) {
-    super("UPSTREAM", `The ${what} transaction failed in simulation, so nothing was sent: ${JSON.stringify(err)}; ${logs.slice(-4).join(" | ") || "no logs"}`);
+  constructor(readonly what: string, readonly err: unknown, readonly logs: readonly string[], dex?: string) {
+    const rejection = classifySimulationRejection({ dex, err, logs, what });
+    super(
+      rejection?.code ?? "UPSTREAM",
+      rejection?.message ?? `The ${what} transaction failed in simulation, so nothing was sent: ${JSON.stringify(err)}; ${logs.slice(-4).join(" | ") || "no logs"}`,
+    );
     this.name = "SimulationFailedError";
     this.instructionIndex = failingInstructionIndex(err);
   }
