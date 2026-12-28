@@ -55,7 +55,7 @@ import { useLinkedInlinePosition, usePerformanceViewEvent, useSelectedCompoundAl
  * view pieces (`AllPositionsSection`, `PositionToolDialog`, `RaydiumAddTool`, `RaydiumWithdrawTool`,
  * `PositionDetailDialog`).
  */
-export function SelectedApp({ initialView = "portfolio", initialMint: initialMintProp = "", initialWallet = "", previewPoolId = "", initialPositionKey: initialKeyProp = "", external, onRescan }: {
+export function SelectedApp({ initialView = "portfolio", initialMint: initialMintProp = "", initialWallet = "", previewPoolId = "", initialPositionKey: initialKeyProp = "", initialCompoundAll = false, initialAdd = false, external, onRescan }: {
   /** `performance`: a Performance link (`?view=performance`, /app/position-performance) opens its position's detail. */
   initialView?: PortfolioView | "compound" | "deposit" | "withdraw";
   initialMint?: string;
@@ -63,6 +63,10 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
   previewPoolId?: string;
   /** `?position=<key>` (any source). A key of the inline Solana source selects through `initialMint`, as before. */
   initialPositionKey?: string;
+  /** `?compoundAll=1`: open the existing Compound all dialog once positions have loaded. Does not start a run. */
+  initialCompoundAll?: boolean;
+  /** `?add=1` with `?position=`: open the existing Add liquidity popup for that position. Does not sign. */
+  initialAdd?: boolean;
   /** Other chains' positions, in All positions under their own chain group (`/app`: Robinhood Chain). */
   external?: ExternalPositions;
   /** Called by "Refresh" alongside the Solana rescan, so the other chains' positions in All positions rescan too. */
@@ -288,6 +292,27 @@ export function SelectedApp({ initialView = "portfolio", initialMint: initialMin
     setPopup({ key: found.key, view, open: true });
     writeUrl(found.key);
   };
+  const [compoundAllLinked, setCompoundAllLinked] = useState(false);
+  const figuresSettled = figureKeys.length === 0 || figureKeys.every((key) => Boolean(figures[key]));
+  // `?compoundAll=1` opens the existing Compound all dialog once, the same way `?view=performance` opens a detail.
+  if (!compoundAllLinked && initialCompoundAll && connected && !loadingPositions && !registry.loading && figuresSettled) {
+    setCompoundAllLinked(true);
+    compoundAll.openWith(compoundAllInputs);
+  }
+  const [addLinked, setAddLinked] = useState(false);
+  // `?add=1` opens the existing Add liquidity popup for the linked (or first active) position.
+  if (!addLinked && initialAdd && connected && !loadingPositions && !registry.loading) {
+    const linkedAdd = (initialPositionKey || (initialMint ? positionKey(positionSource.id, initialMint) : ""))
+      || allPositions.find((item) => !isClosed(item))?.key
+      || "";
+    const found = linkedAdd ? allPositions.find((item) => item.key === linkedAdd || positionKeysEqual(item.key, linkedAdd)) : undefined;
+    if (found && !isClosed(found)) {
+      setAddLinked(true);
+      openTool(found.key, "deposit");
+    } else if (discovery !== null) {
+      setAddLinked(true);
+    }
+  }
   const openDetail = (key: string) => { setDetail(key); writeUrl(key, "performance"); };
   const closeDetail = () => { setDetail(null); if (detail) writeUrl(detail); };
   // /app/position-performance and ?view=performance land on Portfolio; a position (or pool) link opens its detail once.

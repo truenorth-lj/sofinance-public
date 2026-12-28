@@ -16,6 +16,7 @@ import { usePoolSources, type UnifiedPoolFlags } from "../use-pool-sources";
 import { dexDescriptors } from "@/lib/dex/client";
 import { resolveOpenDispatch } from "../open-dispatch";
 import { nextSort, type OpenRhcRequest } from "./unified-pools-panel-model";
+import { flagshipPoolFromList } from "@/lib/post-connect-guidance";
 
 type Args = {
   flags: UnifiedPoolFlags;
@@ -24,13 +25,16 @@ type Args = {
   deepLinkCalc: string;
   initialQuery: string;
   snapshotApr: Readonly<Record<string, number>> | undefined;
+  /** After connect, a wallet with 0 active positions opens the flagship same-stock pool once. */
+  autoOpenFlagship?: boolean;
+  onUserOpenedPool?: () => void;
 };
 
 /**
  * State of the `/pools` list: sources, filters, sort, view, 7-day APR, the selected rows, the open / calculator
  * dispatch, and the `?openPool=` / `?calc=` deep links.
  */
-export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkCalc, initialQuery, snapshotApr }: Args) {
+export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkCalc, initialQuery, snapshotApr, autoOpenFlagship = false, onUserOpenedPool }: Args) {
   const { connected, connect } = useWalletConnection();
   const { loaded, errors, loading, refreshKey, refresh: reloadSources } = usePoolSources(flags);
   const [view, setView] = useState<"cards" | "list">("cards");
@@ -78,6 +82,8 @@ export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkC
       token2022B: row.token2022B, freezeRisk: row.freezeRisk, multiplierA: row.multiplierA, multiplierB: row.multiplierB });
   }, [connected, connect, onOpenRhc, rhcByKey, rowsByKey]);
 
+  const markUserOpened = useCallback(() => { onUserOpenedPool?.(); }, [onUserOpenedPool]);
+
   const [registryOpen, setRegistryOpen] = useState<UnifiedPool | null>(null);
   const [calcPool, setCalcPool] = useState<UnifiedPool | null>(null);
   const closeCalc = useCallback(() => setCalcPool(null), []);
@@ -86,11 +92,17 @@ export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkC
     if (button.handler === "unsupported") return { kind: "unsupported", reason: button.reason! };
     if (button.handler === "none") return { kind: "none", reason: button.reason! };
     if (button.handler === "registry" || button.handler === "evm-dialog") return { kind: "open", onOpen: () => {
+      markUserOpened();
       if (!dexDescriptors.descriptorFor(pool.protocol)?.meta.evmChainId && !connected) connect();
       setRegistryOpen(pool);
     } };
-    return { kind: "open", onOpen: () => openPool(pool) };
-  }, [openPool, connected, connect]);
+    return { kind: "open", onOpen: () => { markUserOpened(); openPool(pool); } };
+  }, [openPool, connected, connect, markUserOpened]);
+
+  const openCalc = useCallback((pool: UnifiedPool) => {
+    markUserOpened();
+    setCalcPool(pool);
+  }, [markUserOpened]);
 
   // Deep link (`/pools?openPool=…`, where `/app/rhc` and old `/app?openPool=` links redirect): open that pool once it is listed.
   const [deepLinked, setDeepLinked] = useState(false);
@@ -120,6 +132,23 @@ export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkC
     return () => window.clearTimeout(timer);
   }, [deepLinkCalc, deepCalced, loading, pools]);
 
+  // Zero-position post-connect: open the highest-TVL same-stock pool once the list is ready.
+  // Deep links and a pool the visitor already opened win; this never runs while `autoOpenFlagship` is false.
+  const [autoOpened, setAutoOpened] = useState(false);
+  useEffect(() => {
+    if (!autoOpenFlagship || autoOpened || deepLinkPool || deepLinkCalc || loading) return;
+    const alreadyOpen = Boolean(openPair || registryOpen || calcPool);
+    const pool = alreadyOpen ? null : flagshipPoolFromList(pools);
+    const timer = window.setTimeout(() => {
+      setAutoOpened(true);
+      if (!pool) return;
+      const { deepLink } = resolveOpenDispatch(pool);
+      if (deepLink.handler === "registry" || deepLink.handler === "evm-dialog") setRegistryOpen(pool);
+      else if (deepLink.handler === "native-modal" || deepLink.handler === "rhc-dialog") openPool(pool, false);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [autoOpenFlagship, autoOpened, deepLinkPool, deepLinkCalc, loading, pools, openPair, registryOpen, calcPool, openPool]);
+
   const refresh = () => {
     clearPoolRangeAprClientCache();
     reloadSources();
@@ -136,7 +165,7 @@ export function useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkC
 
   return {
     loaded, loading, view, setView, filters, setFilter, showAll, setShowAll, sort, setSort, onSort, openPair, setOpenPair,
-    pools, rwaListKeys, apr, selected, actionFor, registryOpen, setRegistryOpen, calcPool, setCalcPool, closeCalc,
+    pools, rwaListKeys, apr, selected, actionFor, registryOpen, setRegistryOpen, calcPool, setCalcPool: openCalc, closeCalc,
     refresh, chains, protocols, errorList, copy, t,
   };
 }

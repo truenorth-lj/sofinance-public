@@ -28,6 +28,10 @@ export type PoolsCopy = {
   listName: string;
   intro: string;
   walletConnectedBanner: string;
+  walletConnectedLoading: string;
+  walletConnectedHasPositions: string;
+  walletConnectedCompoundAll: string;
+  walletConnectedAddLiquidity: string;
   walletConnectedDismiss: string;
   learn: string;
   docsLink: string;
@@ -103,6 +107,10 @@ const EN: PoolsCopy = {
   listName: "Liquidity pools",
   intro: `Raydium CLMM, Meteora DLMM, Orca and Byreal on Solana, Uniswap v4 on Robinhood Chain, and Aerodrome, Uniswap v3 and Uniswap v4 on Base. ${HIGHEST_RANGE_APR_7D_HELP}`,
   walletConnectedBanner: "Wallet connected — pick a pool below to preview a deposit.",
+  walletConnectedLoading: "Wallet connected — checking your positions…",
+  walletConnectedHasPositions: "Wallet connected — compound fees or add liquidity to a position you already hold.",
+  walletConnectedCompoundAll: "Compound all",
+  walletConnectedAddLiquidity: "Add liquidity",
   walletConnectedDismiss: "Dismiss",
   learn: "Learn",
   docsLink: HOMEPAGE_APR_DOCS_LINK_LABEL,
@@ -186,6 +194,10 @@ const ZH_HANS: PoolsCopy = {
   listName: "流动性池",
   intro: "Solana 上的 Raydium CLMM、Meteora DLMM、Orca 和 Byreal，Robinhood Chain 上的 Uniswap v4，以及 Base 上的 Aerodrome、Uniswap v3 和 Uniswap v4。根据过去 7 天的平均交易量和 LP 净手续费估算，按在最佳区间存入 $1,000 计算。不是预测。手续费不保证。",
   walletConnectedBanner: "钱包已连接 — 请在下方选择一个流动性池以预览存入。",
+  walletConnectedLoading: "钱包已连接 — 正在查看你的仓位…",
+  walletConnectedHasPositions: "钱包已连接 — 可对已有仓位复投手续费或追加流动性。",
+  walletConnectedCompoundAll: "全部复投",
+  walletConnectedAddLiquidity: "追加流动性",
   walletConnectedDismiss: "关闭",
   learn: "教程",
   docsLink: "估算方法",

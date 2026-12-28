@@ -23,7 +23,7 @@ export type { UnifiedPoolFlags };
  * see `lib/unified-pools/model.ts` for the rule). Opening a Solana pool connects the Solana wallet and opens the
  * existing Create position modal; opening a Robinhood Chain pool asks the page to open its dialog on the nav's EVM wallet.
  */
-export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLinkCalc = "", initialQuery = "", preview = EMPTY_POOL_PREVIEW, header, detailHrefs, snapshotApr }: {
+export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLinkCalc = "", initialQuery = "", preview = EMPTY_POOL_PREVIEW, header, detailHrefs, snapshotApr, autoOpenFlagship = false, onUserOpenedPool, onPreviewClosed }: {
   flags: UnifiedPoolFlags;
   onOpenRhc: (request: OpenRhcRequest) => void;
   /** `?openPool=` from the URL: open this pool once it is listed. */
@@ -39,12 +39,17 @@ export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLin
   detailHrefs?: Readonly<Record<string, string>>;
   /** Server snapshot's 7-day APR per pool key: shown for a pool whose live estimate failed to load. */
   snapshotApr?: Readonly<Record<string, number>>;
+  /** Connected wallet with 0 active positions: open the flagship same-stock pool preview once. */
+  autoOpenFlagship?: boolean;
+  onUserOpenedPool?: () => void;
+  /** Closing an auto-opened preview counts as dismissing it for this session. */
+  onPreviewClosed?: () => void;
 }) {
   const {
     loaded, loading, view, setView, filters, setFilter, showAll, setShowAll, sort, setSort, onSort, openPair, setOpenPair,
     pools, rwaListKeys, apr, selected, actionFor, registryOpen, setRegistryOpen, calcPool, setCalcPool, closeCalc,
     refresh, chains, protocols, errorList, copy, t,
-  } = useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkCalc, initialQuery, snapshotApr });
+  } = useUnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool, deepLinkCalc, initialQuery, snapshotApr, autoOpenFlagship, onUserOpenedPool });
 
   return <section id="pools" className="mt-3 scroll-mt-4" aria-labelledby="pools-heading">
     <div className="rounded-[28px] border border-white/12 bg-char p-4 sm:p-5">
@@ -62,8 +67,8 @@ export function UnifiedPoolsPanel({ flags, onOpenRhc, deepLinkPool = "", deepLin
         icons={loaded.icons} onCalculate={(pool) => { if (poolSupportsCalculator(pool)) setCalcPool(pool); }} detailHrefs={detailHrefs} />
     )}
 
-    {calcPool && <ShareCalcDialog key={calcPool.key} pool={calcPool} open={actionFor(calcPool)} onClose={closeCalc} />}
-    {openPair && <OpenPositionModal pair={openPair} preview={preview} onClose={() => setOpenPair(null)} />}
-    {registryOpen && <RegistryOpenDialog key={registryOpen.key} pool={registryOpen} rwaList={rwaListKeys.has(registryOpen.key)} preview={preview} onClose={() => setRegistryOpen(null)} />}
+    {calcPool && <ShareCalcDialog key={calcPool.key} pool={calcPool} open={actionFor(calcPool)} onClose={() => { closeCalc(); onPreviewClosed?.(); }} />}
+    {openPair && <OpenPositionModal pair={openPair} preview={preview} onClose={() => { setOpenPair(null); onPreviewClosed?.(); }} />}
+    {registryOpen && <RegistryOpenDialog key={registryOpen.key} pool={registryOpen} rwaList={rwaListKeys.has(registryOpen.key)} preview={preview} onClose={() => { setRegistryOpen(null); onPreviewClosed?.(); }} />}
   </section>;
 }
