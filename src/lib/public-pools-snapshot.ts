@@ -86,20 +86,21 @@ export async function readAprPayload(pool: HomepagePool): Promise<PoolRangeAprPa
 }
 
 async function readListedPoolsSnapshot(): Promise<HomepagePoolsSnapshot | null> {
-  const [homepage, base] = await Promise.all([
-    loadHomepagePoolsSnapshot(),
-    withTimeout(cachedBaseListing()).catch(() => ({ pools: [] as HomepagePool[], fetchedAt: new Date(0).toISOString() })),
-  ]);
-  if (!homepage && base.pools.length === 0) return null;
+  const homepage = await loadHomepagePoolsSnapshot();
+  // Base discovery returns the catalog even when live markets fail, and that read calls
+  // GeckoTerminal. A missing homepage snapshot must stay null so `/pools/[slug]` keeps the
+  // client fallback (Byreal and the other hermetic pages). Do not start the Base read first.
+  if (!homepage) return null;
+  const base = await withTimeout(cachedBaseListing()).catch(() => ({ pools: [] as HomepagePool[], fetchedAt: new Date(0).toISOString() }));
   const seen = new Set<string>();
-  const pools = [...(homepage?.pools ?? []), ...base.pools].filter((pool) => (seen.has(pool.key) ? false : (seen.add(pool.key), true)));
-  const updated = [...(homepage?.updated ?? [])];
+  const pools = [...homepage.pools, ...base.pools].filter((pool) => (seen.has(pool.key) ? false : (seen.add(pool.key), true)));
+  const updated = [...homepage.updated];
   if (base.pools.length > 0) updated.push({ chain: "base", fetchedAt: base.fetchedAt, stale: false });
   return {
     pools,
-    apr7d: homepage?.apr7d ?? {},
-    ...(homepage?.apr7dDelayed ? { apr7dDelayed: homepage.apr7dDelayed } : {}),
-    tokenIcons: homepage?.tokenIcons,
+    apr7d: homepage.apr7d,
+    ...(homepage.apr7dDelayed ? { apr7dDelayed: homepage.apr7dDelayed } : {}),
+    tokenIcons: homepage.tokenIcons,
     updated,
   };
 }
