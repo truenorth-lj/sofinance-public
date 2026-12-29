@@ -73,7 +73,10 @@ export async function renderPublicPoolOgImage(record: PublicPoolRecord): Promise
                 </div>
               </div>
             ) : (
-              <div style={{ display: "flex", color: SMOKE, fontSize: 28 }}>7d APR unavailable</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: "flex", color: SMOKE, fontSize: 22 }}>{card.fallbackLabel}</div>
+                <div style={{ display: "flex", fontFamily: "Geist Mono", fontSize: 48, color: CREAM }}>{card.fallbackValue}</div>
+              </div>
             )}
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>

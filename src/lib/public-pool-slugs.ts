@@ -146,9 +146,23 @@ function cashSymbol(symbol: string): boolean {
   return STABLECOIN_BASES.has(symbol.trim().toUpperCase());
 }
 
-/** Listed Base same-asset crypto pools (LBTC/cbBTC, cbETH/WETH, …). Cash pairs stay off, like USDC/USDT. */
+/** BTC and ETH wraps that Base lists as same-asset crypto. Mixed pairs (LBTC/WETH) do not qualify. */
+const BASE_SAME_ASSET_UNDERLYING: Readonly<Record<string, "BTC" | "ETH">> = {
+  LBTC: "BTC", CBBTC: "BTC", TBTC: "BTC", WBTC: "BTC", BTC: "BTC",
+  WETH: "ETH", CBETH: "ETH", WSTETH: "ETH", ETH: "ETH",
+};
+
+function baseSameAssetUnderlying(symbol: string): "BTC" | "ETH" | null {
+  return BASE_SAME_ASSET_UNDERLYING[symbol.trim().toUpperCase()] ?? null;
+}
+
+/** Listed Base same-asset crypto pools (LBTC/cbBTC, cbETH/WETH, …). Cash and mixed-asset pairs stay off. */
 export function isPublicBaseListedPool(pool: Pick<HomepagePool, "protocol" | "symbolA" | "symbolB">): boolean {
-  return venueListsPublicCryptoPools(pool.protocol) && !cashSymbol(pool.symbolA) && !cashSymbol(pool.symbolB);
+  if (!venueListsPublicCryptoPools(pool.protocol)) return false;
+  if (cashSymbol(pool.symbolA) || cashSymbol(pool.symbolB)) return false;
+  const left = baseSameAssetUnderlying(pool.symbolA);
+  const right = baseSameAssetUnderlying(pool.symbolB);
+  return left !== null && left === right;
 }
 
 /** SEO pools plus listed Base crypto pools that have public pages and the JSON/OG feed. */

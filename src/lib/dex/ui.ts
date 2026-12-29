@@ -79,6 +79,6 @@ export function venueClaimFeeBps(protocol: string): number {
 
 /** True for venues whose listed same-asset crypto pools are not in the Solana/RHC SEO set. */
 export function venueListsPublicCryptoPools(protocol: string): boolean {
-  return descriptorFor(protocol)?.meta.evmChainId === 8453;
+  return descriptorFor(protocol)?.meta.listsPublicCryptoPools === true;
 }
 

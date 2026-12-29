@@ -181,11 +181,11 @@ export function publicPoolJsonLd(model: PublicPoolPageModel, locale: Locale = DE
   };
 }
 
-/** English: indexable as before. zh: `noindex,follow` with a self canonical and no hreflang (coverage NOINDEX). */
 export function publicPoolOgImagePath(slug: string, locale: Locale = DEFAULT_LOCALE): string {
   return localizedPath(`${publicPoolPath(slug)}/opengraph-image`, locale);
 }
 
+/** English: indexable as before. zh: `noindex,follow` with a self canonical and no hreflang (coverage NOINDEX). */
 export function publicPoolMetadata(model: PublicPoolPageModel, locale: Locale = DEFAULT_LOCALE) {
   const metadata = pageMetadata({
     title: model.metaTitle,

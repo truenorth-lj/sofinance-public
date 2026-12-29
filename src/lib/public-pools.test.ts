@@ -13,7 +13,7 @@ import {
   publishPublicApr7d,
 } from "./public-pools";
 import { publicPoolOgCard } from "./public-pool-og";
-import { assignListedPublicPoolSlugs } from "./public-pool-pages";
+import { assignListedPublicPoolSlugs, isPublicBaseListedPool } from "./public-pool-pages";
 
 const NOW = Date.parse("2026-12-01T00:00:00.000Z");
 
@@ -150,6 +150,15 @@ describe("public pools JSON feed", () => {
   it("builds the PR #712 deep link", () => {
     expect(publicPoolDeepLink("ant-antx")).toBe("https://sofinancelab.xyz/pools/ant-antx?amount=100&preset=tight");
   });
+
+  it("lists only same-asset Base crypto pools", () => {
+    expect(isPublicBaseListedPool(lbtc)).toBe(true);
+    expect(isPublicBaseListedPool(cash)).toBe(false);
+    expect(isPublicBaseListedPool(pool({
+      key: "base:mixed", chain: "base", protocol: "aerodrome-slipstream", poolAddress: "0xmix",
+      symbolA: "LBTC", symbolB: "WETH",
+    }))).toBe(false);
+  });
 });
 
 describe("public pool OG card model", () => {
@@ -163,8 +172,8 @@ describe("public pool OG card model", () => {
     });
     expect(withApr.aprLabel).toBe("Est. 7d APR");
     expect(withApr.aprValue).toBe("12.34%");
-    expect(withApr.aprBasis).toBe("7d range estimate, tight preset");
-    expect(withApr.performanceFee).toBe("no performance fee");
+    expect(withApr.aprBasis).toBe("Tight preset");
+    expect(withApr.performanceFee).toBe("No performance fee");
     expect(withApr.disclaimer).toBe("Fees not guaranteed");
 
     const missing = publicPoolOgCard({
@@ -177,6 +186,20 @@ describe("public pool OG card model", () => {
     expect(missing.aprLabel).toBeNull();
     expect(missing.aprValue).toBeNull();
     expect(missing.aprBasis).toBeNull();
+    expect(missing.fallbackLabel).toBe("24h volume");
+    expect(missing.fallbackValue).toBe("$2.0k");
     expect(missing.disclaimer).toBe("Fees not guaranteed");
+  });
+
+  it("formats a non-zero performance fee as a percentage", () => {
+    const card = publicPoolOgCard({
+      pool_slug: "tsla-tslax", pair: "TSLAx / TSLA", chain: "Solana", venue: "Raydium CLMM",
+      fee_tier_bps: 5, apr_7d: 12.34, apr_basis: "7d range estimate, micro preset",
+      tvl_usd: 50_000, volume_24h_usd: 2_000,
+      deep_link: "https://sofinancelab.xyz/pools/tsla-tslax?amount=100&preset=tight",
+      single_token_deposit: true, performance_fee: 0.001, disclaimer: PUBLIC_POOLS_DISCLAIMER,
+    });
+    expect(card.aprBasis).toBe("Micro preset");
+    expect(card.performanceFee).toBe("Performance fee 0.1%");
   });
 });

@@ -33,6 +33,7 @@ export function baseClmmDescriptor(id: DexId, displayName: string, approvals: "e
       positionCosigner: "none" as const,
       addressCase: "lowercase" as const,
       evmChainId: 8453 as const,
+      listsPublicCryptoPools: true as const,
       feePolicy: BASE_FEE_POLICY,
       feeCopy: FEE_COPY,
       feeCopyZh: FEE_COPY_ZH,
