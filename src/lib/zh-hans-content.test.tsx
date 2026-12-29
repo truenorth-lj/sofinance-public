@@ -472,6 +472,7 @@ describe("zh blog index (B2)", () => {
     // English-only posts are listed after the zh ones, linking the English page and marked （英文）.
     const englishOnly = listBlogArticles().filter((article) => !zhBlog.some((each) => each.slug === article.slug));
     expect(englishOnly.map((article) => article.slug)).toEqual([
+      "tokenized-stocks-record-27-83b-november-2026",
       "anthropic-ant-record-close-xstocks-frxusd-same-stock-lp",
       "spacex-starship-double-catch-spcx-spcxx-pool",
       "strategy-855k-btc-mstr-mstrx-solana-pool",
