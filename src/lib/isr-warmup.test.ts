@@ -43,6 +43,7 @@ describe("runIsrWarmup", () => {
       "/api/health": ["network-error", { status: 503 }, { status: 200 }],
       [ISR_REVALIDATE_ROUTE]: [{ status: 200 }],
       "/": [{ status: 200, cache: "STALE", body: "thin" }, { status: 200, cache: "HIT", body: "full page" }],
+      "/api/pools": [{ status: 200, cache: "MISS", body: "{\"pools\":[]}" }],
       "/sitemap.xml": [{ status: 200, cache: "MISS", body: "<urlset/>" }],
     });
     const run = deps(server.fetchImpl);
@@ -80,7 +81,7 @@ describe("runIsrWarmup", () => {
   });
 
   it("reports failed when a path is still STALE after every attempt", async () => {
-    const server = fakeServer({ ...healthy, "/": [{ status: 200, cache: "STALE" }], "/sitemap.xml": [{ status: 200 }] });
+    const server = fakeServer({ ...healthy, "/": [{ status: 200, cache: "STALE" }], "/api/pools": [{ status: 200 }], "/sitemap.xml": [{ status: 200 }] });
     const run = deps(server.fetchImpl);
     expect(await runIsrWarmup(run.deps)).toBe("failed");
     expect(server.calls.filter((c) => c.path === "/")).toHaveLength(5);

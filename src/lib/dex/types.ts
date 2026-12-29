@@ -100,6 +100,11 @@ export type DexMeta = {
   approvals: "none" | "erc20-permit2" | "erc20-position-manager";
   /** Chain the wallet should be on when this venue signs. Absent for Solana. */
   evmChainId?: 4663 | 8453;
+  /**
+   * Listed same-asset crypto pools on this venue are outside the Solana/RHC SEO set and may get
+   * public `/pools/{slug}` pages. Absent means the venue does not add those pages.
+   */
+  listsPublicCryptoPools?: true;
   /** Who must co-sign a new position besides the wallet (Raydium NFT mint, Meteora position keypair). */
   positionCosigner: "none" | "ephemeral-keypair" | "nft-mint";
   /** Address comparison rule for this chain's token ids. */

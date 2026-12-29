@@ -126,6 +126,7 @@ describe("public pool page models", () => {
     const metadata = publicPoolMetadata(page);
     expect(metadata.alternates).toEqual({ canonical: "/pools/tsla-tslax-meteora" });
     expect(metadata.description).toBe(page.metaDescription);
+    expect(metadata.openGraph?.images).toEqual([expect.objectContaining({ url: "/pools/tsla-tslax-meteora/opengraph-image", width: 1200, height: 630 })]);
     const json = publicPoolJsonLd(page);
     const graph = json["@graph"] as { "@type": string; itemListElement?: { name: string; item: string }[] }[];
     const types = graph.map((node) => node["@type"]);

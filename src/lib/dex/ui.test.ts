@@ -3,7 +3,7 @@ import { meteoraDlmmDescriptor } from "./meteora-dlmm/descriptor";
 import { orcaWhirlpoolDescriptor, orcaWhirlpoolDescriptorFor } from "./orca-whirlpool/descriptor";
 import { raydiumClmmDescriptor } from "./raydium-clmm/descriptor";
 import type { DexDescriptor, DexUi } from "./types";
-import { uiFor, openCapabilityFor, publicDexLabel } from "./ui";
+import { uiFor, openCapabilityFor, publicDexLabel, venueListsPublicCryptoPools } from "./ui";
 import { LEGACY_PLAN_TERMS, planPoolTerms } from "@/lib/lp-plan-pool-terms";
 
 /** Equivalent values in docs/refactor/phase-e-dex-registry.md §2.2, plus the alias PM decision. */
@@ -124,6 +124,15 @@ describe("publicDexLabel", () => {
     expect(publicDexLabel("uniswap-v4-rhc")).toBe("Uniswap v4");
     expect(publicDexLabel("orca-whirlpool")).toBe("Orca");
     expect(publicDexLabel("not-a-dex")).toBe("not-a-dex");
+  });
+});
+
+describe("venueListsPublicCryptoPools", () => {
+  it("reads the descriptor capability instead of a chain id", () => {
+    expect(venueListsPublicCryptoPools("aerodrome-slipstream")).toBe(true);
+    expect(venueListsPublicCryptoPools("uniswap-v3-base")).toBe(true);
+    expect(venueListsPublicCryptoPools("raydium-clmm")).toBe(false);
+    expect(venueListsPublicCryptoPools("uniswap-v4-rhc")).toBe(false);
   });
 });
 

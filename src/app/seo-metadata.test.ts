@@ -275,7 +275,7 @@ describe("SEO metadata routes", () => {
     const sitemapSource = readFileSync(resolve("src/lib/public-sitemap.ts"), "utf8");
     expect(sitemapSource).toContain("poolSitemapEntries");
     expect(readFileSync(resolve("src/app/sitemap.xml/route.ts"), "utf8")).toContain("buildPublicSitemap");
-    const pagesSource = readFileSync(resolve("src/lib/public-pool-pages.ts"), "utf8");
+    const pagesSource = readFileSync(resolve("src/lib/public-pool-slugs.ts"), "utf8");
     expect(pagesSource).toMatch(/snapshot\.pools\.filter\(isPublicSeoPool\)/);
   });
 

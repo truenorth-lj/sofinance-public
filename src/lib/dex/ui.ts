@@ -9,7 +9,7 @@
  */
 import { DEX_DESCRIPTORS } from "./descriptors";
 import type { Capability } from "@/lib/unified-positions/model";
-import { normalizeDexId, type DexDescriptor, type DexUi } from "./types";
+import { feeRuleBps, normalizeDexId, type DexDescriptor, type DexUi } from "./types";
 
 const DEFAULT_UI: DexUi = Object.freeze({ openUi: "none", useDescriptorPlanTerms: false });
 
@@ -49,5 +49,36 @@ export function publicDexLabel(protocol: string): string {
     return `${descriptor.displayName} DLMM`;
   }
   return descriptor.displayName;
+}
+
+/** Registered descriptor for a venue, or null when the id is unknown. */
+export function descriptorFor(protocol: string): DexDescriptor | null {
+  const canonical = normalizeDexId(protocol);
+  return defaultDescriptorFor(canonical ?? protocol);
+}
+
+/**
+ * Whether this venue can open or deposit from a single token (an extra input such as USDC, or an
+ * open UI that swaps one token into the pair). False when open is unavailable.
+ */
+export function venueSingleTokenDeposit(protocol: string): boolean {
+  const descriptor = descriptorFor(protocol);
+  if (!descriptor) return false;
+  const openUi = descriptor.ui?.openUi ?? "none";
+  if (openUi === "none") return false;
+  if (descriptor.meta.depositInputs.extra.length > 0) return true;
+  // RHC open takes one token and swaps into the pair; extras stay empty because Add is not offered.
+  return openUi === "rhc-dialog";
+}
+
+/** Claim-rule rate in bps. A performance fee would be charged here; current venues charge none. */
+export function venueClaimFeeBps(protocol: string): number {
+  const descriptor = descriptorFor(protocol);
+  return descriptor ? feeRuleBps(descriptor.meta.feePolicy.claim) : 0;
+}
+
+/** True for venues whose listed same-asset crypto pools are not in the Solana/RHC SEO set. */
+export function venueListsPublicCryptoPools(protocol: string): boolean {
+  return descriptorFor(protocol)?.meta.listsPublicCryptoPools === true;
 }
 

@@ -6,15 +6,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HomepagePool, HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import { USDC_MINT, USDT_MINT } from "@/lib/rwa-allowlist";
 
-const { notFound, loadHomepagePoolsSnapshot } = vi.hoisted(() => ({
+const { notFound, loadPublicListedSnapshot } = vi.hoisted(() => ({
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
-  loadHomepagePoolsSnapshot: vi.fn(),
+  loadPublicListedSnapshot: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound, usePathname: () => "/pools/tsla-tslax" }));
-vi.mock("@/lib/homepage-pools-snapshot", () => ({ loadHomepagePoolsSnapshot }));
+vi.mock("@/lib/public-pools-snapshot", () => ({ loadPublicListedSnapshot }));
 vi.mock("@/components/public-pool-page-fallback", () => ({ PublicPoolPageFallback: () => null }));
 
 import { POOLS_COPY } from "@/lib/pools-copy";
@@ -47,8 +47,8 @@ const snapshot: HomepagePoolsSnapshot = {
 describe("/pools/[slug]", () => {
   beforeEach(() => {
     notFound.mockClear();
-    loadHomepagePoolsSnapshot.mockReset();
-    loadHomepagePoolsSnapshot.mockResolvedValue(snapshot);
+    loadPublicListedSnapshot.mockReset();
+    loadPublicListedSnapshot.mockResolvedValue(snapshot);
     vi.stubEnv("NEXT_PUBLIC_REOWN_PROJECT_ID", "test-reown-id");
   });
 
@@ -90,14 +90,14 @@ describe("/pools/[slug]", () => {
   });
 
   it("does not call a missing snapshot Pool not found, and leaves a resolved page on the ISR cache", async () => {
-    loadHomepagePoolsSnapshot.mockResolvedValue(null);
+    loadPublicListedSnapshot.mockResolvedValue(null);
     await expect(generateMetadata({ params: Promise.resolve({ slug: "spcx-spcxx-byreal" }) })).resolves.toEqual({
       title: POOLS_COPY.en.meta.title,
       description: POOLS_COPY.en.meta.description,
     });
     await PublicPoolSlugPage({ params: Promise.resolve({ slug: "spcx-spcxx-byreal" }) });
     expect(notFound).not.toHaveBeenCalled();
-    loadHomepagePoolsSnapshot.mockResolvedValue(snapshot);
+    loadPublicListedSnapshot.mockResolvedValue(snapshot);
     const html = renderToStaticMarkup(await PublicPoolSlugPage({ params: Promise.resolve({ slug: "tsla-tslax" }) }) as ReactElement);
     expect(html).toContain("TSLAx / TSLA");
   });
@@ -107,12 +107,12 @@ describe("/pools/[slug]", () => {
     expect(fresh).toContain("10.00%");
     expect(fresh).not.toContain("Data delayed");
 
-    loadHomepagePoolsSnapshot.mockResolvedValue({ ...snapshot, apr7dDelayed: { "solana:tsla-raydium": true } });
+    loadPublicListedSnapshot.mockResolvedValue({ ...snapshot, apr7dDelayed: { "solana:tsla-raydium": true } });
     const delayed = renderToStaticMarkup(await PublicPoolSlugPage({ params: Promise.resolve({ slug: "tsla-tslax" }) }) as ReactElement);
     expect(delayed).toContain("10.00%");
     expect(delayed).toContain("Data delayed");
 
-    loadHomepagePoolsSnapshot.mockResolvedValue({ ...snapshot, apr7d: { "solana:tsla-meteora": 11 } });
+    loadPublicListedSnapshot.mockResolvedValue({ ...snapshot, apr7d: { "solana:tsla-meteora": 11 } });
     const expired = renderToStaticMarkup(await PublicPoolSlugPage({ params: Promise.resolve({ slug: "tsla-tslax" }) }) as ReactElement);
     expect(expired).toContain("7d APR");
     expect(expired).toContain("—");
@@ -138,7 +138,7 @@ describe("/pools/[slug]", () => {
   });
 
   it("skips generateStaticParams when every 7d APR failed to load, so deploys do not prerender all dashes", async () => {
-    loadHomepagePoolsSnapshot.mockResolvedValue({ ...snapshot, apr7d: {} });
+    loadPublicListedSnapshot.mockResolvedValue({ ...snapshot, apr7d: {} });
     expect(await generateStaticParams()).toEqual([]);
     const html = renderToStaticMarkup(await PublicPoolSlugPage({ params: Promise.resolve({ slug: "tsla-tslax" }) }) as ReactElement);
     expect(html).toContain("7d APR");
@@ -147,7 +147,7 @@ describe("/pools/[slug]", () => {
   });
 
   it("prerenders only slugs with a ready 7d APR when the map is partial; a genuine miss still renders — with 200", async () => {
-    loadHomepagePoolsSnapshot.mockResolvedValue({
+    loadPublicListedSnapshot.mockResolvedValue({
       ...snapshot,
       apr7d: { "solana:tsla-meteora": 11 },
     });
@@ -187,7 +187,7 @@ describe("/pools/[slug]", () => {
       mintA: "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb",
       mintB: "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
     });
-    loadHomepagePoolsSnapshot.mockResolvedValue({
+    loadPublicListedSnapshot.mockResolvedValue({
       pools: [raydium, byreal],
       apr7d: { "solana:7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN": 8.5, "solana:raydium-spcx": 9 },
       updated: [],
