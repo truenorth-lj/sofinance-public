@@ -25,7 +25,7 @@ describe("POST /api/internal/revalidate", () => {
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(await response.json()).toEqual({ revalidated: [...ISR_WARMUP_PATHS] });
     // The home page lives at app/[locale]/page.tsx (proxy rewrites / → /en): revalidated by route pattern, all locales.
-    expect(revalidatePath.mock.calls).toEqual([["/[locale]", "page"], ["/sitemap.xml", undefined]]);
+    expect(revalidatePath.mock.calls).toEqual([["/[locale]", "page"], ["/api/pools", undefined], ["/sitemap.xml", undefined]]);
   });
 
   it("is 404 off Railway (Vercel), even with the right bearer", async () => {

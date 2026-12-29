@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HomepagePool, HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import { USDC_MINT, USDT_MINT } from "@/lib/rwa-allowlist";
 
-const { loadHomepagePoolsSnapshot, nav } = vi.hoisted(() => ({ loadHomepagePoolsSnapshot: vi.fn(), nav: { pathname: "/zh-hans/pools/tsla-tslax" } }));
+const { loadPublicListedSnapshot, nav } = vi.hoisted(() => ({ loadPublicListedSnapshot: vi.fn(), nav: { pathname: "/zh-hans/pools/tsla-tslax" } }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); }, usePathname: () => nav.pathname }));
-vi.mock("@/lib/homepage-pools-snapshot", () => ({ loadHomepagePoolsSnapshot }));
+vi.mock("@/lib/public-pools-snapshot", () => ({ loadPublicListedSnapshot }));
 
 import PublicPoolSlugPage, { generateMetadata } from "./page";
 import { generateMetadata as poolsListMetadata } from "@/app/[locale]/app/rwa-pairs/layout";
@@ -157,8 +157,8 @@ describe("/zh-hans/pools (list)", () => {
 
 describe("/zh-hans/pools/[slug] (noindex)", () => {
   beforeEach(() => {
-    loadHomepagePoolsSnapshot.mockReset();
-    loadHomepagePoolsSnapshot.mockResolvedValue(snapshot);
+    loadPublicListedSnapshot.mockReset();
+    loadPublicListedSnapshot.mockResolvedValue(snapshot);
     vi.stubEnv("NEXT_PUBLIC_REOWN_PROJECT_ID", "test-reown-id");
   });
 

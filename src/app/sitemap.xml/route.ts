@@ -14,7 +14,7 @@ export const revalidate = 900;
 export async function GET() {
   const buildTime = new Date().toISOString();
   // Dynamic import: the server-only snapshot loader is not pulled in until this handler runs.
-  const { loadHomepagePoolsSnapshot } = await import("@/lib/homepage-pools-snapshot");
-  const xml = renderSitemapXml(buildPublicSitemap(buildTime, await loadHomepagePoolsSnapshot()));
+  const { loadPublicListedSnapshot } = await import("@/lib/public-pools-snapshot");
+  const xml = renderSitemapXml(buildPublicSitemap(buildTime, await loadPublicListedSnapshot()));
   return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
 }

@@ -1,5 +1,7 @@
-import type { Locale } from "@/i18n/config";
 import type { PoolChain } from "@/lib/unified-pools/model";
+
+/** Same locales as `src/i18n/config`, kept local so pool snapshot loaders stay locale-free. */
+type Locale = "en" | "zh-hans";
 import type { SnapshotSourceTime } from "@/lib/snapshot-updated";
 import { utcMinuteLabel } from "@/lib/snapshot-updated";
 import { DOCS_ROUTES, GUIDE_ROUTES } from "@/lib/public-urls";

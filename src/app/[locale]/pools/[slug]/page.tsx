@@ -1,8 +1,9 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PublicPoolPage } from "@/components/public-pool-page";
 import { PublicPoolPageFallback } from "@/components/public-pool-page-fallback";
 import { aprLookupFrom, snapshotFailedToLoadAprs } from "@/lib/homepage-pools";
-import { loadHomepagePoolsSnapshot } from "@/lib/homepage-pools-snapshot";
+import { loadPublicListedSnapshot } from "@/lib/public-pools-snapshot";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { parsePoolPreviewParams } from "@/lib/pool-preview-params";
 import { poolsCopy } from "@/lib/pools-copy";
@@ -29,7 +30,7 @@ type PageProps = {
 async function modelFor(params: PageProps["params"]) {
   const { slug, locale: raw = "en" } = await params;
   const locale: Locale = isLocale(raw) ? raw : "en";
-  const snapshot = await loadHomepagePoolsSnapshot();
+  const snapshot = await loadPublicListedSnapshot();
   const found = findPublicPoolPageModel(snapshot, slug);
   const snapshotMissing = snapshot === null;
   const model = found && localizedPoolPageModel(found, locale);
@@ -38,7 +39,7 @@ async function modelFor(params: PageProps["params"]) {
 }
 
 export async function generateStaticParams() {
-  const snapshot = await loadHomepagePoolsSnapshot();
+  const snapshot = await loadPublicListedSnapshot();
   // If the build-time APR fetch failed entirely, do not prerender every slug with "—".
   // dynamicParams + ISR will fill each page on first request once the snapshot cache is warm.
   if (snapshotFailedToLoadAprs(snapshot)) return [];
@@ -51,7 +52,7 @@ export async function generateStaticParams() {
     .map((page) => ({ slug: page.slug }));
 }
 
-export async function generateMetadata({ params }: PageProps) {
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { locale, snapshotMissing, model } = await modelFor(params);
   // The client fallback can still resolve the slug when the snapshot failed to load.
   if (snapshotMissing) {
