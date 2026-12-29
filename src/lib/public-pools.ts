@@ -7,7 +7,7 @@ import { OPEN_RANGE_UI_PRESETS } from "@sofinance/engine/open-range-presets";
 import { venueClaimFeeBps, venueSingleTokenDeposit, publicDexLabel } from "@/lib/dex/ui";
 import type { HomepagePool } from "@/lib/homepage-pools";
 import { poolPairLabel } from "@/lib/pool-names";
-import { appendPoolPreviewParams } from "@/lib/pool-preview-params";
+import { appendPoolPreviewParams, parsePreviewPresetParam, type PoolPreviewPreset } from "@/lib/pool-preview-params";
 import { assignListedPublicPoolSlugs, listedPublicPools } from "@/lib/public-pool-slugs";
 import { CANONICAL_SITE_URL, publicPoolPath } from "@/lib/public-urls";
 import { highestRangeSummary } from "@/lib/range-apr/preset-list";
@@ -18,7 +18,9 @@ import { summarizeApr7d } from "@/lib/unified-pools/apr7d";
 
 export const PUBLIC_POOLS_DISCLAIMER = "Fees not guaranteed";
 export const PUBLIC_POOLS_DEEP_LINK_AMOUNT = "100";
+/** Used when the published APR is whole-pool or null. Range-estimate APRs use their own preset. */
 export const PUBLIC_POOLS_DEEP_LINK_PRESET = "tight" as const;
+const RANGE_APR_BASIS = /^7d range estimate, ([a-z]+) preset$/;
 export const PUBLIC_POOLS_FEE_TIER_NOTE =
   "fee_tier_bps is the pool's own trading fee tier in basis points, not SoFinance's swap fee.";
 
@@ -33,12 +35,14 @@ export type PublicPoolRecord = {
   venue: string;
   /** Pool trading fee tier in bps. Distinct from SoFinance's swap fee. */
   fee_tier_bps: number | null;
+  /** Same 7d figure the site displays, as a percentage. */
   apr_7d: number | null;
   apr_basis: PublicAprBasis | null;
   tvl_usd: number | null;
   volume_24h_usd: number | null;
   deep_link: string;
   single_token_deposit: boolean;
+  /** Decimal fraction of claimed fees. 0 when the venue charges none. */
   performance_fee: number;
   disclaimer: typeof PUBLIC_POOLS_DISCLAIMER;
 };
@@ -51,10 +55,21 @@ export type PublicPoolsFeed = {
 
 const NULL_APR = { apr_7d: null, apr_basis: null } as const;
 
-export function publicPoolDeepLink(slug: string, origin = CANONICAL_SITE_URL): string {
+/** Preset the deep link should open so it matches the published 7d APR. */
+export function publicPoolDeepLinkPreset(aprBasis: PublicAprBasis | null | undefined): PoolPreviewPreset {
+  const match = aprBasis ? RANGE_APR_BASIS.exec(aprBasis) : null;
+  const parsed = match ? parsePreviewPresetParam(match[1]) : null;
+  return parsed ?? PUBLIC_POOLS_DEEP_LINK_PRESET;
+}
+
+export function publicPoolDeepLink(
+  slug: string,
+  origin = CANONICAL_SITE_URL,
+  aprBasis: PublicAprBasis | null = null,
+): string {
   const path = appendPoolPreviewParams(publicPoolPath(slug), {
     amount: PUBLIC_POOLS_DEEP_LINK_AMOUNT,
-    preset: PUBLIC_POOLS_DEEP_LINK_PRESET,
+    preset: publicPoolDeepLinkPreset(aprBasis),
   });
   return `${origin.replace(/\/$/, "")}${path}`;
 }
@@ -108,7 +123,7 @@ export function publicPoolRecord(
     apr_basis: apr.apr_basis,
     tvl_usd: pool.tvlUsd,
     volume_24h_usd: pool.volume24hUsd,
-    deep_link: publicPoolDeepLink(slug, origin),
+    deep_link: publicPoolDeepLink(slug, origin, apr.apr_basis),
     single_token_deposit: publicSingleTokenDeposit(pool.protocol),
     performance_fee: publicPerformanceFee(pool.protocol),
     disclaimer: PUBLIC_POOLS_DISCLAIMER,

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { OPEN_RANGE_UI_PRESETS } from "@sofinance/engine/open-range-presets";
 import type { HomepagePool } from "@/lib/homepage-pools";
+import { parsePreviewPresetParam } from "@/lib/pool-preview-params";
 import { CBBTC_MINT, WBTC_PORTAL_MINT } from "@/lib/rwa-allowlist";
 import { cardPayloadWithAprs, payloadFixture } from "@/lib/range-apr/payload.fixture";
 import { APR_7D_SNAPSHOT_MAX_AGE_MS } from "@/lib/rwa-freshness";
@@ -9,6 +11,7 @@ import {
   buildPublicPoolsFeed,
   publicPerformanceFee,
   publicPoolDeepLink,
+  publicPoolDeepLinkPreset,
   publicSingleTokenDeposit,
   publishPublicApr7d,
 } from "./public-pools";
@@ -151,6 +154,30 @@ describe("public pools JSON feed", () => {
     expect(publicPoolDeepLink("ant-antx")).toBe("https://sofinancelab.xyz/pools/ant-antx?amount=100&preset=tight");
   });
 
+  it("matches the deep-link preset to the published range APR", () => {
+    const feed = buildPublicPoolsFeed({
+      pools: [tsla, rhc, lbtc],
+      aprByKey: {
+        [tsla.key]: { apr_7d: 23.3, apr_basis: "7d range estimate, micro preset" },
+        [rhc.key]: { apr_7d: null, apr_basis: null },
+        [lbtc.key]: { apr_7d: 1.2, apr_basis: "whole-pool 7d APR" },
+      },
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    expect(feed.pools.find((row) => row.pool_slug === "tsla-tslax")?.deep_link)
+      .toBe("https://sofinancelab.xyz/pools/tsla-tslax?amount=100&preset=micro");
+    expect(feed.pools.find((row) => row.pool_slug === "tsla-tslaon")?.deep_link)
+      .toBe("https://sofinancelab.xyz/pools/tsla-tslaon?amount=100&preset=tight");
+    expect(feed.pools.find((row) => row.pool_slug === "cbbtc-lbtc")?.deep_link)
+      .toBe("https://sofinancelab.xyz/pools/cbbtc-lbtc?amount=100&preset=tight");
+    expect(publicPoolDeepLink("ant-antx", undefined, "7d range estimate, standard preset"))
+      .toBe("https://sofinancelab.xyz/pools/ant-antx?amount=100&preset=standard");
+    for (const preset of OPEN_RANGE_UI_PRESETS) {
+      expect(parsePreviewPresetParam(preset.id), preset.id).toBe(preset.id);
+      expect(publicPoolDeepLinkPreset(`7d range estimate, ${preset.id} preset`)).toBe(preset.id);
+    }
+  });
+
   it("lists only same-asset Base crypto pools", () => {
     expect(isPublicBaseListedPool(lbtc)).toBe(true);
     expect(isPublicBaseListedPool(cash)).toBe(false);
@@ -173,8 +200,8 @@ describe("public pool OG card model", () => {
     expect(withApr.aprLabel).toBe("Est. 7d APR");
     expect(withApr.aprValue).toBe("12.34%");
     expect(withApr.aprBasis).toBe("Tight preset");
-    expect(withApr.performanceFee).toBe("No performance fee");
     expect(withApr.disclaimer).toBe("Fees not guaranteed");
+    expect(withApr).not.toHaveProperty("performanceFee");
 
     const missing = publicPoolOgCard({
       pool_slug: "tsla-tslax", pair: "TSLAx / TSLA", chain: "Solana", venue: "Raydium CLMM",
@@ -191,15 +218,16 @@ describe("public pool OG card model", () => {
     expect(missing.disclaimer).toBe("Fees not guaranteed");
   });
 
-  it("formats a non-zero performance fee as a percentage", () => {
+  it("keeps a readable micro preset label and omits the performance fee", () => {
     const card = publicPoolOgCard({
       pool_slug: "tsla-tslax", pair: "TSLAx / TSLA", chain: "Solana", venue: "Raydium CLMM",
       fee_tier_bps: 5, apr_7d: 12.34, apr_basis: "7d range estimate, micro preset",
       tvl_usd: 50_000, volume_24h_usd: 2_000,
-      deep_link: "https://sofinancelab.xyz/pools/tsla-tslax?amount=100&preset=tight",
+      deep_link: "https://sofinancelab.xyz/pools/tsla-tslax?amount=100&preset=micro",
       single_token_deposit: true, performance_fee: 0.001, disclaimer: PUBLIC_POOLS_DISCLAIMER,
     });
     expect(card.aprBasis).toBe("Micro preset");
-    expect(card.performanceFee).toBe("Performance fee 0.1%");
+    expect(card.disclaimer).toBe("Fees not guaranteed");
+    expect(card).not.toHaveProperty("performanceFee");
   });
 });

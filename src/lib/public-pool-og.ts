@@ -18,7 +18,6 @@ export type PublicPoolOgCard = {
   fallbackLabel: string | null;
   fallbackValue: string | null;
   tvl: string;
-  performanceFee: string;
   disclaimer: string;
 };
 
@@ -32,13 +31,6 @@ export function publicPoolOgBasisLabel(basis: string): string {
   return `${preset?.shortLabel ?? match[1]} preset`;
 }
 
-function performanceFeeLabel(fee: number): string {
-  if (!Number.isFinite(fee) || fee === 0) return "No performance fee";
-  const pct = fee * 100;
-  const text = Number.isInteger(pct) ? String(pct) : pct.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
-  return `Performance fee ${text}%`;
-}
-
 export function publicPoolOgCard(record: PublicPoolRecord): PublicPoolOgCard {
   const hasApr = typeof record.apr_7d === "number" && Number.isFinite(record.apr_7d) && record.apr_basis !== null;
   return {
@@ -50,7 +42,6 @@ export function publicPoolOgCard(record: PublicPoolRecord): PublicPoolOgCard {
     fallbackLabel: hasApr ? null : "24h volume",
     fallbackValue: hasApr ? null : formatPoolUsd(record.volume_24h_usd),
     tvl: formatPoolUsd(record.tvl_usd),
-    performanceFee: performanceFeeLabel(record.performance_fee),
     disclaimer: record.disclaimer,
   };
 }

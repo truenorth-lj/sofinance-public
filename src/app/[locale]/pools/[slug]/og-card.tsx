@@ -84,10 +84,7 @@ export async function renderPublicPoolOgImage(record: PublicPoolRecord): Promise
               <div style={{ display: "flex", color: SMOKE, fontSize: 20 }}>TVL</div>
               <div style={{ display: "flex", fontFamily: "Geist Mono", fontSize: 32 }}>{card.tvl}</div>
             </div>
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8 }}>
-              <div style={{ display: "flex", color: CREAM, fontSize: 22 }}>{card.performanceFee}</div>
-              <div style={{ display: "flex", color: SMOKE, fontSize: 22 }}>{card.disclaimer}</div>
-            </div>
+            <div style={{ display: "flex", color: SMOKE, fontSize: 22 }}>{card.disclaimer}</div>
           </div>
         </div>
       </div>
