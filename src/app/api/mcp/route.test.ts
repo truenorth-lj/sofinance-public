@@ -207,14 +207,22 @@ describe("JSON-RPC envelope", () => {
     expect(json.error.message).toMatch(/^Internal error: Cannot read properties of null/);
   });
 
-  it("OPTIONS answers CORS preflight; QUIRK: POST responses carry no CORS headers", async () => {
+  it("OPTIONS answers CORS preflight, and handshake plus desk read tools are readable cross-origin", async () => {
     const options = await OPTIONS();
     expect(options.status).toBe(204);
     expect(options.headers.get("Access-Control-Allow-Origin")).toBe("*");
-    expect(options.headers.get("Access-Control-Allow-Methods")).toBe("POST, OPTIONS");
-    expect(options.headers.get("Access-Control-Allow-Headers")).toBe("Content-Type, Authorization, MCP-Protocol-Version");
-    const { response } = await send({ jsonrpc: "2.0", id: 1, method: "ping" });
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    expect(options.headers.get("Access-Control-Allow-Methods")).toBe("GET, POST, OPTIONS");
+    expect(options.headers.get("Access-Control-Allow-Headers")).toBe("Content-Type, Accept, Authorization, MCP-Protocol-Version, Mcp-Session-Id");
+    const ping = await send({ jsonrpc: "2.0", id: 1, method: "ping" }, { Origin: "https://visitor.example" });
+    expect(ping.response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    const listed = await send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "pools_list", arguments: {} } }, { Origin: "https://visitor.example" });
+    expect(listed.response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+  });
+
+  it("does not add CORS to a write or prepare tool response", async () => {
+    const prepared = await send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "lp_open_prepare", arguments: {} } }, { Origin: "https://visitor.example" });
+    expect(prepared.response.status).toBe(401);
+    expect(prepared.response.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
 });
 

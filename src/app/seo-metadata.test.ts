@@ -6,7 +6,7 @@ import { localizedPath } from "@/i18n/routing";
 import { articleCanonicalPath, listBlogArticles } from "@/lib/blog";
 import { DOCS_PAGES } from "@/lib/docs-nav";
 import { GUIDE_PAGES } from "@/lib/guides";
-import { APP_ROUTES, BLOG_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES, MCP_ROUTE } from "@/lib/public-urls";
+import { AGENT_ROUTE, APP_ROUTES, BLOG_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES, LEGAL_ROUTES, MCP_ROUTE } from "@/lib/public-urls";
 import { SITEMAP_REVALIDATE_SECONDS, PUBLIC_COPY_UPDATED, MCP_PAGE_UPDATED, FAQ_PAGE_UPDATED, TERMS_UPDATED, publicSitemapEntries, publicSitemapPaths, renderSitemapXml, toSitemapUrls, buildPublicSitemap } from "@/lib/public-sitemap";
 import { localizedAlternates } from "@/lib/seo";
 import { config as proxyConfig } from "@/proxy";
@@ -55,6 +55,7 @@ describe("SEO metadata routes", () => {
       ...DOCS_PAGES.map((page) => page.href),
       FAQ_ROUTE,
       MCP_ROUTE,
+      AGENT_ROUTE,
       LEGAL_ROUTES.terms,
       ...guidePaths,
       ...blogPaths,
@@ -78,6 +79,7 @@ describe("SEO metadata routes", () => {
       ...DOCS_PAGES.map((page) => `${CANONICAL_SITE_URL}${page.href}`),
       `${CANONICAL_SITE_URL}/faq`,
       `${CANONICAL_SITE_URL}/mcp`,
+      `${CANONICAL_SITE_URL}/agent`,
       `${CANONICAL_SITE_URL}/terms`,
       ...guidePaths.map((path) => `${CANONICAL_SITE_URL}${path}`),
       ...blogPaths.map((path) => `${CANONICAL_SITE_URL}${path}`),

@@ -15,7 +15,7 @@ function publicFiles(dir = "public"): string[] {
 }
 
 /** File extensions the proxy matcher already skips. A new extension in public/ must be reviewed (and added here). */
-const MATCHER_SKIPPED_PUBLIC_EXTENSIONS = [".png", ".ico", ".svg"];
+const MATCHER_SKIPPED_PUBLIC_EXTENSIONS = [".png", ".ico", ".svg", ".js", ".mjs", ".css", ".html", ".json", ".txt", ".md", ".map"];
 
 describe("localeRoute", () => {
   it("serves English pages unprefixed and keeps the public path for the rest of the proxy", () => {

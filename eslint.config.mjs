@@ -120,6 +120,7 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "scripts/**",
     "e2e/**",
+    "public/agent/**",
   ]),
 ]);
 

@@ -20,6 +20,28 @@ export const nextConfig: NextConfig = {
   // PostHog's ingest paths end in "/" (e.g. /i/v0/e/). Without this, Next would 308 them before the
   // relay rewrite. Page trailing-slash redirects are kept in src/proxy.ts instead.
   skipTrailingSlashRedirect: true,
+  async headers() {
+    const cors = [{ key: "Access-Control-Allow-Origin", value: "*" }];
+    const agentJson = [
+      "/agent/agent-manifest.json",
+      "/agent/sofinance_desk.network.json",
+      "/agent/links.json",
+      "/agent/agent-mcp.json",
+      "/agent/.well-known/nsdeploy.json",
+      "/agent/.well-known/nsdeploy-agent.json",
+      "/agent/bridge/agent-manifest.json",
+    ];
+    return [
+      ...agentJson.map((source) => ({ source, headers: cors })),
+      {
+        source: "/agent/runtime/sandbox-worker.js",
+        headers: [{
+          key: "Content-Security-Policy",
+          value: "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'",
+        }],
+      },
+    ];
+  },
   async rewrites() {
     return {
       // `/pools` → `/app/rwa-pairs` is done by the proxy's locale step (src/i18n/routing.ts `localeInternalPath`):

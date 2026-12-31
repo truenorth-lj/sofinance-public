@@ -6,6 +6,7 @@ import { publicToolError } from "@/mcp/public-tool-error";
 import { sanitizePublicError } from "@/lib/public-error";
 import { captureApiRouteError } from "@/lib/sentry/capture";
 import { dispatchTool, isPublicTool, resolveToolName, toolRateClass, type McpDispatchContext } from "@/mcp/dispatch";
+import { mcpBrowserCorsAllowed, MCP_BROWSER_CORS_HEADERS, withMcpBrowserCors } from "@/mcp/mcp-browser-cors";
 import { requestCountry } from "@/lib/request-origin/country";
 import { mcpRequestCountry } from "@/mcp/request-country";
 import { MCP_RATE_LIMIT_RETRY_AFTER_SECONDS, mcpRateLimited, type McpRateLimitHit } from "@/lib/mcp-rate-limit";
@@ -176,55 +177,61 @@ function createJsonRpcSuccess(
 export async function POST(request: NextRequest) {
   const startedAt = Date.now();
   let tracker: ReturnType<typeof toolCallTracker> | null = null;
+  // Browsers may read handshake and desk-tool responses. Other calls stay without CORS.
+  let browserCors = false;
+  const reply = (response: NextResponse) => withMcpBrowserCors(response, browserCors);
   try {
     // Parse JSON-RPC request
     let rpcRequest: JsonRpcRequest;
     try {
       rpcRequest = await request.json();
     } catch {
-      return NextResponse.json(
+      browserCors = true;
+      return reply(NextResponse.json(
         createJsonRpcError(null, -32700, "Parse error: Invalid JSON"),
         { status: 400 }
-      );
+      ));
     }
 
     if (rpcRequest.jsonrpc !== "2.0") {
-      return NextResponse.json(
+      browserCors = true;
+      return reply(NextResponse.json(
         createJsonRpcError(rpcRequest.id ?? null, -32600, "Invalid JSON-RPC version"),
         { status: 400 }
-      );
+      ));
     }
 
     const { id, method, params } = rpcRequest;
-
-    // Per-IP limits before any work (auth, RPC); tools/call also counts toward the call and position-read budgets.
     const calledName = method === "tools/call" && params && typeof params === "object" && "name" in params
       ? (params as { name: unknown }).name : undefined;
+    browserCors = mcpBrowserCorsAllowed(method, calledName);
+
+    // Per-IP limits before any work (auth, RPC); tools/call also counts toward the call and position-read budgets.
     const overLimit = mcpRateLimited(request, method === "tools/call"
       ? { positionRead: typeof calledName === "string" && toolRateClass(calledName) === "position-read" } : null);
-    if (overLimit) return rateLimited(id ?? null, overLimit);
+    if (overLimit) return reply(rateLimited(id ?? null, overLimit));
     if (method === "tools/call") tracker = toolCallTracker(request, params, startedAt);
 
     // Streamable HTTP: after initialize the client sends the negotiated version; reject one this server does not speak.
     const headerVersion = request.headers.get("mcp-protocol-version");
     if (method !== "initialize" && headerVersion !== null && !isSupportedProtocolVersion(headerVersion)) {
-      return NextResponse.json(
+      return reply(NextResponse.json(
         createJsonRpcError(id ?? null, -32600, `Unsupported MCP-Protocol-Version: ${headerVersion.slice(0, 32)}`, {
           supported: [...SUPPORTED_PROTOCOL_VERSIONS],
         }),
         { status: 400 },
-      );
+      ));
     }
 
     // The stateless server has no session to update. Accept the lifecycle
     // notification without a JSON-RPC response, as Streamable HTTP requires.
     if (method === "notifications/initialized" && id === undefined) {
-      return new NextResponse(null, { status: 202 });
+      return reply(new NextResponse(null, { status: 202 }));
     }
 
     // Handle public methods (no auth required)
     if (method === "initialize") {
-      return NextResponse.json(
+      return reply(NextResponse.json(
         createJsonRpcSuccess(id ?? null, {
           protocolVersion: negotiateProtocolVersion(
             params && typeof params === "object" ? (params as { protocolVersion?: unknown }).protocolVersion : undefined,
@@ -235,19 +242,19 @@ export async function POST(request: NextRequest) {
           serverInfo: { ...SERVER_INFO },
           instructions: serverInstructions(),
         })
-      );
+      ));
     }
 
     if (method === "ping") {
-      return NextResponse.json(createJsonRpcSuccess(id ?? null, {}));
+      return reply(NextResponse.json(createJsonRpcSuccess(id ?? null, {})));
     }
 
     if (method === "tools/list") {
-      return NextResponse.json(
+      return reply(NextResponse.json(
         createJsonRpcSuccess(id ?? null, {
           tools: listToolDefinitions("http"),
         })
-      );
+      ));
     }
 
     // Public tools run without a token (any Authorization header is ignored for them).
@@ -260,24 +267,24 @@ export async function POST(request: NextRequest) {
       const authHeader = request.headers.get("Authorization");
       if (!authHeader || !authHeader.startsWith("Bearer ")) {
         tracker?.track({ outcome: "rejected", errorCode: "auth_missing", httpStatus: 401 });
-        return unauthorized(id ?? null, "missing");
+        return reply(unauthorized(id ?? null, "missing"));
       }
 
       const token = authHeader.slice(7);
       const [secret, previousSecret] = getSigningSecrets();
       if (!secret) {
         tracker?.track({ outcome: "error", errorCode: "server_config", httpStatus: 500 });
-        return NextResponse.json(
+        return reply(NextResponse.json(
           createJsonRpcError(id ?? null, -32002, "Server configuration error"),
           { status: 500 }
-        );
+        ));
       }
 
       const wallet = verifyMcpToken(token, secret, previousSecret)?.wallet;
       if (!wallet) {
         tracker?.setAuth("invalid");
         tracker?.track({ outcome: "rejected", errorCode: "auth_invalid", httpStatus: 401 });
-        return unauthorized(id ?? null, "invalid");
+        return reply(unauthorized(id ?? null, "invalid"));
       }
       tracker?.setAuth("bearer", wallet);
       context = { surface: "mcp-http", tokenWallet: wallet, country };
@@ -287,20 +294,20 @@ export async function POST(request: NextRequest) {
     if (method === "tools/call") {
       if (!params || typeof params !== "object" || !("name" in params)) {
         tracker?.track({ outcome: "rejected", errorCode: "invalid_params", httpStatus: 400 });
-        return NextResponse.json(
+        return reply(NextResponse.json(
           createJsonRpcError(id ?? null, -32602, "Invalid params: tool name required"),
           { status: 400 }
-        );
+        ));
       }
 
       const toolParams = params as { name: unknown; arguments?: unknown };
       const calledTool = toolParams.name;
       if (typeof calledTool !== "string") {
         tracker?.track({ outcome: "rejected", errorCode: "invalid_params", httpStatus: 400 });
-        return NextResponse.json(
+        return reply(NextResponse.json(
           createJsonRpcError(id ?? null, -32602, "Invalid params: tool name must be a string"),
           { status: 400 }
-        );
+        ));
       }
 
       // A hidden pre-0.3 alias still runs; the result says which name to use instead.
@@ -311,7 +318,7 @@ export async function POST(request: NextRequest) {
       try {
         const result = await mcpRequestCountry.run(country, () => dispatchTool(calledTool, toolParams.arguments, context));
         tracker?.track({ outcome: "success", httpStatus: 200, result });
-        return NextResponse.json(
+        return reply(NextResponse.json(
           createJsonRpcSuccess(id ?? null, {
             content: [
               {
@@ -321,12 +328,12 @@ export async function POST(request: NextRequest) {
             ],
             ...aliasMeta,
           })
-        );
+        ));
       } catch (error) {
         captureApiRouteError(error, { request, route: "/api/mcp", fallback: "MCP tool call failed", status: 400 });
         const message = publicToolError(error);
         tracker?.track({ ...classifyToolError(message), httpStatus: 200 });
-        return NextResponse.json(
+        return reply(NextResponse.json(
           createJsonRpcSuccess(id ?? null, {
             content: [
               {
@@ -337,41 +344,37 @@ export async function POST(request: NextRequest) {
             isError: true,
             ...aliasMeta,
           })
-        );
+        ));
       }
     }
 
-    return NextResponse.json(
+    return reply(NextResponse.json(
       createJsonRpcError(id ?? null, -32601, `Method not found: ${method}`),
       { status: 404 }
-    );
+    ));
   } catch (error) {
     captureApiRouteError(error, { request, route: "/api/mcp", fallback: "unexpected failure", status: 500 });
     tracker?.track({ outcome: "error", errorCode: "internal", httpStatus: 500 });
     const message = sanitizePublicError(error, "unexpected failure");
-    return NextResponse.json(
+    return reply(NextResponse.json(
       createJsonRpcError(null, -32603, `Internal error: ${message}`),
       { status: 500 }
-    );
+    ));
   }
 }
 
 /** Streamable HTTP: this server opens no SSE stream, so GET is 405 (the spec's answer), not a page or 403. */
 export function GET() {
-  return NextResponse.json(
+  return withMcpBrowserCors(NextResponse.json(
     createJsonRpcError(null, -32000, "Method not allowed: send JSON-RPC requests with POST"),
     { status: 405, headers: { Allow: "POST, OPTIONS" } },
-  );
+  ), true);
 }
 
-// Handle OPTIONS for CORS preflight
+// Handle OPTIONS for CORS preflight. Allow-Headers includes what the browser MCP client sends.
 export async function OPTIONS() {
   return new NextResponse(null, {
     status: 204,
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization, MCP-Protocol-Version",
-    },
+    headers: { ...MCP_BROWSER_CORS_HEADERS },
   });
 }
