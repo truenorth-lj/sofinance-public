@@ -15,7 +15,7 @@ function publicFiles(dir = "public"): string[] {
 }
 
 /** File extensions the proxy matcher already skips. A new extension in public/ must be reviewed (and added here). */
-const MATCHER_SKIPPED_PUBLIC_EXTENSIONS = [".png", ".ico", ".svg"];
+const MATCHER_SKIPPED_PUBLIC_EXTENSIONS = [".png", ".ico", ".svg", ".txt"];
 
 describe("localeRoute", () => {
   it("serves English pages unprefixed and keeps the public path for the rest of the proxy", () => {
@@ -58,7 +58,7 @@ describe("localeRoute", () => {
   it("never touches API, relay, Next assets, metadata routes or files", () => {
     for (const path of ["/api", "/api/health", "/api/internal/revalidate", "/lumen", "/lumen/i/v0/e", "/_next/static/chunks/a.js",
       "/_next/image", "/.well-known/mcp/server-card.json", "/.well-known/mcp", "/server.json", "/manifest.webmanifest",
-      "/sitemap.xml", "/robots.txt", "/llms.txt", "/favicon.ico", "/icon.svg", "/apple-icon.png", "/og.png"]) {
+      "/sitemap.xml", "/sitemap-index.xml", "/sitemap-0.xml", "/robots.txt", "/llms.txt", "/favicon.ico", "/icon.svg", "/apple-icon.png", "/og.png"]) {
       expect(isNonPagePath(path), path).toBe(true);
       expect(localeRoute(path), path).toEqual({ kind: "file" });
     }

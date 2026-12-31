@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
-    "start": "next start",
+    "start": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/plain-next-start.ts",
     "lint": "eslint --max-warnings=0",
     "knip": "npx --yes knip@5.88.1 --no-progress",
     "typecheck": "pnpm typecheck:app && pnpm typecheck:engine",

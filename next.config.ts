@@ -28,6 +28,19 @@ export const nextConfig: NextConfig = {
       afterFiles: posthogRelayRewrites(process.env.NEXT_PUBLIC_POSTHOG_HOST),
     };
   },
+  async headers() {
+    const sitemapHeaders = [
+      { key: "Content-Type", value: "application/xml; charset=utf-8" },
+      { key: "Cache-Control", value: "public, max-age=300, s-maxage=900, stale-while-revalidate=3600" },
+      { key: "CDN-Cache-Control", value: "public, s-maxage=900, stale-while-revalidate=3600" },
+      { key: "Vary", value: "Accept-Encoding" },
+    ];
+    return [
+      { source: "/sitemap.xml", headers: sitemapHeaders },
+      { source: "/sitemap-index.xml", headers: sitemapHeaders },
+      { source: "/sitemap-0.xml", headers: sitemapHeaders },
+    ];
+  },
   async redirects() {
     return [
       { source: "/rwa-pairs", destination: "/pools", permanent: true },

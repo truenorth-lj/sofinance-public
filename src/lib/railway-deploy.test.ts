@@ -59,16 +59,26 @@ describe("railway/web.Dockerfile", () => {
       expect(buildArgs.has(name), name).toBe(false);
   });
 
-  it("starts through the warm-up entry, which serves next start on 0.0.0.0:$PORT", () => {
+  it("starts through the warm-up entry, which serves the crawler proxy on 0.0.0.0:$PORT", () => {
     expect(webDockerfile).toContain('CMD ["node", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/railway-web-start.ts"]');
     const entry = read("scripts/railway-web-start.ts");
-    expect(entry).toContain('spawn("node_modules/.bin/next", ["start", "--hostname", "0.0.0.0", "--port", port]');
+    expect(entry).toContain('spawn("node_modules/.bin/next", ["start", "--hostname", "127.0.0.1", "--port", internalPort]');
+    expect(entry).toContain('listenHost: "0.0.0.0"');
+    expect(entry).toContain("listenPlainCrawlerProxy");
     expect(entry).toContain('const port = process.env.PORT || "8080";');
     // Migrations are a pre-deploy step, not process startup (db/README.md).
     expect(entry).not.toContain("rwa-migrate");
     expect(entry).not.toContain("railway-predeploy");
-    // Node type stripping cannot resolve `@/` aliases: the entry imports node builtins and the dependency-free warm-up only.
-    expect([...entry.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["node:child_process", "../src/lib/isr-warmup.ts"]);
+    // Node type stripping cannot resolve `@/` aliases: the entry imports node builtins and dependency-free modules only.
+    expect([...entry.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "node:child_process",
+      "../src/lib/indexnow-ping.ts",
+      "../src/lib/isr-warmup.ts",
+      "../src/lib/plain-crawler-proxy.ts",
+    ]);
+    expect(entry).toContain("pingIndexNowAfterDeploy");
+    expect(entry).toContain("indexnow failed: unexpected error");
+    expect(read("src/lib/plain-crawler-proxy.ts")).toContain('next.vary = plainCrawlerVary(headers.vary)');
   });
 
   it("the documented healthcheck route exists", () => {

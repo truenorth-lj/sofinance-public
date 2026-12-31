@@ -1,4 +1,6 @@
-import { buildPublicSitemap, renderSitemapXml } from "@/lib/public-sitemap";
+import { loadPublicSitemapEntries } from "@/lib/load-public-sitemap";
+import { renderSitemapXml } from "@/lib/public-sitemap";
+import { sitemapXmlResponse } from "@/lib/sitemap-response";
 
 /**
  * `/sitemap.xml`. Hand-rendered so `<lastmod>` precedes `xhtml:link` (see `renderSitemapXml`).
@@ -8,13 +10,12 @@ import { buildPublicSitemap, renderSitemapXml } from "@/lib/public-sitemap";
  * stay missing until the next build. This is ISR (at most one regeneration per window, and only if the sitemap is
  * requested after it goes stale) — not per-request dynamic rendering.
  * Next only treats `export const revalidate = <number>` as the route segment config.
+ *
+ * Response headers omit Next.js RSC `Vary` values so Googlebot and Cloudflare see a plain XML document.
  */
 export const revalidate = 900;
 
 export async function GET() {
-  const buildTime = new Date().toISOString();
-  // Dynamic import: the server-only snapshot loader is not pulled in until this handler runs.
-  const { loadPublicListedSnapshot } = await import("@/lib/public-pools-snapshot");
-  const xml = renderSitemapXml(buildPublicSitemap(buildTime, await loadPublicListedSnapshot()));
-  return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
+  const xml = renderSitemapXml(await loadPublicSitemapEntries());
+  return sitemapXmlResponse(xml);
 }

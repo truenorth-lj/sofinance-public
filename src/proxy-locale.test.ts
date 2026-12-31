@@ -90,6 +90,16 @@ describe("proxy locale step", () => {
       expect(rewrittenTo(run(path)), path).toBeNull();
     }
   });
+
+  it("passes sitemap and crawler files through without a locale rewrite or region cookie", () => {
+    for (const path of ["/sitemap.xml", "/sitemap-index.xml", "/sitemap-0.xml", "/robots.txt", "/llms.txt"]) {
+      const response = run(path, { "cf-ipcountry": "US" });
+      expect(rewrittenTo(response), path).toBeNull();
+      expect(response.headers.get("location"), path).toBeNull();
+      expect(response.headers.get("vary"), path).toBe("Accept-Encoding");
+      expect(response.headers.getSetCookie(), path).toEqual([]);
+    }
+  });
 });
 
 describe("proxy matcher", () => {
@@ -98,5 +108,11 @@ describe("proxy matcher", () => {
   it("skips /api and /lumen as whole segments only", () => {
     for (const path of ["/api", "/api/health", "/lumen", "/lumen/i/v0/e/"]) expect(matches(path), path).toBe(false);
     for (const path of ["/apix/learn", "/lumenx", "/", "/learn", "/zh-hans/app"]) expect(matches(path), path).toBe(true);
+  });
+
+  it("runs on sitemap, robots.txt and llms.txt so crawler responses can drop RSC Vary", () => {
+    for (const path of ["/sitemap.xml", "/sitemap-index.xml", "/sitemap-0.xml", "/robots.txt", "/llms.txt"]) {
+      expect(matches(path), path).toBe(true);
+    }
   });
 });

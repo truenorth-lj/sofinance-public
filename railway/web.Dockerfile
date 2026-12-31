@@ -39,6 +39,8 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build --chown=node:node /app /app
 USER node
 EXPOSE 8080
-# scripts/railway-web-start.ts runs `next start --hostname 0.0.0.0 --port $PORT` (Railway sets PORT; every interface so
-# Railway's edge and private network reach it), then warms the store-backed ISR pages once it is healthy.
+# scripts/railway-web-start.ts runs `next start` on loopback and a front proxy on 0.0.0.0:$PORT (Railway sets PORT;
+# every interface so Railway's edge and private network reach it). The proxy strips Next.js RSC Vary values from
+# sitemap responses. Once the public port is healthy the entry warms the store-backed ISR pages and pings IndexNow.
+# A failed IndexNow ping is logged and does not fail the deploy.
 CMD ["node", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/railway-web-start.ts"]
