@@ -47,6 +47,12 @@ export const nextConfig: NextConfig = {
       // `/pools` → `/app/rwa-pairs` is done by the proxy's locale step (src/i18n/routing.ts `localeInternalPath`):
       // beforeFiles runs after the proxy, which has already added the locale. Redirects run first and are not
       // re-applied to rewritten paths, so it still does not loop with the /app/rwa-pairs → /pools 308 below.
+      // The committed agent files keep the production HTTPS MCP URL. These rewrites serve
+      // that URL, and allowed_peers, for the host that requested the page.
+      beforeFiles: [
+        { source: "/agent/agent-manifest.json", destination: "/api/agent-published/manifest" },
+        { source: "/agent/sofinance_desk.network.json", destination: "/api/agent-published/network" },
+      ],
       afterFiles: posthogRelayRewrites(process.env.NEXT_PUBLIC_POSTHOG_HOST),
     };
   },

@@ -1,5 +1,9 @@
 // Mounts the assistant on /agent. The runtime stays in /runtime, copied unchanged.
 
+import { installMcpDiscoveryFallback } from "./mcp-discovery.js";
+
+installMcpDiscoveryFallback();
+
 export class AssistantMount {
   static GREETING = "We can list the pools on the pools page, read fee estimates, and show a pool page link. Estimates are not predictions. Fees not guaranteed.";
 

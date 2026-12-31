@@ -224,6 +224,30 @@ describe("JSON-RPC envelope", () => {
     expect(prepared.response.status).toBe(401);
     expect(prepared.response.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
+
+  it("keeps CORS on desk-tool and handshake error responses so a browser can read them", async () => {
+    const origin = { Origin: "https://visitor.example" };
+    const badVersion = await send(
+      { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "pools_list", arguments: {} } },
+      { ...origin, "MCP-Protocol-Version": "1999-01-01" },
+    );
+    expect(badVersion.response.status).toBe(400);
+    expect(badVersion.response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+
+    const writeVersion = await send(
+      { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "lp_open_prepare", arguments: {} } },
+      { ...origin, "MCP-Protocol-Version": "1999-01-01" },
+    );
+    expect(writeVersion.response.status).toBe(400);
+    expect(writeVersion.response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+
+    for (let i = 0; i < 60; i += 1) {
+      await send({ jsonrpc: "2.0", id: i, method: "tools/call", params: { name: "pools_list", arguments: {} } }, origin);
+    }
+    const limited = await send({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name: "pools_list", arguments: {} } }, origin);
+    expect(limited.response.status).toBe(429);
+    expect(limited.response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+  });
 });
 
 describe("authentication", () => {
