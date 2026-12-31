@@ -1,7 +1,11 @@
 // Read-only desk actions. No signing, wallet access, or transaction building.
 
+import { POOL_PREVIEW_PRESETS } from "./pool-presets.js";
+
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const PRESETS = new Set(["tight", "wide", "full"]);
+const PRESETS = new Set(POOL_PREVIEW_PRESETS);
+const PRESET_LIST = POOL_PREVIEW_PRESETS.join(", ");
+const MAX_PREVIEW_AMOUNT = 1_000_000;
 
 function deskRoot() {
   return document.querySelector("#desk-result");
@@ -23,11 +27,32 @@ function showDesk(text, link) {
   root.hidden = false;
 }
 
+/** Clamp a preview amount and write it as a plain decimal, with no exponent. */
+export function previewAmountParam(amount) {
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) return null;
+  const clamped = Math.min(amount, MAX_PREVIEW_AMOUNT);
+  let text = clamped.toFixed(20);
+  if (text.includes(".")) text = text.replace(/0+$/, "").replace(/\.$/, "");
+  if (!text || text === "0" || /[eE]/.test(text)) return null;
+  return text;
+}
+
 function poolHref(slug, amount, preset) {
   const url = new URL(`/pools/${slug}`, location.origin);
-  if (amount !== undefined) url.searchParams.set("amount", String(amount));
+  if (amount !== undefined) url.searchParams.set("amount", amount);
   if (preset) url.searchParams.set("preset", preset);
   return `${url.pathname}${url.search}`;
+}
+
+async function listedPool(slug) {
+  if (!SLUG.test(slug)) return { ok: false, reason: "Unknown pool slug. Use a slug from the listed pools." };
+  const response = await fetch("/api/pools", { credentials: "omit" });
+  if (!response.ok) return { ok: false, reason: "The listed pool feed is unavailable." };
+  const feed = await response.json();
+  const rows = Array.isArray(feed?.pools) ? feed.pools : [];
+  const found = rows.some((row) => row && typeof row === "object" && row.pool_slug === slug);
+  if (!found) return { ok: false, reason: `Unknown pool slug: ${slug}. Use a slug from the listed pools.` };
+  return { ok: true };
 }
 
 class DeskActions {
@@ -109,7 +134,7 @@ class DeskActions {
   static rangeComparison() {
     return {
       name: "show_range_comparison",
-      description: "Show a range comparison on this page from figures a tool already returned. Pass the pool slug and the rows to display. Does not sign or open a wallet.",
+      description: "Show a range comparison on this page from figures a tool already returned. Pass a listed pool slug and the rows to display. Does not sign or open a wallet.",
       effect: "read",
       inputSchema: {
         type: "object",
@@ -137,8 +162,9 @@ class DeskActions {
     };
   }
 
-  static showComparison(args) {
-    if (!SLUG.test(args.slug)) return { ok: false, reason: "Unknown pool slug." };
+  static async showComparison(args) {
+    const listed = await listedPool(args.slug);
+    if (!listed.ok) return listed;
     const lines = args.rows.map((row) => `${row.label}: ${row.value}`);
     const path = poolHref(args.slug);
     showDesk(`Range comparison for ${args.slug}. Estimates are not predictions. Fees not guaranteed. ${lines.join(" · ")}`, path);
@@ -148,7 +174,7 @@ class DeskActions {
   static openPool() {
     return {
       name: "open_pool_page",
-      description: "Show a link to a listed pool page. Optional amount and preset (tight, wide, or full) are added to the link. The visitor follows the link and signs in their own wallet. This action does not sign or build a transaction.",
+      description: `Show a link to a listed pool page. Optional amount (plain decimal, at most 1000000) and preset (${PRESET_LIST}) are added to the link. The visitor follows the link and signs in their own wallet. This action does not sign or build a transaction.`,
       effect: "read",
       inputSchema: {
         type: "object",
@@ -156,23 +182,29 @@ class DeskActions {
         required: ["slug"],
         properties: {
           slug: { type: "string", minLength: 1, maxLength: 80, description: "Pool slug from website_list_listed_pools." },
-          amount: { type: "number", minimum: 0, maximum: 1000000, description: "Optional preview amount for the pool page." },
-          preset: { type: "string", enum: ["tight", "wide", "full"], description: "Optional range preset." },
+          amount: { type: "number", minimum: 0, maximum: 1000000, description: "Optional preview amount for the pool page. Values above 1000000 are clamped. The link uses a plain decimal." },
+          preset: { type: "string", enum: [...POOL_PREVIEW_PRESETS], description: `Optional range preset: ${PRESET_LIST}.` },
         },
       },
       execute: DeskActions.showPoolLink,
     };
   }
 
-  static showPoolLink(args) {
-    if (!SLUG.test(args.slug)) return { ok: false, reason: "Unknown pool slug." };
+  static async showPoolLink(args) {
+    const listed = await listedPool(args.slug);
+    if (!listed.ok) return listed;
     const preset = typeof args.preset === "string" ? args.preset.toLowerCase() : undefined;
-    if (preset && !PRESETS.has(preset)) return { ok: false, reason: "Preset must be tight, wide, or full." };
-    if (args.amount !== undefined && !(args.amount > 0)) return { ok: false, reason: "Amount must be greater than 0." };
-    const path = poolHref(args.slug, args.amount, preset);
+    if (preset && !PRESETS.has(preset)) return { ok: false, reason: `Preset must be ${PRESET_LIST}.` };
+    let amount;
+    if (args.amount !== undefined) {
+      amount = previewAmountParam(args.amount);
+      if (!amount) return { ok: false, reason: "Amount must be greater than 0." };
+    }
+    const path = poolHref(args.slug, amount, preset);
     showDesk(`Pool page for ${args.slug}. Follow the link to review it. We do not sign or submit a transaction.`, path);
     return { ok: true, slug: args.slug, path, note: "The visitor follows this link. Fees not guaranteed." };
   }
 }
 
 export const registerActions = DeskActions.registerActions;
+export { POOL_PREVIEW_PRESETS };
