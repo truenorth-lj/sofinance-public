@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { installMcpDiscoveryFallback, isMcpDiscovery, mcpDiscoveryFallback } from "../../../../public/agent/mcp-discovery.js";
 
+function failingTarget() {
+  const fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> = async () => {
+    throw new Error("Failed to fetch");
+  };
+  return { fetch: vi.fn(fetch) };
+}
+
 describe("MCP discovery fallback", () => {
   it("recognizes only discovery calls to the hosted MCP path", () => {
     expect(isMcpDiscovery("http://localhost:3000/api/mcp", { method: "tools/list" })).toBe(true);
@@ -14,11 +21,7 @@ describe("MCP discovery fallback", () => {
   });
 
   it("lets the turn continue when discovery cannot be fetched", async () => {
-    const target = {
-      fetch: vi.fn(async () => {
-        throw new Error("Failed to fetch");
-      }),
-    };
+    const target = failingTarget();
     installMcpDiscoveryFallback(target);
     const response = await target.fetch("http://localhost:3000/api/mcp", {
       method: "POST",
@@ -30,11 +33,7 @@ describe("MCP discovery fallback", () => {
   });
 
   it("does not hide a failed tool call", async () => {
-    const target = {
-      fetch: vi.fn(async () => {
-        throw new Error("Failed to fetch");
-      }),
-    };
+    const target = failingTarget();
     installMcpDiscoveryFallback(target);
     await expect(target.fetch("http://localhost:3000/api/mcp", {
       method: "POST",

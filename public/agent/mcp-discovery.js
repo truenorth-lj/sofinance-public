@@ -4,6 +4,10 @@
 
 const DISCOVERY = new Set(["initialize", "notifications/initialized", "tools/list", "ping"]);
 
+/**
+ * @param {string} url
+ * @param {unknown} payload
+ */
 export function isMcpDiscovery(url, payload) {
   let pathname = "";
   try {
@@ -17,6 +21,9 @@ export function isMcpDiscovery(url, payload) {
     && DISCOVERY.has(payload.method);
 }
 
+/**
+ * @param {{ method?: string, id?: unknown } | null | undefined} payload
+ */
 export function mcpDiscoveryFallback(payload) {
   if (payload?.method === "notifications/initialized") return new Response(null, { status: 202 });
   const result = payload?.method === "tools/list"
@@ -31,6 +38,9 @@ export function mcpDiscoveryFallback(payload) {
   return Response.json({ jsonrpc: "2.0", id: payload?.id ?? null, result });
 }
 
+/**
+ * @param {{ fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>, __sofinanceMcpDiscoveryFallback?: boolean }} [target]
+ */
 export function installMcpDiscoveryFallback(target = globalThis) {
   if (target.__sofinanceMcpDiscoveryFallback) return;
   target.__sofinanceMcpDiscoveryFallback = true;
