@@ -180,7 +180,7 @@ describe("SEO metadata routes", () => {
         { userAgent: "*", ...allowPublic },
         { userAgent: [...AI_CRAWLER_USER_AGENTS], ...allowPublic },
       ],
-      sitemap: `${CANONICAL_SITE_URL}/sitemap.xml`,
+      sitemap: [`${CANONICAL_SITE_URL}/sitemap.xml`, `${CANONICAL_SITE_URL}/sitemap-index.xml`],
       host: CANONICAL_SITE_URL,
     });
     expect(AI_CRAWLER_USER_AGENTS).toEqual(expect.arrayContaining([
@@ -189,13 +189,16 @@ describe("SEO metadata routes", () => {
     ]));
   });
 
-  it("keeps sitemap.xml, robots.txt and llms.txt out of the Next.js proxy matcher", () => {
+  it("keeps sitemap.xml, the static sitemap files, robots.txt and llms.txt out of the Next.js proxy matcher", () => {
     const matcher = proxyConfig.matcher.join(" ");
     expect(matcher).toContain("sitemap.xml");
+    expect(matcher).toContain("\\.xml$");
     expect(matcher).toContain("llms.txt");
     expect(matcher).toContain("robots.txt");
     const proxySource = readFileSync(resolve("src/proxy.ts"), "utf8");
     expect(proxySource).toContain("sitemap.xml|robots.txt");
+    expect(proxySource).toContain(".*\\\\.txt$");
+    expect(proxySource).toContain(".*\\\\.xml$");
   });
 
   it("appends /pools/{slug} sitemap extras without changing the static public set", () => {

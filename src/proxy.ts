@@ -90,6 +90,6 @@ export const config = {
   matcher: [
     // `api` / `lumen` are whole segments: a prefix match would also skip pages such as `/apix`, which then never get
     // the locale rewrite and would fall through to a bare 404.
-    "/((?!api(?:/|$)|lumen(?:/|$)|_next/static|_next/image|favicon.ico|favicon.svg|sitemap.xml|robots.txt|llms.txt|.*\\.png$|.*\\.ico$|.*\\.svg$|.*\\.js$|.*\\.mjs$|.*\\.css$|.*\\.html$|.*\\.json$|.*\\.txt$|.*\\.md$|.*\\.map$|.*\\.webmanifest$).*)",
+    "/((?!api(?:/|$)|lumen(?:/|$)|_next/static|_next/image|favicon.ico|favicon.svg|sitemap.xml|robots.txt|llms.txt|.*\\.png$|.*\\.ico$|.*\\.svg$|.*\\.js$|.*\\.mjs$|.*\\.css$|.*\\.html$|.*\\.json$|.*\\.txt$|.*\\.xml$|.*\\.md$|.*\\.map$|.*\\.webmanifest$).*)",
   ],
 };

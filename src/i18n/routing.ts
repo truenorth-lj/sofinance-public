@@ -23,7 +23,15 @@ type LocaleRoute =
 const NON_PAGE_PREFIXES = ["/api", "/lumen", "/_next", "/.well-known"] as const;
 
 /** Top-level non-page files served by route handlers or metadata routes. */
-const NON_PAGE_FILES = new Set(["/server.json", "/manifest.webmanifest", "/sitemap.xml", "/robots.txt", "/llms.txt"]);
+const NON_PAGE_FILES = new Set([
+  "/server.json",
+  "/manifest.webmanifest",
+  "/sitemap.xml",
+  "/sitemap-index.xml",
+  "/sitemap-0.xml",
+  "/robots.txt",
+  "/llms.txt",
+]);
 
 /**
  * File types served outside `[locale]`: everything in `public/` (png, svg, ico) and the metadata/route-handler files

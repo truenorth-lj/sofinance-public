@@ -131,3 +131,34 @@ export function renderSitemapXml(entries: MetadataRoute.Sitemap): string {
   content += "</urlset>\n";
   return content;
 }
+
+export const SITEMAP_INDEX_PATH = "/sitemap-index.xml";
+export const SITEMAP_CHILD_PATH = "/sitemap-0.xml";
+
+/** Newest `lastmod` among sitemap entries, for the sitemap index. */
+export function sitemapIndexLastmod(entries: MetadataRoute.Sitemap): string | undefined {
+  const stamps = entries.flatMap((entry) => {
+    if (!entry.lastModified) return [];
+    const value = lastModifiedValue(entry.lastModified);
+    return Number.isFinite(Date.parse(value)) ? [value] : [];
+  }).sort();
+  return stamps.at(-1);
+}
+
+/**
+ * Sitemap index XML (`sitemapindex` / `sitemap` / `loc` / `lastmod`) pointing at one or more child urlsets.
+ */
+export function renderSitemapIndexXml(
+  children: readonly { loc: string; lastmod?: string }[],
+): string {
+  let content = '<?xml version="1.0" encoding="UTF-8"?>\n';
+  content += '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
+  for (const child of children) {
+    content += "<sitemap>\n";
+    content += `<loc>${xmlText(child.loc)}</loc>\n`;
+    if (child.lastmod) content += `<lastmod>${xmlText(child.lastmod)}</lastmod>\n`;
+    content += "</sitemap>\n";
+  }
+  content += "</sitemapindex>\n";
+  return content;
+}

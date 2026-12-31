@@ -24,7 +24,7 @@ export default function robots(): MetadataRoute.Robots {
       { userAgent: "*", ...allowPublic },
       { userAgent: [...AI_CRAWLER_USER_AGENTS], ...allowPublic },
     ],
-    sitemap: `${base}/sitemap.xml`,
+    sitemap: [`${base}/sitemap.xml`, `${base}/sitemap-index.xml`],
     host: base,
   };
 }

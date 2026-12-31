@@ -9,7 +9,9 @@ import { homepageCopy } from "@/lib/homepage-copy";
 import { poolsCopy } from "@/lib/pools-copy";
 import { FAQ_COMPOUND_REBALANCE, FAQ_RISK_LINE } from "@/lib/faq";
 import { GUIDE_PAGES, guideAnswerText } from "@/lib/guides";
-import { APP_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES } from "@/lib/public-urls";
+import type { HomepagePoolsSnapshot } from "@/lib/homepage-pools";
+import { listPublicPoolPageModels } from "@/lib/public-pool-pages";
+import { AGENT_ROUTE, APP_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES } from "@/lib/public-urls";
 import { SOCIAL_LINKS } from "@/lib/social-links";
 
 const url = (path: string) => (path === "/" ? CANONICAL_SITE_URL : `${CANONICAL_SITE_URL}${path}`);
@@ -59,63 +61,6 @@ const ROBINHOOD_CHAIN_POOLS = [
   "GME / GMEon (GameStop)",
 ];
 
-/** Public pool pages listed on sofinancelab.xyz/pools and /api/pools on 31 December 2026. */
-const LLMS_POOL_PAGES_AS_OF = "31 December 2026";
-const PUBLIC_POOL_PAGES = [
-  ["aapl-aaplon", "AAPL / AAPLon on Uniswap v4"],
-  ["aapl-aaplx", "AAPL / AAPLx on Raydium CLMM"],
-  ["amd-amdx", "AMD / AMDx on Raydium CLMM"],
-  ["amzn-amznx", "AMZN / AMZNx on Raydium CLMM"],
-  ["ant-antx", "ANT / ANTx on Raydium CLMM"],
-  ["ant-antx-meteora", "ANT / ANTx on Meteora DLMM"],
-  ["avgo-avgox", "AVGO / AVGOx on Raydium CLMM"],
-  ["cbbtc-lbtc", "cbBTC / LBTC on Aerodrome"],
-  ["cbbtc-tbtc", "cbBTC / tBTC on Uniswap v3"],
-  ["cbbtc-wbtc", "cbBTC / WBTC on Raydium CLMM"],
-  ["cbbtc-wbtc-73afb9", "cbBTC / WBTC on Uniswap v3"],
-  ["cbbtc-wbtc-meteora", "cbBTC / WBTC on Meteora DLMM"],
-  ["cbbtc-wbtc-orca", "cbBTC / WBTC on Orca"],
-  ["cbbtc-wbtc-orca-5bps", "cbBTC / WBTC on Orca, second pool"],
-  ["cbbtc-wbtc-uniswap", "cbBTC / WBTC on Uniswap v4"],
-  ["cbeth-weth", "cbETH / WETH on Aerodrome"],
-  ["crcl-crclon", "CRCL / CRCLon on Uniswap v4"],
-  ["gme-gmeon", "GME / GMEon on Uniswap v4"],
-  ["googl-googlon", "GOOGL / GOOGLon on Uniswap v4"],
-  ["googl-googlx", "GOOGL / GOOGLx on Raydium CLMM"],
-  ["hood-hoodx", "HOOD / HOODx on Raydium CLMM"],
-  ["intc-intcx-raydium-1bps", "INTC / INTCx on Raydium CLMM, first pool"],
-  ["intc-intcx-raydium-10bps", "INTC / INTCx on Raydium CLMM, second pool"],
-  ["meta-metaon", "META / METAon on Uniswap v4"],
-  ["mrvl-mrvlx", "MRVL / MRVLx on Raydium CLMM"],
-  ["mstr-mstron", "MSTR / MSTRon on Uniswap v4"],
-  ["mstr-mstrx", "MSTR / MSTRx on Raydium CLMM"],
-  ["nvda-nvdaon", "NVDA / NVDAon on Uniswap v4"],
-  ["nvda-nvdax-meteora", "NVDA / NVDAx on Meteora DLMM"],
-  ["nvda-nvdax-orca", "NVDA / NVDAx on Orca"],
-  ["nvda-nvdax-raydium-5bps", "NVDA / NVDAx on Raydium CLMM, first pool"],
-  ["nvda-nvdax-raydium-25bps", "NVDA / NVDAx on Raydium CLMM, second pool"],
-  ["qqq-qqqon", "QQQ / QQQon on Uniswap v4"],
-  ["qqq-qqqx", "QQQ / QQQx on Meteora DLMM"],
-  ["skhy-skhyx", "SKHY / SKHYx on Raydium CLMM"],
-  ["sndk-sndkx", "SNDK / SNDKx on Raydium CLMM"],
-  ["sol-hsol", "SOL / hSOL on Raydium CLMM"],
-  ["sol-hsol-meteora", "SOL / hSOL on Meteora DLMM"],
-  ["sol-jupsol", "SOL / JupSOL on Orca"],
-  ["spcx-spcxon", "SPCX / SPCXon on Uniswap v4"],
-  ["spcx-spcxx", "SPCX / SPCXx on Raydium CLMM"],
-  ["spcx-spcxx-byreal", "SPCX / SPCXx on Byreal"],
-  ["spcx-spcxx-meteora", "SPCX / SPCXx on Meteora DLMM"],
-  ["spcx-spcxx-orca", "SPCX / SPCXx on Orca"],
-  ["spy-spyon", "SPY / SPYon on Uniswap v4"],
-  ["spy-spyx", "SPY / SPYx on Raydium CLMM"],
-  ["spy-spyx-meteora", "SPY / SPYx on Meteora DLMM"],
-  ["tsla-tslaon", "TSLA / TSLAon on Uniswap v4"],
-  ["tsla-tslax", "TSLA / TSLAx on Raydium CLMM"],
-  ["tsla-tslax-meteora", "TSLA / TSLAx on Meteora DLMM"],
-  ["ttwo-ttwox", "TTWO / TTWOx on Raydium CLMM"],
-  ["weth-wsteth", "WETH / wstETH on Aerodrome"],
-] as const;
-
 function guideQa(slug: string, id: string, locale: "en" | "zh-hans") {
   const page = locale === "en"
     ? GUIDE_PAGES.find((each) => each.slug === slug)
@@ -126,7 +71,8 @@ function guideQa(slug: string, id: string, locale: "en" | "zh-hans") {
 }
 
 /** `/llms.txt` (llmstxt.org): a plain-text map of the public site for AI assistants and answer engines. */
-export function buildLlmsTxt(): string {
+export function buildLlmsTxt(snapshot: HomepagePoolsSnapshot | null = null): string {
+  const poolPages = listPublicPoolPageModels(snapshot);
   const docs = DOCS_PAGES.map((page) => `- [${page.title}](${url(page.href)}): ${page.metaDescription}`);
   // Appended section: the translated pages, at their /zh-hans URLs (each has an English pair listed above).
   const zh = (path: string) => url(localizedPath(path, "zh-hans"));
@@ -206,9 +152,9 @@ ${ROBINHOOD_CHAIN_POOLS.map((pool) => `- ${pool}`).join("\n")}
 
 ## Pool pages
 
-Public pool pages as of ${LLMS_POOL_PAGES_AS_OF}. The live list is ${url(APP_ROUTES.rwaPairs)}.
+Public English pool pages from the same listed-pool snapshot as the sitemap. The live list is ${url(APP_ROUTES.rwaPairs)}. Machine-readable feed: ${url("/api/pools")}.
 
-${PUBLIC_POOL_PAGES.map(([slug, label]) => `- [${label}](${url(`/pools/${slug}`)})`).join("\n")}
+${poolPages.map((page) => `- [${page.pairLabel} on ${page.dex}](${url(page.path)})`).join("\n")}
 
 ## Guides
 
@@ -229,6 +175,8 @@ ${docs.join("\n")}
 ## Optional
 
 - [App: same-stock pools](${url(APP_ROUTES.rwaPairs)})
+- [Public pools JSON](${url("/api/pools")}): listed pools with fee tier, TVL, 24h volume and 7-day fee APR estimates
+- [Agentic desk](${url(AGENT_ROUTE)}): ask about listed same-stock pools in the browser. Estimates are not predictions. Fees not guaranteed.
 - [Use with an AI agent (MCP)](${url(APP_ROUTES.ai)})
 - [SoFinance CoinGecko RWA MCP](${url("/mcp")}): ${getT("en", "mcp")("metaDescription")}
 ${blog.join("\n")}

@@ -67,8 +67,21 @@ describe("railway/web.Dockerfile", () => {
     // Migrations are a pre-deploy step, not process startup (db/README.md).
     expect(entry).not.toContain("rwa-migrate");
     expect(entry).not.toContain("railway-predeploy");
-    // Node type stripping cannot resolve `@/` aliases: the entry imports node builtins and the dependency-free warm-up only.
-    expect([...entry.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["node:child_process", "../src/lib/isr-warmup.ts"]);
+    // Node type stripping cannot resolve `@/` aliases: the entry imports node builtins, the dependency-free warm-up and IndexNow modules, and the shared sitemap writer.
+    expect([...entry.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "node:child_process",
+      "../src/lib/indexnow-ping.ts",
+      "../src/lib/isr-warmup.ts",
+      "./write-public-sitemaps.mjs",
+    ]);
+    expect(entry).toContain("refreshPublicSitemapsFromLive");
+    expect(entry.indexOf("refreshPublicSitemapsFromLive({")).toBeLessThan(entry.indexOf("pingIndexNowAfterDeploy({"));
+    expect(entry.indexOf("runIsrWarmup({")).toBeLessThan(entry.indexOf("refreshPublicSitemapsFromLive({"));
+    expect(entry).toContain("pingIndexNowAfterDeploy");
+    expect(entry).toContain("indexnow failed: unexpected error");
+    expect(entry).not.toContain("plain-crawler-proxy");
+    expect(webDockerfile).toContain("COPY --from=build --chown=node:node /app /app");
+    expect(webDockerfile).toContain("USER node");
   });
 
   it("the documented healthcheck route exists", () => {
