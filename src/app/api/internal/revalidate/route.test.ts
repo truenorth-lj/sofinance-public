@@ -29,8 +29,6 @@ describe("POST /api/internal/revalidate", () => {
       ["/[locale]", "page"],
       ["/api/pools", undefined],
       ["/sitemap.xml", undefined],
-      ["/sitemap-index.xml", undefined],
-      ["/sitemap-0.xml", undefined],
       ["/llms.txt", undefined],
     ]);
   });

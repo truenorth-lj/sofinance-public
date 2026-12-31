@@ -7,8 +7,6 @@ import { REGION_NOTICE_COOKIE, REGION_NOTICE_COOKIE_MAX_AGE, regionNoticeForCoun
 import { requestCountry } from "@/lib/request-origin/country";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import { localeInternalPath, localeRoute, localizedPath, notFoundLocale } from "@/i18n/routing";
-import { INDEXNOW_KEY_PATH } from "@/lib/indexnow";
-import { isSitemapPath, plainVaryHeader } from "@/lib/sitemap-response";
 
 /**
  * Next.js 16 Proxy (formerly middleware). Host-based App rewrite, plus the region-notice flag cookie
@@ -21,19 +19,6 @@ import { isSitemapPath, plainVaryHeader } from "@/lib/sitemap-response";
  *
  * To enable: attach apex + `app.` hostnames on the host (Vercel or Railway). See README.
  */
-/** Crawler files: no locale rewrite, no region cookie. Strip Next.js RSC `Vary` values if they are already present. */
-const CRAWLER_FILES = new Set(["/robots.txt", "/llms.txt", INDEXNOW_KEY_PATH]);
-
-function isPlainCrawlerFile(pathname: string): boolean {
-  return isSitemapPath(pathname) || CRAWLER_FILES.has(pathname);
-}
-
-function plainCrawlerResponse(request: NextRequest) {
-  const response = NextResponse.next();
-  response.headers.set("Vary", plainVaryHeader(request.headers.get("vary")));
-  return response;
-}
-
 export function proxy(request: NextRequest) {
   // `skipTrailingSlashRedirect` (for the PostHog relay) disables Next's built-in redirect; keep it for pages.
   const slashless = trailingSlashRedirectPath(request.nextUrl.pathname);
@@ -41,10 +26,6 @@ export function proxy(request: NextRequest) {
     // Build a plain URL: a cloned nextUrl re-adds the trailing slash it was parsed with.
     const url = new URL(`${slashless}${request.nextUrl.search}`, request.url);
     return NextResponse.redirect(url, 308);
-  }
-
-  if (isPlainCrawlerFile(request.nextUrl.pathname)) {
-    return plainCrawlerResponse(request);
   }
 
   // Locale step (src/i18n/routing.ts): pages live under `[locale]`; English is served unprefixed.
@@ -109,11 +90,6 @@ export const config = {
   matcher: [
     // `api` / `lumen` are whole segments: a prefix match would also skip pages such as `/apix`, which then never get
     // the locale rewrite and would fall through to a bare 404.
-    "/((?!api(?:/|$)|lumen(?:/|$)|_next/static|_next/image|favicon.ico|favicon.svg|.*\\.png$|.*\\.ico$|.*\\.svg$|.*\\.txt$).*)",
-    "/sitemap.xml",
-    "/sitemap-index.xml",
-    "/sitemap-0.xml",
-    "/robots.txt",
-    "/llms.txt",
+    "/((?!api(?:/|$)|lumen(?:/|$)|_next/static|_next/image|favicon.ico|favicon.svg|sitemap.xml|robots.txt|llms.txt|.*\\.png$|.*\\.ico$|.*\\.svg$|.*\\.txt$|.*\\.xml$).*)",
   ],
 };

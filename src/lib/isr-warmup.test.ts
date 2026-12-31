@@ -45,8 +45,6 @@ describe("runIsrWarmup", () => {
       "/": [{ status: 200, cache: "STALE", body: "thin" }, { status: 200, cache: "HIT", body: "full page" }],
       "/api/pools": [{ status: 200, cache: "MISS", body: "{\"pools\":[]}" }],
       "/sitemap.xml": [{ status: 200, cache: "MISS", body: "<urlset/>" }],
-      "/sitemap-index.xml": [{ status: 200, cache: "MISS", body: "<sitemapindex/>" }],
-      "/sitemap-0.xml": [{ status: 200, cache: "MISS", body: "<urlset/>" }],
       "/llms.txt": [{ status: 200, cache: "MISS", body: "# SoFinance" }],
     });
     const run = deps(server.fetchImpl);
@@ -89,8 +87,6 @@ describe("runIsrWarmup", () => {
       "/": [{ status: 200, cache: "STALE" }],
       "/api/pools": [{ status: 200 }],
       "/sitemap.xml": [{ status: 200 }],
-      "/sitemap-index.xml": [{ status: 200 }],
-      "/sitemap-0.xml": [{ status: 200 }],
       "/llms.txt": [{ status: 200 }],
     });
     const run = deps(server.fetchImpl);

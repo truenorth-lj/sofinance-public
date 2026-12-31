@@ -1,6 +1,6 @@
 // Smoke for the Railway images, with no real credentials and no external network (see docs/deploy/railway.md):
-// - web: boots the crawler-header proxy on 0.0.0.0:$PORT (next start on loopback) and answers GET /api/health
-//   through a published port (Docker forwards to the container's own interface, so a 127.0.0.1-only bind would fail);
+// - web: boots `next start` on 0.0.0.0:$PORT and answers GET /api/health through a published port (Docker forwards
+//   to the container's own interface, so a 127.0.0.1-only bind would fail);
 // - rwa-refresh-cron: runs the dependency-free entry and exits 1 on missing configuration without printing secrets.
 // Always removes its containers.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -25,7 +25,7 @@ try {
   if (!health) throw new Error(`web container did not answer /api/health\n${docker("logs", web)}`);
   if (JSON.stringify(health.body) !== '{"status":"ok"}' || health.cache !== "no-store")
     throw new Error(`unexpected /api/health answer: ${JSON.stringify(health)}`);
-  console.log("Railway web container: crawler proxy on 0.0.0.0:$PORT, /api/health ok");
+  console.log("Railway web container: next start on 0.0.0.0:$PORT, /api/health ok");
 } finally {
   if (web) docker("rm", "--force", web);
 }

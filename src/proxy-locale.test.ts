@@ -91,13 +91,9 @@ describe("proxy locale step", () => {
     }
   });
 
-  it("passes sitemap and crawler files through without a locale rewrite or region cookie", () => {
+  it("leaves sitemap and crawler files as non-page paths", () => {
     for (const path of ["/sitemap.xml", "/sitemap-index.xml", "/sitemap-0.xml", "/robots.txt", "/llms.txt"]) {
-      const response = run(path, { "cf-ipcountry": "US" });
-      expect(rewrittenTo(response), path).toBeNull();
-      expect(response.headers.get("location"), path).toBeNull();
-      expect(response.headers.get("vary"), path).toBe("Accept-Encoding");
-      expect(response.headers.getSetCookie(), path).toEqual([]);
+      expect(rewrittenTo(run(path)), path).toBeNull();
     }
   });
 });
@@ -110,9 +106,9 @@ describe("proxy matcher", () => {
     for (const path of ["/apix/learn", "/lumenx", "/", "/learn", "/zh-hans/app"]) expect(matches(path), path).toBe(true);
   });
 
-  it("runs on sitemap, robots.txt and llms.txt so crawler responses can drop RSC Vary", () => {
+  it("skips sitemap.xml, static sitemap files, robots.txt and llms.txt", () => {
     for (const path of ["/sitemap.xml", "/sitemap-index.xml", "/sitemap-0.xml", "/robots.txt", "/llms.txt"]) {
-      expect(matches(path), path).toBe(true);
+      expect(matches(path), path).toBe(false);
     }
   });
 });

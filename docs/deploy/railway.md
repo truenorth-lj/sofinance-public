@@ -7,7 +7,7 @@ builds also upload no Sentry source maps (see Env checklist).
 
 | Railway service | Built from | What it does |
 | --- | --- | --- |
-| `web` | `railway/web.Dockerfile` | Next.js server (`next start`) on loopback, crawler-header proxy on `0.0.0.0:$PORT` |
+| `web` | `railway/web.Dockerfile` | Next.js server (`next start`) on `0.0.0.0:$PORT` |
 | `rwa-refresh-cron` | `railway/rwa-refresh-cron.Dockerfile` | Calls `/api/internal/rwa-refresh` on a schedule, then exits |
 | `rwa-base-apr-cron` | same Dockerfile as `rwa-refresh-cron` | Calls the same route with `?job=base-apr`, two hours later. Add this service in the dashboard; it is not created by a deploy |
 | `Postgres` | existing | RWA / history database (already serving production through `SOFINANCE_RWA_DATABASE_URL`) |
@@ -126,14 +126,13 @@ Enter values in the Railway dashboard, never in the repo. "public" and "sentry" 
 `ARG` in `railway/web.Dockerfile` (Railway passes service variables to a Dockerfile build only for declared ARGs).
 Changing a **public** value needs a rebuild. "runtime" = read only by the running server and never passed to the
 build: Railway's Dockerfile builder has no secret mounts, so no secret is a build ARG. The build is the same keyless
-build CI runs. The store-backed ISR pages (`/`, `/sitemap.xml`, `/sitemap-index.xml`, `/sitemap-0.xml`, `/llms.txt`)
+build CI runs. The store-backed ISR pages (`/`, `/sitemap.xml`, `/llms.txt`)
 are therefore prerendered without data; the start entry (`scripts/railway-web-start.ts`) fixes that seconds after
-start: `next start` listens on loopback, a front proxy (`src/lib/plain-crawler-proxy.ts`) listens on `0.0.0.0:$PORT`
-and rewrites sitemap / robots / llms `Vary` to `Accept-Encoding` (Next.js appends RSC `Vary` values after middleware
-and `next.config` headers). Once `/api/health` answers on the public port the entry calls `POST /api/internal/revalidate`
-(CRON_SECRET bearer, Railway only, 404 elsewhere) and renders each page from the runtime env (`src/lib/isr-warmup.ts`;
-logs `isr-warmup ...`). Without `CRON_SECRET` the warm-up is skipped and the pages fill in on their normal 15-minute
-ISR window.
+start: once `/api/health` answers it calls `POST /api/internal/revalidate` (CRON_SECRET bearer, Railway only, 404
+elsewhere) and renders each page from the runtime env (`src/lib/isr-warmup.ts`; logs `isr-warmup ...`). Without
+`CRON_SECRET` the warm-up is skipped and the pages fill in on their normal 15-minute ISR window.
+`pnpm build` then writes static `public/sitemap-index.xml` and `public/sitemap-0.xml` (`scripts/write-public-sitemaps.mjs`)
+from the prerendered `/sitemap.xml` body, so those two URLs are served as `public/` files.
 
 After the warm-up attempt (success, skip, or failure), the same entry pings IndexNow (`src/lib/indexnow-ping.ts`;
 logs `indexnow ...`) when `RAILWAY_PROJECT_ID` is set and `NEXT_PUBLIC_APP_URL` is `https://sofinancelab.xyz`.

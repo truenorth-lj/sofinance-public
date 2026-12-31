@@ -187,16 +187,16 @@ describe("SEO metadata routes", () => {
     ]));
   });
 
-  it("runs the proxy on sitemap, robots.txt and llms.txt so RSC Vary can be stripped, without locale rewrites", () => {
+  it("keeps sitemap.xml, the static sitemap files, robots.txt and llms.txt out of the Next.js proxy matcher", () => {
     const matcher = proxyConfig.matcher.join(" ");
-    expect(matcher).toContain("/sitemap.xml");
-    expect(matcher).toContain("/sitemap-index.xml");
-    expect(matcher).toContain("/sitemap-0.xml");
-    expect(matcher).toContain("/llms.txt");
-    expect(matcher).toContain("/robots.txt");
+    expect(matcher).toContain("sitemap.xml");
+    expect(matcher).toContain("\\.xml$");
+    expect(matcher).toContain("llms.txt");
+    expect(matcher).toContain("robots.txt");
     const proxySource = readFileSync(resolve("src/proxy.ts"), "utf8");
-    expect(proxySource).toContain("isPlainCrawlerFile");
-    expect(proxySource).toContain("plainCrawlerResponse");
+    expect(proxySource).toContain("sitemap.xml|robots.txt");
+    expect(proxySource).toContain(".*\\\\.txt$");
+    expect(proxySource).toContain(".*\\\\.xml$");
   });
 
   it("appends /pools/{slug} sitemap extras without changing the static public set", () => {
@@ -277,8 +277,7 @@ describe("SEO metadata routes", () => {
     expect(paths).not.toContain("/pools/usdc-usdt");
     const sitemapSource = readFileSync(resolve("src/lib/public-sitemap.ts"), "utf8");
     expect(sitemapSource).toContain("poolSitemapEntries");
-    expect(readFileSync(resolve("src/app/sitemap.xml/route.ts"), "utf8")).toContain("loadPublicSitemapEntries");
-    expect(readFileSync(resolve("src/lib/load-public-sitemap.ts"), "utf8")).toContain("buildPublicSitemap");
+    expect(readFileSync(resolve("src/app/sitemap.xml/route.ts"), "utf8")).toContain("buildPublicSitemap");
     const pagesSource = readFileSync(resolve("src/lib/public-pool-slugs.ts"), "utf8");
     expect(pagesSource).toMatch(/snapshot\.pools\.filter\(isPublicSeoPool\)/);
   });
@@ -286,8 +285,8 @@ describe("SEO metadata routes", () => {
   it("serves /sitemap.xml as UTF-8 XML", () => {
     // The route pulls in the server-only snapshot loader, so assert the header on the route source.
     const routeSource = readFileSync(resolve("src/app/sitemap.xml/route.ts"), "utf8");
-    expect(routeSource).toContain("sitemapXmlResponse");
-    expect(readFileSync(resolve("src/lib/sitemap-response.ts"), "utf8")).toContain('"application/xml; charset=utf-8"');
+    expect(routeSource).toContain('"Content-Type": "application/xml; charset=utf-8"');
+    expect(routeSource).not.toMatch(/"Content-Type": "application\/xml"/);
     const xml = renderSitemapXml(buildPublicSitemap(new Date().toISOString(), null));
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     expect(xml).toContain("/blog/anthropic-ant-record-close-xstocks-frxusd-same-stock-lp</loc>");
