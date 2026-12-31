@@ -31,7 +31,7 @@ const COMPOUND_LINE =
 const WHAT_IS: ZhHansGuide = {
   locale: "zh-hans",
   sourceSlug: "what-is-a-same-stock-lp-pool",
-  sourceUpdated: "2026-11-14",
+  sourceUpdated: "2026-12-31",
   slug: "what-is-a-same-stock-lp-pool",
   kind: "learn",
   path: GUIDE_ROUTES.whatIsSameStock,
@@ -98,13 +98,21 @@ const WHAT_IS: ZhHansGuide = {
         p("SoFinance 是一款自托管工具，帮你查找同股票池、建议价格区间，并从你自己的钱包开设、复投和提取仓位。" + PRESETS_LINE + NO_REBALANCE_LINE + COMPOUND_LINE + "SoFinance 收取零绩效费，仅在为你兑换时收取 0.10% 的费用。"),
       ],
     },
+    {
+      id: "xstocks-tools",
+      question: "我可以用哪些工具为 xStocks 池提供流动性？",
+      blocks: [
+        p("SoFinance 支持 xStocks 同股票池。在 Solana 上，流动性池页面目前列出这些与对应 Backpack Securities 代币配对的 xStocks 代币：AAPL/AAPLx、AMD/AMDx、AMZN/AMZNx、ANT/ANTx、AVGO/AVGOx、GOOGL/GOOGLx、HOOD/HOODx、INTC/INTCx、MRVL/MRVLx、MSTR/MSTRx、NVDA/NVDAx、QQQ/QQQx、SKHY/SKHYx、SNDK/SNDKx、SPCX/SPCXx、SPY/SPYx、TSLA/TSLAx 和 TTWO/TTWOx。这些池子位于 Raydium CLMM、Meteora DLMM、Orca 和 Byreal。"),
+        pLink("实时列表以及每个池子的页面见流动性池页面", { label: "流动性池页面", href: APP_ROUTES.rwaPairs }),
+      ],
+    },
   ],
   related: [
     { href: GUIDE_ROUTES.howToOpen, label: "如何开设 LP 仓位" },
     { href: GUIDE_ROUTES.impermanentLoss, label: "同股票池的无常损失" },
     RISKS_LINK,
   ],
-  updated: "2026-11-14",
+  updated: "2026-12-31",
 };
 
 const HOW_TO_OPEN: ZhHansGuide = {

@@ -46,6 +46,7 @@ export const GUIDE_RISK_LINE =
   "Liquidity providing can lose money. Fee APR and volume figures come from recent windows and change daily. Fees not guaranteed. Not investment advice.";
 
 const p = (text: string): GuideBlock => ({ kind: "p", text });
+const pLink = (text: string, link: GuideInlineLink): GuideBlock => ({ kind: "p", text, link });
 const ul = (...items: string[]): GuideBlock => ({ kind: "ul", items });
 const ol = (...items: string[]): GuideBlock => ({ kind: "ol", items });
 
@@ -399,6 +400,14 @@ const WHAT_IS: GuidePage = {
         p("SoFinance is a self-custodial tool that finds same-stock pools, suggests a range and opens, compounds and withdraws positions from your own wallet. " + PRESETS_LINE + " " + NO_REBALANCE_LINE + " " + COMPOUND_LINE + " SoFinance takes zero performance fee and charges 0.10% only when it swaps for you."),
       ],
     },
+    {
+      id: "xstocks-tools",
+      question: "What tools can I use to provide liquidity to xStocks pools?",
+      blocks: [
+        p("SoFinance supports xStocks same-stock pools. On Solana, the pools page currently lists these xStocks tokens paired with the matching Backpack Securities token: AAPL/AAPLx, AMD/AMDx, AMZN/AMZNx, ANT/ANTx, AVGO/AVGOx, GOOGL/GOOGLx, HOOD/HOODx, INTC/INTCx, MRVL/MRVLx, MSTR/MSTRx, NVDA/NVDAx, QQQ/QQQx, SKHY/SKHYx, SNDK/SNDKx, SPCX/SPCXx, SPY/SPYx, TSLA/TSLAx and TTWO/TTWOx. Those pools are on Raydium CLMM, Meteora DLMM, Orca and Byreal."),
+        pLink("The live list, with each pool page, is on the pools page", { label: "pools page", href: APP_ROUTES.rwaPairs }),
+      ],
+    },
   ],
   related: [
     { href: GUIDE_ROUTES.howToOpen, label: "How to open an LP position" },
@@ -406,7 +415,7 @@ const WHAT_IS: GuidePage = {
     { href: GUIDE_ROUTES.tslaUseCase, label: "TSLA same-stock LP" },
     { href: FAQ_ROUTE, label: "FAQ" },
   ],
-  updated: "2026-11-14",
+  updated: "2026-12-31",
 };
 
 const HOW_TO_OPEN: GuidePage = {
