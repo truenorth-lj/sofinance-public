@@ -132,9 +132,13 @@ start: once `/api/health` answers it calls `POST /api/internal/revalidate` (CRON
 elsewhere) and renders each page from the runtime env (`src/lib/isr-warmup.ts`; logs `isr-warmup ...`). Without
 `CRON_SECRET` the warm-up is skipped and the pages fill in on their normal 15-minute ISR window.
 `pnpm build` then writes static `public/sitemap-index.xml` and `public/sitemap-0.xml` (`scripts/write-public-sitemaps.mjs`)
-from the prerendered `/sitemap.xml` body, so those two URLs are served as `public/` files.
+from the prerendered `/sitemap.xml` body, so those two URLs are served as `public/` files. The Railway build is keyless,
+so that body has no listed-pool snapshot. After the warm-up attempt, the same entry GETs `http://127.0.0.1:$PORT/sitemap.xml`
+and, when the response is 200 and contains `<urlset`, overwrites the two public files atomically with the shared writer.
+Otherwise it keeps the build-time files and logs `sitemap-refresh ...`. The runtime image chowns `/app` to `node`, so
+`public/` is writable.
 
-After the warm-up attempt (success, skip, or failure), the same entry pings IndexNow (`src/lib/indexnow-ping.ts`;
+After the sitemap refresh, the same entry pings IndexNow (`src/lib/indexnow-ping.ts`;
 logs `indexnow ...`) when `RAILWAY_PROJECT_ID` is set and `NEXT_PUBLIC_APP_URL` is `https://sofinancelab.xyz`.
 It reads `/sitemap.xml` on the loopback server and POSTs those canonical URLs plus the sitemap index URLs to
 `https://api.indexnow.org/indexnow`, using the public key file `/ccbe7823cb859a455fba5bbbcf0b87cd.txt`. A failed
