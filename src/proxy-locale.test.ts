@@ -90,6 +90,12 @@ describe("proxy locale step", () => {
       expect(rewrittenTo(run(path)), path).toBeNull();
     }
   });
+
+  it("leaves sitemap and crawler files as non-page paths", () => {
+    for (const path of ["/sitemap.xml", "/sitemap-index.xml", "/sitemap-0.xml", "/robots.txt", "/llms.txt"]) {
+      expect(rewrittenTo(run(path)), path).toBeNull();
+    }
+  });
 });
 
 describe("proxy matcher", () => {
@@ -98,5 +104,11 @@ describe("proxy matcher", () => {
   it("skips /api and /lumen as whole segments only", () => {
     for (const path of ["/api", "/api/health", "/lumen", "/lumen/i/v0/e/"]) expect(matches(path), path).toBe(false);
     for (const path of ["/apix/learn", "/lumenx", "/", "/learn", "/zh-hans/app"]) expect(matches(path), path).toBe(true);
+  });
+
+  it("skips sitemap.xml, static sitemap files, robots.txt and llms.txt", () => {
+    for (const path of ["/sitemap.xml", "/sitemap-index.xml", "/sitemap-0.xml", "/robots.txt", "/llms.txt"]) {
+      expect(matches(path), path).toBe(false);
+    }
   });
 });

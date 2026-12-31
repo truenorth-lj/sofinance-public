@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
+    "postbuild": "node scripts/write-public-sitemaps.mjs",
     "start": "next start",
     "lint": "eslint --max-warnings=0",
     "knip": "npx --yes knip@5.88.1 --no-progress",

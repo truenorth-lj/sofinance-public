@@ -43,5 +43,7 @@ if (!upToDate) {
   console.error(`[e2e] building app (${variant})...`);
   const build = spawnSync(process.execPath, [path.join(root, "node_modules/next/dist/bin/next"), "build", "--webpack"], { cwd: root, env: buildEnv, stdio: ["ignore", "ignore", "inherit"] });
   if (build.status !== 0) process.exit(build.status ?? 1);
+  const sitemaps = spawnSync(process.execPath, [path.join(root, "scripts/write-public-sitemaps.mjs")], { cwd: root, env: buildEnv, stdio: ["ignore", "ignore", "inherit"] });
+  if (sitemaps.status !== 0) process.exit(sitemaps.status ?? 1);
   writeFileSync(stampFile, stamp);
 }

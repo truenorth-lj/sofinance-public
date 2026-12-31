@@ -40,5 +40,7 @@ COPY --from=build --chown=node:node /app /app
 USER node
 EXPOSE 8080
 # scripts/railway-web-start.ts runs `next start --hostname 0.0.0.0 --port $PORT` (Railway sets PORT; every interface so
-# Railway's edge and private network reach it), then warms the store-backed ISR pages once it is healthy.
+# Railway's edge and private network reach it), then warms the store-backed ISR pages once it is healthy, refreshes
+# public/sitemap-0.xml and public/sitemap-index.xml from the live /sitemap.xml, and pings IndexNow. The node user owns
+# /app, so public/ is writable for that refresh. A failed refresh or IndexNow ping is logged and does not fail the deploy.
 CMD ["node", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/railway-web-start.ts"]

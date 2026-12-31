@@ -16,7 +16,7 @@
  * already skip the build-time prerender when the snapshot is empty and render on first request.
  * `src/lib/isr-warmup.test.ts` keeps this list equal to the app's static ISR routes.
  */
-export const ISR_WARMUP_PATHS = ["/", "/api/pools", "/sitemap.xml"] as const;
+export const ISR_WARMUP_PATHS = ["/", "/api/pools", "/sitemap.xml", "/llms.txt"] as const;
 
 export const ISR_REVALIDATE_ROUTE = "/api/internal/revalidate";
 
@@ -29,6 +29,7 @@ export const ISR_REVALIDATE_TARGETS: Readonly<Record<(typeof ISR_WARMUP_PATHS)[n
   "/": { path: "/[locale]", type: "page" },
   "/api/pools": { path: "/api/pools" },
   "/sitemap.xml": { path: "/sitemap.xml" },
+  "/llms.txt": { path: "/llms.txt" },
 };
 
 type IsrWarmupResult = "warmed" | "skipped" | "failed";

@@ -126,11 +126,24 @@ Enter values in the Railway dashboard, never in the repo. "public" and "sentry" 
 `ARG` in `railway/web.Dockerfile` (Railway passes service variables to a Dockerfile build only for declared ARGs).
 Changing a **public** value needs a rebuild. "runtime" = read only by the running server and never passed to the
 build: Railway's Dockerfile builder has no secret mounts, so no secret is a build ARG. The build is the same keyless
-build CI runs. The store-backed ISR pages (`/`, `/sitemap.xml`) are therefore prerendered without data; the start
-entry (`scripts/railway-web-start.ts`) fixes that seconds after start: once `/api/health` answers it calls
-`POST /api/internal/revalidate` (CRON_SECRET bearer, Railway only, 404 elsewhere) and renders each page from the
-runtime env (`src/lib/isr-warmup.ts`; logs `isr-warmup ...`). Without `CRON_SECRET` the warm-up is skipped and the
-pages fill in on their normal 15-minute ISR window.
+build CI runs. The store-backed ISR pages (`/`, `/sitemap.xml`, `/llms.txt`)
+are therefore prerendered without data; the start entry (`scripts/railway-web-start.ts`) fixes that seconds after
+start: once `/api/health` answers it calls `POST /api/internal/revalidate` (CRON_SECRET bearer, Railway only, 404
+elsewhere) and renders each page from the runtime env (`src/lib/isr-warmup.ts`; logs `isr-warmup ...`). Without
+`CRON_SECRET` the warm-up is skipped and the pages fill in on their normal 15-minute ISR window.
+`pnpm build` then writes static `public/sitemap-index.xml` and `public/sitemap-0.xml` (`scripts/write-public-sitemaps.mjs`)
+from the prerendered `/sitemap.xml` body, so those two URLs are served as `public/` files. The Railway build is keyless,
+so that body has no listed-pool snapshot. After the warm-up attempt, the same entry GETs `http://127.0.0.1:$PORT/sitemap.xml`
+and, when the response is 200 and contains `<urlset`, overwrites the two public files atomically with the shared writer.
+Otherwise it keeps the build-time files and logs `sitemap-refresh ...`. The runtime image chowns `/app` to `node`, so
+`public/` is writable.
+
+After the sitemap refresh, the same entry pings IndexNow (`src/lib/indexnow-ping.ts`;
+logs `indexnow ...`) when `RAILWAY_PROJECT_ID` is set and `NEXT_PUBLIC_APP_URL` is `https://sofinancelab.xyz`.
+It reads `/sitemap.xml` on the loopback server and POSTs those canonical URLs plus the sitemap index URLs to
+`https://api.indexnow.org/indexnow`, using the public key file `/ccbe7823cb859a455fba5bbbcf0b87cd.txt`. A failed
+ping only logs: it never fails the deploy or stops the server. IndexNow is not pinged from Vercel, local
+`pnpm start`, or any cron.
 
 ### `web`: copy from Vercel Production (same names, same values)
 

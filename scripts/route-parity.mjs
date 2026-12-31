@@ -34,7 +34,7 @@ const SPECIAL = [
   "/blog/nope", "/pools/nope", "/use-cases/nope", "/docs/nope", "/nope", "/a/b/c", "/en", "/en/learn", "/fr/learn",
   "/zh-hans", "/zh-hans/learn", "/zh-hans/learn/what-is-a-same-stock-lp-pool", "/zh-hans/learn/how-to-open-an-lp-position",
   "/zh-hans/learn/impermanent-loss-on-same-stock-pools", "/zh-hans/blog/lp-position-out-of-range", "/zh-hans/app/portfolio",
-  "/zh-hans/pools/nope", "/zh-hans/fees", "/sitemap.xml", "/robots.txt", "/llms.txt", "/server.json",
+  "/zh-hans/pools/nope", "/zh-hans/fees", "/sitemap.xml", "/sitemap-index.xml", "/sitemap-0.xml", "/robots.txt", "/llms.txt", "/server.json",
   "/manifest.webmanifest", "/.well-known/mcp/server-card.json", "/favicon.ico", "/icon.svg", "/og.png",
   "/zh-hans/pools", "/zh-hans/app/rwa-pairs", "/zh-hans/blog", "/zh-hans/docs", "/zh-hans/terms", "/zh-hans/?x=1",
   "/zh-hans/faq", "/zh-hans/docs/fees", "/zh-hans/docs/nope", "/zh-hans/blog/nope", "/zh-hans/blog/dex-evolution",
