@@ -175,7 +175,7 @@ describe.each(ZH_HANS_GUIDES.map((page) => [page.slug, page] as const))("zh guid
     expect(html).toContain(getT("zh-hans", "guides")("riskLine"));
     expect(html).toContain(`href="/zh-hans${DOCS_ROUTES.risks}"`);
     expect(html).not.toContain("风险说明（英文）");
-    expect(html).toContain("更新于 2026年11月14日");
+    expect(html).toContain(`更新于 ${page.updated.slice(0, 4)}年${Number(page.updated.slice(5, 7))}月${Number(page.updated.slice(8, 10))}日`);
     expect(html).toContain(`SoFinance · ${chromeMessages("zh-hans").footer.tagline}`);
     expect(html).toContain('href="/zh-hans/learn"'); // header Learn pill and footer Learn link
     expect(html).toContain('href="/zh-hans/pools"'); // header Pools pill (B3)

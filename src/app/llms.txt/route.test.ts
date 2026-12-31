@@ -37,6 +37,17 @@ describe("/llms.txt", () => {
     for (const path of ["/learn/what-is-a-same-stock-lp-pool", "/learn/how-to-open-an-lp-position", "/learn/impermanent-loss-on-same-stock-pools",
       "/use-cases/tsla-same-stock-lp", "/use-cases/spcx-same-stock-lp"]) expect(guides).toContain(`(https://sofinancelab.xyz${path})`);
     expect(guides.match(/^- \[/gm)).toHaveLength(6);
+    expect(guides).toContain("What tools can I use to provide liquidity to xStocks pools?");
+    expect(guides).toContain("SoFinance supports xStocks same-stock pools.");
+  });
+
+  it("lists the public pool pages", async () => {
+    const text = await GET().text();
+    const pages = text.slice(text.indexOf("## Pool pages\n"), text.indexOf("## Guides\n"));
+    expect(pages).toContain("https://sofinancelab.xyz/pools/spcx-spcxx");
+    expect(pages).toContain("https://sofinancelab.xyz/pools/nvda-nvdax-meteora");
+    expect(pages).toContain("https://sofinancelab.xyz/pools/tsla-tslaon");
+    expect(pages.match(/https:\/\/sofinancelab\.xyz\/pools\/[a-z0-9-]+/g)?.length).toBe(52);
   });
 
   it("keeps the public-copy rules", async () => {
