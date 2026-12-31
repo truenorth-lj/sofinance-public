@@ -207,14 +207,46 @@ describe("JSON-RPC envelope", () => {
     expect(json.error.message).toMatch(/^Internal error: Cannot read properties of null/);
   });
 
-  it("OPTIONS answers CORS preflight; QUIRK: POST responses carry no CORS headers", async () => {
+  it("OPTIONS answers CORS preflight, and handshake plus desk read tools are readable cross-origin", async () => {
     const options = await OPTIONS();
     expect(options.status).toBe(204);
     expect(options.headers.get("Access-Control-Allow-Origin")).toBe("*");
-    expect(options.headers.get("Access-Control-Allow-Methods")).toBe("POST, OPTIONS");
-    expect(options.headers.get("Access-Control-Allow-Headers")).toBe("Content-Type, Authorization, MCP-Protocol-Version");
-    const { response } = await send({ jsonrpc: "2.0", id: 1, method: "ping" });
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    expect(options.headers.get("Access-Control-Allow-Methods")).toBe("GET, POST, OPTIONS");
+    expect(options.headers.get("Access-Control-Allow-Headers")).toBe("Content-Type, Accept, Authorization, MCP-Protocol-Version, Mcp-Session-Id");
+    const ping = await send({ jsonrpc: "2.0", id: 1, method: "ping" }, { Origin: "https://visitor.example" });
+    expect(ping.response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    const listed = await send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "pools_list", arguments: {} } }, { Origin: "https://visitor.example" });
+    expect(listed.response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+  });
+
+  it("does not add CORS to a write or prepare tool response", async () => {
+    const prepared = await send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "lp_open_prepare", arguments: {} } }, { Origin: "https://visitor.example" });
+    expect(prepared.response.status).toBe(401);
+    expect(prepared.response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+  });
+
+  it("keeps CORS on desk-tool and handshake error responses so a browser can read them", async () => {
+    const origin = { Origin: "https://visitor.example" };
+    const badVersion = await send(
+      { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "pools_list", arguments: {} } },
+      { ...origin, "MCP-Protocol-Version": "1999-01-01" },
+    );
+    expect(badVersion.response.status).toBe(400);
+    expect(badVersion.response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+
+    const writeVersion = await send(
+      { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "lp_open_prepare", arguments: {} } },
+      { ...origin, "MCP-Protocol-Version": "1999-01-01" },
+    );
+    expect(writeVersion.response.status).toBe(400);
+    expect(writeVersion.response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+
+    for (let i = 0; i < 60; i += 1) {
+      await send({ jsonrpc: "2.0", id: i, method: "tools/call", params: { name: "pools_list", arguments: {} } }, origin);
+    }
+    const limited = await send({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name: "pools_list", arguments: {} } }, origin);
+    expect(limited.response.status).toBe(429);
+    expect(limited.response.headers.get("Access-Control-Allow-Origin")).toBe("*");
   });
 });
 

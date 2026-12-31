@@ -1,0 +1,75 @@
+.assistant { margin-top: 24px; }
+
+#agent-app {
+  --ns-font: var(--font-grotesk), "Host Grotesk", sans-serif;
+  --ns-bg: #151514;
+  --ns-fg: #f4f0e6;
+  --ns-primary: #f3e76b;
+  --ns-accent: #84e9c5;
+  --ns-border: rgba(244, 240, 230, 0.18);
+  --ns-panelbg: #151514;
+  --ns-msgbg: #0b0b0b;
+  --ns-muted: #98948b;
+  --ns-user-fg: #0d0d0c;
+}
+
+.assistant-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+#agent-app.ns-composed-app [data-ns-slot="chat"] { height: 720px; }
+#agent-app .ns-chat { background: var(--ns-bg); }
+#agent-app input[type="checkbox"],
+#agent-app input[type="radio"] { width: auto; }
+#agent-app .ns-header { flex-wrap: wrap; }
+#agent-app .ns-settings-body label { margin: 4px 0; font-weight: 400; }
+#agent-app .ns-w-label { font-family: inherit; }
+#agent-app .ns-widget label { margin: 0; }
+#agent-app .ns-w-radio label,
+#agent-app .ns-w-multi label,
+#agent-app .ns-w-toggle { font-weight: 400; }
+#agent-app .ns-w-toggle { font-size: 13px; }
+#agent-app button { margin: 0; }
+#agent-app .ns-w-choice { color: var(--ns-fg); }
+#agent-app .ns-devtoggle:not(.on):hover,
+#agent-app .ns-modal-close:hover { background: transparent; }
+#agent-app .ns-consent { background: #151514; color: #f4f0e6; }
+#agent-app .ns-consent-sub,
+#agent-app .ns-breadcrumb,
+#agent-app .ns-node,
+#agent-app .ns-tbox,
+#agent-app .ns-private-value,
+#agent-app code {
+  font-family: var(--font-mono-data), "Geist Mono", ui-monospace, monospace;
+}
+#agent-app .ns-msgs:has(.ns-consent-actions) > .ns-turn-status { display: none; }
+#agent-app .ns-msg { overflow-wrap: break-word; }
+#agent-app .ns-consent-actions { flex-wrap: wrap; }
+#agent-app .ns-consent-actions button { white-space: nowrap; }
+
+/* Lemon and mint are light, so ink text sits on those buttons. */
+#agent-app .ns-msg.user,
+#agent-app .ns-inputbar button,
+#agent-app .ns-settings-body button,
+#agent-app .ns-w-btn,
+#agent-app .ns-consent-actions button,
+#agent-app .ns-node.active {
+  color: #0d0d0c;
+}
+
+#desk-result {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid rgba(244, 240, 230, 0.18);
+  border-radius: 16px;
+  background: #151514;
+  color: #f4f0e6;
+}
+#desk-result a { color: #84e9c5; }
+
+@media (max-width: 760px) {
+  .assistant-panels { grid-template-columns: 1fr; }
+}

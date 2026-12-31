@@ -11,7 +11,7 @@ import { FAQ_COMPOUND_REBALANCE, FAQ_RISK_LINE } from "@/lib/faq";
 import { GUIDE_PAGES, guideAnswerText } from "@/lib/guides";
 import type { HomepagePoolsSnapshot } from "@/lib/homepage-pools";
 import { listPublicPoolPageModels } from "@/lib/public-pool-pages";
-import { APP_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES } from "@/lib/public-urls";
+import { AGENT_ROUTE, APP_ROUTES, CANONICAL_SITE_URL, FAQ_ROUTE, GUIDE_ROUTES } from "@/lib/public-urls";
 import { SOCIAL_LINKS } from "@/lib/social-links";
 
 const url = (path: string) => (path === "/" ? CANONICAL_SITE_URL : `${CANONICAL_SITE_URL}${path}`);
@@ -176,6 +176,7 @@ ${docs.join("\n")}
 
 - [App: same-stock pools](${url(APP_ROUTES.rwaPairs)})
 - [Public pools JSON](${url("/api/pools")}): listed pools with fee tier, TVL, 24h volume and 7-day fee APR estimates
+- [Agentic desk](${url(AGENT_ROUTE)}): ask about listed same-stock pools in the browser. Estimates are not predictions. Fees not guaranteed.
 - [Use with an AI agent (MCP)](${url(APP_ROUTES.ai)})
 - [SoFinance CoinGecko RWA MCP](${url("/mcp")}): ${getT("en", "mcp")("metaDescription")}
 ${blog.join("\n")}

@@ -123,6 +123,9 @@ export const FAQ_ROUTE = "/faq";
 /** Public intro for the CoinGecko RWA MCP server. */
 export const MCP_ROUTE = "/mcp";
 
+/** English agentic desk. The published network lives under this folder. */
+export const AGENT_ROUTE = "/agent";
+
 /** Plain-text site summary for AI assistants (https://llmstxt.org). */
 export const LLMS_TXT_ROUTE = "/llms.txt";
 

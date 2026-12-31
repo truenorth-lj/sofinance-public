@@ -104,6 +104,7 @@ describe("navGroup", () => {
     expect(table).toMatchInlineSnapshot(`
       {
         "/": "marketing",
+        "/agent": "marketing",
         "/app": "app",
         "/app/ai": "app",
         "/app/plan": "app",

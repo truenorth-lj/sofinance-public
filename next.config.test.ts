@@ -39,7 +39,10 @@ describe("canonical /pools list", () => {
     const rewrites = nextConfig.rewrites ? await nextConfig.rewrites() : [];
     if (Array.isArray(rewrites)) throw new Error("expected beforeFiles/afterFiles rewrites");
     // Exact /pools → /app/rwa-pairs moved into the proxy's locale step (src/i18n/routing.test.ts covers it).
-    expect(rewrites.beforeFiles ?? []).toEqual([]);
+    expect(rewrites.beforeFiles ?? []).toEqual([
+      { source: "/agent/agent-manifest.json", destination: "/api/agent-published/manifest" },
+      { source: "/agent/sofinance_desk.network.json", destination: "/api/agent-published/network" },
+    ]);
   });
 });
 

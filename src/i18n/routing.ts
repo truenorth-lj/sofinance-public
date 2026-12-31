@@ -39,7 +39,7 @@ const NON_PAGE_FILES = new Set([
  * `<data>.<signature>`), and those must still get the locale rewrite. routing.test.ts fails when `public/` gains a
  * type that is not listed here and in the proxy matcher.
  */
-export const NON_PAGE_FILE_EXTENSIONS = ["png", "svg", "ico", "xml", "txt", "json", "webmanifest"] as const;
+export const NON_PAGE_FILE_EXTENSIONS = ["png", "svg", "ico", "xml", "txt", "json", "webmanifest", "js", "mjs", "css", "html", "md", "map"] as const;
 const FILE_EXTENSION = new RegExp(`\\.(${NON_PAGE_FILE_EXTENSIONS.join("|")})$`, "i");
 
 function underPrefix(path: string, prefix: string) {

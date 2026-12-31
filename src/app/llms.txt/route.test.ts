@@ -54,6 +54,7 @@ describe("/llms.txt", () => {
     expect(pages).toContain("https://sofinancelab.xyz/api/pools");
     expect(pages).toContain("https://sofinancelab.xyz/pools");
     expect(text).toContain("https://sofinancelab.xyz/api/pools");
+    expect(text).toContain("https://sofinancelab.xyz/agent");
     expect(readFileSync(resolve("src/lib/llms-txt.ts"), "utf8")).toContain("listPublicPoolPageModels");
     expect(readFileSync(resolve("src/lib/public-sitemap.ts"), "utf8")).toContain("poolSitemapEntries");
     const { buildLlmsTxt } = await import("@/lib/llms-txt");
