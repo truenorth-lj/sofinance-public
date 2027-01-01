@@ -440,7 +440,8 @@ describe("blog content", () => {
     expect(block).toBeTruthy();
     expect(block!.indexOf("<lastmod>2026-12-29</lastmod>")).toBeGreaterThan(block!.indexOf("</loc>"));
     expect(block!.indexOf("<changefreq>monthly</changefreq>")).toBeGreaterThan(block!.indexOf("<lastmod>"));
-    expect(block).not.toContain("xhtml:link");
+    expect(block).toContain(`hreflang="zh-Hans" href="https://sofinancelab.xyz/zh-hans/blog/${slug}"`);
+    expect(xml).toContain(`<loc>https://sofinancelab.xyz/zh-hans/blog/${slug}</loc>`);
     const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
     expect(html).toContain("<ul");
     expect(html).toContain("<ol");
@@ -455,6 +456,7 @@ describe("blog content", () => {
     const metadata = blogArticleMetadata(article!);
     expect(metadata.alternates).toEqual({
       canonical: `https://sofinancelab.xyz/blog/${slug}`,
+      languages: { en: `/blog/${slug}`, "zh-Hans": `/zh-hans/blog/${slug}`, "x-default": `/blog/${slug}` },
     });
     expect(metadata.description).toBe(article!.description);
     expect(metadata.openGraph).toMatchObject({
@@ -545,7 +547,8 @@ describe("blog content", () => {
     expect(block).toBeTruthy();
     expect(block!.indexOf("<lastmod>2026-12-25</lastmod>")).toBeGreaterThan(block!.indexOf("</loc>"));
     expect(block!.indexOf("<changefreq>monthly</changefreq>")).toBeGreaterThan(block!.indexOf("<lastmod>"));
-    expect(block).not.toContain("xhtml:link");
+    expect(block).toContain(`hreflang="zh-Hans" href="https://sofinancelab.xyz/zh-hans/blog/${slug}"`);
+    expect(xml).toContain(`<loc>https://sofinancelab.xyz/zh-hans/blog/${slug}</loc>`);
     const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
     expect(html).toContain("Fees not guaranteed");
     expect(html).toContain('href="/pools"');
@@ -557,6 +560,7 @@ describe("blog content", () => {
     const metadata = blogArticleMetadata(article!);
     expect(metadata.alternates).toEqual({
       canonical: `https://sofinancelab.xyz/blog/${slug}`,
+      languages: { en: `/blog/${slug}`, "zh-Hans": `/zh-hans/blog/${slug}`, "x-default": `/blog/${slug}` },
     });
     expect(metadata.description).toBe(article!.description);
     expect(metadata.openGraph).toMatchObject({
@@ -866,7 +870,8 @@ describe("blog content", () => {
     expect(block).toBeTruthy();
     expect(block!.indexOf("<lastmod>2026-12-21</lastmod>")).toBeGreaterThan(block!.indexOf("</loc>"));
     expect(block!.indexOf("<changefreq>monthly</changefreq>")).toBeGreaterThan(block!.indexOf("<lastmod>"));
-    expect(block).not.toContain("xhtml:link");
+    expect(block).toContain(`hreflang="zh-Hans" href="https://sofinancelab.xyz/zh-hans/blog/${slug}"`);
+    expect(xml).toContain(`<loc>https://sofinancelab.xyz/zh-hans/blog/${slug}</loc>`);
     const html = renderToStaticMarkup(<BlogMarkdown body={article!.body} />);
     expect(html).toContain("Fees not guaranteed.");
     expect(html).toContain('href="/pools"');
@@ -878,6 +883,7 @@ describe("blog content", () => {
     const metadata = blogArticleMetadata(article!);
     expect(metadata.alternates).toEqual({
       canonical: `https://sofinancelab.xyz/blog/${slug}`,
+      languages: { en: `/blog/${slug}`, "zh-Hans": `/zh-hans/blog/${slug}`, "x-default": `/blog/${slug}` },
     });
     expect(metadata.description).toBe(article!.description);
     expect(metadata.openGraph).toMatchObject({

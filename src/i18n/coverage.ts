@@ -31,6 +31,9 @@ export const COVERAGE: Coverage = {
     "/blog/same-stock-pool-vs-stock-usdc-pool",
     "/blog/xstocks-multiplier-explained",
     "/blog/xstocks-xpoints",
+    "/blog/tokenized-stocks-record-27-83b-november-2026",
+    "/blog/anthropic-ant-record-close-xstocks-frxusd-same-stock-lp",
+    "/blog/solana-tokenized-stocks-235m-holders-raydium-10b",
     "/faq",
     // CoinGecko RWA MCP intro.
     "/mcp",
