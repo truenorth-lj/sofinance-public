@@ -59,7 +59,7 @@ beforeEach(() => {
       const record = JSON.parse(window.localStorage.getItem(cleanupBatchKey(fixture.wallet))!);
       expect(record.transactions).toHaveLength(Math.ceil(record.receipts.length * 2 / chunkSize));
       expect(record.transactions.every((item: { signature?: string }) => !!item.signature)).toBe(true);
-      broadcasts.push(signature); return Response.json({ signature });
+      broadcasts.push(signature); return Response.json({ signature, rebroadcastPermit: `rp-${signature}` });
     }
     if (url === "/api/compound-cleanup-confirm") {
       if (failures-- > 0) throw new DOMException("Fetch is aborted", "AbortError");
@@ -418,8 +418,13 @@ describe("a cleanup that is signed but never lands on Solana (LJ 11/28)", () => 
       order.push(String(url));
       if (url === "/api/compound-cleanup-broadcast") {
         const body = JSON.parse(String(init.body));
-        if (broadcasts.length) expect(body.rebroadcast).toBe(true);
-        else expect(body.rebroadcast).toBeUndefined();
+        if (broadcasts.length) {
+          expect(body.rebroadcast).toBe(true);
+          expect(body.rebroadcastPermit).toBe(`rp-${broadcasts[0]}`);
+        } else {
+          expect(body.rebroadcast).toBeUndefined();
+          expect(body.rebroadcastPermit).toBeUndefined();
+        }
       }
       if (url === "/api/compound-cleanup-confirm") {
         const body = JSON.parse(String(init.body));

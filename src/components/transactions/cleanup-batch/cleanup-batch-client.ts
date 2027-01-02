@@ -36,10 +36,11 @@ export function refreshCleanupBatch(wallet: string, prepared: CleanupBatchPrepar
 
 /** Sends one signed transaction. The server must answer with the same signature. */
 export function broadcastSignedCleanup(wallet: string, item: CleanupBatchPreparedTransaction, signed: { signature: string; signedTransaction: string },
-  options: { rebroadcast?: boolean } = {}) {
-  return post<{ signature: string }>("/api/compound-cleanup-broadcast", { wallet, summary: item.summary,
+  options: { rebroadcast?: boolean; rebroadcastPermit?: string } = {}) {
+  return post<{ signature: string; rebroadcastPermit?: string }>("/api/compound-cleanup-broadcast", { wallet, summary: item.summary,
     permit: item.permit, unsignedTransaction: item.unsignedTransaction, signedTransaction: signed.signedTransaction,
-    ...(options.rebroadcast ? { rebroadcast: true } : {}) }, 60_000).then(response => {
+    ...(options.rebroadcast ? { rebroadcast: true } : {}),
+    ...(options.rebroadcastPermit ? { rebroadcastPermit: options.rebroadcastPermit } : {}) }, 60_000).then(response => {
     if (response.signature !== signed.signature) throw new Error("Cleanup broadcast signature mismatch; checking original signature");
     return response;
   });

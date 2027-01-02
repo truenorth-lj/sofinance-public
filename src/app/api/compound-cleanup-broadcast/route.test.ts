@@ -7,11 +7,12 @@ vi.mock("server-only", () => ({}));
 const mocks = vi.hoisted(() => ({ send: vi.fn(), height: vi.fn(), simulate: vi.fn(), statuses: vi.fn() }));
 vi.mock("@sofinance/engine/rpc", () => ({ rpcConnection: () => ({ getBlockHeight: mocks.height, sendRawTransaction: mocks.send,
   getSignatureStatuses: mocks.statuses }) }));
-vi.mock("@sofinance/engine/config/server-env", () => ({ getSigningSecrets: () => ["batch-test-secret"] }));
+vi.mock("@sofinance/engine/config/server-env", () => ({ getSigningSecret: () => "batch-test-secret", getSigningSecrets: () => ["batch-test-secret"] }));
 vi.mock("@/lib/compound-cleanup-batch", async original => ({ ...await original<typeof import("@/lib/compound-cleanup-batch")>(), simulateAndVerifyCleanupBatch: mocks.simulate }));
 vi.mock("@/lib/api-response", () => ({ apiError: (_error: unknown, _message: string, _status: number, details?: object) =>
   Response.json({ error: "Broadcast failed", ...details }, { status: 400 }) }));
 import { issueCleanupBatchPermit } from "@/lib/compound-cleanup-batch";
+import { issueCleanupRebroadcastPermit } from "@/lib/cleanup-rebroadcast-permit";
 import { issueCompoundPermit } from "@/lib/compound-permit";
 import { POST } from "./route";
 async function fixture() {
@@ -33,7 +34,8 @@ beforeEach(() => { vi.resetAllMocks(); mocks.height.mockResolvedValue(99); mocks
   mocks.statuses.mockResolvedValue({ value: [{ confirmationStatus: "confirmed" }] }); });
 it("only sends fully signed permitted transactions after fresh revalidation", async () => {
   const f = await fixture(), signature = bs58.encode(f.transaction.signatures[0]!); mocks.send.mockResolvedValue(signature);
-  expect(await (await POST(f.request())).json()).toEqual({ signature });
+  expect(await (await POST(f.request())).json()).toEqual({ signature,
+    rebroadcastPermit: issueCleanupRebroadcastPermit("batch-test-secret", f.body.wallet, signature, 100) });
   expect(mocks.simulate).toHaveBeenCalledWith(expect.objectContaining({ sigVerify: true, summary: expect.objectContaining({ wallet: f.body.wallet }) }));
   expect(mocks.send).toHaveBeenCalledWith(expect.any(Uint8Array), { skipPreflight: false, preflightCommitment: "confirmed", maxRetries: 3 });
 });
@@ -59,20 +61,36 @@ it("rechecks expiry after simulation", async () => {
   const f = await fixture(); mocks.height.mockResolvedValueOnce(99).mockResolvedValueOnce(101);
   expect(await (await POST(f.request())).json()).toMatchObject({ sent: false }); expect(mocks.send).not.toHaveBeenCalled();
 });
-it("keeps one safety simulation on the first send and skips it on rebroadcast", async () => {
+it("keeps one safety simulation on the first send and skips it only after the server recorded that signature", async () => {
   const f = await fixture(), signature = bs58.encode(f.transaction.signatures[0]!); mocks.send.mockResolvedValue(signature);
-  expect(await (await POST(f.request())).json()).toEqual({ signature });
+  const first = await (await POST(f.request())).json();
+  expect(first).toEqual({ signature, rebroadcastPermit: issueCleanupRebroadcastPermit("batch-test-secret", f.body.wallet, signature, 100) });
   expect(mocks.simulate).toHaveBeenCalledOnce();
   mocks.simulate.mockClear();
-  expect(await (await POST(f.request({ rebroadcast: true }))).json()).toEqual({ signature });
+  expect(await (await POST(f.request({ rebroadcast: true, rebroadcastPermit: first.rebroadcastPermit }))).json()).toEqual(first);
   expect(mocks.simulate).not.toHaveBeenCalled();
   expect(mocks.send).toHaveBeenLastCalledWith(expect.any(Uint8Array), { skipPreflight: true, preflightCommitment: "confirmed", maxRetries: 3 });
+});
+it("still simulates a first send that only declares rebroadcast: true", async () => {
+  const f = await fixture(), signature = bs58.encode(f.transaction.signatures[0]!); mocks.send.mockResolvedValue(signature);
+  mocks.statuses.mockResolvedValueOnce({ value: [null] }).mockResolvedValue({ value: [{ confirmationStatus: "confirmed" }] });
+  expect(await (await POST(f.request({ rebroadcast: true }))).json()).toEqual({ signature,
+    rebroadcastPermit: issueCleanupRebroadcastPermit("batch-test-secret", f.body.wallet, signature, 100) });
+  expect(mocks.simulate).toHaveBeenCalledOnce();
+  expect(mocks.send).toHaveBeenCalledWith(expect.any(Uint8Array), { skipPreflight: false, preflightCommitment: "confirmed", maxRetries: 3 });
+});
+it("still simulates a rebroadcast whose permit does not match this signature", async () => {
+  const f = await fixture(), signature = bs58.encode(f.transaction.signatures[0]!); mocks.send.mockResolvedValue(signature);
+  mocks.statuses.mockResolvedValueOnce({ value: [null] }).mockResolvedValue({ value: [{ confirmationStatus: "confirmed" }] });
+  const other = issueCleanupRebroadcastPermit("batch-test-secret", f.body.wallet, "6".repeat(64), 100);
+  expect(await (await POST(f.request({ rebroadcast: true, rebroadcastPermit: other }))).json()).toMatchObject({ signature });
+  expect(mocks.simulate).toHaveBeenCalledOnce();
 });
 it("still sends a signed cleanup after the quote TTL if lastValidBlockHeight has not passed", async () => {
   const f = await fixture(); f.body.summary.expiresAt = Date.now() - 1;
   const permit = issueCleanupBatchPermit("batch-test-secret", { ...f.input, summary: f.body.summary });
   const signature = bs58.encode(f.transaction.signatures[0]!); mocks.send.mockResolvedValue(signature);
-  expect(await (await POST(f.request({ summary: f.body.summary, permit }))).json()).toEqual({ signature });
+  expect(await (await POST(f.request({ summary: f.body.summary, permit }))).json()).toMatchObject({ signature });
   expect(mocks.send).toHaveBeenCalled();
 });
 it.each(["Fetch is aborted", "429 Too Many Requests", "RPC timeout"])("preserves uncertain send result %s for on-chain verification", async error => {
