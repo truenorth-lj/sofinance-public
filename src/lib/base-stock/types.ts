@@ -55,8 +55,14 @@ export type CustomRange = {
 };
 
 export type RangeSuggestion = {
-  status: "ready" | "insufficient-history" | "stale-series";
+  status: "ready" | "insufficient-history" | "stale-series" | "unavailable";
   reason: string | null;
+  /** True when the suggestion was built from last-good candles after an upstream miss. */
+  stale?: boolean;
+  /** Why this answer is incomplete (upstream 429 / timeout) when it is. */
+  degraded?: string;
+  /** ISO time the hourly candles behind this answer were fetched. Null when no series was served. */
+  as_of?: string | null;
   window: HistoryWindow;
   note: string;
   priceUnit: string;

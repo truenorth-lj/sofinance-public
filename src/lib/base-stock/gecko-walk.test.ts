@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 import {
-  collectBaseStockBodies, FREE_TIER_PAGE_CAP, GECKO_DEX_PAGE_SIZE, GECKO_FAILURE_BACKOFF_BASE_MS, WALK_CONCURRENCY,
+  collectBaseStockBodies, FREE_TIER_PAGE_CAP, GECKO_DEX_PAGE_SIZE, WALK_CONCURRENCY,
 } from "./gecko-walk";
 import { DEX_SCAN } from "./venues";
+
+const gate = () => new ThrottleGate({ minSpacingMs: 0, sleep: async () => undefined });
 
 function pageOf(count: number) {
   return { data: Array.from({ length: count }, () => ({})), included: [] };
@@ -25,7 +28,7 @@ describe("base stock gecko walk", () => {
       }
       return Response.json(pageOf(0));
     }) as typeof fetch;
-    const collected = await collectBaseStockBodies({ fetcher, walkDeadlineMs: 5_000 }, []);
+    const collected = await collectBaseStockBodies({ fetcher, gate: gate(), walkDeadlineMs: 5_000 }, []);
     const aero = urls.filter((url) => url.includes("aero-slipstream-base")).map(pageNumber);
     expect(aero).toContain(1);
     expect(aero).toContain(2);
@@ -45,7 +48,7 @@ describe("base stock gecko walk", () => {
       return Response.json(pageOf(GECKO_DEX_PAGE_SIZE));
     }) as typeof fetch;
     const started = Date.now();
-    const collected = await collectBaseStockBodies({ fetcher, walkDeadlineMs: 5_000 }, []);
+    const collected = await collectBaseStockBodies({ fetcher, gate: gate(), walkDeadlineMs: 5_000 }, []);
     expect(Date.now() - started).toBeLessThan(2_000);
     const aero = urls.filter((url) => url.includes("aero-slipstream-base")).map(pageNumber);
     expect(aero).toContain(FREE_TIER_PAGE_CAP);
@@ -66,7 +69,7 @@ describe("base stock gecko walk", () => {
       inFlight -= 1;
       return Response.json(pageOf(0));
     }) as typeof fetch;
-    await collectBaseStockBodies({ fetcher, walkDeadlineMs: 5_000 }, ["a", "b", "c", "d", "e", "f", "g", "h"]);
+    await collectBaseStockBodies({ fetcher, gate: gate(), walkDeadlineMs: 5_000 }, ["a", "b", "c", "d", "e", "f", "g", "h"]);
     expect(max).toBe(WALK_CONCURRENCY);
     expect(inFlight).toBe(0);
   });
@@ -77,31 +80,30 @@ describe("base stock gecko walk", () => {
       order.push(String(url).includes("/search/") ? "search" : "page");
       return Response.json(pageOf(0));
     }) as typeof fetch;
-    await collectBaseStockBodies({ fetcher, walkDeadlineMs: 5_000 }, ["nvdac"]);
+    await collectBaseStockBodies({ fetcher, gate: gate(), walkDeadlineMs: 5_000 }, ["nvdac"]);
     const firstSearch = order.indexOf("search");
     expect(firstSearch).toBeGreaterThan(order.lastIndexOf("page"));
   });
 
-  it("retries a 429 whose Retry-After is zero instead of dropping the page", async () => {
-    const sleeps: number[] = [];
+  it("does not retry a 429; the shared gate cools down and the walk keeps going with what it has", async () => {
     let aeroPageOne = 0;
+    const shared = gate();
     const fetcher = (async (url: string) => {
       const target = String(url);
       if (target.includes("aero-slipstream-base") && pageNumber(target) === 1) {
         aeroPageOne += 1;
-        if (aeroPageOne === 1) return new Response("{}", { status: 429, headers: { "retry-after": "0" } });
+        return new Response("{}", { status: 429, headers: { "retry-after": "0" } });
       }
       return Response.json(pageOf(0));
     }) as typeof fetch;
     const collected = await collectBaseStockBodies({
       fetcher,
-      sleep: async (ms) => { sleeps.push(ms); },
+      gate: shared,
       walkDeadlineMs: 5_000,
     }, []);
-    expect(aeroPageOne).toBe(2);
-    expect(sleeps).toContain(GECKO_FAILURE_BACKOFF_BASE_MS);
-    expect(collected.failed).toBe(false);
-    expect(collected.pages.length).toBeGreaterThan(0);
+    expect(aeroPageOne).toBe(1);
+    expect(shared.hit429).toBe(true);
+    expect(collected.failed).toBe(true);
   });
 
   it("returns when upstream calls hang instead of waiting out the client timeout", async () => {
@@ -112,7 +114,7 @@ describe("base stock gecko walk", () => {
     })) as typeof fetch;
     const started = Date.now();
     const collected = await collectBaseStockBodies(
-      { fetcher, walkDeadlineMs: 300, fetchTimeoutMs: 40 },
+      { fetcher, gate: gate(), walkDeadlineMs: 300, fetchTimeoutMs: 40 },
       ["nvdac"],
     );
     expect(Date.now() - started).toBeLessThan(1_500);

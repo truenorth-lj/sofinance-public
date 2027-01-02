@@ -74,6 +74,21 @@ describe("ThrottleGate", () => {
     expect(gate.blockedForMs()).toBe(50_000);
   });
 
+  it("runs a queued interactive call before a waiting background call", async () => {
+    const c = clock();
+    const gate = new ThrottleGate({ minSpacingMs: 0, now: c.now, sleep: c.sleep });
+    let release: () => void = () => {};
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const order: string[] = [];
+    const first = gate.run(async () => { order.push("hold"); await hold; return "hold"; }, { priority: "background" });
+    await Promise.resolve();
+    const background = gate.run(async () => { order.push("background"); return "background"; }, { priority: "background" });
+    const interactive = gate.run(async () => { order.push("interactive"); return "interactive"; });
+    release();
+    await Promise.all([first, background, interactive]);
+    expect(order).toEqual(["hold", "interactive", "background"]);
+  });
+
   it("keeps working after a task throws", async () => {
     const gate = new ThrottleGate({ minSpacingMs: 0 });
     await expect(gate.run(async () => { throw new Error("boom"); })).rejects.toThrow("boom");

@@ -33,7 +33,16 @@ export const byrealClmmModule: DexModule = Object.freeze({
   poolDailyApr: async (poolId: string) => {
     if (!isByrealMoneyOpsEnabled()) return null;
     const { byrealPoolDailyApr } = await import("./daily-apr.server");
-    return byrealPoolDailyApr(poolId, { storedTvl: async (...range) => (await import("@/lib/rwa-stored-tvl")).storedPoolTvl(...range) });
+    return byrealPoolDailyApr(poolId, {
+      storedTvl: async (...range) => (await import("@/lib/rwa-stored-tvl")).storedPoolTvl(...range),
+      storedHistory: async (id, from, to) => {
+        const { getRwaConfig } = await import("@/lib/config/rwa-env");
+        if (!getRwaConfig().enabled) return [];
+        const { getRwaStore } = await import("@/lib/rwa-store");
+        const { points } = await getRwaStore().request({ op: "history", poolId: id, from, to });
+        return points;
+      },
+    });
   },
   /** MCP list / range status / performance (and the generic wallet listing), read-only like Orca and Meteora; ordered after them. */
   positionReads: Object.freeze({

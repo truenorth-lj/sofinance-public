@@ -51,6 +51,9 @@ export type RangeSuggestionData = {
   payload: PoolRangeAprPayload | null;
   /** Wall-clock seconds when this was loaded: the end of the 30-day window. */
   asOfSeconds: number;
+  stale?: boolean;
+  degraded?: boolean;
+  fetchedAt?: string | null;
 };
 
 /** `maxUnits`: the venue's cap on tick spacings (bins) per position (Meteora 70); null or absent when uncapped. */

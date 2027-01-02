@@ -2,7 +2,10 @@ import "server-only";
 
 import { BASE_POOLS, type BasePool } from "@sofinance/engine/protocols/base-cl";
 import { poolFeeAprPct } from "@sofinance/engine/fee-apr";
+import { geckoGate } from "@/lib/pool-metrics/gecko";
+import { parseRetryAfterMs } from "@/lib/range-apr/upstream-http";
 import type { ThrottleGate } from "@/lib/range-apr/throttle-gate";
+import { captureGeckoRateLimitWarning } from "@/lib/sentry/capture";
 
 /** GeckoTerminal answered 429, or the cron gate is still blocked from one. Page reads turn this into "no market". */
 export class BaseMarketThrottled extends Error {
@@ -34,16 +37,17 @@ export function resetLiveBaseMarketsForTests(): void {
 }
 
 /**
- * One GeckoTerminal GET on the cron gate. A 429 blocks the gate and throws {@link BaseMarketThrottled}.
- * Without a gate the caller decides what a 429 means.
+ * One GeckoTerminal GET on the shared gate (or the cron gate when the refresh passes one).
+ * A 429 blocks that gate and throws {@link BaseMarketThrottled}.
  */
 export async function gatedGeckoFetch(url: string, fetcher: typeof fetch, gate?: ThrottleGate): Promise<Response> {
+  const used = gate ?? geckoGate;
   const exec = () => fetcher(url, { headers: { accept: "application/json" } });
-  if (!gate) return exec();
-  const result = await gate.run(exec);
+  const result = await used.run(exec);
   if ("blocked" in result) throw new BaseMarketThrottled();
   if (result.value.status === 429) {
-    gate.block();
+    used.block(parseRetryAfterMs(result.value.headers?.get?.("retry-after") ?? null, Date.now()) ?? undefined);
+    captureGeckoRateLimitWarning({ reason: "Upstream request failed (429)" });
     throw new BaseMarketThrottled();
   }
   return result.value;
@@ -58,8 +62,7 @@ export async function readLiveBaseMarkets(now = Date.now(), fetcher: typeof fetc
     const response = await gatedGeckoFetch(`https://api.geckoterminal.com/api/v2/networks/base/pools/multi/${ids}`, fetcher, gate);
     if (response.status === 429) {
       coolingUntil = now + 60_000;
-      if (gate) throw new BaseMarketThrottled();
-      return null;
+      throw new BaseMarketThrottled();
     }
     if (!response.ok) return null;
     const rows = parseMarkets(await response.json(), BASE_POOLS, new Date(now).toISOString());

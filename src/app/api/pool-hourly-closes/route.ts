@@ -1,8 +1,6 @@
 import { apiError } from "@/lib/api-response";
 import { isKnownPool } from "@/lib/dex";
-import { NO_STORE_HEADERS } from "@/lib/http/no-store";
-import { HourlyClosesUnavailableError, loadHourlyCloses } from "@/lib/pool-metrics/hourly-closes.server";
-import { logSafeWarn } from "@/lib/safe-error-log";
+import { loadHourlyCloses } from "@/lib/pool-metrics/hourly-closes.server";
 
 /**
  * Cached hourly closes (GeckoTerminal, token currency) for the historical-average range.
@@ -40,13 +38,6 @@ export async function GET(request: Request) {
     const body = await loadHourlyCloses({ poolId, mintA, mintB });
     return Response.json(body, { headers: body.stale ? STALE_CACHE_HEADERS : CACHE_HEADERS });
   } catch (error) {
-    if (error instanceof HourlyClosesUnavailableError) {
-      logSafeWarn("Hourly prices are not available right now", { poolId, retryAfterSeconds: error.retryAfterSeconds });
-      return Response.json(
-        { error: "Hourly prices are not available right now" },
-        { status: 503, headers: { ...NO_STORE_HEADERS, "Retry-After": String(error.retryAfterSeconds) } },
-      );
-    }
     return apiError(error, "Hourly prices are not available right now", 503);
   }
 }

@@ -12,7 +12,9 @@ import {
   type RaydiumPoolSnapshot,
 } from "./pool-daily-apr-math";
 import type { DailyAprPoint } from "./apr-series";
-import { geckoGate, geckoOhlcvUrl, geckoPoolsUrl } from "./pool-metrics/gecko";
+import { geckoOhlcvUrl, geckoPoolsUrl } from "./pool-metrics/gecko";
+import { geckoJson as geckoGatedDailyJson } from "./pool-metrics/gecko-fetch";
+import type { ThrottleGate } from "./range-apr/throttle-gate";
 
 const RAYDIUM_LIQUIDITY_LINE = `${RAYDIUM_API_V3}/pools/line/liquidity`;
 export const RAYDIUM_POOL_IDS = `${RAYDIUM_API_V3}/pools/info/ids`;
@@ -117,7 +119,7 @@ export function getCachedPoolDailyApr(poolId: string): (PoolDailyAprResult & { c
   return {
     ...entry.value,
     cachedAt: new Date(entry.createdAt).toISOString(),
-    stale: ageMs > STALE_THRESHOLD_MS,
+    stale: Boolean(entry.value.stale) || ageMs > STALE_THRESHOLD_MS,
     ageSeconds: Math.round(ageMs / 1000),
     cacheHit: true,
   };
@@ -159,13 +161,10 @@ async function safeJson(
 }
 
 /** GeckoTerminal through the shared per-instance gate: a cooldown after any 429 skips the call. */
-export async function geckoJson(fetcher: typeof fetch, url: string): Promise<{ ok: true; body: unknown } | { ok: false; reason: string }> {
-  const run = await geckoGate.run(async () => {
-    const result = await safeJson(fetcher, url, 20_000, { next: { revalidate: 3_600 } });
-    if (!result.ok && /\b429\b/.test(result.reason)) geckoGate.block();
-    return result;
-  });
-  return "value" in run ? run.value : { ok: false, reason: `throttled (429); cooling down ${Math.ceil(run.blocked / 1000)}s` };
+export async function geckoJson(
+  fetcher: typeof fetch, url: string, gate?: ThrottleGate,
+): Promise<{ ok: true; body: unknown } | { ok: false; reason: string }> {
+  return geckoGatedDailyJson(fetcher, url, gate ? { gate } : {});
 }
 
 export async function fetchPoolDailyApr(

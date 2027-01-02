@@ -35,7 +35,7 @@ describe("loadHourlyCloses", () => {
     expect(second.closes).toEqual(first.closes);
   });
 
-  it("cools the gate down on a 429 and does not call again while that failure is cached", async () => {
+  it("cools the gate down on a 429 and serves a degraded empty series when nothing is cached", async () => {
     let calls = 0;
     const gate = new ThrottleGate({ minSpacingMs: 0 });
     const fetcher = (async () => {
@@ -44,8 +44,10 @@ describe("loadHourlyCloses", () => {
     }) as typeof fetch;
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
-      await expect(loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate })).rejects.toThrow(/not available/);
-      await expect(loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate })).rejects.toThrow(/not available/);
+      const first = await loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate });
+      const second = await loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate });
+      expect(first).toMatchObject({ closes: [], stale: true, degraded: true });
+      expect(second.closes).toEqual([]);
       expect(calls).toBe(1);
       expect(gate.hit429).toBe(true);
     } finally {
@@ -86,9 +88,8 @@ describe("loadHourlyCloses", () => {
       await loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate });
       status = 429;
       vi.setSystemTime(new Date("2026-12-09T01:00:00.000Z"));
-      await expect(loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate })).rejects.toMatchObject({
-        name: "HourlyClosesUnavailableError", retryAfterSeconds: expect.any(Number),
-      });
+      const expired = await loadHourlyCloses({ poolId: POOL, mintA: MINT_A, mintB: MINT_B, fetcher, gate });
+      expect(expired).toMatchObject({ closes: [], stale: true, degraded: true });
     } finally {
       vi.useRealTimers();
       vi.restoreAllMocks();

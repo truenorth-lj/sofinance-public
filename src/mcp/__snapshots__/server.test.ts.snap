@@ -894,7 +894,7 @@ exports[`stdio MCP server > preserves the complete public HTTP discovery respons
           "openWorldHint": true,
           "readOnlyHint": true,
         },
-        "description": "Suggest a price range for one verified Base stock pool from cached hourly closes. Tight, Standard and Wide cover 50%, 80% and 95% of US-session closes over 7d (default) or 30d. The label reads "In range X% of the past 7 days" (or 30 days). US market off-hours and stale Chainlink NAV hours are excluded and counted. Optional priceMin and priceMax return that custom range's coverage. Pass a pool id or a ticker such as wdcc. Fees not guaranteed. Read-only. No wallet or token needed. A range from past closes, not a promise of future fees.",
+        "description": "Suggest a price range for one verified Base stock pool from cached hourly closes. Tight, Standard and Wide cover 50%, 80% and 95% of US-session closes over 7d (default) or 30d. The label reads "In range X% of the past 7 days" (or 30 days). US market off-hours and stale Chainlink NAV hours are excluded and counted. Optional priceMin and priceMax return that custom range's coverage. Pass a pool id or a ticker such as wdcc. Fees not guaranteed. Read-only. No wallet or token needed. A range from past closes, not a promise of future fees. as_of is the ISO time the hourly candles were fetched. When live candles miss, last-good closes may still produce status ready: stale is true, degraded and reason explain that the figures may be out of date, and as_of is that last fetch. status unavailable means no series could be served; reason and degraded say why.",
         "inputSchema": {
           "properties": {
             "poolId": {
@@ -1872,7 +1872,7 @@ exports[`stdio MCP server > preserves the complete stdio discovery response 1`] 
       "openWorldHint": true,
       "readOnlyHint": true,
     },
-    "description": "Suggest a price range for one verified Base stock pool from cached hourly closes. Tight, Standard and Wide cover 50%, 80% and 95% of US-session closes over 7d (default) or 30d. The label reads "In range X% of the past 7 days" (or 30 days). US market off-hours and stale Chainlink NAV hours are excluded and counted. Optional priceMin and priceMax return that custom range's coverage. Pass a pool id or a ticker such as wdcc. Fees not guaranteed. Read-only. No wallet or token needed. A range from past closes, not a promise of future fees.",
+    "description": "Suggest a price range for one verified Base stock pool from cached hourly closes. Tight, Standard and Wide cover 50%, 80% and 95% of US-session closes over 7d (default) or 30d. The label reads "In range X% of the past 7 days" (or 30 days). US market off-hours and stale Chainlink NAV hours are excluded and counted. Optional priceMin and priceMax return that custom range's coverage. Pass a pool id or a ticker such as wdcc. Fees not guaranteed. Read-only. No wallet or token needed. A range from past closes, not a promise of future fees. as_of is the ISO time the hourly candles were fetched. When live candles miss, last-good closes may still produce status ready: stale is true, degraded and reason explain that the figures may be out of date, and as_of is that last fetch. status unavailable means no series could be served; reason and degraded say why.",
     "inputSchema": {
       "properties": {
         "poolId": {

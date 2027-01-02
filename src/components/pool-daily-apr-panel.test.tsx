@@ -58,4 +58,17 @@ describe("PoolDailyAprChart (position page)", () => {
     expect(link?.getAttribute("href")).toBe("https://www.geckoterminal.com?utm_source=sofinance&utm_medium=referral");
     expect(container.querySelector("img")?.getAttribute("src")).toBe("/brand/geckoterminal-lockup-on-dark.svg");
   });
+
+  it("says temporarily unavailable and data as of the fetch time when the series is degraded and empty", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({
+      poolId: "pool", label: "Pool fee APR (daily, estimated)", assumptions: "x", feeRate: null,
+      published: { dayFeeApr: null, weekFeeApr: null, monthFeeApr: null },
+      points: [], sources: [], fetchedAt: "2026-10-09T06:00:00.000Z", stale: true, degraded: "no daily series to serve",
+    }) })));
+    await act(async () => { root.render(createElement(PoolDailyAprChart, { poolId: "pool", nowSeconds: 1791504000 })); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+    const text = container.textContent ?? "";
+    expect(text).toContain("Temporarily unavailable. Data as of 2026-10-09T06:00:00.000Z.");
+    expect(text).not.toContain("No daily volume/TVL pair in this range.");
+  });
 });
