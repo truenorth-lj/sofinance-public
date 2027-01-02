@@ -35,19 +35,30 @@ function safeHost(value: unknown): string | undefined {
   return typeof value === "string" && HOSTNAME.test(value) ? value.toLowerCase() : undefined;
 }
 
-/** Stable upstream host for grouping. Never a URL, path, or credential. */
+function isRpcError(error: unknown): boolean {
+  if (error instanceof RpcHttpError || error instanceof RpcUnavailableError) return true;
+  if (error instanceof CompoundSendError && error.cause !== undefined) return isRpcError(error.cause);
+  const cause = readCause(error);
+  if (cause !== undefined && cause !== error) return isRpcError(cause);
+  const text = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  return /\bRPC HTTP\b|Solana RPC is temporarily unavailable|\brpc\b/i.test(text) && hostFromText(text) !== undefined;
+}
+
+/** Stable upstream host for grouping. Never a URL, path, credential, or private RPC hostname. */
 export function upstreamHostForError(error: unknown): string {
   if (error instanceof CompoundSendError && error.cause !== undefined) return upstreamHostForError(error.cause);
   if (error instanceof JupiterHttpError || error instanceof JupiterUnavailableError) return JUPITER_API_HOST;
+  // RPC errors must not inherit a host parsed from the message or cause URL.
+  if (error instanceof RpcHttpError || error instanceof RpcUnavailableError) return "solana-rpc";
   const cause = readCause(error);
   if (cause !== undefined && cause !== error) {
     const nested = upstreamHostForError(cause);
     if (nested !== "upstream") return nested;
   }
   const text = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  if (isRpcError(error)) return "solana-rpc";
   const fromUrl = hostFromText(text);
   if (fromUrl) return fromUrl;
-  if (error instanceof RpcHttpError || error instanceof RpcUnavailableError) return "solana-rpc";
   if (/jupiter/i.test(text)) return JUPITER_API_HOST;
   if (/\brpc\b/i.test(text)) return "solana-rpc";
   return "upstream";
@@ -88,13 +99,118 @@ function eventRoute(event: ErrorEvent): string {
   return "unknown";
 }
 
+const RPC_ERROR_TYPE = /^(?:RpcHttpError|RpcUnavailableError)$/;
+const RPC_EVENT_TEXT = /\bRPC HTTP\b|Solana RPC is temporarily unavailable/i;
+const ALLOWED_UPSTREAM_HOST = new Set([JUPITER_API_HOST, "solana-rpc", "upstream"]);
+
+function eventLooksLikeRpc(event: ErrorEvent, text: string): boolean {
+  try {
+    const klass = event.tags && typeof event.tags === "object" ? ownDataValue(event.tags, "error_class") : undefined;
+    if (typeof klass === "string" && RPC_ERROR_TYPE.test(klass)) return true;
+  } catch { /* ignore */ }
+  try {
+    for (const value of event.exception?.values ?? []) {
+      try {
+        if (typeof value.type === "string" && RPC_ERROR_TYPE.test(value.type)) return true;
+      } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+  return RPC_EVENT_TEXT.test(text);
+}
+
 function eventHost(event: ErrorEvent, text: string): string {
+  if (eventLooksLikeRpc(event, text)) return "solana-rpc";
   try {
     const tagged = event.tags && typeof event.tags === "object" ? (event.tags as { upstream_host?: unknown }).upstream_host : undefined;
     const host = safeHost(tagged);
     if (host) return host;
   } catch { /* ignore */ }
   return hostFromText(text) ?? (/jupiter/i.test(text) ? JUPITER_API_HOST : /\brpc\b/i.test(text) ? "solana-rpc" : "upstream");
+}
+
+function rpcHostLabel(host: string): boolean {
+  return /(^|[.-])rpc([.-]|$)/i.test(host) || host === "api.mainnet-beta.solana.com";
+}
+
+function ownDataValue(target: object, key: string): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(target, key);
+  return descriptor && "value" in descriptor ? descriptor.value : undefined;
+}
+
+function collectLeakedRpcHosts(event: ErrorEvent): Set<string> {
+  const leaked = new Set<string>();
+  const remember = (value: unknown) => {
+    if (typeof value !== "string") return;
+    const host = safeHost(value) ?? hostFromText(value);
+    if (host && !ALLOWED_UPSTREAM_HOST.has(host)) leaked.add(host);
+  };
+  try {
+    if (event.tags && typeof event.tags === "object") remember(ownDataValue(event.tags, "upstream_host"));
+  } catch { /* ignore */ }
+  try {
+    if (Array.isArray(event.fingerprint) && event.fingerprint[0] === "upstream-429") remember(event.fingerprint[1]);
+  } catch { /* ignore */ }
+  return leaked;
+}
+
+function scrubRpcString(value: string, leaked: Set<string>, rpcEvent: boolean): string {
+  const fromUrl = hostFromText(value);
+  if (fromUrl && (rpcEvent || leaked.has(fromUrl) || rpcHostLabel(fromUrl))) {
+    return value.replace(/https?:\/\/[^\s"'\\]+/gi, "solana-rpc");
+  }
+  const host = safeHost(value);
+  if (host && (leaked.has(host) || rpcHostLabel(host))) return "solana-rpc";
+  let next = value;
+  for (const leakedHost of leaked) {
+    if (!next.toLowerCase().includes(leakedHost)) continue;
+    next = next.replace(new RegExp(leakedHost.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "ig"), "solana-rpc");
+  }
+  return next;
+}
+
+/** Rewrite own data properties only. Never invoke accessors or replace the object. */
+function scrubOwnStrings(target: object, leaked: Set<string>, rpcEvent: boolean, depth = 0): void {
+  if (depth > 6) return;
+  for (const key of Object.getOwnPropertyNames(target)) {
+    if (key === "route") continue;
+    const descriptor = Object.getOwnPropertyDescriptor(target, key);
+    if (!descriptor || !("value" in descriptor) || !descriptor.writable) continue;
+    const value = descriptor.value;
+    if (typeof value === "string") {
+      const next = scrubRpcString(value, leaked, rpcEvent);
+      if (next !== value) (target as Record<string, unknown>)[key] = next;
+    } else if (value && typeof value === "object") {
+      scrubOwnStrings(value, leaked, rpcEvent, depth + 1);
+    }
+  }
+}
+
+/** Drop a private RPC URL or hostname from tags, fingerprint, and extras. Never throws. */
+export function scrubLeakedRpcHost<T extends ErrorEvent>(event: T): T {
+  try {
+    const text = eventText(event);
+    const rpcEvent = eventLooksLikeRpc(event, text);
+    const leaked = rpcEvent ? collectLeakedRpcHosts(event) : new Set<string>();
+    if (event.tags && typeof event.tags === "object") {
+      if (rpcEvent) {
+        const current = ownDataValue(event.tags, "upstream_host");
+        if (typeof current === "string" && current !== "solana-rpc") {
+          const descriptor = Object.getOwnPropertyDescriptor(event.tags, "upstream_host");
+          if (descriptor?.writable) (event.tags as Record<string, unknown>).upstream_host = "solana-rpc";
+        }
+      }
+      scrubOwnStrings(event.tags, leaked, rpcEvent);
+    }
+    if (Array.isArray(event.fingerprint)) {
+      event.fingerprint = event.fingerprint.map((part, index) => {
+        if (typeof part !== "string") return part;
+        if (rpcEvent && event.fingerprint?.[0] === "upstream-429" && index === 1) return "solana-rpc";
+        return scrubRpcString(part, leaked, rpcEvent);
+      });
+    }
+    if (event.extra && typeof event.extra === "object") scrubOwnStrings(event.extra, leaked, rpcEvent);
+  } catch { /* scrubbing must never drop the event */ }
+  return event;
 }
 
 function alreadyFingerprinted(event: ErrorEvent): boolean {
@@ -111,6 +227,7 @@ function alreadyFingerprinted(event: ErrorEvent): boolean {
  */
 export function applyStableFingerprint<T extends ErrorEvent>(event: T): T {
   try {
+    scrubLeakedRpcHost(event);
     if (alreadyFingerprinted(event)) return event;
     const text = eventText(event);
     const status = event.tags && typeof event.tags === "object" ? (event.tags as { http_status?: unknown }).http_status : undefined;
