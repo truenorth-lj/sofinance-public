@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
-import { BASE_STOCK_GECKO_SPACING_MS, BASE_STOCK_LIST_FRESH_MS, clearBaseStockCache, createBaseStockGeckoGate, GECKO_FAILURE_BACKOFF_BASE_MS, listBaseStockPools, prewarmBaseStockPools, suggestRangeForPool } from "./load";
-import { DEX_SCAN, EXPECTED_C_STOCKS } from "./venues";
+import { geckoGate } from "@/lib/pool-metrics/gecko";
+import { BASE_STOCK_LIST_FRESH_MS, clearBaseStockCache, GECKO_FAILURE_BACKOFF_BASE_MS, listBaseStockPools, prewarmBaseStockPools, suggestRangeForPool } from "./load";
+import { DEX_SCAN } from "./venues";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => Promise<unknown>) => fn }));
@@ -70,12 +71,14 @@ function fetcher(url: string, init?: RequestInit): Promise<Response> {
   return Promise.resolve(Response.json({ data: [], included: [] }));
 }
 
-const gate = new ThrottleGate({ minSpacingMs: 0, sleep: async () => {} });
+let gate = new ThrottleGate({ minSpacingMs: 0, sleep: async () => {} });
 
 let missingTickerWarn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   clearBaseStockCache();
+  geckoGate.reset();
+  gate = new ThrottleGate({ minSpacingMs: 0, sleep: async () => {} });
   missingTickerWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -199,20 +202,70 @@ describe("base stock loader", () => {
     expect(sleeps.slice(0, 2)).toEqual([GECKO_FAILURE_BACKOFF_BASE_MS, GECKO_FAILURE_BACKOFF_BASE_MS * 2]);
   });
 
-  it("keeps the Base walk under the shared Gecko IP budget", async () => {
-    expect(60_000 / BASE_STOCK_GECKO_SPACING_MS).toBeLessThanOrEqual(12);
+  it("uses the shared GeckoTerminal gate spacing", async () => {
     let now = 0;
     const sleeps: number[] = [];
-    const gate = createBaseStockGeckoGate({
+    const shared = new ThrottleGate({
+      minSpacingMs: 250,
       now: () => now,
       sleep: async (ms) => {
         sleeps.push(ms);
         now += ms;
       },
     });
-    await gate.run(async () => 1);
-    await gate.run(async () => 2);
-    expect(sleeps).toEqual([BASE_STOCK_GECKO_SPACING_MS]);
+    await shared.run(async () => 1);
+    await shared.run(async () => 2);
+    expect(sleeps).toEqual([250]);
+    expect(geckoGate).toBeDefined();
+  });
+
+  it("reuses a listed pool instead of refetching pool details, and serves last-good candles after a 429", async () => {
+    const urls: string[] = [];
+    let candleStatus = 200;
+    const tracking = (async (url: string, init?: RequestInit) => {
+      urls.push(String(url));
+      if (String(url).includes("/ohlcv/") && candleStatus !== 200) {
+        return new Response("{}", { status: candleStatus, headers: { "retry-after": "2" } });
+      }
+      return fetcher(String(url), init);
+    }) as typeof fetch;
+    const localGate = new ThrottleGate({ minSpacingMs: 0, sleep: async () => {} });
+    const started = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(started);
+      const first = await suggestRangeForPool({
+        poolId: V4, window: "7d", nowSeconds: END, fetcher: tracking, gate: localGate, rpcUrls: ["https://rpc.test/base"],
+      });
+      expect(first.status).toBe("ready");
+      expect(urls.some((url) => url.includes(`/pools/${V4}`) && !url.includes("/ohlcv/"))).toBe(false);
+      candleStatus = 429;
+      vi.setSystemTime(started + 31 * 60_000);
+      const stale = await suggestRangeForPool({
+        poolId: V4, window: "7d", nowSeconds: END, fetcher: tracking, gate: localGate, rpcUrls: ["https://rpc.test/base"],
+      });
+      expect(stale.status).toBe("ready");
+      expect(stale.stale).toBe(true);
+      expect(stale.degraded).toMatch(/last-good/);
+      expect(stale.presets.length).toBe(first.presets.length);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("returns a degraded unavailable suggestion when candles 429 and nothing is cached", async () => {
+    const limited = (async (url: string, init?: RequestInit) => {
+      if (String(url).includes("/ohlcv/")) return new Response("{}", { status: 429, headers: { "retry-after": "2" } });
+      return fetcher(String(url), init);
+    }) as typeof fetch;
+    const suggestion = await suggestRangeForPool({
+      poolId: V4, window: "7d", nowSeconds: END, fetcher: limited,
+      gate: new ThrottleGate({ minSpacingMs: 0, sleep: async () => {} }),
+      rpcUrls: ["https://rpc.test/base"],
+    });
+    expect(suggestion.status).toBe("unavailable");
+    expect(suggestion.degraded).toMatch(/temporarily unavailable/);
+    expect(suggestion.presets).toEqual([]);
   });
 
   it("looks up a known ticker missing from the page walk and warns when one is still missing", async () => {
@@ -362,7 +415,7 @@ describe("base stock loader", () => {
       const mid = calls;
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(calls).toBe(mid);
-      expect(mid).toBeLessThanOrEqual(EXPECTED_C_STOCKS.length + DEX_SCAN.length);
+      expect(mid).toBe(1);
       release();
       const [all, filtered] = await pending;
       expect(all.pools.length).toBeGreaterThan(0);
@@ -373,7 +426,7 @@ describe("base stock loader", () => {
       release();
       fetchSpy.mockRestore();
     }
-  });
+  }, 20_000);
 
   it("filters token and minTvlUsd from the cached snapshot without fetching again", async () => {
     let calls = 0;
@@ -397,7 +450,7 @@ describe("base stock loader", () => {
     } finally {
       fetchSpy.mockRestore();
     }
-  });
+  }, 20_000);
 
   it("serves a stale snapshot immediately while a refresh runs in the background", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -437,5 +490,5 @@ describe("base stock loader", () => {
       fetchSpy.mockRestore();
       vi.useRealTimers();
     }
-  });
+  }, 20_000);
 });

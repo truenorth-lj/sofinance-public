@@ -1,6 +1,7 @@
 import { geckoDexPoolsUrl, geckoGate, geckoSearchPoolsUrl } from "@/lib/pool-metrics/gecko";
+import { geckoGatedJson, isGeckoRateLimited } from "@/lib/pool-metrics/gecko-fetch";
+import type { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 import { isRetryableFailure } from "@/lib/range-apr/upstream-retry";
-import { fetchJsonOnce } from "@/lib/range-apr/upstream-http";
 import { DEX_SCAN } from "./venues";
 
 /**
@@ -11,13 +12,16 @@ export const FREE_TIER_PAGE_CAP = 10;
 /** Dex pool lists return this many rows until the last page. */
 export const GECKO_DEX_PAGE_SIZE = 20;
 /**
- * How many list calls may be in flight together. A cold `list_base_stock_pools` used to space
- * every page 6s apart (10 pages ≈ 54s, then a search per ticker), which timed out MCP clients
- * at 60s. A short burst of the same calls finishes in a few seconds; 429s back off inside the deadline.
+ * The shared GeckoTerminal gate serialises calls, so the walk never has more than one in flight.
+ * Kept as a named constant for tests that assert the cap.
  */
-export const WALK_CONCURRENCY = 4;
-/** The whole list read gives up after this and returns whatever verified pages it already has. */
-export const WALK_DEADLINE_MS = 8_000;
+export const WALK_CONCURRENCY = 1;
+/**
+ * The whole list read gives up after this and returns whatever verified pages it already has.
+ * Serialised through the shared gate (250 ms spacing), a cold walk of both dexes plus ticker
+ * searches needs more than the old 8 s burst budget.
+ */
+export const WALK_DEADLINE_MS = 30_000;
 const WALK_FETCH_TIMEOUT_MS = 4_000;
 const WALK_ATTEMPTS = 3;
 export const GECKO_FAILURE_BACKOFF_BASE_MS = 1_000;
@@ -32,6 +36,8 @@ export type WalkDeps = {
   walkDeadlineMs?: number;
   /** Absolute deadline. The list loader sets this once so page reads and searches share it. */
   deadlineAt?: number;
+  /** Shared GeckoTerminal gate. Tests pass their own so cooldowns do not leak. */
+  gate?: ThrottleGate;
 };
 
 type GeckoPage = { body: unknown; fallbackDexId?: string };
@@ -62,62 +68,6 @@ function remainingMs(deps: WalkDeps, deadlineAt: number): number {
   return deadlineAt - nowOf(deps);
 }
 
-/**
- * One pause for the whole walk. A free-tier 429 often sends `Retry-After: 0`; retrying at once
- * makes every queued call fail the same way. Later calls wait out the pause that is already running.
- */
-function createPacer(sleep: (ms: number) => Promise<void>, now: () => number) {
-  let until = 0;
-  let sleeping: Promise<void> | null = null;
-  return {
-    async wait(deadlineAt: number): Promise<boolean> {
-      if (sleeping) await sleeping;
-      return deadlineAt - now() > 0;
-    },
-    pause(ms: number, deadlineAt: number): Promise<void> {
-      const bounded = Math.min(ms, Math.max(0, deadlineAt - now()));
-      if (bounded <= 0) return Promise.resolve();
-      const target = now() + bounded;
-      if (sleeping && target <= until) return sleeping;
-      if (target <= until) return Promise.resolve();
-      until = target;
-      if (sleeping) return sleeping;
-      const pending = sleep(bounded).finally(() => {
-        if (sleeping === pending) sleeping = null;
-      });
-      sleeping = pending;
-      return pending;
-    },
-  };
-}
-
-type Pacer = ReturnType<typeof createPacer>;
-
-/** At most `limit` tasks run at once. Backoff sleeps stay outside the slot so a retry does not stall the others. */
-function createLimiter(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
-  let active = 0;
-  const waiting: Array<() => void> = [];
-  const pump = () => {
-    while (active < limit && waiting.length > 0) {
-      const start = waiting.shift();
-      if (!start) break;
-      active += 1;
-      start();
-    }
-  };
-  return function run<T>(task: () => Promise<T>): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      waiting.push(() => {
-        task().then(resolve, reject).finally(() => {
-          active -= 1;
-          pump();
-        });
-      });
-      pump();
-    });
-  };
-}
-
 function pageEntryCount(body: unknown): number {
   if (!body || typeof body !== "object" || !("data" in body)) return 0;
   const data = (body as { data?: unknown }).data;
@@ -126,23 +76,27 @@ function pageEntryCount(body: unknown): number {
 
 async function fetchWithRetry(
   url: string,
-  limit: <T>(task: () => Promise<T>) => Promise<T>,
   deps: WalkDeps,
   deadlineAt: number,
-  pacer: Pacer,
 ): Promise<FetchHit> {
   const fetcher = deps.fetcher ?? fetch;
+  const gate = deps.gate ?? geckoGate;
   for (let attempt = 0; attempt < WALK_ATTEMPTS; attempt += 1) {
-    if (!await pacer.wait(deadlineAt)) return { ok: false, stop: false };
     const remaining = remainingMs(deps, deadlineAt);
     if (remaining <= 0) return { ok: false, stop: false };
     const timeoutMs = Math.max(1, Math.min(deps.fetchTimeoutMs ?? WALK_FETCH_TIMEOUT_MS, remaining));
-    const result = await limit(() => fetchJsonOnce(fetcher, url, timeoutMs, { next: { revalidate: 3600 } } as RequestInit));
+    const result = await geckoGatedJson(fetcher, url, {
+      gate,
+      timeoutMs,
+      init: { next: { revalidate: 3600 } } as RequestInit,
+      retry: { attempts: 1 },
+    });
     if (result.ok) return { ok: true, body: result.body };
+    // 429: the shared gate is cooling down. Do not retry; Retry-After is already on the gate.
+    if (isGeckoRateLimited(result)) return { ok: false, stop: false };
     // 404 / other 4xx means this page does not exist. Later pages will not either.
     const stop = result.status === 404 || result.status === 400 || !isRetryableFailure(result.reason);
     if (stop || attempt + 1 >= WALK_ATTEMPTS) return { ok: false, stop };
-    // `Retry-After: 0` is not a reason to retry immediately. The free tier sends that while it is still limiting.
     const hinted = result.retryAfterMs;
     const backoff = Math.min(
       GECKO_FAILURE_BACKOFF_CAP_MS,
@@ -150,7 +104,7 @@ async function fetchWithRetry(
       remainingMs(deps, deadlineAt),
     );
     if (backoff <= 0) return { ok: false, stop: false };
-    await pacer.pause(backoff, deadlineAt);
+    await (deps.sleep ?? wait)(backoff);
   }
   return { ok: false, stop: false };
 }
@@ -158,14 +112,12 @@ async function fetchWithRetry(
 async function walkDex(
   dexId: string,
   maxPage: number,
-  limit: <T>(task: () => Promise<T>) => Promise<T>,
   deps: WalkDeps,
   deadlineAt: number,
-  pacer: Pacer,
   pages: GeckoPage[],
   state: { failed: boolean; capped: Set<string> },
 ): Promise<void> {
-  const first = await fetchWithRetry(geckoDexPoolsUrl("base", dexId, 1), limit, deps, deadlineAt, pacer);
+  const first = await fetchWithRetry(geckoDexPoolsUrl("base", dexId, 1), deps, deadlineAt);
   if (!first.ok) {
     if (!first.stop) state.failed = true;
     return;
@@ -175,67 +127,48 @@ async function walkDex(
   // A short or empty page is the end of the dex. Do not walk the rest of the free-tier cap.
   if (firstCount < GECKO_DEX_PAGE_SIZE) return;
 
-  let next = 2;
-  while (next <= maxPage) {
+  for (let page = 2; page <= maxPage; page += 1) {
     if (remainingMs(deps, deadlineAt) <= 0) {
       state.failed = true;
       return;
     }
-    const end = Math.min(maxPage, next + WALK_CONCURRENCY - 1);
-    const wave: number[] = [];
-    for (let page = next; page <= end; page += 1) wave.push(page);
-    const hits = await Promise.all(wave.map((page) => fetchWithRetry(geckoDexPoolsUrl("base", dexId, page), limit, deps, deadlineAt, pacer)));
-    let short = false;
-    for (let index = 0; index < wave.length; index += 1) {
-      const page = wave[index];
-      const hit = hits[index];
-      if (page === undefined || hit === undefined) continue;
-      if (!hit.ok) {
-        if (hit.stop) short = true;
-        else state.failed = true;
-        continue;
-      }
-      pages.push({ body: hit.body, fallbackDexId: dexId });
-      const count = pageEntryCount(hit.body);
-      if (count < GECKO_DEX_PAGE_SIZE) short = true;
-      if (page === FREE_TIER_PAGE_CAP && count > 0) state.capped.add(dexId);
+    const hit = await fetchWithRetry(geckoDexPoolsUrl("base", dexId, page), deps, deadlineAt);
+    if (!hit.ok) {
+      if (!hit.stop) state.failed = true;
+      if (hit.stop) return;
+      continue;
     }
-    if (short) return;
-    next = end + 1;
+    pages.push({ body: hit.body, fallbackDexId: dexId });
+    const count = pageEntryCount(hit.body);
+    if (page === FREE_TIER_PAGE_CAP && count > 0) state.capped.add(dexId);
+    if (count < GECKO_DEX_PAGE_SIZE) return;
   }
 }
 
 /**
  * One shared read of the Base stock universe: dex pages (never past the free-tier cap, and not past
- * the first short page), then ticker searches, under one concurrency limit and one deadline.
+ * the first short page), then ticker searches, through the shared GeckoTerminal gate and one deadline.
  * The caller filters that snapshot in memory, so a `token` filter does not start its own walk.
  */
 export async function collectBaseStockBodies(deps: WalkDeps, searchQueries: readonly string[]): Promise<CollectedBodies> {
-  const sleep = deps.sleep ?? wait;
-  const busy = geckoGate.blockedForMs();
-  // The shared Solana gate is cooling down. Wait at most a second, then try; do not serialize the list behind it.
-  if (busy > 0) await sleep(Math.min(busy, 1_000));
-
   const deadlineAt = deadlineOf(deps);
-  const limit = createLimiter(WALK_CONCURRENCY);
-  const pacer = createPacer(sleep, () => nowOf(deps));
   const pages: GeckoPage[] = [];
   const state = { failed: false, capped: new Set<string>() };
   const queries = [...new Set(searchQueries.map((query) => query.trim().toLowerCase()).filter((query) => query.length > 0))];
 
   // Pages first. A ticker search shares the same free-tier budget; running it beside page 1 can 429 the
   // page and drop the rest of that dex.
-  await Promise.all(DEX_SCAN.map((scan) => (
-    walkDex(scan.dexId, Math.min(scan.pages, FREE_TIER_PAGE_CAP), limit, deps, deadlineAt, pacer, pages, state)
-  )));
-  await Promise.all(queries.map(async (query) => {
-    const hit = await fetchWithRetry(geckoSearchPoolsUrl("base", query), limit, deps, deadlineAt, pacer);
+  for (const scan of DEX_SCAN) {
+    await walkDex(scan.dexId, Math.min(scan.pages, FREE_TIER_PAGE_CAP), deps, deadlineAt, pages, state);
+  }
+  for (const query of queries) {
+    const hit = await fetchWithRetry(geckoSearchPoolsUrl("base", query), deps, deadlineAt);
     if (!hit.ok) {
       if (!hit.stop) state.failed = true;
-      return;
+      continue;
     }
     pages.push({ body: hit.body });
-  }));
+  }
 
   return { pages, failed: state.failed, cappedDexIds: [...state.capped] };
 }
@@ -243,18 +176,16 @@ export async function collectBaseStockBodies(deps: WalkDeps, searchQueries: read
 /** Follow-up searches for tickers the page walk discovered that were not in the first query set. */
 export async function fetchSearchBodies(queries: readonly string[], deps: WalkDeps): Promise<{ bodies: unknown[]; failed: boolean }> {
   const deadlineAt = deadlineOf(deps);
-  const limit = createLimiter(WALK_CONCURRENCY);
-  const pacer = createPacer(deps.sleep ?? wait, () => nowOf(deps));
   const unique = [...new Set(queries.map((query) => query.trim().toLowerCase()).filter((query) => query.length > 0))];
   let failed = false;
   const bodies: unknown[] = [];
-  await Promise.all(unique.map(async (query) => {
-    const hit = await fetchWithRetry(geckoSearchPoolsUrl("base", query), limit, deps, deadlineAt, pacer);
+  for (const query of unique) {
+    const hit = await fetchWithRetry(geckoSearchPoolsUrl("base", query), deps, deadlineAt);
     if (!hit.ok) {
       if (!hit.stop) failed = true;
-      return;
+      continue;
     }
     bodies.push(hit.body);
-  }));
+  }
   return { bodies, failed };
 }

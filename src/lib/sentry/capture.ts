@@ -77,6 +77,7 @@ export function shouldCaptureApiError(error: unknown, status = 500): boolean {
   if (isClientAbortError(error)) return false;
   if (isUserFacingSelectedError(error)) return false;
   if (isUpstreamAvailabilityError(error)) return true;
+  if (isGeckoRateLimitError(error)) return true;
   return status >= 500;
 }
 
@@ -104,6 +105,37 @@ export function resolveApiRoute(options: {
   return options.route ?? routeFromRequest(options.request) ?? routeFromActiveSentryContext();
 }
 
+/** Isolated GeckoTerminal 429s share one Sentry issue; they are warnings, not application errors. */
+export const GECKO_RATE_LIMIT_FINGERPRINT = "geckoterminal-rate-limit";
+
+/** True when the failure is an upstream GeckoTerminal 429 or a cooldown refusal after one. */
+export function isGeckoRateLimitError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  if (!message) return false;
+  return /throttled \(429\)/i.test(message)
+    || (/\b429\b/.test(message) && /gecko|upstream request failed|rate[- ]?limit/i.test(message));
+}
+
+/**
+ * An isolated GeckoTerminal 429. Warning: the caller already served stale data or a degraded answer.
+ * Stable fingerprint so every 429 groups as one issue instead of paging as distinct errors.
+ */
+export function captureGeckoRateLimitWarning(details: { reason?: string } = {}): void {
+  try {
+    if (!isSentryEnabled()) return;
+    Sentry.withScope((scope) => {
+      scope.setLevel("warning");
+      scope.setFingerprint([GECKO_RATE_LIMIT_FINGERPRINT]);
+      scope.setTag("upstream", "geckoterminal");
+      scope.setTag("http_status", "429");
+      if (details.reason) scope.setExtra("reason", details.reason.slice(0, 180));
+      Sentry.captureMessage("GeckoTerminal rate limited (429)", "warning");
+    });
+  } catch {
+    // Monitoring must never fail the request.
+  }
+}
+
 export function captureApiRouteError(
   error: unknown,
   options: { route?: string; request?: { url: string }; fallback?: string; status?: number; quotePath?: string;
@@ -123,6 +155,12 @@ export function captureApiRouteError(
       if (isRpcBehindError(error)) {
         scope.setLevel("warning");
         scope.setTag("rpc_behind", "true");
+      }
+      if (isGeckoRateLimitError(error)) {
+        scope.setLevel("warning");
+        scope.setFingerprint([GECKO_RATE_LIMIT_FINGERPRINT]);
+        scope.setTag("upstream", "geckoterminal");
+        scope.setTag("http_status", "429");
       }
       if (options.transaction) scope.setTag("tx_sent", options.sent === false ? "no" : "unknown");
       scope.setTag("error_class", sentryErrorClass(error));

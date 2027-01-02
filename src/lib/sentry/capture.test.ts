@@ -1,18 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { captureException, captureMessage, setTag, setExtra, setLevel } = vi.hoisted(() => ({
+const { captureException, captureMessage, setTag, setExtra, setLevel, setFingerprint } = vi.hoisted(() => ({
   captureException: vi.fn(),
   captureMessage: vi.fn(),
   setTag: vi.fn(),
   setExtra: vi.fn(),
   setLevel: vi.fn(),
+  setFingerprint: vi.fn(),
 }));
 
 vi.mock("@sentry/nextjs", () => ({
   captureException,
   captureMessage,
-  withScope: (callback: (scope: { setTag: typeof setTag; setExtra: typeof setExtra; setLevel: typeof setLevel }) => void) => {
-    callback({ setTag, setExtra, setLevel });
+  withScope: (callback: (scope: { setTag: typeof setTag; setExtra: typeof setExtra; setLevel: typeof setLevel; setFingerprint: typeof setFingerprint }) => void) => {
+    callback({ setTag, setExtra, setLevel, setFingerprint });
   },
   getCurrentScope: () => ({ getScopeData: () => ({}) }),
   getActiveSpan: () => undefined,
@@ -28,6 +29,8 @@ import { AmountTooSmallError } from "../selected-amount-error";
 import { SelectedNoRouteError } from "../selected-no-route";
 import {
   captureApiRouteError,
+  captureGeckoRateLimitWarning,
+  GECKO_RATE_LIMIT_FINGERPRINT,
   captureCleanupFailure,
   captureMissingFeeAtaWarning,
   captureQuoteSettleFailure,
@@ -46,6 +49,7 @@ beforeEach(() => {
   setTag.mockReset();
   setExtra.mockReset();
   setLevel.mockReset();
+  setFingerprint.mockReset();
 });
 
 afterEach(() => {
@@ -151,6 +155,21 @@ describe("captureApiRouteError", () => {
       "public_message",
       expect.not.stringMatching(/api[_-]?key|https?:\/\//i),
     );
+  });
+
+  it("reports an isolated GeckoTerminal 429 as a warning with a stable fingerprint", () => {
+    vi.stubEnv("SENTRY_DSN", "https://key@o1.ingest.us.sentry.io/1");
+    captureGeckoRateLimitWarning({ reason: "upstream request failed (429)" });
+    expect(captureMessage).toHaveBeenCalledWith("GeckoTerminal rate limited (429)", "warning");
+    expect(setLevel).toHaveBeenCalledWith("warning");
+    expect(setFingerprint).toHaveBeenCalledWith([GECKO_RATE_LIMIT_FINGERPRINT]);
+    captureApiRouteError(new Error("throttled (429); cooling down 20s"), {
+      route: "/api/mcp",
+      fallback: "MCP tool call failed",
+      status: 400,
+    });
+    expect(captureException).toHaveBeenCalled();
+    expect(setFingerprint).toHaveBeenCalledWith([GECKO_RATE_LIMIT_FINGERPRINT]);
   });
 });
 

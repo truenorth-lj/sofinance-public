@@ -11,7 +11,7 @@ import { geckoJson, type PoolDailyAprResult } from "@/lib/pool-daily-apr";
 import { parseGeckoDailyVolumes, POOL_DAILY_APR_LABEL } from "@/lib/pool-daily-apr-math";
 import { lpFeeFraction } from "@/lib/range-apr/build-model";
 import type { ThrottleGate } from "@/lib/range-apr/throttle-gate";
-import { DexError } from "../errors";
+import type { SnapshotHistory } from "@/lib/rwa-store-types";
 import { readByrealPool } from "./open.server";
 import { byrealPoolEconomics } from "./range-apr.server";
 import { byrealReadDeps, geckoPool, vaultBalances, vaultUsd } from "./pairs.server";
@@ -52,13 +52,42 @@ type ByrealDailyAprDeps = {
   nowSeconds?: number;
   /** Stored daily TVL (`date` → USD) for the pool between two UTC days; a throw means "unavailable", never a failure. */
   storedTvl?: (poolId: string, from: string, to: string) => Promise<ReadonlyMap<string, number>>;
+  /**
+   * Saved APR-refresh history for the pool. Used only as a cold-start fallback when live volume and pool data both miss:
+   * the snapshot APR is a different series, so it is named in `degraded` and never copied into daily fee-APR points.
+   */
+  storedHistory?: (poolId: string, from: string, to: string) => Promise<SnapshotHistory["points"]>;
 };
+
+function degradedEmptySeries(input: {
+  poolId: string;
+  nowSeconds: number;
+  reason: string;
+  historyDays: number;
+}): PoolDailyAprResult {
+  const historyNote = input.historyDays > 0
+    ? `; ${input.historyDays} saved snapshot ${input.historyDays === 1 ? "day is" : "days are"} on file and ${input.historyDays === 1 ? "is" : "are"} not a daily fee series`
+    : "";
+  return {
+    poolId: input.poolId,
+    label: POOL_DAILY_APR_LABEL,
+    assumptions: byrealDailyAprAssumptions(),
+    feeRate: null,
+    published: { dayFeeApr: null, weekFeeApr: null, monthFeeApr: null },
+    points: [],
+    sources: input.historyDays > 0 ? ["SoFinance store: saved APR-refresh snapshot history (not substituted for the daily fee series)"] : [],
+    fetchedAt: new Date(input.nowSeconds * 1000).toISOString(),
+    stale: true,
+    degraded: `${input.reason}${historyNote}; no daily series to serve`,
+  };
+}
 
 /**
  * /api/pool-daily-apr for Byreal CLMM: only the listed pool gets this series (anything else is null so the registry moves
  * on). GeckoTerminal's daily volume, the pool's on-chain fee and LP share, and TVL (stored per day where the store has it,
  * today's otherwise). Nothing is invented: a source that did not answer is named in `degraded` and the series keeps what
- * the others returned; with neither volume nor economics there is no series and the call fails.
+ * the others returned; with neither volume nor economics the last good series is served, otherwise a degraded empty
+ * answer (never a 5xx) so a cold-start 429 does not crash the route.
  */
 export async function byrealPoolDailyApr(poolId: string, deps: ByrealDailyAprDeps = {}): Promise<PoolDailyAprResult | null> {
   if (!byrealAllowlistedPool(poolId)) return null;
@@ -84,7 +113,7 @@ export async function byrealPoolDailyApr(poolId: string, deps: ByrealDailyAprDep
   };
   const [pool, volume, stored] = await Promise.all([
     economics().then((value) => ({ ok: true as const, ...value }), (error: unknown) => ({ ok: false as const, reason: error instanceof Error ? error.message : "pool read failed" })),
-    geckoJson(fetcher, geckoOhlcvUrl("solana", poolId, "day", { limit: DAILY_APR_DAYS, currency: "usd" })),
+    geckoJson(fetcher, geckoOhlcvUrl("solana", poolId, "day", { limit: DAILY_APR_DAYS, currency: "usd" }), deps.gate),
     storedTvl(),
   ]);
   const economicsValue = pool.ok ? pool.economics : null;
@@ -93,7 +122,16 @@ export async function byrealPoolDailyApr(poolId: string, deps: ByrealDailyAprDep
     const reason = `Byreal pool data did not answer (pool: ${pool.ok ? "no TVL or fee" : pool.reason}; volume: ${volume.ok ? "no daily volume" : volume.reason})`;
     const fallback = lastGoodFallback(poolId, reason);
     if (fallback) return fallback;
-    throw new DexError("UPSTREAM", reason);
+    let historyDays = 0;
+    if (deps.storedHistory) {
+      try {
+        const points = await deps.storedHistory(poolId, utcDate(firstDay), utcDate(lastDay));
+        historyDays = points.filter((point) => point.status === "ok").length;
+      } catch {
+        historyDays = 0;
+      }
+    }
+    return degradedEmptySeries({ poolId, nowSeconds, reason, historyDays });
   }
   const lp = economicsValue ? lpFeeFraction(economicsValue.protocolFeeRate, economicsValue.fundFeeRate) : null;
   const points = buildByrealDailyAprPoints({

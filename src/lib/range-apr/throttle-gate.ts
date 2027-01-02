@@ -55,6 +55,13 @@ export class ThrottleGate {
     this.maxAttempts = Math.max(1, options.maxAttempts ?? Number.POSITIVE_INFINITY);
   }
 
+  /** Drop cooldown and spacing so a later test does not inherit this gate's clock. */
+  reset(): void {
+    this.blockedUntil = 0;
+    this.lastStart = Number.NEGATIVE_INFINITY;
+    this.hit429 = false;
+  }
+
   /** Milliseconds until calls are allowed again (0 when open). */
   blockedForMs(): number {
     const cooling = Math.max(0, this.blockedUntil - this.now());

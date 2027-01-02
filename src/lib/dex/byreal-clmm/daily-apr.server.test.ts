@@ -8,6 +8,7 @@ import liquidityFixture from "../../../../packages/engine/src/protocols/byreal/f
 import { BYREAL_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/byreal/constants";
 import { decodeByrealPool } from "@sofinance/engine/protocols/byreal/layout";
 import { readByrealPool, type ByrealPoolSnapshot } from "./open.server";
+import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 import { byrealPoolDailyApr, clearByrealPoolDailyAprCache } from "./daily-apr.server";
 
 const ACCOUNTS = liquidityFixture.accounts as Record<string, { owner: string; data: string } | null>;
@@ -48,8 +49,9 @@ afterEach(() => {
   clearByrealPoolDailyAprCache();
 });
 const useSnapshot = () => vi.mocked(readByrealPool).mockResolvedValue(snapshot());
+const gate = () => new ThrottleGate({ minSpacingMs: 0, sleep: async () => undefined });
 const run = (deps: Parameters<typeof byrealPoolDailyApr>[1] = {}) =>
-  byrealPoolDailyApr(POOL, { fetcher: fetcher(), connection: connection(), nowSeconds: NOW, ...deps });
+  byrealPoolDailyApr(POOL, { fetcher: fetcher(), connection: connection(), nowSeconds: NOW, gate: gate(), ...deps });
 
 describe("byrealPoolDailyApr (read-only, SPCX/SPCXx)", () => {
   it("returns the shared daily series: GeckoTerminal volume x the on-chain fee and LP share over today's TVL", async () => {
@@ -82,12 +84,34 @@ describe("byrealPoolDailyApr (read-only, SPCX/SPCXx)", () => {
     expect(result!.degraded).toMatch(/stored daily TVL could not be read/);
   });
 
-  it("keeps the volume days but no APR when the pool cannot be read, and fails when nothing answers", async () => {
+  it("keeps the volume days but no APR when the pool cannot be read, and degrades when nothing answers", async () => {
     vi.mocked(readByrealPool).mockRejectedValue(new Error("rpc 429"));
     const partial = await run();
     expect(partial!.degraded).toMatch(/pool fee and TVL could not be read \(rpc 429\)/);
     expect(partial!.points.every((point) => point.aprPct === null)).toBe(true);
-    await expect(run({ fetcher: fetcher({ volume: 503 }) })).rejects.toThrow(/did not answer/);
+    const empty = await run({ fetcher: fetcher({ volume: 503 }) });
+    expect(empty!.points).toEqual([]);
+    expect(empty!.stale).toBe(true);
+    expect(empty!.degraded).toMatch(/did not answer/);
+    expect(empty!.degraded).toMatch(/no daily series to serve/);
+  });
+
+  it("returns a degraded empty series on a cold-start GeckoTerminal 429, and names saved history without substituting it", async () => {
+    vi.mocked(readByrealPool).mockRejectedValue(new Error("rpc 429"));
+    const cold = await run({
+      fetcher: fetcher({ volume: 429 }),
+      storedHistory: async () => [{
+        date: "2026-12-03", capturedAt: "2026-12-03T01:00:00.000Z", status: "ok",
+        poolFeeAprPct: 12, highestRangeAprPct: 20, highestRangeId: "standard",
+        presets: [], referenceCapitalUsd: 1_000, algorithmVersion: "range-apr-v1", sample: {}, reason: null,
+      }],
+    });
+    expect(cold!.points).toEqual([]);
+    expect(cold!.stale).toBe(true);
+    expect(cold!.degraded).toMatch(/did not answer/);
+    expect(cold!.degraded).toMatch(/saved snapshot/);
+    expect(cold!.degraded).toMatch(/not a daily fee series/);
+    expect(cold!.sources.join(" ")).toMatch(/saved APR-refresh snapshot history/);
   });
 
   it("returns the last known good series, marked degraded, when a later GeckoTerminal 429 leaves no pool data or volume", async () => {
