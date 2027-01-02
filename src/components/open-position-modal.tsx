@@ -80,6 +80,7 @@ export function OpenPositionModal({
         coverageByWidth: strategy.coverageByWidth,
         displayBands: state.displayBands,
         strategyRange: state.strategyRange,
+        hourlyClosesNote: state.hourlyClosesNote,
       }}
       parityCenter={{
         checked: sameAssetContext ? strategy.centerOnFair : c.centerOnParity,

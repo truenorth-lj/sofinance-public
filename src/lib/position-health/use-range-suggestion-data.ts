@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadPoolRangeApr } from "@/components/range-apr/pool-range-apr-client";
 import type { RangeAprProtocol } from "@/lib/dex/client";
-import { loadHourlyClosesClient } from "@/lib/range-apr/hourly-closes-client";
+import { loadHourlyClosesPayload } from "@/lib/range-apr/hourly-closes-client";
 import type { UnifiedPosition } from "@/lib/unified-positions/model";
 import { lookupPoolMetrics, type PoolMetricsCache } from "./portfolio-integration";
 import type { RangeSuggestionData } from "./suggest-range";
@@ -70,11 +70,18 @@ export function useRangeSuggestionData(
     let cancelled = false;
     for (const target of targets) {
       void Promise.all([
-        loadHourlyClosesClient(target.pool, target.mintA, target.mintB).catch(() => null),
+        loadHourlyClosesPayload(target.pool, target.mintA, target.mintB).catch(() => null),
         loadPoolRangeApr(target.pool, target.protocol, target.rwaList ? { rwaList: true } : undefined).catch(() => null),
-      ]).then(([closes, payload]) => {
+      ]).then(([hourly, payload]) => {
         if (cancelled) return;
-        setLoaded((previous) => new Map(previous).set(target.pool, { closes, payload, asOfSeconds: Math.floor(Date.now() / 1000) }));
+        setLoaded((previous) => new Map(previous).set(target.pool, {
+          closes: hourly?.closes ?? null,
+          payload,
+          asOfSeconds: Math.floor(Date.now() / 1000),
+          stale: hourly?.stale === true,
+          degraded: hourly?.degraded === true,
+          fetchedAt: hourly?.fetchedAt ?? null,
+        }));
       });
     }
     return () => { cancelled = true; };

@@ -86,6 +86,7 @@ export function RegistryOpenModal({ pool, descriptor, ranges, apr = null, previe
         strategyRange: sameAsset.headlineRange,
         showBinCap: descriptor.meta.maxRangeUnitsPerPosition === 70
           && (Object.keys(unavailable).length > 0 || Object.values(displayBands ?? {}).some((band) => band.capped)),
+        hourlyClosesNote: sameAsset.hourlyClosesNote,
       }}
       parityCenter={sameAssetContext || state.canCenterOnParity ? {
         checked: sameAssetContext ? strategy.centerOnFair : state.centerOnParity,

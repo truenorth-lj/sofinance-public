@@ -34,6 +34,10 @@ const DEFAULT_MIN_TVL_USD = 1_000;
 const POOL_ID = /^0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
 const UNAVAILABLE = "Price history is temporarily unavailable. Retry shortly.";
 
+function staleCandleReason(asOf: string): string {
+  return `These range prices are from last-good hourly candles fetched at ${asOf}. Live price history was temporarily unavailable, so the figures may be out of date.`;
+}
+
 type Deps = WalkDeps & {
   gate?: ThrottleGate;
   nowSeconds?: number;
@@ -44,7 +48,7 @@ export { GECKO_FAILURE_BACKOFF_BASE_MS };
 /** After a Gecko failure, later requests serve the last list or skip the ticker fallback until this elapses. */
 const LIST_FAILURE_COOLDOWN_MS = 60_000;
 
-type CandleSeries = { candles: HourlyClose[]; baseSymbol: string | null; quoteSymbol: string | null; stale?: boolean };
+type CandleSeries = { candles: HourlyClose[]; baseSymbol: string | null; quoteSymbol: string | null; asOf: string; stale?: boolean };
 type StoredList = PoolListResult & { fetchedAt: number };
 
 const candleCache = new AsyncCache<CandleSeries>({
@@ -317,6 +321,7 @@ async function loadCandles(poolId: string, deps: Deps): Promise<CandleSeries> {
     candles: parsed.candles,
     baseSymbol: typeof meta?.base?.symbol === "string" ? meta.base.symbol : null,
     quoteSymbol: typeof meta?.quote?.symbol === "string" ? meta.quote.symbol : null,
+    asOf: new Date().toISOString(),
   };
 }
 
@@ -329,7 +334,10 @@ function staleCandles(poolId: string): CandleSeries | null {
 async function loadCandlesResilient(poolId: string, deps: Deps): Promise<CandleSeries | null> {
   try {
     const series = await candleCache.get(poolId, () => loadCandles(poolId, deps));
-    if (series.candles.length > 0) lastGoodCandles.set(poolId, { atMs: Date.now(), value: series });
+    if (series.candles.length > 0) {
+      const atMs = Date.parse(series.asOf);
+      lastGoodCandles.set(poolId, { atMs: Number.isFinite(atMs) ? atMs : Date.now(), value: series });
+    }
     return series;
   } catch {
     return staleCandles(poolId);
@@ -406,6 +414,7 @@ function unavailableSuggestion(input: {
     feeTier: input.feeTier,
     stale: true,
     degraded: input.reason,
+    as_of: null,
   };
 }
 
@@ -467,6 +476,7 @@ export async function suggestRangeForPool(input: SuggestPoolInput): Promise<Rang
     priceUnit: priceUnit(series.baseSymbol, series.quoteSymbol),
     custom,
   });
+  const staleReason = series.stale ? staleCandleReason(series.asOf) : null;
   return {
     ...suggestion,
     poolId: pool.poolId,
@@ -474,6 +484,7 @@ export async function suggestRangeForPool(input: SuggestPoolInput): Promise<Rang
     venue: pool.venue,
     feeTier: priced.feeTier,
     session: suggestion.session,
-    ...(series.stale ? { stale: true, degraded: "Serving last-good hourly candles after an upstream miss." } : {}),
+    as_of: series.asOf,
+    ...(staleReason ? { stale: true, degraded: staleReason, reason: staleReason } : {}),
   };
 }

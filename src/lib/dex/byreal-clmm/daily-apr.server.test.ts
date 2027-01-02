@@ -9,7 +9,7 @@ import { BYREAL_ALLOWLISTED_POOLS } from "@sofinance/engine/protocols/byreal/con
 import { decodeByrealPool } from "@sofinance/engine/protocols/byreal/layout";
 import { readByrealPool, type ByrealPoolSnapshot } from "./open.server";
 import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
-import { byrealPoolDailyApr, clearByrealPoolDailyAprCache } from "./daily-apr.server";
+import { BYREAL_LAST_GOOD_MAX_MS, byrealPoolDailyApr, clearByrealPoolDailyAprCache } from "./daily-apr.server";
 
 const ACCOUNTS = liquidityFixture.accounts as Record<string, { owner: string; data: string } | null>;
 const SPEC = BYREAL_ALLOWLISTED_POOLS[0]!;
@@ -125,6 +125,26 @@ describe("byrealPoolDailyApr (read-only, SPCX/SPCXx)", () => {
     expect(fallback!.degraded).toMatch(/last known series/);
     expect(fallback!.points).toEqual(good!.points);
     expect(fallback!.fetchedAt).toBe(good!.fetchedAt);
+  });
+
+  it("drops a last-good series older than 48h and returns a degraded empty answer", async () => {
+    useSnapshot();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const started = Date.now();
+      vi.setSystemTime(started);
+      const good = await run();
+      expect(good!.points.length).toBeGreaterThan(0);
+      vi.mocked(readByrealPool).mockRejectedValue(new Error("rpc 429"));
+      vi.setSystemTime(started + BYREAL_LAST_GOOD_MAX_MS + 1);
+      const expired = await run({ fetcher: fetcher({ volume: 429 }) });
+      expect(expired!.points).toEqual([]);
+      expect(expired!.stale).toBe(true);
+      expect(expired!.degraded).toMatch(/no daily series to serve/);
+      expect(expired!.degraded).not.toMatch(/last known series/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("is null for any pool that is not the listed Byreal pool", async () => {

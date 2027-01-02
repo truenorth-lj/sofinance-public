@@ -19,6 +19,8 @@ type PoolDailyAprResponse = {
   points: DailyAprPoint[];
   sources: string[];
   fetchedAt: string;
+  stale?: boolean;
+  degraded?: string;
   error?: string;
 };
 
@@ -97,6 +99,12 @@ export function PoolDailyAprChart({
 
   // Raydium's 30-day feeApr is not shown (PM 2026-11-04): only the 7d vendor window stays next to the daily series.
   const published = data && data.published.weekFeeApr !== null ? `Raydium 7d feeApr ${data.published.weekFeeApr.toFixed(2)}%` : "";
+  const emptySeries = Boolean(data && data.points.every((point) => point.aprPct === null));
+  const unavailableNote = data && (data.degraded || data.stale) && (emptySeries || data.points.length === 0)
+    ? `Temporarily unavailable. Data as of ${data.fetchedAt}.`
+    : data && (data.degraded || data.stale)
+      ? `Data as of ${data.fetchedAt}.`
+      : null;
 
   return (
     <div className="space-y-2">
@@ -105,12 +113,17 @@ export function PoolDailyAprChart({
           {error}
         </p>
       )}
+      {unavailableNote ? (
+        <p className="rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-smoke" role="status" data-testid="daily-apr-stale">
+          {unavailableNote}
+        </p>
+      ) : null}
       <AprLineChart
         title="Est. daily fee APR"
         subtitle="Estimated pool trading-fee APR by day. LP share after the protocol fee. Not a prediction."
         series={series}
         nowSeconds={evaluatedAt}
-        emptyLabel={data ? "No daily volume/TVL pair in this range." : "Loading pool daily APR…"}
+        emptyLabel={unavailableNote ?? (data ? "No daily volume/TVL pair in this range." : "Loading pool daily APR…")}
       />
       {data && dailySeriesUsesGeckoTerminal(data.sources) && data.points.some((point) => point.aprPct !== null) ? (
         <GeckoTerminalAttribution />

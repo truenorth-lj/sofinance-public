@@ -90,6 +90,7 @@ async function fetchWithRetry(
       timeoutMs,
       init: { next: { revalidate: 3600 } } as RequestInit,
       retry: { attempts: 1 },
+      priority: "background",
     });
     if (result.ok) return { ok: true, body: result.body };
     // 429: the shared gate is cooling down. Do not retry; Retry-After is already on the gate.

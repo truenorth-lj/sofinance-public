@@ -8,6 +8,7 @@ import type { DecisionRequest, LedgerEvent } from "@/lib/lp-accounting";
 import { jupiterQuote } from "@sofinance/engine/swap/client";
 import { asRpcUserError } from "@sofinance/engine/rpc/errors";
 import { rpcRequest } from "@sofinance/engine/rpc";
+import { geckoGatedJson } from "@/lib/pool-metrics/gecko-fetch";
 function validPrincipalQuote(q: Record<string, unknown>, mint: string, amount: string): boolean {
   return q.inputMint===mint && q.outputMint==="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" && q.inAmount===amount && q.swapMode==="ExactIn" && typeof q.outAmount==="string" && /^\d+$/.test(q.outAmount) && BigInt(q.outAmount)>0n && typeof q.otherAmountThreshold==="string" && /^\d+$/.test(q.otherAmountThreshold) && BigInt(q.otherAmountThreshold)<=BigInt(q.outAmount) && Array.isArray(q.routePlan) && q.routePlan.length>0;
 }
@@ -54,7 +55,9 @@ export async function readDecisionObservations(req: DecisionRequest, fetcher: ty
   }catch(e){result.attempts.push({source:"Raydium pools/info/ids",status:"error",observedAt:now(),detail:e instanceof Error?e.message:"Pool lookup failed"});return result;}
   try {
     const url=`https://api.geckoterminal.com/api/v2/networks/solana/pools/${poolId}/ohlcv/day?aggregate=1&limit=100&currency=usd&token=base`;
-    const data=await json(url);const bars=data.data?.attributes?.ohlcv_list;
+    const gecko=await geckoGatedJson(fetcher,url,{timeoutMs:10000,init:{method:"GET",signal:budgetSignal},retry:{attempts:1}});
+    if(!gecko.ok) throw new Error(gecko.reason);
+    const data=gecko.body as {data?:{attributes?:{ohlcv_list?:unknown}}};const bars=data.data?.attributes?.ohlcv_list;
     if(!Array.isArray(bars)||!bars.length||!bars.every((b:unknown)=>Array.isArray(b)&&b.length===6&&b.every(v=>typeof v==="number"&&Number.isFinite(v))))throw new Error("USD daily candles missing/invalid");
     result.market={source:url,fetchedAt:now(),currency:"USD",granularity:"day",bars,eventTimeValuation:false};
     result.attempts.push({source:"GeckoTerminal OHLCV",status:"partial",observedAt:now(),detail:"Real USD daily candles; sampled price windows, not exact event-time USDC valuation or calibrated future model"});

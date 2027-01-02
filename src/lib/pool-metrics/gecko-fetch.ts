@@ -1,4 +1,4 @@
-import type { ThrottleGate } from "../range-apr/throttle-gate";
+import type { ThrottleGate, ThrottlePriority } from "../range-apr/throttle-gate";
 import { fetchJsonOnce } from "../range-apr/upstream-http";
 import { isRetryableFailure, retryJson, type JsonResult, type RetryOptions } from "../range-apr/upstream-retry";
 import { captureGeckoRateLimitWarning } from "../sentry/capture";
@@ -14,6 +14,8 @@ type GeckoGatedJsonOptions = {
   /** Merged into the request (Next's `next.revalidate` lives here: the shared Data Cache serves stale on a 429). */
   init?: RequestInit;
   retry?: RetryOptions;
+  /** Background jobs (the Base stock list walk) yield to interactive reads on the shared gate. */
+  priority?: ThrottlePriority;
 };
 
 /** True when a GeckoTerminal result is a 429 or a cooldown refusal after one. */
@@ -42,7 +44,7 @@ export async function geckoGatedJson(fetcher: typeof fetch, url: string, options
     },
     // Capped by the gate (the cron gate allows 1): a retry inside the slot would skip the gate's spacing.
     { ...retry, attempts: Math.min(retry.attempts, 2, gate.maxAttempts), shouldRetry: notThrottled },
-  ));
+  ), { priority: options.priority });
   return "value" in run ? run.value : { ok: false, reason: `throttled (429); cooling down ${Math.ceil(run.blocked / 1000)}s` };
 }
 

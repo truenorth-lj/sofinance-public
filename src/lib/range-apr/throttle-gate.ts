@@ -28,10 +28,20 @@ type ThrottleGateOptions = {
   maxAttempts?: number;
 };
 
+export type ThrottlePriority = "interactive" | "background";
+
+type QueuedJob = {
+  task: () => Promise<unknown>;
+  resolve: (value: { blocked: number } | { value: unknown }) => void;
+  reject: (error: unknown) => void;
+};
+
 export class ThrottleGate {
   private blockedUntil = 0;
   private lastStart = Number.NEGATIVE_INFINITY;
-  private tail: Promise<unknown> = Promise.resolve();
+  private readonly interactive: QueuedJob[] = [];
+  private readonly background: QueuedJob[] = [];
+  private pumping = false;
   private readonly minSpacingMs: number;
   private readonly defaultCooldownMs: number;
   private readonly minCooldownMs: number;
@@ -85,17 +95,45 @@ export class ThrottleGate {
   /**
    * Runs `task` after the earlier ones, at least `minSpacingMs` after the previous start. Resolves to
    * `{ blocked }` without running it when the gate is in cooldown (checked again right before starting).
+   * Interactive jobs (the default) run before queued background jobs, so a Base list walk cannot hold
+   * `suggest_range` or hourly closes behind a 30 s page scan.
    */
-  run<T>(task: () => Promise<T>): Promise<{ blocked: number } | { value: T }> {
-    const next = this.tail.then(async () => {
-      const wait = this.lastStart + this.minSpacingMs - this.now();
-      if (wait > 0) await this.sleep(wait);
-      const blocked = this.blockedForMs();
-      if (blocked > 0) return { blocked };
-      this.lastStart = this.now();
-      return { value: await task() };
+  run<T>(task: () => Promise<T>, options: { priority?: ThrottlePriority } = {}): Promise<{ blocked: number } | { value: T }> {
+    return new Promise((resolve, reject) => {
+      const job: QueuedJob = {
+        task: task as () => Promise<unknown>,
+        resolve: resolve as QueuedJob["resolve"],
+        reject,
+      };
+      (options.priority === "background" ? this.background : this.interactive).push(job);
+      void this.pump();
     });
-    this.tail = next.catch(() => undefined);
-    return next;
+  }
+
+  private async pump(): Promise<void> {
+    if (this.pumping) return;
+    this.pumping = true;
+    try {
+      while (this.interactive.length > 0 || this.background.length > 0) {
+        const job = this.interactive.shift() ?? this.background.shift();
+        if (!job) break;
+        try {
+          const wait = this.lastStart + this.minSpacingMs - this.now();
+          if (wait > 0) await this.sleep(wait);
+          const blocked = this.blockedForMs();
+          if (blocked > 0) {
+            job.resolve({ blocked });
+            continue;
+          }
+          this.lastStart = this.now();
+          job.resolve({ value: await job.task() });
+        } catch (error) {
+          job.reject(error);
+        }
+      }
+    } finally {
+      this.pumping = false;
+      if (this.interactive.length > 0 || this.background.length > 0) void this.pump();
+    }
   }
 }

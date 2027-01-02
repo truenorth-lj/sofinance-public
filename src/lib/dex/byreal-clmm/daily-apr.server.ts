@@ -18,8 +18,10 @@ import { byrealReadDeps, geckoPool, vaultBalances, vaultUsd } from "./pairs.serv
 
 const DAILY_APR_DAYS = 90;
 const LAST_GOOD_MAX = 64;
+/** Last-good series older than this are dropped; the caller then returns a degraded empty answer. */
+export const BYREAL_LAST_GOOD_MAX_MS = 48 * 3_600_000;
 /** Last full (non-degraded) series per pool, used when a later fetch has neither pool data nor volume. */
-const lastGood = new Map<string, PoolDailyAprResult>();
+const lastGood = new Map<string, { atMs: number; value: PoolDailyAprResult }>();
 
 export function clearByrealPoolDailyAprCache() {
   lastGood.clear();
@@ -31,14 +33,18 @@ function rememberLastGood(poolId: string, value: PoolDailyAprResult) {
     const oldest = lastGood.keys().next().value;
     if (oldest !== undefined) lastGood.delete(oldest);
   }
-  lastGood.set(poolId, value);
+  lastGood.set(poolId, { atMs: Date.now(), value });
 }
 
 function lastGoodFallback(poolId: string, reason: string): PoolDailyAprResult | null {
   const previous = lastGood.get(poolId);
   if (!previous) return null;
+  if (Date.now() - previous.atMs > BYREAL_LAST_GOOD_MAX_MS) {
+    lastGood.delete(poolId);
+    return null;
+  }
   return {
-    ...previous,
+    ...previous.value,
     stale: true,
     degraded: `${reason}; serving the last known series`,
   };

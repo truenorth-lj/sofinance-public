@@ -20,6 +20,7 @@ export function RangePresetPicker(props: RangePresetPickerProps) {
   const {
     presets, selected, onSelect, minPrice, maxPrice, onMinPrice, onMaxPrice, apr,
     showCustom = true, sameAssetContext, historyWindow, onHistoryWindow, windowReady, coverageByWidth, showBinCap = false,
+    hourlyClosesNote,
   } = props;
   const view = useRangePresetPicker(props);
   const { locale, copy, historyCopy, best, bestActive, band, presetLabel } = view;
@@ -30,6 +31,9 @@ export function RangePresetPicker(props: RangePresetPickerProps) {
         <span>{copy.priceRange}</span>
         {view.tips.map((tip) => <InfoTip key={tip.key} label={tip.label}>{tip.text}</InfoTip>)}
       </div>
+      {hourlyClosesNote ? (
+        <p className="mt-1.5 text-[11px] leading-5 text-cream/70" role="status" data-testid="hourly-closes-status">{hourlyClosesNote}</p>
+      ) : null}
       {sameAssetContext && sameAssetContext.marketPriceBPerA && sameAssetContext.premiumBps !== undefined && (
         <SameAssetStrategyControls
           context={sameAssetContext}

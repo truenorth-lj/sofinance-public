@@ -12,7 +12,12 @@ export function RangeSuggestionDetails({ range }: { range: RangeSuggestion }) {
           {range.currentPrice !== null ? `Current price ${price.format(range.currentPrice)}.` : ""}
         </p>
       ) : null}
-      {range.reason ? <p className="text-sm text-cream/80">{range.reason}</p> : null}
+      {range.stale || range.degraded ? (
+        <p className="text-sm text-cream" role="status" data-testid="range-stale">
+          {range.reason ?? range.degraded}
+          {range.as_of ? ` Data as of ${range.as_of}.` : ""}
+        </p>
+      ) : range.reason ? <p className="text-sm text-cream/80">{range.reason}</p> : null}
       <div className="grid gap-3 md:grid-cols-3">
         {range.presets.map((preset) => (
           <div key={preset.id} data-testid={`range-${preset.id}`} className="rounded-2xl border border-white/10 p-4">

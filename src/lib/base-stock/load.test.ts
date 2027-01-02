@@ -247,6 +247,9 @@ describe("base stock loader", () => {
       expect(stale.status).toBe("ready");
       expect(stale.stale).toBe(true);
       expect(stale.degraded).toMatch(/last-good/);
+      expect(stale.reason).toMatch(/may be out of date/);
+      expect(stale.as_of).toBe(first.as_of);
+      expect(stale.as_of).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       expect(stale.presets.length).toBe(first.presets.length);
     } finally {
       vi.useRealTimers();

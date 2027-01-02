@@ -106,7 +106,7 @@ function withAge(result: Awaited<ReturnType<typeof fetchPoolDailyApr>>) {
   return {
     ...result,
     cachedAt: result.fetchedAt,
-    stale: ageMs > 3_600_000,
+    stale: Boolean(result.stale) || ageMs > 3_600_000,
     ageSeconds: Math.round(ageMs / 1000),
   };
 }

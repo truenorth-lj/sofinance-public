@@ -61,6 +61,8 @@ export type RangeSuggestion = {
   stale?: boolean;
   /** Why this answer is incomplete (upstream 429 / timeout) when it is. */
   degraded?: string;
+  /** ISO time the hourly candles behind this answer were fetched. Null when no series was served. */
+  as_of?: string | null;
   window: HistoryWindow;
   note: string;
   priceUnit: string;

@@ -119,7 +119,7 @@ export function getCachedPoolDailyApr(poolId: string): (PoolDailyAprResult & { c
   return {
     ...entry.value,
     cachedAt: new Date(entry.createdAt).toISOString(),
-    stale: ageMs > STALE_THRESHOLD_MS,
+    stale: Boolean(entry.value.stale) || ageMs > STALE_THRESHOLD_MS,
     ageSeconds: Math.round(ageMs / 1000),
     cacheHit: true,
   };
