@@ -3,6 +3,7 @@ import "server-only";
 import { fetchJsonStatus } from "@sofinance/engine/http-json";
 import { getTokenMetadata, trustedIcon } from "@sofinance/engine/token-metadata";
 import { DEXSCREENER_CHAIN_ID, GECKOTERMINAL_NETWORK } from "@sofinance/engine/protocols/uniswap-v4/market-data";
+import { geckoGatedJson } from "@/lib/pool-metrics/gecko-fetch";
 import type { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 import { MANUAL_TOKEN_ICONS, iconAddress, validIconAddress, type IconChain, type IconSource, type TokenIconRow } from "./map";
 
@@ -71,8 +72,10 @@ export const geckoTerminalIcons = (fetcher: typeof fetch = fetch, gate?: Throttl
   const out: Record<string, unknown> = {};
   for (let i = 0; i < addresses.length; i += GECKOTERMINAL_TOKENS_PER_CALL) {
     const part = addresses.slice(i, i + GECKOTERMINAL_TOKENS_PER_CALL);
-    const body = await getJson(`https://api.geckoterminal.com/api/v2/networks/${GECKOTERMINAL_NETWORK}/tokens/multi/${part.join(",")}`, fetcher, signal, gate) as
-      { data?: unknown } | null;
+    const result = await geckoGatedJson(fetcher, `https://api.geckoterminal.com/api/v2/networks/${GECKOTERMINAL_NETWORK}/tokens/multi/${part.join(",")}`, {
+      gate, timeoutMs: TIMEOUT_MS, retry: signal ? { signal, attempts: 1 } : { attempts: 1 },
+    });
+    const body = result.ok ? result.body as { data?: unknown } : null;
     for (const token of Array.isArray(body?.data) ? body.data : []) {
       const attributes = (token as { attributes?: { address?: unknown; image_url?: unknown } } | null)?.attributes;
       const address = typeof attributes?.address === "string" ? attributes.address.toLowerCase() : null;

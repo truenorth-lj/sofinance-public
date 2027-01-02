@@ -45,7 +45,8 @@ export function useRaydiumOpen(pair: OpenPositionPair, preview: PoolPreviewParam
     );
   }, [pair.symbolA, pair.symbolB, pair.multiplierA, pair.multiplierB, rangeApr]);
   const sameAssetPair = matchWrapPairShape(pair.symbolA, pair.symbolB).matched;
-  const hourlyCloses = useHourlyCloses(sameAssetPair ? pair.poolAddress : null, pair.mintA, pair.mintB, sameAssetPair);
+  const hourly = useHourlyCloses(sameAssetPair ? pair.poolAddress : null, pair.mintA, pair.mintB, sameAssetPair);
+  const hourlyCloses = hourly?.closes ?? null;
   const strategy = useSameAssetStrategy(sameAssetContext, c.rangePreset, c.setMinPrice, c.setMaxPrice, c.changeCenterOnParity, hourlyCloses);
   const { rangePreset, setBandTicks } = c;
   useEffect(() => {
@@ -94,6 +95,7 @@ export function useRaydiumOpen(pair: OpenPositionPair, preview: PoolPreviewParam
 
   return {
     all, copy, controller: c, rangeApr, sameAssetContext, strategy, displayBands, strategyRange, capitalUsd, rangeHint,
+    hourlyClosesNote: hourly?.note ?? null,
     lamports, quote, quotedRange, cost, totalCostHelp, status, pairLabel, metadata, unsupportedMints, pickerAssets,
   };
 }

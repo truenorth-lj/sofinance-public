@@ -3,13 +3,13 @@ import "server-only";
 
 import { AsyncCache } from "@/lib/async-cache";
 import { geckoGate, geckoOhlcvUrl, geckoPoolUrl } from "@/lib/pool-metrics/gecko";
+import { geckoGatedJson, isGeckoRateLimited } from "@/lib/pool-metrics/gecko-fetch";
 import { parseGeckoHourlyCandles } from "@/lib/range-apr/gecko-candles";
 import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
-import { fetchJsonOnce } from "@/lib/range-apr/upstream-http";
-import { FEE_NOTE } from "./copy";
+import { FEE_NOTE, OFF_HOURS_NOTE, STALE_NAV_NOTE } from "./copy";
 import { readOnchainSymbols } from "./erc20-symbol";
 import {
-  collectBaseStockBodies, fetchSearchBodies, FREE_TIER_PAGE_CAP, GECKO_FAILURE_BACKOFF_BASE_MS, GECKO_FAILURE_BACKOFF_CAP_MS,
+  collectBaseStockBodies, fetchSearchBodies, FREE_TIER_PAGE_CAP, GECKO_FAILURE_BACKOFF_BASE_MS,
   WALK_DEADLINE_MS, type WalkDeps,
 } from "./gecko-walk";
 import type { HistoryWindow, HourlyClose } from "./historical-coverage";
@@ -28,8 +28,15 @@ const PARTIAL_RETRY_MS = 15_000;
 const LIST_REVALIDATE_SECONDS = 6 * 60 * 60;
 const CANDLE_TTL_MS = 30 * 60_000;
 const FAILURE_TTL_MS = 15_000;
+/** Last good candles may stand in for a transient 429 / cooldown / timeout for this long. */
+const CANDLE_STALE_MAX_MS = 48 * 3_600_000;
 const DEFAULT_MIN_TVL_USD = 1_000;
 const POOL_ID = /^0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
+const UNAVAILABLE = "Price history is temporarily unavailable. Retry shortly.";
+
+function staleCandleReason(asOf: string): string {
+  return `These range prices are from last-good hourly candles fetched at ${asOf}. Live price history was temporarily unavailable, so the figures may be out of date.`;
+}
 
 type Deps = WalkDeps & {
   gate?: ThrottleGate;
@@ -37,25 +44,20 @@ type Deps = WalkDeps & {
   rpcUrls?: readonly string[];
 };
 
-/** Candle and pool-detail reads. The pool list does not use this spacing; see `gecko-walk.ts`. */
-export const BASE_STOCK_GECKO_SPACING_MS = 6_000;
 export { GECKO_FAILURE_BACKOFF_BASE_MS };
 /** After a Gecko failure, later requests serve the last list or skip the ticker fallback until this elapses. */
 const LIST_FAILURE_COOLDOWN_MS = 60_000;
 
-type CandleSeries = { candles: HourlyClose[]; baseSymbol: string | null; quoteSymbol: string | null };
+type CandleSeries = { candles: HourlyClose[]; baseSymbol: string | null; quoteSymbol: string | null; asOf: string; stale?: boolean };
 type StoredList = PoolListResult & { fetchedAt: number };
 
-const candleCache = new AsyncCache<CandleSeries>({ ttlMs: CANDLE_TTL_MS, failureTtlMs: FAILURE_TTL_MS });
-/**
- * Candle and pool-detail reads do not use the shared GeckoTerminal gate. A 429 here cools only this
- * gate, so one pool read cannot pause Solana range APR. The pool list walk does not use this gate.
- */
-export function createBaseStockGeckoGate(options: { now?: () => number; sleep?: (ms: number) => Promise<void> } = {}): ThrottleGate {
-  return new ThrottleGate({ minSpacingMs: BASE_STOCK_GECKO_SPACING_MS, defaultCooldownMs: 20_000, ...options });
-}
-
-const baseStockGeckoGate = createBaseStockGeckoGate();
+const candleCache = new AsyncCache<CandleSeries>({
+  ttlMs: CANDLE_TTL_MS,
+  failureTtlMs: FAILURE_TTL_MS,
+  ttlFor: (value) => (value.stale ? FAILURE_TTL_MS : CANDLE_TTL_MS),
+});
+const lastGoodCandles = new Map<string, { atMs: number; value: CandleSeries }>();
+const lastGoodPools = new Map<string, ListedPool>();
 let memory: { at: number; value: PoolListResult } | null = null;
 /** The one in-flight list walk. Persisted cache fills and the prewarm both use it. */
 let refreshing: Promise<PoolListResult | null> | null = null;
@@ -72,6 +74,8 @@ export function clearBaseStockCache(): void {
   rememberedTickers.clear();
   for (const ticker of EXPECTED_C_STOCKS) rememberedTickers.add(ticker);
   candleCache.clear();
+  lastGoodCandles.clear();
+  lastGoodPools.clear();
 }
 
 function clock(deps: Deps): number {
@@ -86,45 +90,17 @@ function noteListFailure(now: number): void {
   failureCooldownUntil = Math.max(failureCooldownUntil, now + LIST_FAILURE_COOLDOWN_MS);
 }
 
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 async function geckoJson(url: string, deps: Deps): Promise<unknown> {
-  const gate = deps.gate ?? baseStockGeckoGate;
+  const gate = deps.gate ?? geckoGate;
   const fetcher = deps.fetcher ?? fetch;
-  const sleep = deps.sleep ?? wait;
-  const yieldToShared = gate === baseStockGeckoGate;
-  let last = "Pool data is temporarily unavailable.";
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    try {
-      const run = await gate.run(async () => {
-        if (yieldToShared) {
-          const busy = Math.max(geckoGate.blockedForMs(), geckoGate.nextStartInMs());
-          if (busy > 0) await sleep(busy);
-        }
-        const result = await fetchJsonOnce(fetcher, url, 8_000, { next: { revalidate: 3600 } } as RequestInit);
-        if (!result.ok && result.status === 429) gate.block(result.retryAfterMs);
-        if (!result.ok) throw new Error(result.reason);
-        return result.body;
-      });
-      if ("blocked" in run) {
-        await sleep(run.blocked);
-        continue;
-      }
-      return run.value;
-    } catch (error) {
-      last = error instanceof Error && error.message ? error.message : last;
-      if (attempt === 4) {
-        noteListFailure(clock(deps));
-        break;
-      }
-      const backoff = Math.min(GECKO_FAILURE_BACKOFF_CAP_MS, GECKO_FAILURE_BACKOFF_BASE_MS * 2 ** attempt);
-      gate.block(backoff);
-      await sleep(Math.max(gate.blockedForMs(), backoff));
-    }
-  }
-  throw new Error(last);
+  const result = await geckoGatedJson(fetcher, url, {
+    gate,
+    timeoutMs: 8_000,
+    init: { next: { revalidate: 3600 } } as RequestInit,
+  });
+  if (result.ok) return result.body;
+  if (isGeckoRateLimited(result)) noteListFailure(clock(deps));
+  throw new Error(result.reason);
 }
 
 function stockTokens(pages: { body: unknown; fallbackDexId?: string }[]): GeckoToken[] {
@@ -226,6 +202,7 @@ function present(loaded: PoolListResult, minTvlUsd: number, token?: string): Poo
 
 function remember(value: PoolListResult, at = Date.now()): void {
   memory = { at, value };
+  for (const pool of value.pools) lastGoodPools.set(pool.poolId, pool);
 }
 
 /** Read through a function so a prior null check in the caller does not freeze this as null. */
@@ -344,12 +321,101 @@ async function loadCandles(poolId: string, deps: Deps): Promise<CandleSeries> {
     candles: parsed.candles,
     baseSymbol: typeof meta?.base?.symbol === "string" ? meta.base.symbol : null,
     quoteSymbol: typeof meta?.quote?.symbol === "string" ? meta.quote.symbol : null,
+    asOf: new Date().toISOString(),
   };
+}
+
+function staleCandles(poolId: string): CandleSeries | null {
+  const last = lastGoodCandles.get(poolId);
+  if (!last || Date.now() - last.atMs > CANDLE_STALE_MAX_MS) return null;
+  return { ...last.value, stale: true };
+}
+
+async function loadCandlesResilient(poolId: string, deps: Deps): Promise<CandleSeries | null> {
+  try {
+    const series = await candleCache.get(poolId, () => loadCandles(poolId, deps));
+    if (series.candles.length > 0) {
+      const atMs = Date.parse(series.asOf);
+      lastGoodCandles.set(poolId, { atMs: Number.isFinite(atMs) ? atMs : Date.now(), value: series });
+    }
+    return series;
+  } catch {
+    return staleCandles(poolId);
+  }
 }
 
 function poolFromDetail(body: unknown): ListedPool | null {
   const pools = assembleListedPools({ pages: [{ body }], onchainSymbols: new Map(), minTvlUsd: 0 });
   return pools[0] ?? null;
+}
+
+function cachedListedPool(poolId: string): ListedPool | null {
+  const fromMemory = memory?.value.pools.find((pool) => pool.poolId === poolId);
+  return fromMemory ?? lastGoodPools.get(poolId) ?? null;
+}
+
+type ResolvedPool = { pool: ListedPool; unverified: false } | { pool: null; unverified: boolean };
+
+async function resolveListedPool(poolId: string, deps: Deps): Promise<ResolvedPool> {
+  const cached = cachedListedPool(poolId);
+  if (cached) return { pool: cached, unverified: false };
+  try {
+    const listed = await listBaseStockPools({
+      minTvlUsd: 0, fetcher: deps.fetcher, gate: deps.gate, rpcUrls: deps.rpcUrls, sleep: deps.sleep, nowMs: deps.nowMs,
+    });
+    const fromList = listed.pools.find((pool) => pool.poolId === poolId);
+    if (fromList) {
+      lastGoodPools.set(poolId, fromList);
+      return { pool: fromList, unverified: false };
+    }
+  } catch {
+    const fallback = cachedListedPool(poolId);
+    if (fallback) return { pool: fallback, unverified: false };
+  }
+  try {
+    const detail = await geckoJson(geckoPoolUrl("base", poolId), deps);
+    const pool = poolFromDetail(detail);
+    if (pool && venueForDex(pool.dexId)) {
+      lastGoodPools.set(poolId, pool);
+      return { pool, unverified: false };
+    }
+    return { pool: null, unverified: true };
+  } catch {
+    const fallback = cachedListedPool(poolId);
+    return fallback ? { pool: fallback, unverified: false } : { pool: null, unverified: false };
+  }
+}
+
+function unavailableSuggestion(input: {
+  poolId: string;
+  window: HistoryWindow;
+  pool: ListedPool | null;
+  feeTier: string | null;
+  reason: string;
+}): RangeSuggestion & { poolId: string; token: string | null; venue: ListedPool["venue"] | null; feeTier: string | null } {
+  return {
+    status: "unavailable",
+    reason: input.reason,
+    window: input.window,
+    note: FEE_NOTE,
+    priceUnit: "quote token per 1 base token",
+    center: null,
+    currentPrice: null,
+    presets: [],
+    custom: null,
+    session: {
+      hoursInWindow: 0, includedHours: 0, offHours: 0, staleNavHours: 0,
+      offHoursNote: OFF_HOURS_NOTE,
+      staleNavNote: STALE_NAV_NOTE,
+    },
+    poolId: input.poolId,
+    token: input.pool?.token ?? null,
+    venue: input.pool?.venue ?? null,
+    feeTier: input.feeTier,
+    stale: true,
+    degraded: input.reason,
+    as_of: null,
+  };
 }
 
 type SuggestPoolInput = {
@@ -382,9 +448,14 @@ export async function suggestRangeForPool(input: SuggestPoolInput): Promise<Rang
   if (custom && (!(custom.priceMin > 0) || !(custom.priceMax > custom.priceMin))) {
     throw new Error("priceMin and priceMax must both be set, and priceMax must be above priceMin");
   }
-  const detail = await geckoJson(geckoPoolUrl("base", poolId), deps);
-  const pool = poolFromDetail(detail);
-  if (!pool || !venueForDex(pool.dexId)) throw new Error("That pool is not a verified Coinbase tokenized-stock pool on Aerodrome Slipstream or Uniswap v4.");
+  const resolved = await resolveListedPool(poolId, deps);
+  if (!resolved.pool) {
+    if (resolved.unverified) {
+      throw new Error("That pool is not a verified Coinbase tokenized-stock pool on Aerodrome Slipstream or Uniswap v4.");
+    }
+    return unavailableSuggestion({ poolId, window, pool: null, feeTier: null, reason: UNAVAILABLE });
+  }
+  const pool = resolved.pool;
   const chain = await readOnchainSymbols([pool.tokenAddress], deps.fetcher ?? fetch, deps.rpcUrls);
   const onchain = chain.symbols.get(pool.tokenAddress);
   const chainTicker = onchain ? canonicalStockSymbol(onchain) : null;
@@ -392,9 +463,12 @@ export async function suggestRangeForPool(input: SuggestPoolInput): Promise<Rang
     throw new Error("The on-chain token symbol does not match the indexer.");
   }
   const priced = (await applySwapFees([pool], deps))[0] ?? pool;
-  const series = deps.fetcher
-    ? await loadCandles(poolId, deps)
-    : await candleCache.get(poolId, () => loadCandles(poolId, deps));
+  const series = await loadCandlesResilient(poolId, deps);
+  if (!series || series.candles.length === 0) {
+    return unavailableSuggestion({
+      poolId: pool.poolId, window, pool, feeTier: priced.feeTier, reason: UNAVAILABLE,
+    });
+  }
   const suggestion = suggestFromCloses({
     candles: series.candles,
     window,
@@ -402,6 +476,7 @@ export async function suggestRangeForPool(input: SuggestPoolInput): Promise<Rang
     priceUnit: priceUnit(series.baseSymbol, series.quoteSymbol),
     custom,
   });
+  const staleReason = series.stale ? staleCandleReason(series.asOf) : null;
   return {
     ...suggestion,
     poolId: pool.poolId,
@@ -409,5 +484,7 @@ export async function suggestRangeForPool(input: SuggestPoolInput): Promise<Rang
     venue: pool.venue,
     feeTier: priced.feeTier,
     session: suggestion.session,
+    as_of: series.asOf,
+    ...(staleReason ? { stale: true, degraded: staleReason, reason: staleReason } : {}),
   };
 }

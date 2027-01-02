@@ -34,7 +34,10 @@ export async function GET(request: Request) {
   }
   try {
     const result = await suggestRangeForPool({ poolId, window, priceMin, priceMax });
-    return Response.json(result, { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" } });
+    const headers = result.status === "unavailable" || result.stale
+      ? { "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30" }
+      : { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" };
+    return Response.json(result, { headers });
   } catch (error) {
     const message = publicMessage(error);
     const status = message.startsWith("That pool") || message.startsWith("The on-chain") ? 404 : 503;

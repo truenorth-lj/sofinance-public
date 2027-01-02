@@ -2,17 +2,15 @@ import "server-only";
 
 import { type BasePool } from "@sofinance/engine/protocols/base-cl";
 import { geckoOhlcvUrl } from "@/lib/pool-metrics/gecko";
+import { geckoGatedJson } from "@/lib/pool-metrics/gecko-fetch";
 import { orientCandles, parseGeckoHourlyCandles, type RawCandle } from "@/lib/range-apr/gecko-candles";
 import { closesInWindow, hasEnoughHistory, medianClose, type HourlyClose } from "@/lib/range-apr/historical-coverage";
-import { ThrottleGate } from "@/lib/range-apr/throttle-gate";
 
-let gate = new ThrottleGate({ minSpacingMs: 6_000, defaultCooldownMs: 60_000 });
 const FRESH_MS = 30 * 60_000;
 const cache = new Map<string, { at: number; candles: RawCandle[]; closes: HourlyClose[] }>();
 
 export function resetBaseHourlyHistoryForTests(): void {
   cache.clear();
-  gate = new ThrottleGate({ minSpacingMs: 6_000, defaultCooldownMs: 60_000 });
 }
 
 async function loadHourly(pool: BasePool, now: number): Promise<{ candles: RawCandle[]; closes: HourlyClose[] }> {
@@ -20,14 +18,9 @@ async function loadHourly(pool: BasePool, now: number): Promise<{ candles: RawCa
   const hit = cache.get(key);
   if (hit && now - hit.at < FRESH_MS) return hit;
   try {
-    const gated = await gate.run(async () => fetch(geckoOhlcvUrl("base", pool.poolId, "hour", { limit: 720, currency: "token" }), {
-      headers: { accept: "application/json" },
-    }));
-    if ("blocked" in gated) return hit ?? { candles: [], closes: [] };
-    const response = gated.value;
-    if (response.status === 429) { gate.block(60_000); return hit ?? { candles: [], closes: [] }; }
-    if (!response.ok) return hit ?? { candles: [], closes: [] };
-    const parsed = parseGeckoHourlyCandles(await response.json());
+    const result = await geckoGatedJson(fetch, geckoOhlcvUrl("base", pool.poolId, "hour", { limit: 720, currency: "token" }));
+    if (!result.ok) return hit ?? { candles: [], closes: [] };
+    const parsed = parseGeckoHourlyCandles(result.body);
     const oriented = orientCandles("base", parsed, pool.token0.address, pool.token1.address) ?? parsed.candles;
     const closes = oriented.map((candle) => ({ time: candle.time, close: candle.close }));
     const row = { at: now, candles: oriented, closes };

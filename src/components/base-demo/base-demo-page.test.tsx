@@ -98,4 +98,24 @@ describe("base demo page", () => {
     expect(html.match(/Showing this pool/g)).toHaveLength(1);
     expect(html).not.toContain('data-testid="sign-testnet"');
   });
+
+  it("shows a stale last-good range with its explanation and as_of", () => {
+    const asOf = "2026-12-09T21:00:00.000Z";
+    const stale: RangeSuggestion = {
+      ...range,
+      stale: true,
+      as_of: asOf,
+      reason: `These range prices are from last-good hourly candles fetched at ${asOf}. Live price history was temporarily unavailable, so the figures may be out of date.`,
+      degraded: `These range prices are from last-good hourly candles fetched at ${asOf}. Live price history was temporarily unavailable, so the figures may be out of date.`,
+    };
+    const html = renderToStaticMarkup(createElement(BaseDemoView, {
+      pools: [aero, v4], selectedToken: "NVDAc", selectedPoolId: aero.poolId, window: "7d", range: stale,
+      poolsError: null, rangeError: null, loadingPools: false, loadingRange: false,
+      customMin: "", customMax: "", onToken: noop, onPool: noop, onWindow: noop, onCustomMin: noop, onCustomMax: noop, onCheckRange: noop,
+    }));
+    expect(html).toContain('data-testid="range-stale"');
+    expect(html).toContain("may be out of date");
+    expect(html).toContain(`Data as of ${asOf}`);
+    expect(html).toContain("In range 80% of the past 7 days");
+  });
 });

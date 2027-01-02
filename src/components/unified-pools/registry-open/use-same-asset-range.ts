@@ -23,11 +23,12 @@ export function useSameAssetRange(pool: UnifiedPool, descriptor: DexDescriptor, 
     );
   }, [pool.symbolA, pool.symbolB, pool.multiplierA, pool.multiplierB, apr]);
   const sameAssetPair = matchWrapPairShape(pool.symbolA, pool.symbolB).matched;
-  const hourlyCloses = useHourlyCloses(sameAssetPair ? pool.poolAddress : null, pool.mintA, pool.mintB, sameAssetPair);
+  const hourly = useHourlyCloses(sameAssetPair ? pool.poolAddress : null, pool.mintA, pool.mintB, sameAssetPair);
+  const hourlyCloses = hourly?.closes ?? null;
   const strategy = useSameAssetStrategy(sameAssetContext, quotedWidth, () => {}, () => {}, undefined, hourlyCloses);
   const strategyUnits = sameAssetOpenUnits(descriptor.meta, strategy, sameAssetContext, presetId);
   const coverageByWidth = coverageByWidthFor(descriptor.meta, strategy, sameAssetContext);
   const displayBands = displayBandsFor(descriptor.meta, strategy, sameAssetContext);
   const headlineRange = headlineRangeFor(descriptor.meta.rangeUnit, strategyUnits, sameAssetContext);
-  return { sameAssetContext, strategy, strategyUnits, coverageByWidth, displayBands, headlineRange };
+  return { sameAssetContext, strategy, strategyUnits, coverageByWidth, displayBands, headlineRange, hourlyClosesNote: hourly?.note ?? null };
 }

@@ -31,6 +31,8 @@ import { AmountTooSmallError } from "../selected-amount-error";
 import { SelectedNoRouteError } from "../selected-no-route";
 import {
   captureApiRouteError,
+  captureGeckoRateLimitWarning,
+  GECKO_RATE_LIMIT_FINGERPRINT,
   captureCleanupFailure,
   captureMissingFeeAtaWarning,
   captureQuoteSettleFailure,
@@ -170,6 +172,21 @@ describe("captureApiRouteError", () => {
     expect(setTag).toHaveBeenCalledWith("upstream_host", "solana-rpc");
     expect(setFingerprint).toHaveBeenCalledWith(["upstream-429", "solana-rpc", "/api/wallet"]);
     expect(setTag.mock.calls.flat().join(" ")).not.toContain("private-node.rpc.internal");
+  });
+
+  it("reports an isolated GeckoTerminal 429 as a warning with a stable fingerprint", () => {
+    vi.stubEnv("SENTRY_DSN", "https://key@o1.ingest.us.sentry.io/1");
+    captureGeckoRateLimitWarning({ reason: "upstream request failed (429)" });
+    expect(captureMessage).toHaveBeenCalledWith("GeckoTerminal rate limited (429)", "warning");
+    expect(setLevel).toHaveBeenCalledWith("warning");
+    expect(setFingerprint).toHaveBeenCalledWith([GECKO_RATE_LIMIT_FINGERPRINT]);
+    captureApiRouteError(new Error("throttled (429); cooling down 20s"), {
+      route: "/api/mcp",
+      fallback: "MCP tool call failed",
+      status: 400,
+    });
+    expect(captureException).toHaveBeenCalled();
+    expect(setFingerprint).toHaveBeenCalledWith([GECKO_RATE_LIMIT_FINGERPRINT]);
   });
 });
 

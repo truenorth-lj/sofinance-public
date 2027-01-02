@@ -52,22 +52,11 @@ describe("GET /api/pool-hourly-closes", () => {
     expect(response.headers.get("CDN-Cache-Control")).toBe("public, s-maxage=15");
   });
 
-  it("answers 503 with Retry-After and no Sentry capture path when nothing is cached", async () => {
-    const { HourlyClosesUnavailableError } = await import("@/lib/pool-metrics/hourly-closes.server");
-    loadHourlyCloses.mockRejectedValue(new HourlyClosesUnavailableError(12));
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    try {
-      const response = await GET(new Request(`http://localhost/api/pool-hourly-closes?poolId=${POOL}&mintA=${MINT_A}&mintB=${MINT_B}`));
-      expect(response.status).toBe(503);
-      expect(response.headers.get("Retry-After")).toBe("12");
-      expect(response.headers.get("Cache-Control")).toBe("no-store");
-      expect(await response.json()).toEqual({ error: "Hourly prices are not available right now" });
-      expect(warn).toHaveBeenCalled();
-      expect(error).not.toHaveBeenCalled();
-    } finally {
-      warn.mockRestore();
-      error.mockRestore();
-    }
+  it("returns a degraded empty series with a short cache when nothing is cached", async () => {
+    loadHourlyCloses.mockResolvedValue({ closes: [], fetchedAt: "2026-12-07T00:00:00.000Z", stale: true, degraded: true });
+    const response = await GET(new Request(`http://localhost/api/pool-hourly-closes?poolId=${POOL}&mintA=${MINT_A}&mintB=${MINT_B}`));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ closes: [], stale: true, degraded: true });
+    expect(response.headers.get("CDN-Cache-Control")).toBe("public, s-maxage=15");
   });
 });

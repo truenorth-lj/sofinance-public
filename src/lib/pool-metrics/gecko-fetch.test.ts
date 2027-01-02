@@ -62,4 +62,32 @@ describe("geckoGatedJson", () => {
     const impl: typeof fetch = async () => { throw new Error("fetch failed"); };
     expect(await geckoGatedJson(impl, URL_, { gate: gate(), retry })).toMatchObject({ ok: false, reason: "fetch failed" });
   });
+
+  it("serialises concurrent calls on one shared gate", async () => {
+    let inFlight = 0;
+    let max = 0;
+    const impl: typeof fetch = async () => {
+      inFlight += 1;
+      max = Math.max(max, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      inFlight -= 1;
+      return new Response(JSON.stringify({ data: { ok: true } }), { status: 200 });
+    };
+    const shared = gate();
+    await Promise.all([
+      geckoGatedJson(impl, URL_, { gate: shared, retry }),
+      geckoGatedJson(impl, `${URL_}/2`, { gate: shared, retry }),
+      geckoGatedJson(impl, `${URL_}/3`, { gate: shared, retry }),
+    ]);
+    expect(max).toBe(1);
+    expect(inFlight).toBe(0);
+  });
+
+  it("honours Retry-After when opening the cooldown", async () => {
+    const now = 1_000;
+    const shared = new ThrottleGate({ minSpacingMs: 0, minCooldownMs: 5_000, maxCooldownMs: 60_000, now: () => now, sleep: noWait });
+    const limited = respond(429);
+    expect(await geckoGatedJson(limited.impl, URL_, { gate: shared, retry })).toMatchObject({ ok: false, status: 429 });
+    expect(shared.blockedForMs()).toBe(30_000);
+  });
 });

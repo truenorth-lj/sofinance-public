@@ -67,6 +67,8 @@ export type RangePresetPickerProps = {
   strategyRange?: TickRange | null;
   /** Meteora's 70-bin cap disabled a width or narrowed a historical band. */
   showBinCap?: boolean;
+  /** Shown when hourly closes are stale or temporarily unavailable. */
+  hourlyClosesNote?: string | null;
 };
 
 /** A candidate range the user has not selected, with its estimate (compared inside the APR card). */

@@ -22,4 +22,14 @@ describe("loadHourlyClosesClient", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
     await expect(loadHourlyClosesClient("PoolDown", "MintA", "MintB")).rejects.toThrow();
   });
+
+  it("keeps stale and degraded from the route so the panel can say temporarily unavailable", async () => {
+    const { loadHourlyClosesPayload, hourlyClosesStatusNote } = await import("./hourly-closes-client");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      closes: [], fetchedAt: "2026-10-09T12:00:00.000Z", stale: true, degraded: true,
+    })));
+    const payload = await loadHourlyClosesPayload("PoolStale", "MintA", "MintB");
+    expect(payload).toMatchObject({ closes: [], stale: true, degraded: true, fetchedAt: "2026-10-09T12:00:00.000Z" });
+    expect(hourlyClosesStatusNote(payload)).toBe("Hourly prices are temporarily unavailable. Data as of 2026-10-09T12:00:00.000Z.");
+  });
 });

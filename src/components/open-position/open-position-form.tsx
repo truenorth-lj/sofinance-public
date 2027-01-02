@@ -47,6 +47,7 @@ type OpenFormRange = {
   displayBands?: Partial<Record<"micro" | "tight" | "standard" | "wide", HistoricalDisplayBand>> | null;
   strategyRange?: TickRange | null;
   showBinCap?: boolean;
+  hourlyClosesNote?: string | null;
 };
 
 /**
@@ -193,6 +194,7 @@ export function OpenPositionFormFields({
           displayBands={range.displayBands}
           strategyRange={range.strategyRange}
           showBinCap={range.showBinCap}
+          hourlyClosesNote={range.hourlyClosesNote}
         />
       ) : rangeSlot}
 
