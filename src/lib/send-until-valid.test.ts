@@ -28,6 +28,16 @@ describe("sendUntilObserved", () => {
     expect(sleep).toHaveBeenCalledOnce();
   });
 
+  it("rejects a first send whose RPC signature does not match the signed bytes", async () => {
+    const connection = {
+      sendRawTransaction: vi.fn(async () => "other"),
+      getBlockHeight: vi.fn(async () => 100),
+      getSignatureStatuses: vi.fn(async () => ({ value: [{ confirmationStatus: "confirmed" }] })),
+    };
+    await expect(sendUntilObserved(connection as never, Buffer.from("tx"), 150, { expectedSignature: "sig" }))
+      .rejects.toThrow("RPC returned a different signature");
+  });
+
   it("stops rebroadcasting once lastValidBlockHeight has passed and still returns the signature", async () => {
     const connection = {
       sendRawTransaction: vi.fn(async () => "sig"),

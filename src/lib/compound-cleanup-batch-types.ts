@@ -11,6 +11,8 @@ export type CleanupBatchPrepared = {
   wallet: string;
   alreadyClosed: string[];
   transactions: CleanupBatchPreparedTransaction[];
+  /** Epoch ms when the blockhash on these transactions was fetched. Set by the pre-sign refresh. */
+  blockhashFetchedAt?: number;
 };
 export type CleanupBatchConfirmation = {
   signature: string;

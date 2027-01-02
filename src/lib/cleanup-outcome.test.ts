@@ -21,6 +21,8 @@ describe("cleanupOutcome: the reason code and row text for a cleanup batch", () 
     const outcome = cleanupOutcome({ durable: batch(tx({ status: "expired", chainStatus: "expired" })) });
     expect(outcome).toEqual({ status: "failed", error: CLEANUP_EXPIRED, reason: "expired-unlanded" });
     expect(CLEANUP_EXPIRED).toContain("nothing was closed");
+    expect(CLEANUP_EXPIRED).toContain("still in the harvest account");
+    expect(CLEANUP_EXPIRED).toContain("Retry the cleanup");
     expect(outcome).not.toHaveProperty("outcomeUnconfirmed");
   });
   it("names a landed failure", () => {

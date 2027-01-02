@@ -1,4 +1,4 @@
-/** The compound-cleanup routes: prepare, broadcast and confirm. Same URLs, bodies, timeouts and errors as before. */
+/** The compound-cleanup routes: prepare, refresh, broadcast and confirm. */
 import type { CleanupBatchConfirmation, CleanupBatchPrepared, CleanupBatchPreparedTransaction } from "@/lib/compound-cleanup-batch-types";
 import type { CleanupBatchTransaction } from "@/lib/compound-cleanup-batch-attempt";
 import type { CompoundReceipt } from "@sofinance/engine/compound-attempt";
@@ -27,10 +27,19 @@ export function prepareCleanupBatch(wallet: string, compoundAccounts: CompoundAc
   return post<CleanupBatchPrepared>("/api/compound-cleanup-prepare", { wallet, compoundAccounts }, 120_000);
 }
 
+/** Fresh blockhash and permits immediately before the wallet signs. Same transactions, later validity window. */
+export function refreshCleanupBatch(wallet: string, prepared: CleanupBatchPrepared): Promise<CleanupBatchPrepared> {
+  return post<CleanupBatchPrepared>("/api/compound-cleanup-refresh", {
+    wallet, alreadyClosed: prepared.alreadyClosed, transactions: prepared.transactions,
+  }, 30_000);
+}
+
 /** Sends one signed transaction. The server must answer with the same signature. */
-export function broadcastSignedCleanup(wallet: string, item: CleanupBatchPreparedTransaction, signed: { signature: string; signedTransaction: string }) {
+export function broadcastSignedCleanup(wallet: string, item: CleanupBatchPreparedTransaction, signed: { signature: string; signedTransaction: string },
+  options: { rebroadcast?: boolean } = {}) {
   return post<{ signature: string }>("/api/compound-cleanup-broadcast", { wallet, summary: item.summary,
-    permit: item.permit, unsignedTransaction: item.unsignedTransaction, signedTransaction: signed.signedTransaction }, 60_000).then(response => {
+    permit: item.permit, unsignedTransaction: item.unsignedTransaction, signedTransaction: signed.signedTransaction,
+    ...(options.rebroadcast ? { rebroadcast: true } : {}) }, 60_000).then(response => {
     if (response.signature !== signed.signature) throw new Error("Cleanup broadcast signature mismatch; checking original signature");
     return response;
   });

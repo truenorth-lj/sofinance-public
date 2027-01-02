@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setFetchReplay } from "@/lib/test-support/offline-fetch";
 import { ApiRequestError } from "@/lib/public-error";
-import { broadcastSignedCleanup, confirmCleanupTransaction, prepareCleanupBatch } from "./cleanup-batch-client";
+import { broadcastSignedCleanup, confirmCleanupTransaction, prepareCleanupBatch, refreshCleanupBatch } from "./cleanup-batch-client";
 import type { CleanupBatchPreparedTransaction } from "@/lib/compound-cleanup-batch-types";
 import type { CleanupBatchTransaction } from "@/lib/compound-cleanup-batch-attempt";
 
@@ -23,6 +23,17 @@ const preparedItem = {
 const cleanupTx = { signature: "sig", summary: { compoundAccounts: [] }, status: "pending" } as unknown as CleanupBatchTransaction;
 
 describe("cleanup-batch-client", () => {
+  it("posts the prepared batch to the refresh route and returns the restamped body", async () => {
+    const bodies: unknown[] = [];
+    restore = setFetchReplay(async (input, init) => {
+      bodies.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+      return Response.json({ wallet: "W", alreadyClosed: [], transactions: [preparedItem], blockhashFetchedAt: 9 });
+    });
+    await expect(refreshCleanupBatch("W", { wallet: "W", alreadyClosed: [], transactions: [preparedItem] }))
+      .resolves.toMatchObject({ blockhashFetchedAt: 9 });
+    expect(bodies).toEqual([{ url: "/api/compound-cleanup-refresh", body: { wallet: "W", alreadyClosed: [], transactions: [preparedItem] } }]);
+  });
+
   it("returns a normal 200 JSON prepare body", async () => {
     serve(Response.json({ wallet: "W", transactions: [], alreadyClosed: [] }));
     await expect(prepareCleanupBatch("W", [])).resolves.toEqual({ wallet: "W", transactions: [], alreadyClosed: [] });

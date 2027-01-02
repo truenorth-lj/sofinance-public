@@ -38,7 +38,7 @@ export async function settleSignedBatch(session: CleanupBatchSession, wallet: st
     // Not on Solana yet and still inside its window: send the same signed bytes again. No new approval, same signature.
     if (resend) for (const tx of current.transactions) {
       if (tx.unsent || tx.status !== "pending") continue;
-      void resend.rebroadcaster.tick({ signature: tx.signature, onChain: onChain.get(tx.signature), expiresAt: tx.summary.expiresAt,
+      void resend.rebroadcaster.tick({ signature: tx.signature, onChain: onChain.get(tx.signature),
         send: () => resend.send(tx.signature) });
     }
     if (Date.now() >= deadline) return current;
