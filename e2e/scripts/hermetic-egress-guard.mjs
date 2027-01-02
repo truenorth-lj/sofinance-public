@@ -46,6 +46,41 @@ const check = (via, host, path) => {
   return error;
 };
 
+// Set only by serve-app.mjs. The policy test loads this guard without them, so those hosts stay blocked there.
+const BYREAL_POOL = "7u3Sxhz2dpBTk7P9fgsnTeHA1rv2Es5R5rewaW7iNJnN";
+const BYREAL_GECKO_PATHS = new Set([
+  `/api/v2/networks/solana/pools/${BYREAL_POOL}`,
+  `/api/v2/networks/solana/pools/${BYREAL_POOL}/ohlcv/day`,
+  `/api/v2/networks/solana/pools/${BYREAL_POOL}/ohlcv/hour`,
+]);
+
+const loopbackOrigin = (value) => {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" || !isAllowedHost(url.hostname)) return null;
+    return url;
+  } catch {
+    return null;
+  }
+};
+
+/** Public Byreal upstream → loopback fixture. Null when this process was not started by serve-app, or the path is not mocked. */
+const rewriteTarget = (hostname, pathname, search = "") => {
+  const host = normalizeHost(hostname);
+  const path = String(pathname ?? "/").split("?")[0] || "/";
+  if (host === "api.mainnet-beta.solana.com") {
+    const rpc = loopbackOrigin(process.env.E2E_HERMETIC_RPC_URL ?? "");
+    if (!rpc) return null;
+    return new URL(`${path}${search}`, rpc);
+  }
+  if (host === "api.geckoterminal.com" && BYREAL_GECKO_PATHS.has(path)) {
+    const gecko = loopbackOrigin(process.env.E2E_HERMETIC_GECKO_ORIGIN ?? "");
+    if (!gecko) return null;
+    return new URL(`${path}${search}`, gecko);
+  }
+  return null;
+};
+
 const urlOf = (input) => {
   try { return new URL(input instanceof Request ? input.url : String(input)); }
   catch { return null; }
@@ -54,6 +89,11 @@ const urlOf = (input) => {
 const realFetch = globalThis.fetch;
 globalThis.fetch = function hermeticFetch(input, init) {
   const url = urlOf(input);
+  const rewritten = url ? rewriteTarget(url.hostname, url.pathname, url.search) : null;
+  if (rewritten) {
+    const next = input instanceof Request ? new Request(rewritten, input) : rewritten;
+    return realFetch.call(this, next, init);
+  }
   const error = url ? check("fetch", url.hostname, url.pathname) : null;
   if (error) return Promise.reject(error);
   return realFetch.call(this, input, init);
@@ -74,6 +114,17 @@ try {
         host = origin.hostname;
         path = opts.path != null ? String(opts.path) : origin.pathname;
       } catch { /* empty host is treated as local */ }
+      let pathname = path;
+      let search = "";
+      try {
+        const parsed = new URL(path, "http://127.0.0.1");
+        pathname = parsed.pathname;
+        search = parsed.search;
+      } catch { /* path may be relative */ }
+      const rewritten = rewriteTarget(host, pathname, search);
+      if (rewritten) {
+        return originalDispatch({ ...opts, origin: rewritten.origin, path: `${rewritten.pathname}${rewritten.search}` }, handler);
+      }
       const error = check("undici", host, path);
       if (error) {
         if (handler && typeof handler.onError === "function") handler.onError(error);
@@ -128,9 +179,46 @@ const blockedRequest = (error) => {
   return request;
 };
 
+const rewriteOutgoing = (args) => {
+  const dest = destinationFromArgs(args);
+  if (!dest) return null;
+  let pathname = "/";
+  let search = "";
+  try {
+    const parsed = new URL(String(dest.path ?? "/"), "http://127.0.0.1");
+    pathname = parsed.pathname;
+    search = parsed.search;
+  } catch { /* keep defaults */ }
+  const target = rewriteTarget(dest.host, pathname, search);
+  if (!target) return null;
+  const port = target.port || "80";
+  const first = args[0];
+  const second = args[1];
+  if (typeof first === "string" || first instanceof URL) {
+    const options = second && typeof second === "object" ? { ...second } : {};
+    options.protocol = "http:";
+    options.hostname = target.hostname;
+    options.port = port;
+    options.path = `${target.pathname}${target.search}`;
+    delete options.host;
+    delete options.href;
+    return [target, options, ...args.slice(2)];
+  }
+  const options = first && typeof first === "object" ? { ...first } : {};
+  options.protocol = "http:";
+  options.hostname = target.hostname;
+  options.port = port;
+  options.path = `${target.pathname}${target.search}`;
+  delete options.host;
+  return [options, ...args.slice(1)];
+};
+
 const wrapOutgoing = (mod, via) => {
   const rawRequest = mod.request.bind(mod);
   mod.request = function hermeticOutgoing(...args) {
+    const rewritten = rewriteOutgoing(args);
+    // Rewritten calls go to the loopback fixture over http, including when the original call was https.
+    if (rewritten) return rawHttpRequest(...rewritten);
     const dest = destinationFromArgs(args);
     const error = dest ? check(via, dest.host, dest.path) : null;
     if (error) return blockedRequest(error);
