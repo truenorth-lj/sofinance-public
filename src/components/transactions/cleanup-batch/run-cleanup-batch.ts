@@ -4,6 +4,7 @@
  */
 import type { VersionedTransaction } from "@solana/web3.js";
 import { compoundAttemptKey, type CompoundReceipt } from "@sofinance/engine/compound-attempt";
+import { prepareIsStale } from "@sofinance/engine/fresh-blockhash";
 import type { CleanupBatchPrepared } from "@/lib/compound-cleanup-batch-types";
 import { ApiRequestError } from "@/lib/public-error";
 import { batchUnresolved, cleanupBatchKey, persistCleanupBatch, pruneCleanedReceipts, type CleanupBatchAttempt } from "@/lib/compound-cleanup-batch-attempt";
@@ -12,7 +13,7 @@ import { cleanupOutcome, REPORTABLE_CLEANUP_REASONS, type CleanupBatchOutcome, t
 import { createRebroadcaster, type CleanupRebroadcaster } from "@/lib/cleanup-rebroadcast";
 import { captureCleanupFailure, captureWalletReturnedTxFailure } from "@/lib/sentry/capture";
 import { safeLocalStorage } from "@/lib/safe-storage";
-import { broadcastSignedCleanup, prepareCleanupBatch } from "./cleanup-batch-client";
+import { broadcastSignedCleanup, prepareCleanupBatch, refreshCleanupBatch } from "./cleanup-batch-client";
 import { CLEANUP_NOT_READY, CLEANUP_TAB_CHANGED, type CleanupBatchStage } from "./cleanup-batch-model";
 import { cleanupSourceAccounts, signedCleanupBatch, unsignedCleanupBatch, type SignedCleanup } from "./cleanup-batch-validation";
 import type { CleanupBatchSession } from "./cleanup-batch-session";
@@ -67,14 +68,41 @@ function runScope(run: CleanupBatchRun, wallet: string, receipts: CompoundReceip
   };
 }
 
+type CleanupRunTiming = { blockhashFetchedAt: number; signedAt?: number; broadcastAt?: number; confirmedAt?: number };
+
+function preparedIsStale(prepared: CleanupBatchPrepared) {
+  return prepared.transactions.some((item) => prepareIsStale(item.summary));
+}
+
+/** Simulate, then take the freshest blockhash immediately before the wallet prompt. Rebuild if that window is already stale. */
+async function prepareFreshBatch(scope: RunScope, accounts: ReturnType<typeof cleanupSourceAccounts>): Promise<CleanupBatchPrepared> {
+  const { wallet, fence } = scope;
+  let prepared = await prepareCleanupBatch(wallet, accounts);
+  fence();
+  if (!prepared.transactions.length) return prepared;
+  if (preparedIsStale(prepared)) {
+    prepared = await prepareCleanupBatch(wallet, accounts);
+    fence();
+  }
+  prepared = await refreshCleanupBatch(wallet, prepared);
+  fence();
+  if (preparedIsStale(prepared)) {
+    prepared = await prepareCleanupBatch(wallet, accounts);
+    fence();
+    prepared = await refreshCleanupBatch(wallet, prepared);
+    fence();
+  }
+  return prepared;
+}
+
 /** Prepare and check the batch, then ask the wallet once to sign every transaction of it. */
-async function prepareAndSign(scope: RunScope): Promise<{ prepared: CleanupBatchPrepared; signedResults: SignedCleanup[] }> {
+async function prepareAndSign(scope: RunScope, timing: CleanupRunTiming): Promise<{ prepared: CleanupBatchPrepared; signedResults: SignedCleanup[] }> {
   const { run, wallet, receipts, fence } = scope;
   fence();
   if (scope.batchRecord() !== run.record.current) throw new Error(CLEANUP_TAB_CHANGED);
   const accounts = cleanupSourceAccounts(receipts, wallet);
-  const prepared = await prepareCleanupBatch(wallet, accounts);
-  fence();
+  const prepared = await prepareFreshBatch(scope, accounts);
+  timing.blockhashFetchedAt = prepared.blockhashFetchedAt ?? Date.now();
   const unsigned = unsignedCleanupBatch(prepared, wallet, receipts, accounts);
   if (unsigned.length > 1 && !run.latest.current.connection.signAllTransactions) throw new Error("This wallet does not support one-approval batch signing. Use a wallet with signAllTransactions support to clean all balances together.");
   let signed: VersionedTransaction[] = [];
@@ -85,6 +113,7 @@ async function prepareAndSign(scope: RunScope): Promise<{ prepared: CleanupBatch
       : await run.latest.current.connection.signAllTransactions!(unsigned.map((item) => item.tx));
     fence();
   }
+  timing.signedAt = Date.now();
   const signedResults = signedCleanupBatch(signed, unsigned, prepared, wallet, captureWalletReturnedTxFailure);
   fence();
   return { prepared, signedResults };
@@ -100,8 +129,16 @@ const sentNothing = (outcome: PromiseSettledResult<unknown>) =>
 async function broadcastSigned(scope: RunScope, prepared: CleanupBatchPrepared, signedResults: SignedCleanup[],
   resenders: Map<string, () => Promise<unknown>>, rebroadcaster: CleanupRebroadcaster, issues: CleanupBroadcastIssue[]) {
   const { wallet, fence } = scope;
-  const sendSigned = (index: number) => broadcastSignedCleanup(wallet, prepared.transactions[index]!, signedResults[index]!);
-  signedResults.forEach((result, index) => resenders.set(result.signature, () => sendSigned(index)));
+  const rebroadcastPermits = new Map<string, string>();
+  const sendSigned = async (index: number, rebroadcast = false) => {
+    const signed = signedResults[index]!;
+    const response = await broadcastSignedCleanup(wallet, prepared.transactions[index]!, signed, {
+      rebroadcast, rebroadcastPermit: rebroadcastPermits.get(signed.signature),
+    });
+    if (response.rebroadcastPermit) rebroadcastPermits.set(signed.signature, response.rebroadcastPermit);
+    return response;
+  };
+  signedResults.forEach((result, index) => resenders.set(result.signature, () => sendSigned(index, true)));
   const outcomes = await Promise.allSettled(signedResults.map(async (_result, index) => {
     fence();
     return sendSigned(index);
@@ -133,6 +170,7 @@ export async function runCleanupBatch(run: CleanupBatchRun, receipts: CompoundRe
   const last = { stage: "preparing" as CleanupBatchStage };
   const setStage = (next: CleanupBatchStage) => { last.stage = next; run.setStageState(next); hooks.onStage?.(next); };
   const startedAt = Date.now();
+  const timing: CleanupRunTiming = { blockhashFetchedAt: startedAt };
   const issues: CleanupBroadcastIssue[] = [];
   const rebroadcaster = createRebroadcaster();
   /** The exact signed bytes stay in memory only; a reload keeps the signature and confirms it, but cannot send it again. */
@@ -142,13 +180,14 @@ export async function runCleanupBatch(run: CleanupBatchRun, receipts: CompoundRe
   let durable: CleanupBatchAttempt | null = null;
   let outcomeError = "";
   try {
-    const { prepared, signedResults } = await prepareAndSign(scope);
+    const { prepared, signedResults } = await prepareAndSign(scope, timing);
     durable = { version: 1, wallet, createdAt: Date.now(), receipts, alreadyClosed: prepared.alreadyClosed,
       transactions: signedResults.map((result, index) => ({ signature: result.signature, summary: prepared.transactions[index]!.summary, status: "pending" })) };
     scope.persist(durable);
     latest.current.onReceipts(pruneCleanedReceipts(safeLocalStorage(), durable));
     setStage("broadcasting");
     const outcomes = await broadcastSigned(scope, prepared, signedResults, resenders, rebroadcaster, issues);
+    timing.broadcastAt = Date.now();
     // Every request began inside the validity window. Save known rejections in one fenced update.
     // Unknown transport outcomes retain their signatures; never ask the wallet to sign again.
     if (outcomes.some(sentNothing)) {
@@ -169,6 +208,7 @@ export async function runCleanupBatch(run: CleanupBatchRun, receipts: CompoundRe
       resenders.get(signature)?.() ?? Promise.reject(new Error("Signed cleanup transaction is not available to send again")) };
     try { durable = await settleSignedBatch(run, wallet, durable, hooks.confirm, resend); }
     catch (caught) { if (!outcomeError) outcomeError = caught instanceof Error ? caught.message : CLEANUP_DID_NOT_COMPLETE; }
+    timing.confirmedAt = Date.now();
   }
   run.running.current = false;
   if (alive.current && latest.current.wallet === wallet) { run.setStageState(null); void run.reconcile(); }
@@ -177,6 +217,9 @@ export async function runCleanupBatch(run: CleanupBatchRun, receipts: CompoundRe
     captureCleanupFailure(outcome.reason, { stage: last.stage, transactions: durable?.transactions.length ?? 0,
       sources: receipts.reduce((sum, receipt) => sum + receipt.compoundAccounts.length, 0), elapsedMs: Date.now() - startedAt,
       rebroadcasts: [...resenders.keys()].reduce((sum, signature) => sum + rebroadcaster.attemptsFor(signature), 0),
+      blockhashToSignMs: timing.signedAt !== undefined ? timing.signedAt - timing.blockhashFetchedAt : undefined,
+      signToBroadcastMs: timing.signedAt !== undefined && timing.broadcastAt !== undefined ? timing.broadcastAt - timing.signedAt : undefined,
+      broadcastToConfirmMs: timing.broadcastAt !== undefined && timing.confirmedAt !== undefined ? timing.confirmedAt - timing.broadcastAt : undefined,
       detail: outcome.detail ?? (outcome.reason === "stopped" ? outcome.error : undefined) });
   }
   return outcome;

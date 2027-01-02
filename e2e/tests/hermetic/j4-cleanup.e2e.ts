@@ -45,6 +45,11 @@ for (const scenario of ["packed", "chunked", "interrupted-confirmation"] as cons
       });
       return route.fulfill({ json: { wallet: wallet.address, alreadyClosed: [], transactions } });
     });
+    await page.route("**/api/compound-cleanup-refresh", route => {
+      const body = route.request().postDataJSON();
+      return route.fulfill({ json: { wallet: body.wallet, alreadyClosed: body.alreadyClosed ?? [],
+        transactions: body.transactions, blockhashFetchedAt: Date.now() } });
+    });
     const broadcasts: string[] = [];
     await page.route("**/api/compound-cleanup-broadcast", route => {
       const body = route.request().postDataJSON();

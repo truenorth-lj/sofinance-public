@@ -5,14 +5,18 @@
  * are injected.
  */
 const CLEANUP_REBROADCAST_INTERVAL_MS = 6_000;
-const CLEANUP_REBROADCAST_MAX_ATTEMPTS = 12;
+/** Cover a full lastValidBlockHeight window (~90s) at the 6s interval, with a small spare. */
+const CLEANUP_REBROADCAST_MAX_ATTEMPTS = 20;
 
 type RebroadcastInput = {
   signature: string;
   /** From the confirm route: `false` = Solana has not seen it, `true` = seen, `undefined` = the RPC could not answer. */
   onChain: boolean | undefined;
-  /** The prepared window's end (epoch ms); never re-send after it. */
-  expiresAt: number;
+  /**
+   * Optional wall-clock end. Signed cleanup sends stay valid until lastValidBlockHeight, which the confirm
+   * route reports as `expired`; omit this so a still-valid blockhash is not abandoned at the quote TTL.
+   */
+  expiresAt?: number;
   send: () => Promise<unknown>;
 };
 type RebroadcastResult = "sent" | "failed" | "skipped";
@@ -33,7 +37,7 @@ export function createRebroadcaster(options: { intervalMs?: number; maxAttempts?
     failures: () => [...failures],
     async tick(input: RebroadcastInput): Promise<RebroadcastResult> {
       const { signature } = input, at = now();
-      if (input.onChain !== false || at >= input.expiresAt || inFlight.has(signature)) return "skipped";
+      if (input.onChain !== false || input.expiresAt !== undefined && at >= input.expiresAt || inFlight.has(signature)) return "skipped";
       if ((attempts.get(signature) ?? 0) >= maxAttempts) return "skipped";
       if (at - (lastAt.get(signature) ?? 0) < intervalMs) return "skipped";
       inFlight.add(signature); lastAt.set(signature, at); attempts.set(signature, (attempts.get(signature) ?? 0) + 1);

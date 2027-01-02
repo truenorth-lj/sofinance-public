@@ -48,9 +48,10 @@ export function unsignedCleanupBatch(prepared: CleanupBatchPrepared, wallet: str
 
 /**
  * The wallet returned one signed transaction per prepared one, each unchanged apart from a valid signature by
- * `wallet`, within size and unexpired. `onWalletTxRejected` sees the error when the returned transaction differs.
+ * `wallet` and within size. Quote TTL is not rechecked here: a signed cleanup stays valid until lastValidBlockHeight.
+ * `onWalletTxRejected` sees the error when the returned transaction differs.
  */
-export function signedCleanupBatch(signed: VersionedTransaction[], unsigned: UnsignedCleanup[], prepared: CleanupBatchPrepared, wallet: string,
+export function signedCleanupBatch(signed: VersionedTransaction[], unsigned: UnsignedCleanup[], _prepared: CleanupBatchPrepared, wallet: string,
   onWalletTxRejected: (error: unknown) => void): SignedCleanup[] {
   if (!Array.isArray(signed) || signed.length !== unsigned.length) throw new Error("Wallet returned incomplete cleanup signatures");
   return signed.map((tx, index) => {
@@ -62,7 +63,7 @@ export function signedCleanupBatch(signed: VersionedTransaction[], unsigned: Uns
       throw error;
     }
     if (!nacl.sign.detached.verify(tx.message.serialize(), tx.signatures[0]!, tx.message.staticAccountKeys[0]!.toBytes())) throw new Error("Wallet returned an invalid cleanup signature");
-    if (tx.serialize().length > 1232 || Date.now() >= prepared.transactions[index]!.summary.expiresAt) throw new Error("Signed cleanup transaction expired or is oversized");
+    if (tx.serialize().length > 1232) throw new Error("Signed cleanup transaction expired or is oversized");
     return result;
   });
 }

@@ -52,7 +52,7 @@ async function fixture(issuePermit: typeof issueCompoundPermit) {
   };
   const body = { wallet, summary, signedTransaction: toBase64(transaction),
     permit: issuePermit(SIGNING_SECRET, { wallet, summary, message: messageBase64(transaction) }) };
-  const connection = fakeConnection();
+  const connection = fakeConnection({ getSignatureStatuses: vi.fn(async () => ({ value: [{ confirmationStatus: "confirmed" }] })) });
   vi.mocked(rpcConnection).mockReturnValue(createResilientConnection(connection as never, null, {
     primaryId: "default", fallbackId: "default",
     retry: { maxAttempts: 2, baseMs: 0, maxDelayMs: 0, budgetMs: 2000 },

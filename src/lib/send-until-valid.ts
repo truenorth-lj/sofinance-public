@@ -16,6 +16,8 @@ export const REBROADCAST_OPTIONS = {
   skipPreflight: true, preflightCommitment: "confirmed" as const, maxRetries: 0,
 };
 
+type SendOptions = { skipPreflight: boolean; preflightCommitment: "confirmed"; maxRetries: number };
+
 function observed(status: { err?: unknown; confirmationStatus?: string | null } | null | undefined) {
   if (!status) return null;
   if (status.err) return "failed";
@@ -32,14 +34,20 @@ export async function sendUntilObserved(
   connection: Pick<Connection, "sendRawTransaction" | "getBlockHeight" | "getSignatureStatuses">,
   bytes: Buffer | Uint8Array,
   lastValidBlockHeight: number,
-  options: { intervalMs?: number; budgetMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void> } = {},
+  options: {
+    intervalMs?: number; budgetMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void>;
+    expectedSignature?: string; mismatchMessage?: string; firstSendOptions?: SendOptions;
+  } = {},
 ): Promise<string> {
   const intervalMs = options.intervalMs ?? REBROADCAST_INTERVAL_MS;
   const budgetMs = options.budgetMs ?? REBROADCAST_BUDGET_MS;
   const now = options.now ?? Date.now;
   const wait = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const started = now();
-  const signature = await connection.sendRawTransaction(bytes, FIRST_SEND_OPTIONS);
+  const signature = await connection.sendRawTransaction(bytes, options.firstSendOptions ?? FIRST_SEND_OPTIONS);
+  if (options.expectedSignature && signature !== options.expectedSignature) {
+    throw new Error(options.mismatchMessage ?? "RPC returned a different signature");
+  }
   for (;;) {
     const status = (await connection.getSignatureStatuses([signature], { searchTransactionHistory: true })).value[0];
     const state = observed(status);

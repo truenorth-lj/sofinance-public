@@ -287,6 +287,13 @@ describe("captureCleanupFailure", () => {
     expect(setExtra).toHaveBeenCalledWith("rebroadcasts", 2);
     expect(setExtra).toHaveBeenCalledWith("elapsed_ms", 91_000);
     expect(setExtra.mock.calls.map((call) => call[0]).sort()).toEqual(["detail", "elapsed_ms", "rebroadcasts", "sources", "transactions"]);
+  });
+  it("records blockhash, sign, broadcast and confirm durations when they are known", () => {
+    vi.stubEnv("SENTRY_DSN", "https://key@o1.ingest.us.sentry.io/1");
+    captureCleanupFailure("expired-unlanded", { ...extras, blockhashToSignMs: 12_000, signToBroadcastMs: 800, broadcastToConfirmMs: 64_000 });
+    expect(setExtra).toHaveBeenCalledWith("blockhash_to_sign_ms", 12_000);
+    expect(setExtra).toHaveBeenCalledWith("sign_to_broadcast_ms", 800);
+    expect(setExtra).toHaveBeenCalledWith("broadcast_to_confirm_ms", 64_000);
     expect((captureException.mock.calls[0]![0] as Error).message).toBe("Compound cleanup did not complete: expired-unlanded");
   });
   it("never throws into the flow", () => {
