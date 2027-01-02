@@ -1,18 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { captureException, captureMessage, setTag, setExtra, setLevel } = vi.hoisted(() => ({
+const { captureException, captureMessage, setTag, setExtra, setLevel, setFingerprint } = vi.hoisted(() => ({
   captureException: vi.fn(),
   captureMessage: vi.fn(),
   setTag: vi.fn(),
   setExtra: vi.fn(),
   setLevel: vi.fn(),
+  setFingerprint: vi.fn(),
 }));
 
 vi.mock("@sentry/nextjs", () => ({
   captureException,
   captureMessage,
-  withScope: (callback: (scope: { setTag: typeof setTag; setExtra: typeof setExtra; setLevel: typeof setLevel }) => void) => {
-    callback({ setTag, setExtra, setLevel });
+  withScope: (callback: (scope: { setTag: typeof setTag; setExtra: typeof setExtra; setLevel: typeof setLevel; setFingerprint: typeof setFingerprint }) => void) => {
+    callback({ setTag, setExtra, setLevel, setFingerprint });
   },
   getCurrentScope: () => ({ getScopeData: () => ({}) }),
   getActiveSpan: () => undefined,
@@ -20,6 +21,7 @@ vi.mock("@sentry/nextjs", () => ({
 }));
 
 import { JupiterHttpError, JupiterUnavailableError } from "@sofinance/engine/jupiter/errors";
+import { JUPITER_API_HOST } from "@sofinance/engine/jupiter/urls";
 import { JupiterNoRouteError } from "@sofinance/engine/swap/jupiter";
 import { RpcUnavailableError } from "@sofinance/engine/rpc/errors";
 import { RpcBehindError } from "@sofinance/engine/rpc/context-slot";
@@ -46,6 +48,7 @@ beforeEach(() => {
   setTag.mockReset();
   setExtra.mockReset();
   setLevel.mockReset();
+  setFingerprint.mockReset();
 });
 
 afterEach(() => {
@@ -151,6 +154,8 @@ describe("captureApiRouteError", () => {
       "public_message",
       expect.not.stringMatching(/api[_-]?key|https?:\/\//i),
     );
+    expect(setTag).toHaveBeenCalledWith("upstream_host", JUPITER_API_HOST);
+    expect(setFingerprint).toHaveBeenCalledWith(["upstream-429", JUPITER_API_HOST, "/api/selected-quote"]);
   });
 });
 

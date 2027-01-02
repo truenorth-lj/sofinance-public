@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { useSessionFlag, writeSessionFlagAndNotify } from "@/lib/use-session-flag";
 import { InkShell } from "../ink";
 import { SiteFooter } from "../site-footer";
 import { SiteHeader } from "../site-header";
@@ -18,8 +19,6 @@ import {
   decidePostConnectGuidance,
   POST_CONNECT_PREVIEW_DISMISS_KEY,
   postConnectPreviewParams,
-  readSessionFlag,
-  writeSessionFlag,
 } from "@/lib/post-connect-guidance";
 
 /** Visible page title on /pools; the only h1 on that page. */
@@ -47,7 +46,7 @@ export function PoolsPage({ flags, rhcSigningEnabled, deepLinkPool, deepLinkCalc
   const locale = useLocale();
   const positions = useConnectedWalletPositions(address ?? undefined, connected);
   const bannerDismissed = useWalletConnectedBannerDismissed();
-  const [previewDismissed, setPreviewDismissed] = useState(() => readSessionFlag(POST_CONNECT_PREVIEW_DISMISS_KEY));
+  const previewDismissed = useSessionFlag(POST_CONNECT_PREVIEW_DISMISS_KEY);
   const [userOpenedPool, setUserOpenedPool] = useState(false);
   const explicitDeepLink = Boolean(deepLinkPool || deepLinkCalc);
   const guidance = decidePostConnectGuidance({
@@ -66,8 +65,7 @@ export function PoolsPage({ flags, rhcSigningEnabled, deepLinkPool, deepLinkCalc
     [autoOpenFlagship, preview],
   );
   const onPreviewClosed = useCallback(() => {
-    writeSessionFlag(POST_CONNECT_PREVIEW_DISMISS_KEY);
-    setPreviewDismissed(true);
+    writeSessionFlagAndNotify(POST_CONNECT_PREVIEW_DISMISS_KEY);
   }, []);
   const onUserOpenedPool = useCallback(() => { setUserOpenedPool(true); }, []);
 

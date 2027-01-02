@@ -153,7 +153,7 @@ ping only logs: it never fails the deploy or stops the server. IndexNow is not p
 | `NEXT_PUBLIC_POSTHOG_KEY` | public | |
 | `NEXT_PUBLIC_REOWN_PROJECT_ID` | public | |
 | `NEXT_PUBLIC_SENTRY_DSN` | public | |
-| `SENTRY_AUTH_TOKEN` | not used | Not a build ARG on Railway (it would sit in the build stage). Railway builds upload no source maps; upload from CI is a follow-up |
+| `SENTRY_AUTH_TOKEN` | not used | Not a build ARG on Railway (it would sit in the build stage). The keyless Railway build skips source-map upload. To symbolicate stacks, set `SENTRY_AUTH_TOKEN` plus `SENTRY_ORG` and `SENTRY_PROJECT` as **build** env vars on a host that can pass secrets into `next build` (Vercel). Maps are deleted after upload and are not served. |
 | `SENTRY_ORG` | sentry | |
 | `SENTRY_PROJECT` | sentry | |
 | `SENTRY_DSN` | runtime | |

@@ -25,7 +25,7 @@ ARG NEXT_PUBLIC_REOWN_PROJECT_ID
 ARG NEXT_PUBLIC_SENTRY_DSN
 ARG NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE
 ARG NEXT_PUBLIC_SOLANA_RPC_URL
-# build-time:sentry — release names only (no auth token, so Railway builds upload no source maps)
+# build-time:sentry — release names only (no auth token, so this keyless build uploads no source maps)
 ARG SENTRY_ORG
 ARG SENTRY_PROJECT
 ARG RAILWAY_GIT_COMMIT_SHA

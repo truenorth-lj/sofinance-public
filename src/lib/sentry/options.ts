@@ -1,4 +1,5 @@
 import type { Breadcrumb, ErrorEvent } from "@sentry/nextjs";
+import { applyStableFingerprint } from "./fingerprint";
 import { NEXT_INTERNAL_IGNORED_SPANS } from "./ignored-spans";
 import { isIgnoredNoise } from "./noise-filter";
 import { applyRouteFromEvent } from "./route";
@@ -9,7 +10,7 @@ export const LAST_RESORT_SENTRY_MESSAGE = "Application error";
 
 function prepareSentryEvent<T extends ErrorEvent>(event: T): T {
   applyRouteFromEvent(event);
-  return scrubSentryEvent(event);
+  return applyStableFingerprint(scrubSentryEvent(event));
 }
 
 function lastResortSentryEvent(event: ErrorEvent): ErrorEvent {

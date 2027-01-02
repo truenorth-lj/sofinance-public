@@ -77,6 +77,13 @@ describe("Sentry source-map upload gating", () => {
     expect(sentrySourceMapsEnabled({ authToken: "t", org: "o", project: "p" })).toBe(true);
     expect(sentryBuildOptions({}).sourcemaps.disable).toBe(true);
     expect(sentryBuildOptions({ authToken: "t", org: "o", project: "p" }).sourcemaps.disable).toBe(false);
+    expect(sentryBuildOptions({ authToken: "t", org: "o", project: "p" }).sourcemaps.delete).toBe(true);
+    expect(sentryBuildOptions({}).sourcemaps).not.toHaveProperty("delete");
     expect(sentryBuildOptions({}).release.create).toBe(false);
+  });
+
+  it("does not upload when the auth token is missing, even if org and project are set", () => {
+    expect(sentrySourceMapsEnabled({ org: "o", project: "p" })).toBe(false);
+    expect(sentryBuildOptions({ org: "sofinance", project: "sofinance-public" }).sourcemaps.disable).toBe(true);
   });
 });

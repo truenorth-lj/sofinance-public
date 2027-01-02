@@ -93,6 +93,24 @@ describe("landing page copy and routes", () => {
     for (const file of copyFiles) expect(withoutAllowed(copyOf(file)), file).not.toMatch(FORBIDDEN);
   });
 
+  it("keeps homepage render paths free of clock, locale, random, and storage reads", () => {
+    const files = [
+      "src/components/landing-page.tsx",
+      "src/components/homepage-market.tsx",
+      "src/components/homepage-pools-table.tsx",
+      "src/components/stocks/stock-cards.tsx",
+      "src/components/unified-pools/pool-results.tsx",
+      "src/components/unified-pools/pools-page.tsx",
+    ];
+    for (const file of files) {
+      const text = copyOf(file);
+      expect(text, file).not.toMatch(/Date\.now\(|Math\.random\(|localStorage|sessionStorage|toLocaleString\(\)|toLocaleDateString\(\)/);
+    }
+    expect(readFileSync(resolve("src/components/unified-pools/pools-page.tsx"), "utf8")).toContain("useSessionFlag");
+    expect(readFileSync(resolve("src/lib/snapshot-updated.ts"), "utf8")).toContain("toISOString()");
+    expect(readFileSync(resolve("src/lib/format/usd.ts"), "utf8")).toContain('"en-US"');
+  });
+
   it("keeps the forbidden words out of the public pages, blog and app copy", () => {
     const files = [
       "src/app/[locale]/page.tsx",
