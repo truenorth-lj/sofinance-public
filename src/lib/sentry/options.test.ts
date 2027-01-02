@@ -582,5 +582,15 @@ describe("span volume and browser noise wiring", () => {
       exception: { values: [{ type: "JupiterHttpError", value: "Jupiter HTTP 429" }] },
     } as unknown as ErrorEvent));
     expect(event.fingerprint).toEqual(["upstream-429", JUPITER_API_HOST, "/api/selected-quote"]);
+    const rpc = keptEvent(options.beforeSend({
+      type: undefined,
+      tags: { route: "/api/wallet", error_class: "RpcHttpError", http_status: "429", upstream_host: "private-node.rpc.internal" },
+      extra: { detail: "RPC HTTP 429 https://user:secret@private-node.rpc.internal/v0/KEY" },
+      exception: { values: [{ type: "RpcHttpError", value: "RPC HTTP 429 https://user:secret@private-node.rpc.internal/v0/KEY" }] },
+    } as unknown as ErrorEvent));
+    expect(rpc.tags?.upstream_host).toBe("solana-rpc");
+    expect(rpc.fingerprint).toEqual(["upstream-429", "solana-rpc", "/api/wallet"]);
+    expect(JSON.stringify(rpc)).not.toContain("private-node.rpc.internal");
+    expect(JSON.stringify(rpc)).not.toContain("secret");
   });
 });

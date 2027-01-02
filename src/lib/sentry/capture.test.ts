@@ -21,6 +21,7 @@ vi.mock("@sentry/nextjs", () => ({
 }));
 
 import { JupiterHttpError, JupiterUnavailableError } from "@sofinance/engine/jupiter/errors";
+import { RpcHttpError } from "@sofinance/engine/rpc/errors";
 import { JUPITER_API_HOST } from "@sofinance/engine/jupiter/urls";
 import { JupiterNoRouteError } from "@sofinance/engine/swap/jupiter";
 import { RpcUnavailableError } from "@sofinance/engine/rpc/errors";
@@ -156,6 +157,19 @@ describe("captureApiRouteError", () => {
     );
     expect(setTag).toHaveBeenCalledWith("upstream_host", JUPITER_API_HOST);
     expect(setFingerprint).toHaveBeenCalledWith(["upstream-429", JUPITER_API_HOST, "/api/selected-quote"]);
+  });
+
+  it("tags RPC 429s with solana-rpc and never the private RPC host", () => {
+    vi.stubEnv("SENTRY_DSN", "https://key@o1.ingest.us.sentry.io/1");
+    const error = new RpcHttpError(429, "RPC HTTP 429 https://user:secret@private-node.rpc.internal/v0/KEY");
+    captureApiRouteError(error, {
+      request: new Request("https://example.com/api/wallet"),
+      fallback: "Wallet scan failed",
+      status: 503,
+    });
+    expect(setTag).toHaveBeenCalledWith("upstream_host", "solana-rpc");
+    expect(setFingerprint).toHaveBeenCalledWith(["upstream-429", "solana-rpc", "/api/wallet"]);
+    expect(setTag.mock.calls.flat().join(" ")).not.toContain("private-node.rpc.internal");
   });
 });
 
