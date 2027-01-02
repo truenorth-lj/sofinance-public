@@ -184,6 +184,22 @@ export function isNotFoundServerActionProbe(event: ErrorEvent): boolean {
   }
 }
 
+/**
+ * Scanners request RSC payloads on unmatched paths. Next answers `/_not-found` as `text/plain`, and the
+ * client throws "Expected RSC response, got text/plain". The same error on a real app route is kept:
+ * that can be a deploy-skew or proxy bug we still want to see.
+ */
+const RSC_TEXT_PLAIN = /Expected RSC response, got text\/plain/;
+
+export function isNotFoundRscTextPlain(event: ErrorEvent): boolean {
+  try {
+    if (!RSC_TEXT_PLAIN.test(eventText(event))) return false;
+    return NOT_FOUND_ROUTE.test(eventUrl(event));
+  } catch {
+    return false;
+  }
+}
+
 /** True for events that must not be reported. */
 export function isIgnoredNoise(event: ErrorEvent): boolean {
   return isStorageSecurityError(event)
@@ -191,5 +207,6 @@ export function isIgnoredNoise(event: ErrorEvent): boolean {
     || isResourceLoadRejection(event)
     || isWalletExtensionDisconnect(event)
     || isSpoofGeoExtensionError(event)
-    || isNotFoundServerActionProbe(event);
+    || isNotFoundServerActionProbe(event)
+    || isNotFoundRscTextPlain(event);
 }

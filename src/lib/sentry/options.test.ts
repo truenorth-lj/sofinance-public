@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Breadcrumb, ErrorEvent } from "@sentry/nextjs";
+import { JUPITER_API_HOST } from "@sofinance/engine/jupiter/urls";
 import { LAST_RESORT_SENTRY_MESSAGE, sentryInitOptions } from "./options";
 import * as scrub from "./scrub";
 
@@ -550,5 +551,36 @@ describe("span volume and browser noise wiring", () => {
     expect(options.beforeSend(rejection("Event `Event` (type=error) captured as promise rejection",
       { __serialized__: { type: "error", target: "[HTMLElement: head > link]" } }))).toBeNull();
     expect(options.beforeSend(rejection("Non-Error promise rejection captured with value: {\"code\":1}"))).not.toBeNull();
+  });
+
+  it("drops Expected RSC response, got text/plain on /_not-found and keeps it on a real route", () => {
+    const options = sentryInitOptions();
+    expect(options.beforeSend({
+      type: undefined,
+      transaction: "GET /_not-found",
+      request: { url: "https://sofinancelab.xyz/_not-found" },
+      exception: { values: [{ type: "Error", value: "Expected RSC response, got text/plain" }] },
+    } as unknown as ErrorEvent)).toBeNull();
+    const kept = keptEvent(options.beforeSend({
+      type: undefined,
+      transaction: "GET /pools",
+      request: { url: "https://sofinancelab.xyz/pools" },
+      exception: { values: [{ type: "Error", value: "Expected RSC response, got text/plain" }] },
+    } as unknown as ErrorEvent));
+    expect(kept.exception?.values?.[0]?.value).toBe("Expected RSC response, got text/plain");
+  });
+
+  it("fingerprints upstream 429s by host and route without changing sample rates", () => {
+    const options = sentryInitOptions();
+    expect(options.tracesSampleRate).toBe(0.1);
+    expect(options.replaysSessionSampleRate).toBe(0);
+    expect(options.replaysOnErrorSampleRate).toBe(0);
+    expect(options).not.toHaveProperty("sampleRate");
+    const event = keptEvent(options.beforeSend({
+      type: undefined,
+      tags: { route: "/api/selected-quote", http_status: "429", upstream_host: JUPITER_API_HOST },
+      exception: { values: [{ type: "JupiterHttpError", value: "Jupiter HTTP 429" }] },
+    } as unknown as ErrorEvent));
+    expect(event.fingerprint).toEqual(["upstream-429", JUPITER_API_HOST, "/api/selected-quote"]);
   });
 });

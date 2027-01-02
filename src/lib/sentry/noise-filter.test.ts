@@ -3,6 +3,7 @@ import type { ErrorEvent } from "@sentry/nextjs";
 import {
   isIgnoredNoise,
   isInjectedScriptRejection,
+  isNotFoundRscTextPlain,
   isNotFoundServerActionProbe,
   isResourceLoadRejection,
   isSpoofGeoExtensionError,
@@ -59,6 +60,7 @@ describe("isResourceLoadRejection (SOFINANCE-PUBLIC-1G)", () => {
     expect(isWalletExtensionDisconnect(hostile)).toBe(false);
     expect(isSpoofGeoExtensionError(hostile)).toBe(false);
     expect(isNotFoundServerActionProbe(hostile)).toBe(false);
+    expect(isNotFoundRscTextPlain(hostile)).toBe(false);
     expect(isIgnoredNoise(hostile)).toBe(false);
   });
 });
@@ -149,6 +151,36 @@ describe("isNotFoundServerActionProbe (SOFINANCE-PUBLIC-23)", () => {
   });
 });
 
+describe("isNotFoundRscTextPlain", () => {
+  it("matches Expected RSC response, got text/plain only on /_not-found", () => {
+    expect(isNotFoundRscTextPlain({
+      transaction: "GET /_not-found",
+      request: { url: "https://sofinancelab.xyz/_not-found" },
+      exception: { values: [{ type: "Error", value: "Expected RSC response, got text/plain" }] },
+    } as unknown as ErrorEvent)).toBe(true);
+    expect(isNotFoundRscTextPlain({
+      tags: { route: "/_not-found" },
+      exception: { values: [{ type: "Error", value: "Expected RSC response, got text/plain" }] },
+    } as unknown as ErrorEvent)).toBe(true);
+  });
+
+  it("keeps the same RSC error on a real app route, and other /_not-found errors", () => {
+    expect(isNotFoundRscTextPlain({
+      transaction: "GET /pools",
+      request: { url: "https://sofinancelab.xyz/pools" },
+      exception: { values: [{ type: "Error", value: "Expected RSC response, got text/plain" }] },
+    } as unknown as ErrorEvent)).toBe(false);
+    expect(isNotFoundRscTextPlain({
+      transaction: "GET /_not-found",
+      exception: { values: [{ type: "Error", value: "Expected RSC response, got text/html" }] },
+    } as unknown as ErrorEvent)).toBe(false);
+    expect(isNotFoundRscTextPlain({
+      transaction: "GET /_not-found",
+      exception: { values: [{ type: "Error", value: "Wallet scan failed" }] },
+    } as unknown as ErrorEvent)).toBe(false);
+  });
+});
+
 describe("isIgnoredNoise", () => {
   it("keeps an ordinary application error", () => {
     expect(isIgnoredNoise({ message: "Wallet scan failed", exception: { values: [{ type: "TypeError", value: "x is not a function" }] } } as unknown as ErrorEvent)).toBe(false);
@@ -165,6 +197,10 @@ describe("isIgnoredNoise", () => {
     expect(isIgnoredNoise({
       transaction: "POST /_not-found",
       exception: { values: [{ type: "Error", value: "Failed to find Server Action \"abc\"." }] },
+    } as unknown as ErrorEvent)).toBe(true);
+    expect(isIgnoredNoise({
+      transaction: "GET /_not-found",
+      exception: { values: [{ type: "Error", value: "Expected RSC response, got text/plain" }] },
     } as unknown as ErrorEvent)).toBe(true);
   });
 });

@@ -8,6 +8,7 @@ import { classifyObservedError } from "../observed-error";
 import { exceptionForCapture, messageIfSanitized } from "../refresh-monitoring";
 import { publicErrorCode, CompoundSendError } from "../public-error";
 import { AMOUNT_TOO_SMALL_CODE, JUPITER_CLIENT_ERROR_CODE, SMALL_LEG_MOVES_PRICE_CODE } from "../selected-amount-error";
+import { fingerprintForApiError, upstreamHostForError } from "./fingerprint";
 import { isSentryEnabled } from "./runtime";
 import { pathnameFromUrl, routeFromRequest, routeFromTransaction } from "./route";
 import { logSafeError, logSafeWarn } from "../safe-error-log";
@@ -130,6 +131,13 @@ export function captureApiRouteError(
       if (fields.pgCode) scope.setTag("pg_code", fields.pgCode);
       if (fields.httpStatus !== undefined) scope.setTag("http_status", String(fields.httpStatus));
       if (fields.storeCode) scope.setTag("store_code", fields.storeCode);
+      const fingerprint = fingerprintForApiError(error, route);
+      if (fingerprint) {
+        scope.setTag("upstream_host", fingerprint[1]!);
+        scope.setFingerprint(fingerprint);
+      } else if (fields.httpStatus === 429) {
+        scope.setTag("upstream_host", upstreamHostForError(error));
+      }
       // The sanitizer's text when it kept one; otherwise the fixed fallback. Never the raw message.
       scope.setExtra("public_message", messageIfSanitized(error, fallback) ?? fallback);
       Sentry.captureException(exceptionForCapture(error, fallback));

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
+import { useSessionFlag, writeSessionFlagAndNotify } from "@/lib/use-session-flag";
 import { useHomepageWallet } from "@/components/homepage-wallet";
 import { PoolPagePlan } from "@/components/pool-page-plan";
 import { useConnectedWalletPositions } from "@/components/use-connected-wallet-positions";
@@ -11,8 +12,6 @@ import {
   decidePostConnectGuidance,
   POST_CONNECT_PREVIEW_DISMISS_KEY,
   postConnectPreviewParams,
-  readSessionFlag,
-  writeSessionFlag,
 } from "@/lib/post-connect-guidance";
 
 /**
@@ -28,7 +27,7 @@ export function PoolPagePostConnect({ model, preview = EMPTY_POOL_PREVIEW, child
   const connected = Boolean(wallet.address);
   const positions = useConnectedWalletPositions(wallet.address ?? undefined, connected);
   const bannerDismissed = useWalletConnectedBannerDismissed();
-  const [previewDismissed, setPreviewDismissed] = useState(() => readSessionFlag(POST_CONNECT_PREVIEW_DISMISS_KEY));
+  const previewDismissed = useSessionFlag(POST_CONNECT_PREVIEW_DISMISS_KEY);
   const guidance = decidePostConnectGuidance({
     connected,
     loadState: connected ? positions.loadState : "idle",
@@ -49,8 +48,7 @@ export function PoolPagePostConnect({ model, preview = EMPTY_POOL_PREVIEW, child
     [expandPreview, preview],
   );
   const onPreviewClosed = useCallback(() => {
-    writeSessionFlag(POST_CONNECT_PREVIEW_DISMISS_KEY);
-    setPreviewDismissed(true);
+    writeSessionFlagAndNotify(POST_CONNECT_PREVIEW_DISMISS_KEY);
   }, []);
 
   return (

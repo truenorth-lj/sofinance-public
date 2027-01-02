@@ -90,7 +90,7 @@ Copy `.env.example` → `.env.local`. Comments in that file are the source of tr
 | `RHC_UNIV4_FEE_WALLET` | Robinhood Chain (4663) Uniswap v4 open fee recipient (10 bps `TAKE_PORTION` of the swap output); **server-only, never `NEXT_PUBLIC_`**. Must be an EIP-55 checksummed EVM address. Unset or invalid = every RHC open fails closed (`fee-wallet-unconfigured`, "Fee wallet not configured"). |
 | RWA / history DB vars | Explicit `gateway` (default) or direct TLS `neon` mode; native cron defaults off. See `.env.example`, [DB docs](db/README.md) and [cutover runbook](db/neon-vercel-cutover.md) |
 | `NEXT_PUBLIC_SENTRY_DSN` / `SENTRY_DSN` | Optional Sentry error monitoring (US, `ingest.us.sentry.io`). Unset both = complete no-op. |
-| `SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT` | Source-map upload on `next build`. All three required to upload; build succeeds if any is missing. Never `NEXT_PUBLIC_`. See [Error monitoring](#error-monitoring-sentry). |
+| `SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT` | Private source-map upload on `next build`. All three required to upload; maps are deleted after upload and are not served. Build succeeds if any is missing (including a keyless Railway build with no `SENTRY_AUTH_TOKEN`). Never `NEXT_PUBLIC_`. See [Error monitoring](#error-monitoring-sentry). |
 | `NEXT_PUBLIC_POSTHOG_KEY` / `NEXT_PUBLIC_POSTHOG_HOST` | Optional PostHog product analytics. Unset key = complete client no-op. The browser always sends to the first-party relay `/lumen` (Next.js rewrite); the host only picks the upstream region and defaults to `https://us.i.posthog.com`. |
 
 See [Growth analytics](#growth-analytics) for event names.
@@ -134,11 +134,13 @@ Optional `@sentry/nextjs` client, server, and edge setup. The production/preview
 | `NEXT_PUBLIC_SENTRY_DSN` | Browser + bundled client DSN. Unset with `SENTRY_DSN` = SDK is disabled. |
 | `SENTRY_DSN` | Server/edge DSN fallback if the public var is unset. |
 | `NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE` / `SENTRY_TRACES_SAMPLE_RATE` | Trace sample rate 0–1 (default `0.1`). |
-| `SENTRY_AUTH_TOKEN` | Source-map upload token. Server-only; never `NEXT_PUBLIC_`. |
+| `SENTRY_AUTH_TOKEN` | Source-map upload token. Build-time only, server-only; never `NEXT_PUBLIC_`. Upload runs only when this token is present together with org and project. |
 | `SENTRY_ORG` | Sentry org slug (`sofinance`). |
 | `SENTRY_PROJECT` | Sentry project slug (`sofinance-public`). |
 
-Session Replay is off. `sendDefaultPii` is false. Events scrub wallet addresses, signatures, RPC URLs, API keys, `x-vercel-*` / IP (incl. `CF-Connecting-IP`) / `Authorization` / `Cookie` headers, and drop `user.ip_address`. API captures are 5xx and Jupiter/RPC upstream only (not validation 4xx or user-rejected). The `route` tag comes from the request path / Next transaction, not a bundled stack.
+Source maps are uploaded privately during `next build` and then deleted from the build output, so browsers never receive `.map` files. Set `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT` as build environment variables on Vercel (or any host that can pass secrets into `next build`). Railway's web Docker build is keyless: `SENTRY_AUTH_TOKEN` is not a build ARG, so that build skips upload and still succeeds.
+
+Session Replay is off. Trace sampling stays at the default `0.1`. Error events are not downsampled. `sendDefaultPii` is false. Events scrub wallet addresses, signatures, RPC URLs, API keys, `x-vercel-*` / IP (incl. `CF-Connecting-IP`) / `Authorization` / `Cookie` headers, and drop `user.ip_address`. API captures are 5xx and Jupiter/RPC upstream only (not validation 4xx or user-rejected). The `route` tag comes from the request path / Next transaction, not a bundled stack. Upstream 429s group by host and route.
 
 ### Point an MCP client at your instance
 
