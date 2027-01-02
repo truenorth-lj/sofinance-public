@@ -129,8 +129,15 @@ const sentNothing = (outcome: PromiseSettledResult<unknown>) =>
 async function broadcastSigned(scope: RunScope, prepared: CleanupBatchPrepared, signedResults: SignedCleanup[],
   resenders: Map<string, () => Promise<unknown>>, rebroadcaster: CleanupRebroadcaster, issues: CleanupBroadcastIssue[]) {
   const { wallet, fence } = scope;
-  const sendSigned = (index: number, rebroadcast = false) =>
-    broadcastSignedCleanup(wallet, prepared.transactions[index]!, signedResults[index]!, { rebroadcast });
+  const rebroadcastPermits = new Map<string, string>();
+  const sendSigned = async (index: number, rebroadcast = false) => {
+    const signed = signedResults[index]!;
+    const response = await broadcastSignedCleanup(wallet, prepared.transactions[index]!, signed, {
+      rebroadcast, rebroadcastPermit: rebroadcastPermits.get(signed.signature),
+    });
+    if (response.rebroadcastPermit) rebroadcastPermits.set(signed.signature, response.rebroadcastPermit);
+    return response;
+  };
   signedResults.forEach((result, index) => resenders.set(result.signature, () => sendSigned(index, true)));
   const outcomes = await Promise.allSettled(signedResults.map(async (_result, index) => {
     fence();
