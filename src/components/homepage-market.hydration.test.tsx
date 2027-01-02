@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act } from "react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -70,9 +70,10 @@ const stocks: HomepageStocks = {
   buy: {},
 };
 
-const view = () => createElement(
-  LocaleProvider,
-  { locale: "en" as const, children: createElement(HomepageMarketView, { initialPools: snapshot, initialStocks: stocks }) },
+const view = () => (
+  <LocaleProvider locale="en">
+    <HomepageMarketView initialPools={snapshot} initialStocks={stocks} />
+  </LocaleProvider>
 );
 
 let root: Root | null = null;

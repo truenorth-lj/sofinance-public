@@ -39,19 +39,12 @@ import { PoolsPage } from "./pools-page";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const discover = async () => [];
-const page = () => createElement(
-  LocaleProvider,
-  {
-    locale: "en" as const,
-    children: createElement(
-      EvmWalletProvider,
-      {
-        enabled: false,
-        session: createEvmSession({ discover }),
-        children: createElement(PoolsPage, { flags: { orca: false, meteora: false, rhc: true }, rhcSigningEnabled: true }),
-      },
-    ),
-  },
+const page = () => (
+  <LocaleProvider locale="en">
+    <EvmWalletProvider enabled={false} session={createEvmSession({ discover })}>
+      <PoolsPage flags={{ orca: false, meteora: false, rhc: true }} rhcSigningEnabled />
+    </EvmWalletProvider>
+  </LocaleProvider>
 );
 
 let root: Root | null = null;
