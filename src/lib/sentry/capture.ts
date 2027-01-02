@@ -185,7 +185,11 @@ export function captureQuoteSettleFailure(error: unknown, extras: QuoteSettleFai
   }
 }
 
-type CleanupFailureExtras = { stage: string; transactions: number; sources: number; elapsedMs: number; rebroadcasts: number; detail?: string };
+type CleanupFailureExtras = {
+  stage: string; transactions: number; sources: number; elapsedMs: number; rebroadcasts: number; detail?: string;
+  /** Durations from the late blockhash fetch through confirm, in milliseconds. */
+  blockhashToSignMs?: number; signToBroadcastMs?: number; broadcastToConfirmMs?: number;
+};
 
 /**
  * The compound cleanup batch ended without closing the harvest accounts (expired unlanded, failed, refused before send,
@@ -204,6 +208,9 @@ export function captureCleanupFailure(reason: string, extras: CleanupFailureExtr
       scope.setExtra("sources", extras.sources);
       scope.setExtra("elapsed_ms", extras.elapsedMs);
       scope.setExtra("rebroadcasts", extras.rebroadcasts);
+      if (extras.blockhashToSignMs !== undefined) scope.setExtra("blockhash_to_sign_ms", extras.blockhashToSignMs);
+      if (extras.signToBroadcastMs !== undefined) scope.setExtra("sign_to_broadcast_ms", extras.signToBroadcastMs);
+      if (extras.broadcastToConfirmMs !== undefined) scope.setExtra("broadcast_to_confirm_ms", extras.broadcastToConfirmMs);
       if (extras.detail) scope.setExtra("detail", extras.detail.slice(0, 300));
       // One issue per reason, whatever the message text.
       Sentry.captureException(new Error(`Compound cleanup did not complete: ${reason}`));

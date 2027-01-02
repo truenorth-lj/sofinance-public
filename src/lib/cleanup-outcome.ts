@@ -31,7 +31,7 @@ export type CleanupBatchOutcome =
   | { status: "refused"; error: string; reason?: CleanupFailureReason }
   | { status: "failed"; error: string; reason: CleanupFailureReason; outcomeUnconfirmed?: boolean; detail?: string };
 
-export const CLEANUP_EXPIRED = "The cleanup transaction was signed but never landed on Solana before it expired, so nothing was closed. Your balances and rent are still in the harvest accounts.";
+export const CLEANUP_EXPIRED = "The cleanup transaction expired before it landed on Solana, so nothing was closed. Your balance is still in the harvest account. Retry the cleanup.";
 export const CLEANUP_CHAIN_FAILED = "The cleanup transaction failed on Solana, so nothing was closed. Your balances and rent are still in the harvest accounts.";
 export const CLEANUP_NEEDS_REVIEW = "The cleanup landed but its result needs verification. Check it in Activity before trying again.";
 export const CLEANUP_PARTIAL_UNSENT = "Some cleanup transactions confirmed, but others were not sent, so some harvest accounts are still open. Retry the cleanup or use the recovery page.";

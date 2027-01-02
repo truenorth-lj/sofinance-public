@@ -27,6 +27,12 @@ describe("createRebroadcaster", () => {
     expect(await r.tick({ signature: "s", onChain: undefined, expiresAt: time.at() + 10_000, send })).toBe("skipped");
     expect(send).not.toHaveBeenCalled();
   });
+  it("keeps sending after the quote TTL when no wall-clock end is given", async () => {
+    const time = clock(), send = vi.fn(async () => ({})), r = createRebroadcaster({ intervalMs: 1, now: time.now });
+    time.advance(80_000);
+    expect(await r.tick({ signature: "s", onChain: false, send })).toBe("sent");
+    expect(send).toHaveBeenCalledOnce();
+  });
   it("stops at the end of the prepared window", async () => {
     const time = clock(), send = vi.fn(async () => ({})), r = createRebroadcaster({ intervalMs: 1, now: time.now });
     const expiresAt = time.at() + 10_000;

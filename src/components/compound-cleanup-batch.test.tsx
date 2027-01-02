@@ -52,6 +52,8 @@ beforeEach(() => {
     const body = JSON.parse(String(init.body));
     if (url === "/api/compound-state") return Response.json(fixture.state);
     if (url === "/api/compound-cleanup-prepare") return Response.json(prepared(body.compoundAccounts));
+    if (url === "/api/compound-cleanup-refresh") return Response.json({ wallet: body.wallet, alreadyClosed: body.alreadyClosed ?? [],
+      transactions: body.transactions, blockhashFetchedAt: Date.now() });
     if (url === "/api/compound-cleanup-broadcast") {
       const tx = VersionedTransaction.deserialize(Buffer.from(body.signedTransaction, "base64")), signature = bs58.encode(tx.signatures[0]!);
       const record = JSON.parse(window.localStorage.getItem(cleanupBatchKey(fixture.wallet))!);
@@ -399,8 +401,40 @@ describe("a cleanup that is signed but never lands on Solana (LJ 11/28)", () => 
     expect(new Set(broadcasts).size).toBe(1);
     expect(JSON.parse(window.localStorage.getItem(cleanupBatchKey(fixture.wallet))!).transactions[0].status).toBe("expired");
     expect(mocks.capture).toHaveBeenCalledOnce();
-    expect(mocks.capture).toHaveBeenCalledWith("expired-unlanded", expect.objectContaining({ stage: "confirming", transactions: 1, rebroadcasts: 2 }));
+    expect(mocks.capture).toHaveBeenCalledWith("expired-unlanded", expect.objectContaining({ stage: "confirming", transactions: 1, rebroadcasts: 2,
+      blockhashToSignMs: expect.any(Number), signToBroadcastMs: expect.any(Number), broadcastToConfirmMs: expect.any(Number) }));
+    expect(CLEANUP_EXPIRED).toContain("still in the harvest account");
+    expect(CLEANUP_EXPIRED).toContain("Retry the cleanup");
     expect(JSON.stringify(mocks.capture.mock.calls)).not.toContain(fixture.wallet);
+  });
+  it("refreshes the blockhash after prepare and before the wallet signs, and marks later sends as rebroadcasts", async () => {
+    admission = true; seed(1);
+    await act(async () => root.render(createElement(BatchAdmissionHarness)));
+    await flush();
+    const order: string[] = [];
+    const handler = fetchMock.getMockImplementation()!;
+    let polls = 0;
+    fetchMock.mockImplementation((url, init) => {
+      order.push(String(url));
+      if (url === "/api/compound-cleanup-broadcast") {
+        const body = JSON.parse(String(init.body));
+        if (broadcasts.length) expect(body.rebroadcast).toBe(true);
+        else expect(body.rebroadcast).toBeUndefined();
+      }
+      if (url === "/api/compound-cleanup-confirm") {
+        const body = JSON.parse(String(init.body));
+        return Promise.resolve(++polls < 6 ? notSeen(body) : expired(body));
+      }
+      return handler(url, init);
+    });
+    mocks.sign.mockImplementation(async (tx: VersionedTransaction) => { order.push("sign"); tx.sign([testKeypair(1)]); return tx; });
+    let outcome: Awaited<ReturnType<typeof batch.start>> | undefined;
+    await act(async () => { outcome = await batch.start([receipt(0)], { confirm: { intervalMs: 4_000, maxWaitMs: 170_000, sleep } }); });
+    expect(outcome).toMatchObject({ status: "failed", reason: "expired-unlanded" });
+    expect(order.indexOf("/api/compound-cleanup-prepare")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("/api/compound-cleanup-refresh")).toBeGreaterThan(order.indexOf("/api/compound-cleanup-prepare"));
+    expect(order.indexOf("sign")).toBeGreaterThan(order.indexOf("/api/compound-cleanup-refresh"));
+    expect(broadcasts.length).toBeGreaterThan(1);
   });
   it("does not send again once Solana has seen the transaction", async () => {
     const { outcome } = await startWith((poll, body) => poll < 3 ? notSeen(body)
